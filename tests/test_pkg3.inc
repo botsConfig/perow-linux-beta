@@ -321,15 +321,17 @@ static int run_pkg3_tests() {
         CHECK(has(hy::build_load_error_page_html(cfg, "https://exmple.com/", nf, "x", "", "https://s.example/?q=x"), ">Search for x</a>"), "without an engine name it says just Search for");
     }
 
-    // ---- B95 auto-retry when back online ----
+    // ---- B95 auto-retry when back online (rules: retry_page.hpp, more in test_b3_09.inc) ----
     {
         const std::string off = hy::build_load_error_page_html(cfg, "https://a.example/p?q=</script>", "Network is unreachable");
-        CHECK(has(off, "Waiting for the connection\xE2\x80\xA6") && has(off, "addEventListener('online'") && has(off, "{once:true}"), "offline page waits and reloads once");
-        CHECK(has(off, "location.href=\"https://a.example/p?q=\\u003c/script\\u003e\""), "the address in the script is escaped: " + off.substr(off.find("addEventListener")));
-        for (const char* r : {"Error resolving 'x': Name or service not known", "Connection refused", "TLS error: certificate", "Operation timed out", "weird"})
-            CHECK(!has(hy::build_load_error_page_html(cfg, "https://a.example/", r), "addEventListener('online'") &&
-                      !has(hy::build_load_error_page_html(cfg, "https://a.example/", r), "Waiting for the connection"),
-                  std::string("no auto-retry for ") + r);
+        CHECK(has(off, "PEROW tries again by itself.") && has(off, "addEventListener('online'") && has(off, "location.replace(url)"),
+              "offline page waits and tries again");
+        CHECK(has(off, "var url=\"https://a.example/p?q=\\u003c/script\\u003e\""), "the address in the script is escaped");
+        for (const char* r : {"Error resolving 'x': Name or service not known", "Connection refused", "TLS error: certificate", "Operation timed out", "weird"}) {
+            const std::string p = hy::build_load_error_page_html(cfg, "https://a.example/", r);
+            const bool timed = std::string(r) == "Connection refused";
+            CHECK(has(p, "addEventListener('online'") && has(p, timed ? ",timed=true," : ",timed=false,"), std::string("only offline and refused try by themselves: ") + r);
+        }
         CHECK(!has(hy::build_load_error_page_html(cfg, "javascript:alert(1)", "Network is unreachable"), "addEventListener('online'"), "never for an address that gets no retry");
     }
 

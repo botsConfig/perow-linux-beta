@@ -6,6 +6,7 @@
 #include "config.hpp"
 #include "data_import.hpp"
 #include "did_you_mean.hpp"
+#include "retry_page.hpp"
 #include "horeyeus_logo_data.hpp"
 #include "horeyeus_mark_data.hpp"
 #include "page_art.hpp"
@@ -176,6 +177,8 @@ inline LoadErrorInfo classify_load_error(const std::string& reason) {
     e.heading = "This page did not load";
     e.text = "The site may be down or refusing connections.";
     e.hint = "Try again in a moment. If it keeps failing, check the address and your internet connection.";
+    // A name lookup that fails for now (no network) says nothing about the address: it counts as offline.
+    const bool lookup_down = has("temporary failure in name resolution");
     if (has("no such prowseir page")) {
         e.cause = "missing-page";
         e.art = "error/not-found";
@@ -194,13 +197,13 @@ inline LoadErrorInfo classify_load_error(const std::string& reason) {
         e.heading = "This connection is not secure";
         e.text = "The site's certificate could not be checked, so the page was not opened.";
         e.hint = "Go back. If you trust the site, check that your computer's date and time are right.";
-    } else if (has("resolve") || has("resolving") || has("not known") || has("unknown host") || has("name not found")) {
+    } else if (!lookup_down && (has("resolve") || has("resolving") || has("not known") || has("unknown host") || has("name not found"))) {
         e.cause = "not-found";
         e.art = "error/not-found";
         e.heading = "This site could not be found";
         e.text = "No server with this address exists, or the address is mistyped.";
         e.hint = "Check the address for typing mistakes.";
-    } else if (has("unreachable") || has("no route") || has("offline") || has("network is down") || has("no internet")) {
+    } else if (lookup_down || has("unreachable") || has("no route") || has("offline") || has("network is down") || has("no internet")) {
         e.cause = "offline";
         e.art = "error/offline";
         e.heading = "You appear to be offline";
@@ -245,9 +248,13 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         << "<title>Page did not load // Prowseir</title><style>" << build_extra_page_css(pal) << load_error_page_css()
         << "</style></head><body>"
-        << "<main class=\"err\" data-cause=\"" << err.cause << "\">" << art::img(err.art, pal.is_light, 280, 168)
+        << "<main class=\"err\" data-cause=\"" << err.cause << "\"><div id=\"err-said\" style=\"display:contents\">" << art::img(err.art, pal.is_light, 280, 168)
         << "<h1>" << err.heading << "</h1><p>" << err.text << "</p><p class=\"hint\">" << err.hint << "</p>"
-        << guess_offer_html(err.cause, url) << "<p class=\"url\">" << esc_url << "</p>"
+        << guess_offer_html(err.cause, url) << "</div>";
+    // http(s) only: the page tries again by itself and notices a lost network (retry_page.hpp).
+    const bool live = retry_ok && !retry_page::probe_url(url).empty();
+    if (live && err.cause != "offline") out << retry_page::offline_block_html(pal.is_light);
+    out << "<p class=\"url\">" << esc_url << "</p>"
         << "<div class=\"actions\">";
     // Certificate problems: leaving is the safe action, so "Go back" comes first and is the highlighted one.
     if (cert)
@@ -257,13 +264,11 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     out << "<a class=\"" << (no_retry ? "btn btn-primary" : "btn") << "\" href=\"horeyeus://home/\">Start page</a>";
     if (no_retry) out << "<a class=\"btn\" id=\"err-pages\" href=\"horeyeus://pages/\">All Prowseir pages</a>";
     out << "</div>";
+    if (live) out << retry_page::line_html();
     if (err.cause == "not-found" && !typed_text.empty() && (search_url.rfind("https://", 0) == 0 || search_url.rfind("http://", 0) == 0))
         out << "<p><a id=\"err-search\" href=\"" << extra_html_escape(search_url) << "\">Search for " << extra_html_escape(typed_text)
             << (engine_name.empty() ? std::string() : " with " + extra_html_escape(engine_name)) << "</a></p>";
-    // Offline: say so and load the page again once, as soon as the system reports that the connection is back.
-    if (err.cause == "offline" && retry_ok)
-        out << "<p class=\"muted\" id=\"err-wait\" role=\"status\">Waiting for the connection\xE2\x80\xA6</p>"
-            << "<script>window.addEventListener('online',function(){location.href=" << extra_json_string(url) << ";},{once:true});</script>";
+    if (live) out << retry_page::script(err.cause, url);
     out
         << "<details><summary>Technical details</summary><p>" << extra_html_escape(reason) << "</p></details>"
         << "</main></body></html>";
