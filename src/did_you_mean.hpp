@@ -47,6 +47,7 @@ inline const std::vector<InternalPage>& internal_pages() {
 #if defined(__linux__)
             {"shortcuts", "Keyboard shortcuts", "Every action and its keys."},
             {"onboarding", "Set up Prowseir", "The short walkthrough from the first start."},
+            {"help", "Where is it?", "Names from Chrome and Firefox, and what they are called here."},
             {"import", "Import from another browser", "Bring bookmarks and history from Chrome, Firefox and others."},
             {"site-settings", "Site settings", "Zoom and permissions for single websites."},
             {"cookies", "Cookies", "Which sites stored cookies, and how to delete them."},
