@@ -41,6 +41,7 @@ inline bool may_retry(const std::string& cause, const std::string& url) {
 }
 
 // Heading, text and hint of the offline case, hidden until the script needs them (no network, whatever the engine said).
+// It stands in front of what the page says at first: the script shows the one or the other, up to the address.
 inline std::string offline_block_html(bool is_light) {
     return "<div id=\"err-offline\" style=\"display:contents\" hidden>" + art::img("error/offline", is_light, 280, 168) +
            "<h1>You appear to be offline</h1><p>PEROW could not reach the internet.</p>"
@@ -57,8 +58,8 @@ inline std::string line_html() {
            "<button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"err-stop\">Stop</button></div>";
 }
 
-// The page script; "" for an address that is not http(s). Goes after the elements it uses (err-said, err-offline,
-// err-wait, err-retry). The search offer is the paragraph that follows the line, when there is one; its id is not
+// The page script; "" for an address that is not http(s). Goes after the elements it uses (err-offline, err-wait,
+// err-retry). The search offer is the paragraph that follows the line, when there is one; its id is not
 // named here, so a page without the offer does not hold it anywhere.
 // The error page has no history entry of its own, so the page is loaded with location.assign: Back then leads to the
 // page before it. location.replace would overwrite that page. An address with a #fragment would only move inside the
@@ -76,7 +77,8 @@ inline std::string script(const std::string& cause, const std::string& url) {
            ",timed=" + (may_retry(cause, url) ? "true" : "false") + ",waits=[" + list + "],limit=" +
            std::to_string(kGiveUpSeconds * 1000) + ";" + R"JS(
 function $(i){return document.getElementById(i);}
-var line=$('err-wait'),say=$('err-wait-t'),num=$('err-wait-n'),stop=$('err-stop'),said=$('err-said'),off=$('err-offline'),next=line.nextElementSibling,search=next&&next.tagName==='P'?next:null;
+var line=$('err-wait'),say=$('err-wait-t'),num=$('err-wait-n'),stop=$('err-stop'),off=$('err-offline'),said=[],next=line.nextElementSibling,search=next&&next.tagName==='P'?next:null;
+for(var el=off&&off.nextElementSibling;el&&el.className!=='url';el=el.nextElementSibling)said.push(el);
 var end=Date.now()+limit,tries=0,due=0,timer=0,busy=false,again=false,done=false,active=timed,ctl=null;
 var BY_ITSELF='PEROW tries again by itself.',NO_NET='PEROW tries again as soon as the network is back.',OVER='Not trying any more.';
 var retry=$('err-retry'),KEY='perow-retry',prior=null,own=location.origin===new URL(probe).origin;
@@ -84,7 +86,7 @@ try{prior=JSON.parse(sessionStorage.getItem(KEY));sessionStorage.removeItem(KEY)
 if(prior&&prior.u===url&&Date.now()-prior.at<120000){tries=prior.n|0;end=Math.min(end,prior.e);}
 function load(){if(!own||url.indexOf('#')<0){location.assign(url);return;}history.pushState(null,'','/perow-retry');location.replace(url);}
 function put(a,b,button){line.hidden=false;if(say.textContent!==a)say.textContent=a;num.textContent=b;stop.hidden=!button;}
-function face(lost){if(!off)return;said.hidden=lost;off.hidden=!lost;if(search)search.hidden=lost;}
+function face(lost){if(!off)return;off.hidden=!lost;said.forEach(function(e){e.hidden=lost;});if(search)search.hidden=lost;}
 function idle(){clearTimeout(timer);timer=setTimeout(over,Math.max(0,end-Date.now()));}
 function over(){done=true;clearTimeout(timer);if(ctl)ctl.abort();if(active)put(OVER,'',false);}
 function lost(){face(true);if(done){put(OVER,'',false);return;}active=true;put(NO_NET,'',true);if(!busy)idle();}

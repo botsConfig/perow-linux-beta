@@ -96,10 +96,12 @@ static int run_b3_09_tests() {
         CHECK(has(page, "<div class=\"err-wait\" id=\"err-wait\" hidden>") && has(page, "<span id=\"err-wait-t\" role=\"status\">PEROW tries again by itself.</span>") &&
                   has(page, "<span id=\"err-wait-n\"></span>") && has(page, "id=\"err-stop\">Stop</button>") && has(page, ">Try again</a>"),
               "b3-09: the waiting line, Stop and Try again");
-        CHECK(has(page, "<div id=\"err-said\" style=\"display:contents\">") && has(page, "<div id=\"err-offline\" style=\"display:contents\" hidden>") &&
+        CHECK(has(page, "data-cause=\"refused\"><div id=\"err-offline\" style=\"display:contents\" hidden>") &&
                   has(page, "<h1>You appear to be offline</h1><p>PEROW could not reach the internet.</p>"),
               "b3-09: the offline wording waits hidden in the page");
-        CHECK(page.find("id=\"err-offline\"") < page.find("class=\"url\"") && page.find("id=\"err-retry\"") < page.find("id=\"err-stop\""),
+        CHECK(has(page, "for(var el=off&&off.nextElementSibling;el&&el.className!=='url';el=el.nextElementSibling)said.push(el);") &&
+                  page.find("id=\"err-offline\"") < page.find("<h1>The site refused") && page.find("<h1>The site refused") < page.find("<p class=\"url\">") &&
+                  page.find("id=\"err-retry\"") < page.find("id=\"err-stop\""),
               "b3-09: order of the parts");
         const std::string nf = hy::build_load_error_page_html(cfg, "https://gogle.com/", unknown_name, "gogle.com", "E", "https://s.example/?q=g");
         CHECK(nf.find("id=\"err-stop\"") < nf.find("id=\"err-search\"") && nf.find("id=\"err-search\"") < nf.find("<script>") && has(nf, ",timed=false,"),

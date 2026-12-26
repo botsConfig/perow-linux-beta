@@ -243,18 +243,17 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     const bool retry_ok = !no_retry && (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ||
                           url.rfind("file://", 0) == 0 || url.rfind("horeyeus://", 0) == 0);
     const std::string esc_url = extra_html_escape(url);
+    // http(s) only: the page tries again by itself and notices a lost network (retry_page.hpp).
+    const bool live = retry_ok && !retry_page::probe_url(url).empty();
+    const std::string offline = live && err.cause != "offline" ? retry_page::offline_block_html(pal.is_light) : std::string();
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         << "<title>Page did not load // Prowseir</title><style>" << build_extra_page_css(pal) << load_error_page_css()
         << "</style></head><body>"
-        << "<main class=\"err\" data-cause=\"" << err.cause << "\"><div id=\"err-said\" style=\"display:contents\">" << art::img(err.art, pal.is_light, 280, 168)
+        << "<main class=\"err\" data-cause=\"" << err.cause << "\">" << offline << art::img(err.art, pal.is_light, 280, 168)
         << "<h1>" << err.heading << "</h1><p>" << err.text << "</p><p class=\"hint\">" << err.hint << "</p>"
-        << guess_offer_html(err.cause, url) << "</div>";
-    // http(s) only: the page tries again by itself and notices a lost network (retry_page.hpp).
-    const bool live = retry_ok && !retry_page::probe_url(url).empty();
-    if (live && err.cause != "offline") out << retry_page::offline_block_html(pal.is_light);
-    out << "<p class=\"url\">" << esc_url << "</p>"
+        << guess_offer_html(err.cause, url) << "<p class=\"url\">" << esc_url << "</p>"
         << "<div class=\"actions\">";
     // Certificate problems: leaving is the safe action, so "Go back" comes first and is the highlighted one.
     if (cert)
