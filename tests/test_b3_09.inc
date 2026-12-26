@@ -78,7 +78,10 @@ static int run_b3_09_tests() {
               "b3-09: the try sends no cookie and no referrer and follows no redirect");
         CHECK(s.find("secret=42") == s.rfind("secret=42") && has(s, "var url=\"https://a.example:8443/path?secret=42\""),
               "b3-09: the full address is only the one that is loaded afterwards");
-        CHECK(has(s, "location.replace(url)") && !has(s, "location.href="), "b3-09: the page replaces the error page");
+        CHECK(has(s, "location.assign(url)") && !has(s, "location.href="), "b3-09: the page is loaded so that Back leads to the page before");
+        CHECK(has(s, "history.pushState(null,'','/perow-retry');location.replace(url);"), "b3-09: an address with a fragment is really loaded");
+        CHECK(has(s, "sessionStorage.setItem(KEY,") && has(s, "tries=prior.n|0;end=Math.min(end,prior.e);"),
+              "b3-09: a load that fails again goes on with the same count and the same 30 minutes");
         CHECK(has(s, "8000") && has(s, "limit=1800000;"), "b3-09: a try ends after 8 seconds, all tries after 30 minutes");
         const std::string evil = rp::script("offline", "https://a.example/?q=</script><b>\"");
         CHECK(evil.find("</script>") == evil.rfind("</script>") && has(evil, "\\u003c/script\\u003e") && !has(evil, "<b>"),

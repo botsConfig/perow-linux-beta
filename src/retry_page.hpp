@@ -59,6 +59,11 @@ inline std::string line_html() {
 
 // The page script; "" for an address that is not http(s). Goes after the elements it uses (err-said, err-offline,
 // err-wait, err-retry, err-search).
+// The error page has no history entry of its own, so the page is loaded with location.assign: Back then leads to the
+// page before it. location.replace would overwrite that page. An address with a #fragment would only move inside the
+// error page, so it first gets an entry of its own, which the load then replaces.
+// If the load fails after the site answered, the next error page takes over the count of tries and the 30 minutes
+// (one sessionStorage entry, read once), so the two can never go round without end.
 inline std::string script(const std::string& cause, const std::string& url) {
     const std::string probe = probe_url(url);
     if (probe.empty()) return "";
@@ -71,6 +76,10 @@ function $(i){return document.getElementById(i);}
 var line=$('err-wait'),say=$('err-wait-t'),num=$('err-wait-n'),stop=$('err-stop'),said=$('err-said'),off=$('err-offline'),search=$('err-search');
 var end=Date.now()+limit,tries=0,due=0,timer=0,busy=false,again=false,done=false,active=timed,ctl=null;
 var BY_ITSELF='PEROW tries again by itself.',NO_NET='PEROW tries again as soon as the network is back.',OVER='Not trying any more.';
+var retry=$('err-retry'),KEY='perow-retry',prior=null;
+try{prior=JSON.parse(sessionStorage.getItem(KEY));sessionStorage.removeItem(KEY);}catch(e){}
+if(prior&&prior.u===url&&Date.now()-prior.at<120000){tries=prior.n|0;end=Math.min(end,prior.e);}
+function load(){if(url.indexOf('#')<0){location.assign(url);return;}history.pushState(null,'','/perow-retry');location.replace(url);}
 function put(a,b,button){line.hidden=false;if(say.textContent!==a)say.textContent=a;num.textContent=b;stop.hidden=!button;}
 function face(lost){if(!off)return;said.hidden=lost;off.hidden=!lost;if(search)search.parentNode.hidden=lost;}
 function idle(){clearTimeout(timer);timer=setTimeout(over,Math.max(0,end-Date.now()));}
@@ -97,7 +106,10 @@ fetch(probe,{mode:'no-cors',credentials:'omit',cache:'no-store',referrerPolicy:'
 }
 function after(ok){
 if(done)return;
-if(ok){done=true;clearTimeout(timer);put('The site is back. Loading the page\u2026','',false);location.replace(url);return;}
+if(ok){
+try{sessionStorage.setItem(KEY,JSON.stringify({u:url,n:tries,e:end,at:Date.now()}));}catch(e){over();return;}
+done=true;clearTimeout(timer);put('The site is back. Loading the page\u2026','',false);load();return;
+}
 if(!navigator.onLine){again=false;lost();return;}
 if(again){again=false;go();return;}
 face(false);
@@ -107,7 +119,8 @@ wait();
 window.addEventListener('offline',lost);
 window.addEventListener('online',function(){if(done){face(false);return;}if(!active)return;if(busy){again=true;return;}go();});
 document.addEventListener('visibilitychange',function(){if(done||!active||busy)return;if(document.hidden)idle();else go();});
-stop.addEventListener('click',function(){var r=$('err-retry');if(r)r.focus();over();});
+stop.addEventListener('click',function(){if(retry)retry.focus();over();});
+if(retry&&url.indexOf('#')>=0)retry.addEventListener('click',function(e){if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();load();});
 if(!navigator.onLine)lost();else if(timed)wait();
 })();</script>)JS";
 }

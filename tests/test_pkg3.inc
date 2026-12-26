@@ -324,7 +324,7 @@ static int run_pkg3_tests() {
     // ---- B95 auto-retry when back online (rules: retry_page.hpp, more in test_b3_09.inc) ----
     {
         const std::string off = hy::build_load_error_page_html(cfg, "https://a.example/p?q=</script>", "Network is unreachable");
-        CHECK(has(off, "PEROW tries again by itself.") && has(off, "addEventListener('online'") && has(off, "location.replace(url)"),
+        CHECK(has(off, "PEROW tries again by itself.") && has(off, "addEventListener('online'") && has(off, "location.assign(url)"),
               "offline page waits and tries again");
         CHECK(has(off, "var url=\"https://a.example/p?q=\\u003c/script\\u003e\""), "the address in the script is escaped");
         for (const char* r : {"Error resolving 'x': Name or service not known", "Connection refused", "TLS error: certificate", "Operation timed out", "weird"}) {
