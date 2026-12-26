@@ -164,7 +164,7 @@ static int run_b3_03_tests() {
               "b3-03: cookies row with a question");
         CHECK(has(html, "<dt>Certificate for</dt><dd>CN=example.org</dd>") && has(html, "<dt>Valid until</dt><dd>3 March 2027</dd>"),
               "b3-03: technical details");
-        CHECK(!has(html, "Refused for all sites."), "b3-03: nothing refused");
+        CHECK(!has(html, "<span data-refused="), "b3-03: nothing refused");
 
         horeyeus::UserConfig cfg;
         cfg.bridge_token = "tok";

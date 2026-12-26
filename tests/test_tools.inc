@@ -70,7 +70,7 @@ static int tools_test_page_info() {
     CHECK(html.find("Trackers blocked") == std::string::npos, "page info: trackers are not called blocked");
     CHECK(html.find("<i>x</i>") == std::string::npos, "page info: an unknown permission value is not written into the page");
     CHECK(html.find("href=\"horeyeus://site-settings/?site=evil.example&quot;") != std::string::npos && html.find("Site settings</a>") != std::string::npos, "page info: site settings link");
-    CHECK(html.find("Delete data of this site") != std::string::npos && html.find("post('clear-site-data:'+JSON.stringify({host:") != std::string::npos, "page info: delete data button posts the host");
+    CHECK(html.find(">Delete data of this site</button>") != std::string::npos && html.find("post('clear-site-data:'+JSON.stringify({host:") != std::string::npos, "page info: delete data button posts the host");
     d.kind = page_facts::PageKind::Http;
     d.certificate = page_facts::Certificate();
     d.perms_json = "";
