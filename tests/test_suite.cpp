@@ -681,7 +681,7 @@ int main(int argc, char** argv) {
                           "The pirate logos are a plain transparent picture without a backing square");
                 CHECK(pirate != deluxe && pirate != eye && eye != classic, "Each logo draws something different");
                 for (const std::string* m : {&classic, &eye, &pirate, &deluxe})
-                    CHECK(m->find("aria-label=\"Prowseir eye mark\"") != std::string::npos && m->find("width=\"64\" height=\"64\"") != std::string::npos &&
+                    CHECK(m->find("aria-label=\"PEROW eye mark\"") != std::string::npos && m->find("width=\"64\" height=\"64\"") != std::string::npos &&
                               m->find("viewBox=\"0 0 128 128\"") != std::string::npos && m->find("class=\"hyu-mark\"") != std::string::npos,
                           "Every logo keeps the label, size and class that pages and tests rely on");
                 run("cfg_brand_logo:eye");
@@ -698,7 +698,7 @@ int main(int argc, char** argv) {
                       "The Settings header shows the chosen logo");
                 const std::string home = horeyeus::build_home_page_html(horeyeus::BookmarkManager(), c);
                 CHECK(home.find(horeyeus::build_horeyeus_mark_svg(32, "eye")) != std::string::npos &&
-                          home.find("aria-label=\"Prowseir home\">" + horeyeus::build_horeyeus_mark_svg(32, "eye")) != std::string::npos,
+                          home.find("aria-label=\"PEROW home\">" + horeyeus::build_horeyeus_mark_svg(32, "eye")) != std::string::npos,
                       "The start page header shows the chosen logo");
             }
             // Reopen last tabs: off by default, never Tor-wide, only safe addresses.
@@ -756,7 +756,7 @@ int main(int argc, char** argv) {
             CHECK(le_js.find("Try again") == std::string::npos, "Load error page has no retry link for javascript: URLs");
             const std::string le_missing = horeyeus::build_load_error_page_html(uc, "https://a.example/missing", "no such prowseir page");
             CHECK(le_missing.find("There is no such page") != std::string::npos && le_missing.find("Try again") == std::string::npos,
-                  "Missing Prowseir page shows its heading and no retry link");
+                  "Missing PEROW page shows its heading and no retry link");
             const std::string le_refused = horeyeus::build_load_error_page_html(uc, "https://a.example/", "Connection refused");
             CHECK(le_refused.find("The site refused the connection") != std::string::npos,
                   "Connection refused reason gives the refused-connection heading");
@@ -1564,7 +1564,7 @@ int main(int argc, char** argv) {
             const std::string onboarding = horeyeus::build_reskins_page_html(fresh, !fresh.beta.prompted);
             CHECK(onboarding.find("data-step=\"welcome\"") != std::string::npos && onboarding.find("data-step=\"done\"") != std::string::npos &&
                       onboarding.find("data-step=\"5\"") == std::string::npos && onboarding.find("class=\"dots\"") != std::string::npos &&
-                      onboarding.find("Welcome to Prowseir") != std::string::npos && onboarding.find("name=\"engine\"") != std::string::npos &&
+                      onboarding.find("Welcome to PEROW") != std::string::npos && onboarding.find("name=\"engine\"") != std::string::npos &&
                       onboarding.find("name=\"mode\"") != std::string::npos && onboarding.find("Start browsing") != std::string::npos &&
                       onboarding.find("data-skip") != std::string::npos,
                   "Fresh config renders the 8-step skippable setup walkthrough");
@@ -1575,7 +1575,7 @@ int main(int argc, char** argv) {
             horeyeus::UserConfig seen;
             seen.beta.prompted = true;
             const std::string reskins_page = horeyeus::build_reskins_page_html(seen, !seen.beta.prompted);
-            CHECK(reskins_page.find("data-step=\"1\"") == std::string::npos && reskins_page.find("Welcome to Prowseir") == std::string::npos &&
+            CHECK(reskins_page.find("data-step=\"1\"") == std::string::npos && reskins_page.find("Welcome to PEROW") == std::string::npos &&
                       reskins_page.find("id=\"rk\"") != std::string::npos,
                   "An already-prompted config shows the Reskins page, never the onboarding");
         }
@@ -1858,9 +1858,9 @@ int main(int argc, char** argv) {
     {
         std::tm t{};
         t.tm_year = 126; t.tm_mon = 11; t.tm_mday = 5; t.tm_hour = 9; t.tm_min = 7; t.tm_sec = 3;
-        CHECK(horeyeus::port::screenshot_file_name("https://Sub.Example.com:8443/a/b?q=1", t) == "Prowseir-sub.example.com-20261205-090703.png",
+        CHECK(horeyeus::port::screenshot_file_name("https://Sub.Example.com:8443/a/b?q=1", t) == "PEROW-sub.example.com-20261205-090703.png",
               "screenshot name: lower-case host, no port or path, local time stamp");
-        CHECK(horeyeus::port::screenshot_file_name("horeyeus://home/", t) == "Prowseir-page-20261205-090703.png", "screenshot name: internal page falls back to \"page\"");
+        CHECK(horeyeus::port::screenshot_file_name("horeyeus://home/", t) == "PEROW-page-20261205-090703.png", "screenshot name: internal page falls back to \"page\"");
         CHECK(horeyeus::port::screenshot_file_name("https://[::1]/x", t).find('[') == std::string::npos &&
               horeyeus::port::screenshot_file_name("https://[::1]/x", t).find(':') == std::string::npos, "screenshot name: no brackets or colons");
         const std::string odd = horeyeus::port::screenshot_file_name("https://a..b/../../x", t);
@@ -2391,7 +2391,7 @@ int main(int argc, char** argv) {
         bm.init(tmp_bm);
         CHECK(bm.add_or_update_page("https://duckduckgo.com", "DuckDuckGo"), "Should add bookmark");
         CHECK(bm.is_bookmarked("https://duckduckgo.com"), "Should report page bookmarked");
-        CHECK(bm.export_all_text().find("Prowseir") != std::string::npos, "Export should include Prowseir header");
+        CHECK(bm.export_all_text().find("PEROW") != std::string::npos, "Export should include PEROW header");
 
         horeyeus::BookmarkManager bm2;
         bm2.init(tmp_bm);
@@ -2411,7 +2411,7 @@ int main(int argc, char** argv) {
         horeyeus::UserConfig cfg;
         std::string home = horeyeus::build_home_page_html(bm, cfg);
         std::string bms = horeyeus::build_bookmarks_page_html(bm, cfg);
-        CHECK(home.find("Prowseir") != std::string::npos, "Home page should display Prowseir");
+        CHECK(home.find("PEROW") != std::string::npos, "Home page should display PEROW");
         CHECK(home.find("by roman a. s. arco") != std::string::npos, "Home page should preserve author arch mark");
         CHECK(home.find("Clearview Atlas") == std::string::npos &&
               home.find("horeyeus://test/") == std::string::npos &&
@@ -2709,9 +2709,9 @@ int main(int argc, char** argv) {
         CHECK(!horeyeus::load_account_session(acc_dir).is_signed_in(),
               "clear_account_session should remove persisted session");
 
-        // 3. Built-in Extra Pages & Prowseir mark
+        // 3. Built-in Extra Pages & PEROW mark
         const std::string mark_svg = horeyeus::build_horeyeus_mark_svg(64);
-        CHECK(mark_svg.find("aria-label=\"Prowseir eye mark\"") != std::string::npos &&
+        CHECK(mark_svg.find("aria-label=\"PEROW eye mark\"") != std::string::npos &&
                   mark_svg.find("width=\"64\" height=\"64\"") != std::string::npos &&
                   mark_svg.find("<svg") != std::string::npos,
               "build_horeyeus_mark_svg should emit an accessible, correctly sized SVG mark");
@@ -3123,7 +3123,7 @@ int main(int argc, char** argv) {
     if (run_f04_tests() != 0) return 1;
     if (run_f05_tests() != 0) return 1;
 
-    std::cout << "[PASS] All " << g_passed << " Horeyeus Base (No-AI) tests passed!\n";
+    std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
     return 0;
 }
 
@@ -4734,7 +4734,7 @@ static int run_ai_browse_notes_tests() {
               merged.find("boards")->items[1].find("elements")->items[0].get_string("id") == ai_id,
           "user edits and the companion's board both survive a page save");
     // a page that has the AI board with a user-moved card and a user-added card
-    const std::string page2 = R"({"activeBoardId":"u1","boards":[{"id":"u1","name":"Mine","elements":[],"links":[]},{"id":"brd-prowseir-ai","name":"Prowseir AI research","elements":[{"id":")" + ai_id + R"(","type":"note","title":"HACKED"},{"id":"mine1","type":"note","title":"user card"}],"links":[]}]})";
+    const std::string page2 = R"({"activeBoardId":"u1","boards":[{"id":"u1","name":"Mine","elements":[],"links":[]},{"id":"brd-prowseir-ai","name":"PEROW AI research","elements":[{"id":")" + ai_id + R"(","type":"note","title":"HACKED"},{"id":"mine1","type":"note","title":"user card"}],"links":[]}]})";
     CHECK(ai::save_notes_store_keep_ai(page2, store), "second merged save");
     pk::Json m2;
     pk::json_parse(horeyeus::load_notes_store_json(store), m2);

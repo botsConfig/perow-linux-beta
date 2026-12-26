@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir built-in Extensions & Themes market (horeyeus://market/) and Forum (horeyeus://forum/)
+// PEROW built-in Extensions & Themes market (horeyeus://market/) and Forum (horeyeus://forum/)
 // (by roman a. s. arco). Rendered locally in the browser's own theme; all data goes through the
 // browser's native connection (community_api.hpp) via same-origin /__api/ requests. Server data is
 // only ever inserted as text (textContent), never as HTML.
@@ -70,9 +70,9 @@ inline std::string community_api_js(const UserConfig& cfg) {
 inline std::string build_market_page_html(const UserConfig& cfg) {
     const bool light = cfg.palette().is_light;
     std::ostringstream o;
-    o << community_page_head(cfg, "Extensions &amp; Themes // Prowseir")
+    o << community_page_head(cfg, "Extensions &amp; Themes // PEROW")
       << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/exploring", light, 112, 91)
-      << "<div><div class=\"eyebrow\">Prowseir // by roman a. s. arco</div><h1>Extensions &amp; Themes</h1>"
+      << "<div><div class=\"eyebrow\">PEROW // by roman a. s. arco</div><h1>Extensions &amp; Themes</h1>"
       << "<div class=\"muted\">Built into the browser. Every extension's full source is shown before you install it.</div></div></div>"
       << "<div class=\"acts\"><a class=\"btn\" href=\"horeyeus://settings/?tab=extensions\">Installed extensions</a>"
       << "<a class=\"btn\" href=\"horeyeus://settings/?tab=themes\">Themes &amp; corners</a><a class=\"btn\" href=\"horeyeus://forum/\">Forum</a></div></header>"
@@ -137,9 +137,9 @@ load();
 inline std::string build_forum_page_html(const UserConfig& cfg, const AccountSession& acc) {
     const bool light = cfg.palette().is_light;
     std::ostringstream o;
-    o << community_page_head(cfg, "Forum // Prowseir")
+    o << community_page_head(cfg, "Forum // PEROW")
       << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/chatting", light, 112, 91)
-      << "<div><div class=\"eyebrow\">Prowseir // by roman a. s. arco</div><h1>Forum</h1>"
+      << "<div><div class=\"eyebrow\">PEROW // by roman a. s. arco</div><h1>Forum</h1>"
       << "<div class=\"muted\">Built into the browser. Replies from members with more karma are shown higher.</div></div></div>"
       << "<div class=\"acts\"><a class=\"btn\" href=\"horeyeus://market/\">Extensions &amp; Themes</a>"
       << "<a class=\"btn\" href=\"horeyeus://settings/?tab=account\">" << (acc.is_signed_in() ? ("@" + community_escape(acc.username)) : std::string("Sign in")) << "</a></div></header>";

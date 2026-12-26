@@ -1,4 +1,4 @@
--- Code legend for the Prowseir desktop browser (by roman a. s. arco).
+-- Code legend for the PEROW desktop browser (by roman a. s. arco).
 -- Says what every file, section, function and type is for, and where it is now.
 -- Descriptions are in Descriptions/*.hs; line numbers are read from the source on every run.
 -- Build with `make legend`, then run build/legend (see `usage` below).

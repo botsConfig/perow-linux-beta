@@ -686,7 +686,7 @@ private:
     bool fs_restore_notebook_ = false;
 
     // ==================== PASSKEYS AND PASSWORD VAULT ====================
-    // Prowseir Passkeys ("horeyeusPasskey" handler + top-frame shim); see passkeys_gtk.hpp.
+    // PEROW Passkeys ("horeyeusPasskey" handler + top-frame shim); see passkeys_gtk.hpp.
     std::unique_ptr<passkeys::GtkPasskeyBridge> passkeys_;
     // Password vault (vault.hpp); vault_ refers to vault_crypto_, so keep this order.
     std::unique_ptr<passkeys::OpenSslCryptoBackend> vault_crypto_;

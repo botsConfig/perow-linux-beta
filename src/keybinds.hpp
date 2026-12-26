@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir rebindable keyboard shortcuts (by roman a. s. arco).
+// PEROW rebindable keyboard shortcuts (by roman a. s. arco).
 // Every browser action has default shortcuts; the user can add more (several per action) or remove
 // them in Settings -> Shortcuts. Overrides live in <data_root>/keybinds.ini as "action=combo|combo".
 // A combo is canonical "ctrl+alt+shift+super+<key>" with GDK key names in lower case ("ctrl+t",
@@ -40,7 +40,7 @@ inline const std::vector<Action>& actions() {
         // [keys] B42: closes the window through the same confirmation as the window close button
         {"close_window", "Close window", {"ctrl+shift+w"}},
         // [fix5] 3: quit through the window close button path (the "Close N tabs?" question and the exit clean-up)
-        {"quit_app", "Quit Prowseir", {"ctrl+q"}},
+        {"quit_app", "Quit PEROW", {"ctrl+q"}},
         {"next_tab", "Next tab", {"ctrl+tab", "ctrl+page_down"}},
         {"prev_tab", "Previous tab", {"ctrl+shift+tab", "ctrl+page_up"}},
         {"move_tab_right", "Move tab right", {"ctrl+shift+page_down"}},
@@ -74,7 +74,7 @@ inline const std::vector<Action>& actions() {
         {"settings", "Settings", {"ctrl+comma"}},
         {"menu", "Open menu", {"alt+m"}},
         {"split", "Split screen", {"ctrl+backslash"}},
-        {"ai_panel", "Open Prowseir AI", {"ctrl+shift+space"}},
+        {"ai_panel", "Open PEROW AI", {"ctrl+shift+space"}},
         {"zoom_in", "Zoom in", {"ctrl+plus", "ctrl+equal"}},
         {"zoom_out", "Zoom out", {"ctrl+minus"}},
         {"zoom_reset", "Reset zoom", {"ctrl+0"}},
@@ -400,7 +400,7 @@ inline const std::vector<std::string>& preset_names() {
 // Replaces the user's shortcuts with a preset. "default" is the same as Keymap::reset_all(). "firefox" starts from the defaults and
 // moves the combos Firefox users know onto the matching actions: Ctrl+Shift+P (private window; here a new isolated tab), Ctrl+K
 // (focus the address/search bar), Ctrl+Shift+Y (downloads), Ctrl+Shift+Q (quit). A combo taken over this way leaves its old action
-// (Ctrl+Shift+P was "Pin tab", which moves to Alt+P; Ctrl+K was Quick find, which keeps Ctrl+Shift+A). Only actions that exist are bound; Prowseir has
+// (Ctrl+Shift+P was "Pin tab", which moves to Alt+P; Ctrl+K was Quick find, which keeps Ctrl+Shift+A). Only actions that exist are bound; PEROW has
 // no bookmarks sidebar action, so Firefox's Ctrl+B is not bound. An unknown name returns false and changes nothing.
 inline bool apply_preset(Keymap& keys, const std::string& name) {
     if (name == "default") { keys.reset_all(); return true; }

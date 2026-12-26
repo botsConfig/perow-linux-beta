@@ -179,7 +179,7 @@ static int run_pkg2_tests() {
     // ---- B3 history wording, B18/A21 toggles, B16 links, B4 search, A9 rows ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
-        CHECK(pkg2_has(html, "Pages you visit are forgotten when you close Prowseir.") && !pkg2_has(html, "Browsing history is saved on this device"),
+        CHECK(pkg2_has(html, "Pages you visit are forgotten when you close PEROW.") && !pkg2_has(html, "Browsing history is saved on this device"),
               "B3: the history text says what happens");
         CHECK(!pkg2_has(html, "this session&rsquo;s history") && !pkg2_has(html, "this session's history"), "B3: the old session-history text is gone");
         CHECK(pkg2_has(html, "Ask before closing a window with several tabs") && pkg2_has(html, "data-post=\"cfg_confirm_close\" checked"),
@@ -217,7 +217,7 @@ static int run_pkg2_tests() {
     // ---- B6 restore checkbox and B19 shortcuts in onboarding ----
     {
         const std::string html = horeyeus::build_onboarding_page_html(cfg);
-        CHECK(pkg2_has(html, "Reopen my tabs when Prowseir starts") && pkg2_has(html, "name=\"restore\"") && pkg2_has(html, "cfg_restore_tabs:"),
+        CHECK(pkg2_has(html, "Reopen my tabs when PEROW starts") && pkg2_has(html, "name=\"restore\"") && pkg2_has(html, "cfg_restore_tabs:"),
               "B6: onboarding has the restore checkbox bound to restore_tabs");
         CHECK(!pkg2_has(html, "name=\"restore\" value=\"1\" checked") && pkg2_has(html, "START_RESTORE=false"), "B6: the box is unticked by default");
         horeyeus::UserConfig on = cfg;
@@ -253,7 +253,7 @@ static int run_pkg2_tests() {
         for (const char* lang : {"fr", "de", "ru", "es", "zh"}) {
             const std::string js = horeyeus::ui_i18n_data::join(horeyeus::ui_i18n_data::dict_parts(lang));
             CHECK(pkg2_has(js, "\"Browsing history is saved on this device (up to 5000 pages). Clear it any time from History.\":\"") &&
-                      pkg2_has(js, "\"Reopen my tabs when Prowseir starts\":\"") && pkg2_has(js, "\"See all shortcuts\":\"") &&
+                      pkg2_has(js, "\"Reopen my tabs when PEROW starts\":\"") && pkg2_has(js, "\"See all shortcuts\":\"") &&
                       pkg2_has(js, "\"Search keywords\":\"") && pkg2_has(js, "\"Undo\":\""),
                   std::string("i18n: the new texts are translated into ") + lang);
         }
@@ -336,8 +336,8 @@ static int run_pkg2_round2_tests() {
     // ---- B32: Run setup again ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
-        CHECK(pkg2_has(html, "href=\"horeyeus://onboarding/\">Set up Prowseir</a>"), "B32: General has a Set up Prowseir link to horeyeus://onboarding/");
-        CHECK(pkg2_has(horeyeus::build_onboarding_page_html(cfg), "Welcome to Prowseir"), "B32: the page behind it is the onboarding page");
+        CHECK(pkg2_has(html, "href=\"horeyeus://onboarding/\">Set up PEROW</a>"), "B32: General has a Set up PEROW link to horeyeus://onboarding/");
+        CHECK(pkg2_has(horeyeus::build_onboarding_page_html(cfg), "Welcome to PEROW"), "B32: the page behind it is the onboarding page");
     }
 
     // ---- B66: default zoom as a select of percentages ----
@@ -472,7 +472,7 @@ static int run_pkg2_round2_tests() {
         c.import_config_text("filter_list_path=not/absolute\nadblock_enabled=1\n");
         CHECK(c.adblock_enabled && c.filter_list_path.empty(), "A40: a bad path in the file is dropped");
         const std::string html = horeyeus::build_settings_page_html(a, em, "privacy", &pm);
-        CHECK(pkg2_has(html, "Block ads and trackers with a filter list") && pkg2_has(html, "Prowseir never downloads a list by itself.") &&
+        CHECK(pkg2_has(html, "Block ads and trackers with a filter list") && pkg2_has(html, "PEROW never downloads a list by itself.") &&
                   pkg2_has(html, "data-post=\"cfg_adblock\" checked") && pkg2_has(html, "id=\"cfg-filter-list\"") && pkg2_has(html, "post('cfg_filter_list:'"),
               "A40: the toggle, the path field and the note are in Privacy");
         UserConfig gone = a;
@@ -680,7 +680,7 @@ static int run_pkg2_round2_tests() {
         const std::vector<std::string> found = {"Google Chrome", "Firefox", "Firefox", "<b>Evil</b>"};
         const std::string html = horeyeus::build_onboarding_page_html(cfg, &found);
         CHECK(pkg2_has(html, "data-step=\"import\"") && pkg2_has(html, "Bring your bookmarks and history from Google Chrome") && pkg2_has(html, "Bring your bookmarks and history from Firefox") &&
-                  pkg2_has(html, "href=\"horeyeus://import/?from=setup\"") && pkg2_has(html, "Prowseir found Google Chrome, Firefox and &lt;b&gt;Evil&lt;/b&gt; on this computer."),
+                  pkg2_has(html, "href=\"horeyeus://import/?from=setup\"") && pkg2_has(html, "PEROW found Google Chrome, Firefox and &lt;b&gt;Evil&lt;/b&gt; on this computer."),
               "B59: an import step names each browser found, once, escaped");
         size_t dots = 0, pos = html.find("<ol class=\"dots\"");
         const size_t dots_end = html.find("</ol>", pos);
@@ -918,7 +918,7 @@ static int run_pkg2_round2_tests() {
     // ---- B98: default browser ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
-        CHECK(pkg2_has(html, "Make Prowseir the default browser") && pkg2_has(html, "onclick=\"setDefaultBrowser()\">Make default</button>") && pkg2_has(html, "const DEFAULT_BROWSER_MSG='set-default-browser'") &&
+        CHECK(pkg2_has(html, "Make PEROW the default browser") && pkg2_has(html, "onclick=\"setDefaultBrowser()\">Make default</button>") && pkg2_has(html, "const DEFAULT_BROWSER_MSG='set-default-browser'") &&
                   pkg2_has(html, "post(DEFAULT_BROWSER_MSG)"),
               "B98: the settings row posts set-default-browser");
         CHECK(!pkg2_has(html, "post('set-default-browser"), "B98: the dashed name is built in the script (the whitelist scan reads only [a-z_])");

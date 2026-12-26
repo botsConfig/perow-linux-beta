@@ -1,4 +1,4 @@
-// Tests for several pages at start-up (startup_pages.hpp, the config key startup_pages and the card "When Prowseir
+// Tests for several pages at start-up (startup_pages.hpp, the config key startup_pages and the card "When PEROW
 // starts"). Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/page_actions.hpp"
 #include "../src/page_messages.hpp"
@@ -17,7 +17,7 @@ static int run_b2_01_tests() {
     CHECK(sp::clean("example.org") == "https://example.org", "b2-01: no scheme gets https");
     CHECK(sp::clean(" https://a.example/x ") == "https://a.example/x", "b2-01: outer spaces are cut");
     CHECK(sp::clean("http://a.example/") == "http://a.example/", "b2-01: http is kept");
-    CHECK(sp::clean("horeyeus://notes/") == "horeyeus://notes/", "b2-01: a Prowseir page");
+    CHECK(sp::clean("horeyeus://notes/") == "horeyeus://notes/", "b2-01: a PEROW page");
     for (const std::string& bad : {std::string(), std::string("https://user:pw@a.example/"), std::string("horeyeus://user:pw@notes/"),
                                    std::string("javascript:alert(1)"), std::string("file:///etc/hosts"), std::string("https://a b.example/"),
                                    std::string("a.example/one two"), std::string("about:blank"), std::string("goudp://room"), std::string("words"),
@@ -52,7 +52,7 @@ static int run_b2_01_tests() {
                                                {"https://a.example/", false, false},  {"https://u:p@b.example/", false, false},
                                                {"about:blank", false, false},         {"horeyeus://act/?t=x", false, false}};
         const sp::FromTabs got = sp::from_open_tabs(tabs, false);
-        CHECK(got.urls == (List{"https://a.example/", "horeyeus://notes/"}) && got.candidates == 2, "b2-01: web and Prowseir pages in tab order");
+        CHECK(got.urls == (List{"https://a.example/", "horeyeus://notes/"}) && got.candidates == 2, "b2-01: web and PEROW pages in tab order");
         const sp::FromTabs tor = sp::from_open_tabs(tabs, true);
         CHECK(tor.urls.empty() && tor.candidates == 0, "b2-01: nothing while whole-browser Tor is on");
         std::vector<sp::OpenTab> many;
@@ -121,7 +121,7 @@ static int run_b2_01_tests() {
         const std::string none = sp::card_html(cfg, "<h2>H</h2>", row, toggle, true);
         CHECK(b2_01_has(none, "id=\"startup\"") && b2_01_has(none, "<h2>H</h2>[Reopen tabs from last time]{cfg_restore_tabs off}"),
               "b2-01: the reopen row is in the card");
-        CHECK(b2_01_has(none, "id=\"su-empty\" style=\"margin:0 0 8px\">Prowseir starts with your home page.") &&
+        CHECK(b2_01_has(none, "id=\"su-empty\" style=\"margin:0 0 8px\">PEROW starts with your home page.") &&
                   b2_01_has(none, "id=\"su-when\" hidden>") && !b2_01_has(none, "id=\"su-add\" disabled"),
               "b2-01: the empty list");
         cfg.restore_tabs = true;

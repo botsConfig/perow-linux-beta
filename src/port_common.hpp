@@ -451,7 +451,7 @@ inline std::string run_update_check(const std::string& manifest_url) {
     out = trimmed(out);
     if (out.size() > 1024) out.resize(1024);
     if (!out.empty()) return out;
-    return code == 0 ? "Prowseir is up to date." : "The update check failed.";
+    return code == 0 ? "PEROW is up to date." : "The update check failed.";
 }
 
 inline std::string export_bookmarks_file(const BookmarkManager& bm) {
@@ -500,7 +500,7 @@ inline std::filesystem::path unique_download_path(const std::filesystem::path& d
     return dest;
 }
 
-// File name of a page screenshot: Prowseir-<host>-YYYYMMDD-HHMMSS.png. The host is cut down to [a-z0-9.-] so
+// File name of a page screenshot: PEROW-<host>-YYYYMMDD-HHMMSS.png. The host is cut down to [a-z0-9.-] so
 // nothing odd (slashes, brackets, "..") can reach the file system; pages without a web host become "page".
 inline std::string screenshot_file_name(const std::string& page_url, const std::tm& when) {
     std::string host;
@@ -515,7 +515,7 @@ inline std::string screenshot_file_name(const std::string& page_url, const std::
     if (host.empty()) host = "page";
     char stamp[32] = "00000000-000000";
     std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &when);
-    return "Prowseir-" + host + "-" + stamp + ".png";
+    return "PEROW-" + host + "-" + stamp + ".png";
 }
 
 // Pages that show secrets or private data must never be written to a picture file.

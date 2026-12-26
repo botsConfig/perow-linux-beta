@@ -13,7 +13,7 @@
 // Passwords: only the Linux Chromium path can decrypt in place (OpenSSL AES-128-CBC with the key from the
 // login keyring, or the fixed "peanuts" key for v10 blobs). Everywhere else, and for every Firefox profile,
 // passwords come in through the browser's exported passwords CSV (import_passwords_csv). Imported passwords
-// are written into the encrypted Prowseir vault, which only exists on Linux, so password import is a no-op
+// are written into the encrypted PEROW vault, which only exists on Linux, so password import is a no-op
 // on macOS and Windows.
 
 #include "bookmarks.hpp"
@@ -1014,7 +1014,7 @@ inline ImportResult apply_import(const SourceProfile& profile, bool want_bookmar
     if (want_passwords) {
 #if defined(__linux__)
         if (!vault || !vault->unlocked()) {
-            res.note = "Passwords were not imported: unlock your Prowseir vault first, then import again.";
+            res.note = "Passwords were not imported: unlock your PEROW vault first, then import again.";
         } else if (profile.family == Family::Chromium && !sq.ok()) {
             res.note = "Passwords were not imported: the system SQLite library is not available. "
                        "Export a passwords CSV from the other browser and import that below.";
@@ -1060,7 +1060,7 @@ inline ImportResult apply_import(const SourceProfile& profile, bool want_bookmar
 inline ImportResult apply_passwords_csv(const std::string& csv, Vault* vault) {
     ImportResult res;
     if (!vault || !vault->unlocked()) {
-        res.error = "Unlock your Prowseir vault first, then import the CSV.";
+        res.error = "Unlock your PEROW vault first, then import the CSV.";
         return res;
     }
     std::vector<ImportedLogin> logins = parse_passwords_csv(csv);

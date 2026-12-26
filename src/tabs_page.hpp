@@ -19,7 +19,7 @@
 namespace horeyeus::tabs_page {
 
 // ==================== ROWS ====================
-enum class Kind { Web, Page, Isolated, Tor, Driftline };  // Page = one of Prowseir's own pages
+enum class Kind { Web, Page, Isolated, Tor, Driftline };  // Page = one of PEROW's own pages
 
 struct TabRow {
     uint64_t id = 0;
@@ -53,15 +53,15 @@ inline const char* private_title(Kind k) {
     return k == Kind::Tor ? "Tor tab" : k == Kind::Driftline ? "Driftline tab" : "Isolated tab";
 }
 
-// The name of one of Prowseir's own pages.
+// The name of one of PEROW's own pages.
 inline std::string page_name(const std::string& url) {
     static const std::map<std::string, std::string> kNames = {
-        {"", "Start page"},           {"home", "Start page"},           {"about", "About Prowseir"},
-        {"account", "Account"},       {"ai", "Prowseir AI"},            {"bookmarks", "Bookmarks"},
+        {"", "Start page"},           {"home", "Start page"},           {"about", "About PEROW"},
+        {"account", "Account"},       {"ai", "PEROW AI"},            {"bookmarks", "Bookmarks"},
         {"clear-data", "Clear browsing data"},                          {"cookies", "Cookies"},
         {"downloads", "Downloads"},   {"extensions", "Extensions"},     {"forum", "Forum"},
         {"history", "History"},       {"import", "Import data"},        {"market", "Market"},
-        {"notes", "Notes"},           {"onboarding", "Set up Prowseir"}, {"page-info", "Page info"},
+        {"notes", "Notes"},           {"onboarding", "Set up PEROW"}, {"page-info", "Page info"},
         {"passkeys", "Passkeys"},     {"passwords", "Passwords"},       {"privacy-report", "Privacy report"},
         {"qr", "QR code"},            {"reading", "Reading list"},      {"recently-closed", "Recently closed"},
         {"reskins", "Reskins"},       {"sessions", "Saved sessions"},   {"settings", "Settings"},
@@ -69,10 +69,10 @@ inline std::string page_name(const std::string& url) {
         {"source", "View source"},    {"tabs", "All open tabs"},        {"tor-blocked", "Tor is not ready"}};
     const std::string rest = url.rfind("horeyeus://", 0) == 0 ? url.substr(11) : url;
     const auto it = kNames.find(rest.substr(0, rest.find_first_of("/?#")));
-    return it == kNames.end() ? "Prowseir page" : it->second;
+    return it == kNames.end() ? "PEROW page" : it->second;
 }
 
-// Only addresses that mean something outside this window: not private, not Prowseir's own, not an empty page.
+// Only addresses that mean something outside this window: not private, not PEROW's own, not an empty page.
 inline bool can_copy(const TabRow& row) {
     return row.kind == Kind::Web && !row.url.empty() && row.url.rfind("about:", 0) != 0 && row.url.rfind("horeyeus://", 0) != 0;
 }

@@ -792,8 +792,8 @@ static int run_logic_c_tests() {
             CHECK(ul::recovery_to_offer(rec, {"https://a.org/", "https://b.org/"}).empty(), "life: nothing to offer when everything is open");
             CHECK(ul::recovery_to_offer({}, {}).empty(), "life: nothing recovered, nothing offered");
         }
-        CHECK(ul::recovery_offer_text(1) == "Prowseir closed unexpectedly. Restore your tab?", "life: offer text, one tab");
-        CHECK(ul::recovery_offer_text(5) == "Prowseir closed unexpectedly. Restore your 5 tabs?", "life: offer text, several tabs");
+        CHECK(ul::recovery_offer_text(1) == "PEROW closed unexpectedly. Restore your tab?", "life: offer text, one tab");
+        CHECK(ul::recovery_offer_text(5) == "PEROW closed unexpectedly. Restore your 5 tabs?", "life: offer text, several tabs");
 
         // A43: link clicks
         using LO = ul::LinkOpen;

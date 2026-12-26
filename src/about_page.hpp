@@ -123,7 +123,7 @@ inline Rows settings(const AboutInfo& i) {
 
 // What "Copy details" copies: the two groups as plain text, one detail per line.
 inline std::string report_text(const AboutInfo& info) {
-    std::string out = "Prowseir " + info.version + "\n";
+    std::string out = "PEROW " + info.version + "\n";
     if (!info.release.empty()) out += "Beta release: " + info.release + "\n";
     for (const auto& [label, value] : about_detail::details(info)) out += label + ": " + value + "\n";
     out += "\nSettings\n";
@@ -140,7 +140,7 @@ inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg)
             "the selected text.</label><textarea id=\"ab-text\" readonly rows=\"16\" style=\"margin-top:8px\">"
          << d::esc(report_text(info)) << "</textarea></section>"
          << "<section class=\"card\"><div class=\"brand\">" << build_horeyeus_mark_svg(72, cfg.brand_logo)
-         << "<div><h2 class=\"ab-v\">Prowseir " << d::esc(info.version)
+         << "<div><h2 class=\"ab-v\">PEROW " << d::esc(info.version)
          << "</h2>"
          << (info.release.empty() ? std::string() : "<p class=\"muted\">" + d::esc(whats_new::release_line(info.release, info.release_date)) + "</p>")
          << "<p class=\"muted\">Free native browser by roman a. s. arco</p></div></div>"
@@ -180,7 +180,7 @@ inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg)
         "if(was&&was.focus)was.focus();if(ok)abDone();else abManual();}"
         "function abCopy(){const t=document.getElementById('ab-text').value;"
         "try{navigator.clipboard.writeText(t).then(abDone,function(){abFallback(t);});}catch(_){abFallback(t);}}";
-    return d::page("About Prowseir", "Version, system details and help", actions, body.str(), script + whats_new::about_script(cfg), "About", &cfg);
+    return d::page("About PEROW", "Version, system details and help", actions, body.str(), script + whats_new::about_script(cfg), "About", &cfg);
 }
 
 }  // namespace horeyeus

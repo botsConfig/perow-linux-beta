@@ -1114,7 +1114,7 @@ bool cookie_domain_under(const std::string& key, const std::string& site) {
                            key[key.size() - site.size() - 1] == '.');
 }
 
-// Settings -> Privacy "Clear cookies when Prowseir closes": deletes every cookie of the shared profile except those of the
+// Settings -> Privacy "Clear cookies when PEROW closes": deletes every cookie of the shared profile except those of the
 // kept sites (UserConfig::keeps_cookies_for), waiting at most 2 seconds for the cookie manager. A saved-session copy of the
 // cookie file (Save site data) is replaced by the cleaned live file, or removed when the wait ran out.
 void clear_cookies_at_exit(WebKitCookieManager* cm, const UserConfig& cfg, const std::string& live_dir, const std::string& saved_dir) {
@@ -2599,7 +2599,7 @@ void BrowserApp::rebuild_user_scripts() {
     webkit_user_content_manager_add_script(manager, boot);
     webkit_user_script_unref(boot);
 
-    // Prowseir Passkeys shim: top frame only, document start, carries the per-session token.
+    // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
     if (passkeys_ && !passkeys_->shim_script().empty()) {
         WebKitUserScript* pk = webkit_user_script_new(
             passkeys_->shim_script().c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
@@ -3090,7 +3090,7 @@ static void desktop_notify(const NoticeText& text, std::function<void()> on_clic
         g_variant_builder_add(hints, "{sv}", "desktop-entry", g_variant_new_string("horeyeus-base"));
         GVariant* hints_v = g_variant_builder_end(hints);
         g_variant_builder_unref(hints);
-        GVariant* args = g_variant_new("(susss@as@a{sv}i)", "Prowseir", 0u, "horeyeus-base", c->text.summary.c_str(), c->text.body.c_str(),
+        GVariant* args = g_variant_new("(susss@as@a{sv}i)", "PEROW", 0u, "horeyeus-base", c->text.summary.c_str(), c->text.body.c_str(),
                                        g_variant_new_strv(action_strv.data(), static_cast<gssize>(action_strv.size() - 1)), hints_v, -1);
         auto* keep = c.release();
         g_dbus_connection_call(conn, "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
@@ -3347,13 +3347,13 @@ void BrowserApp::check_for_updates_now() {
         show_status_toast("Check for updates on https://horeyeus.com (launcher binary not colocated).", 6000);
         return;
     }
-    show_status_toast("Checking & downloading Prowseir updates...", 3000);
+    show_status_toast("Checking & downloading PEROW updates...", 3000);
 #if !defined(_WIN32)
     auto alive = app_alive_flag();
     std::string lpath = launcher.string();
     std::string murl = config_.update_manifest_url;
     std::thread([this, alive, lpath, murl]() {
-        std::string out_msg = "Prowseir is up to date.";
+        std::string out_msg = "PEROW is up to date.";
         int pipefd[2]{-1, -1};
         if (::pipe(pipefd) == 0) {
             pid_t pid = ::fork();
@@ -3663,7 +3663,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Extensions", "", "layout-grid"), false, [this]() { open_tab("horeyeus://extensions/", true); });
     add(menu_entry("Extensions and themes market"), false, [this]() { open_tab("horeyeus://market/", true); });
     add(menu_entry("Forum"), false, [this]() { open_tab("horeyeus://forum/", true); });
-    add(menu_entry("Prowseir AI", key("ai_panel"), "sparkles"), false, [this]() { open_ai_panel(); });
+    add(menu_entry("PEROW AI", key("ai_panel"), "sparkles"), false, [this]() { open_ai_panel(); });
     add(menu_entry("Passkeys", "", "key"), false, [this]() { open_tab("horeyeus://passkeys/", true); });
     if (config_.password_manager_enabled)
         add(menu_entry("Passwords", "", "lock"), false, [this]() { open_tab("horeyeus://passwords/", true); });
@@ -3704,7 +3704,7 @@ void BrowserApp::rebuild_three_dots_menu() {
 
     cat("Settings and help");
     add(menu_entry("All settings", key("settings"), "sliders"), false, [this]() { open_settings("general"); });
-    add(menu_entry("Set up Prowseir", "", "sliders"), false, [this]() { open_tab("horeyeus://onboarding/", true); });
+    add(menu_entry("Set up PEROW", "", "sliders"), false, [this]() { open_tab("horeyeus://onboarding/", true); });
     add(menu_entry("View or edit config"), false, [this]() { open_settings("advanced"); });
     add(menu_entry("Extensions (.pext)"), false, [this]() { open_settings("extensions"); });
     add(menu_entry("Check for updates", "", "rotate-cw"), false, [this]() { check_for_updates_now(); });
@@ -3732,7 +3732,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Documentation", "", "circle-help"), false, [this]() { open_tab("https://horeyeus.com/#docs", true); });
     add(menu_entry("Contact and support"), false, [this]() { open_tab("https://horeyeus.com/contact.html", true); });
     add(menu_entry("Developer tools", key("devtools"), "terminal"), false, [this]() { execute_command("devtools"); });
-    add(menu_entry(std::string("About Prowseir ") + updater::kHorEyeUsVersion), false, [this]() {
+    add(menu_entry(std::string("About PEROW ") + updater::kHorEyeUsVersion), false, [this]() {
         for (const auto& t : tabs_) {
             if (t->uri.rfind("horeyeus://about", 0) == 0) { select_tab(t.get()); return; }
         }
@@ -4107,7 +4107,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
 void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
     GtkWidget* dlg = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(dlg, "ext-dialog");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), "INSTALL Prowseir EXTENSION");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), "INSTALL PEROW EXTENSION");
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(dlg), 520, 260);
     gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(window_));
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
@@ -4121,7 +4121,7 @@ void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), make_wrapped_lbl(hdr, "panel-title", 58), 0, 1, 0);
 
     std::string desc = incoming.description.empty()
-        ? "Use this extension GLOBALLY across all websites, or only on specific website(s)?\n(Auto-imported into Prowseir next session.)"
+        ? "Use this extension GLOBALLY across all websites, or only on specific website(s)?\n(Auto-imported into PEROW next session.)"
         : incoming.description + "\n\nUse GLOBALLY across all websites, or only on specific website(s)? (Auto-imported next session.)";
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), make_wrapped_lbl(desc, "panel-summary", 60), 0, 1, 0);
 
@@ -4784,7 +4784,7 @@ void BrowserApp::build_window() {
     window_ = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_decorated(reinterpret_cast<GtkWindow*>(window_), 0);  // no system title bar; the thin win-row below replaces it
     gtk_widget_set_name(window_, "horeyeus-window");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_), "Prowseir");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_), "PEROW");
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(window_), 1360, 860);
     win_restore(window_);  // the size, place and maximized state of the last run
     // Remember them again after every change (debounced); the fullscreen flag keeps a fullscreen size out of the file.
@@ -5140,7 +5140,7 @@ void BrowserApp::build_window() {
     passwords_btn_ = make_plain("key", "Password manager",
                                 reinterpret_cast<GCallback>(on_passwords_btn_clicked), this);
 
-    ai_btn_ = make_plain("sparkles", "Prowseir AI", reinterpret_cast<GCallback>(on_ai_btn_clicked), this);
+    ai_btn_ = make_plain("sparkles", "PEROW AI", reinterpret_cast<GCallback>(on_ai_btn_clicked), this);
 
     privacy_btn_ = make_icon_badge_btn("shield", "privacy-btn", "Privacy shield: trackers 0, cookies 0",
                                        reinterpret_cast<GCallback>(on_privacy_btn_clicked), this);
@@ -5349,7 +5349,7 @@ void BrowserApp::build_window() {
 
     GtkWidget* hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_widget_set_name(hdr, "privacy-header");
-    GtkWidget* title = gtk_label_new("Prowseir // SHIELD");
+    GtkWidget* title = gtk_label_new("PEROW // SHIELD");
     gtk_style_context_add_class(gtk_widget_get_style_context(title), "panel-title");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), title, 1, 1, 0);
@@ -5370,7 +5370,7 @@ void BrowserApp::build_window() {
     gtk_container_add(reinterpret_cast<GtkContainer*>(sc), privacy_body_box_);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_panel_), sc, 1, 1, 0);
 
-    GtkWidget* creator_lbl = gtk_label_new("Prowseir // by roman a. s. arco");
+    GtkWidget* creator_lbl = gtk_label_new("PEROW // by roman a. s. arco");
     gtk_style_context_add_class(gtk_widget_get_style_context(creator_lbl), "panel-meta");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(creator_lbl), 1.0f);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(privacy_panel_), creator_lbl, 0, 1, 0);
@@ -6524,7 +6524,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     }
     gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), tab->uri.c_str());
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_),
-                         (tab->title.empty() ? "Prowseir" : tab->title + " \xE2\x80\x94 Prowseir").c_str());
+                         (tab->title.empty() ? "PEROW" : tab->title + " \xE2\x80\x94 PEROW").c_str());
     update_tab_styles();
     update_nav_buttons();
     update_security_badge();
@@ -7712,7 +7712,7 @@ void BrowserApp::ensure_ai_panel_view() {
     if (ai_panel_tab_ && ai_panel_tab_->web_view) return;
     auto tab = std::make_unique<BrowserTab>();
     tab->uri = ai_panel::kPanelUrl;
-    tab->title = "Prowseir AI";
+    tab->title = "PEROW AI";
     // The same user-content-manager set-up an internal tab gets in rebuild_tab_webview: the "horeyeus" bridge handler,
     // passkey shim and the user scripts. The shared web context is used (the AI page needs no isolated session).
     tab->content_manager = webkit_user_content_manager_new();
@@ -9177,7 +9177,7 @@ void BrowserApp::render_privacy_panel() {
     bool cur_saved = !cur_host.empty() && privacy_.is_site_saved(cur_host);
 
     std::ostringstream info;
-    info << "Prowseir // PRIVACY SHIELD\n"
+    info << "PEROW // PRIVACY SHIELD\n"
          << "Tab Isolation : " << (config_.isolate_tabs ? "ON (All New Tabs)" : (cur_iso ? "ACTIVE TAB [ISO]" : "OFF (default)")) << "\n"
          << "Tor Routing   : " << (config_.tor_whole_browser ? ("WHOLE BROWSER (" + active_tor_proxy_uri_ + ")")
                                                              : (cur_tor ? ("ACTIVE TAB (" + active_tor_proxy_uri_ + ")") : "OFF (default)")) << "\n"
@@ -10266,7 +10266,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
     GtkWidget* pwin = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(pwin, "horeyeus-window");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(pwin), "Prowseir POP-UP");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(pwin), "PEROW POP-UP");
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(pwin), 860, 620);
 
     GtkWidget* pbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -10317,7 +10317,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     horeyeus_signal_connect(popup_wv, "notify::title", reinterpret_cast<GCallback>(+[](GObject* obj, void*, gpointer d) {
         auto* p = static_cast<PopupData*>(d);
         const gchar* t = webkit_web_view_get_title(reinterpret_cast<WebKitWebView*>(obj));
-        if (t && *t) gtk_window_set_title(reinterpret_cast<GtkWindow*>(p->win), (std::string(t) + " — Prowseir POP-UP").c_str());
+        if (t && *t) gtk_window_set_title(reinterpret_cast<GtkWindow*>(p->win), (std::string(t) + " — PEROW POP-UP").c_str());
         const gchar* u = webkit_web_view_get_uri(reinterpret_cast<WebKitWebView*>(obj));
         if (u && *u) gtk_label_set_text(reinterpret_cast<GtkLabel*>(p->url_lbl), u);
     }), pd);
@@ -10810,7 +10810,7 @@ void BrowserApp::palette_refill() {
         extra("Extensions", "layout-grid", [this]() { open_tab("horeyeus://extensions/", true); });
         if (config_.password_manager_enabled) extra("Passwords", "lock", [this]() { open_tab("horeyeus://passwords/", true); });
         extra("Import data", "download", [this]() { open_tab("horeyeus://import/", true); });
-        extra("Set up Prowseir", "sliders", [this]() { open_tab("horeyeus://onboarding/", true); });
+        extra("Set up PEROW", "sliders", [this]() { open_tab("horeyeus://onboarding/", true); });
         extra("Clear browsing data", "trash", [this]() { open_settings("privacy"); });
         for (const auto& a : keybinds::actions()) {
             const std::string id = a.id;
@@ -10821,7 +10821,7 @@ void BrowserApp::palette_refill() {
         extra("All open tabs", "layout-grid", [this]() { show_tabs_page(this, tabs_); });
         extra("Duplicate tab", "copy", [this]() { duplicate_current_tab(); });
         extra("Share page", "share", [this]() { share_current_url(); });
-        extra("Prowseir AI", "sparkles", [this]() { open_ai_page(); });
+        extra("PEROW AI", "sparkles", [this]() { open_ai_page(); });
         extra("Passkeys", "key", [this]() { open_tab("horeyeus://passkeys/", true); });
         extra("Open PDF", "file-text", [this]() { open_pdf_dialog(); });
         extra("Check for updates", "rotate-cw", [this]() { check_for_updates_now(); });
@@ -12152,7 +12152,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             struct R { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; bool ok; };
             g_idle_add(+[](gpointer d) -> gboolean {
                 std::unique_ptr<R> r(static_cast<R*>(d));
-                if (r->alive && r->alive->load()) r->app->show_status_toast(r->ok ? "Prowseir is now your default browser" : "Your system did not accept it", 6000);
+                if (r->alive && r->alive->load()) r->app->show_status_toast(r->ok ? "PEROW is now your default browser" : "Your system did not accept it", 6000);
                 return 0;
             }, new R{app, alive, ok});
         }).detach();
@@ -12908,7 +12908,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
             app->update_tab_label(t.get());
             if (t.get() == app->current_tab_) {
                 gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_),
-                                     (t->title + " \xE2\x80\x94 Prowseir").c_str());
+                                     (t->title + " \xE2\x80\x94 PEROW").c_str());
             }
             if (t.get() == app->split_tab_ && app->split_title_lbl_) {
                 gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ("SPLIT: " + t->title).c_str());
@@ -13507,7 +13507,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         std::string err;
         std::vector<passkeys::PasskeyEntry> entries;
         if (app->passkeys_) entries = app->passkeys_->list(&err);
-        else err = "Prowseir Passkeys is not available.";
+        else err = "PEROW Passkeys is not available.";
         send_html(build_passkeys_page_html(entries, app->config_, err));
         return;
     }
@@ -13580,7 +13580,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                                       keyword_rows.empty() ? nullptr : &keyword_rows));
         return;
     }
-    send_html(build_load_error_page_html(app->config_, uri, "not known: there is no such Prowseir page"));
+    send_html(build_load_error_page_html(app->config_, uri, "not known: there is no such PEROW page"));
 }
 
 } // namespace horeyeus

@@ -192,7 +192,7 @@ public:
             return "";
         } else if (cmd == "ai_link_sub") {
             if (!acc_.is_signed_in()) {
-                toast("Sign in to your Prowseir account first.");
+                toast("Sign in to your PEROW account first.");
                 if (host_.open_tab) host_.open_tab(acc_.api_origin + "/");
             } else {
                 svc_.link_subscription_async(acc_);
@@ -218,7 +218,7 @@ public:
         } else if (cmd == "ai_export") {
             std::string err;
             const fs::path dest = platform::downloads_dir() /
-                                  ("Prowseir-AI-export-" + std::to_string(static_cast<long long>(std::time(nullptr))));
+                                  ("PEROW-AI-export-" + std::to_string(static_cast<long long>(std::time(nullptr))));
             toast(svc_.export_sandbox(dest, err) ? "Exported to " + dest.string() : "Export failed: " + err);
         } else if (cmd == "ai_clear_sandbox") {
             toast(svc_.clear_sandbox() ? "AI folder cleared." : "Wait for the AI to finish first.");

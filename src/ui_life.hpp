@@ -237,7 +237,7 @@ inline std::vector<RecoveryTab> recovery_to_offer(const std::vector<RecoveryTab>
     return out;
 }
 inline std::string recovery_offer_text(size_t tabs) {
-    return "Prowseir closed unexpectedly. Restore your " + (tabs == 1 ? std::string("tab") : std::to_string(tabs) + " tabs") + "?";
+    return "PEROW closed unexpectedly. Restore your " + (tabs == 1 ? std::string("tab") : std::to_string(tabs) + " tabs") + "?";
 }
 
 // ==================== BACKGROUND TABS FROM LINKS (A43) ====================

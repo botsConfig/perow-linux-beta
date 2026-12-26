@@ -79,9 +79,9 @@ static int run_b1_08_tests() {
 
         const std::string live = dl::to_text({item(1, "downloading")}, {});
         const auto dead = dl::from_text(live, 1, gone);
-        CHECK(dead.size() == 1 && dead[0].item.status == "failed: Prowseir was closed before it finished", "an interrupted download failed");
+        CHECK(dead.size() == 1 && dead[0].item.status == "failed: PEROW was closed before it finished", "an interrupted download failed");
         const auto st = horeyeus::download_state(dead[0].item.status);
-        CHECK(st.kind == "failed" && st.reason == "Prowseir was closed before it finished", "with the reason the page shows");
+        CHECK(st.kind == "failed" && st.reason == "PEROW was closed before it finished", "with the reason the page shows");
         CHECK(dl::from_text(live, 1, running).empty(), "a download running in another window is left out");
 
         const std::string priv = dl::to_text({item(1, "completed", "open.zip"), item(2, "completed", "secret.zip")}, {2});
@@ -297,7 +297,7 @@ static int run_b1_08_tests() {
         const auto has = [](const std::string& s, const char* what) { return s.find(what) != std::string::npos; };
         horeyeus::UserConfig cfg;
         std::string page = horeyeus::build_downloads_page_html({}, cfg, "/srv/files");
-        CHECK(has(page, "This list clears when Prowseir closes. Your files stay in /srv/files."), "note with the setting off");
+        CHECK(has(page, "This list clears when PEROW closes. Your files stay in /srv/files."), "note with the setting off");
 #if defined(__linux__) && !defined(__APPLE__)
         CHECK(has(page, "id=\"dl-keep\" aria-labelledby=\"dl-keep-l\" onchange=") && has(page, "Remember downloads after closing"),
               "the switch is on the downloads page, off");

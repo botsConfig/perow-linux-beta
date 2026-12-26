@@ -552,7 +552,7 @@ bool BookmarkManager::update(const std::string& old_url, const std::string& titl
 std::string BookmarkManager::export_all_text() const {
     std::ostringstream out;
     out << "================================================================\n";
-    out << "Prowseir — BOOKMARKS (by roman a. s. arco)\n";
+    out << "PEROW — BOOKMARKS (by roman a. s. arco)\n";
     out << "================================================================\n\n";
     out << "--- SAVED BOOKMARKS (" << pages_.size() << ") ---\n";
     for (const auto& p : pages_) {

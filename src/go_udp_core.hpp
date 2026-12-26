@@ -101,7 +101,7 @@ inline std::string go_udp_js_escape(const std::string& value) {
 }
 
 // ==================== LOCAL CHAT SERVER ====================
-// "Run a server on this PC": a bundled chatd that registers with the Prowseir relay (reachable from
+// "Run a server on this PC": a bundled chatd that registers with the PEROW relay (reachable from
 // anywhere, no port forwarding; the LAN address while no relay is published) and stops when its
 // stdin closes, so it never outlives the browser.
 inline const char* chatd_name() {

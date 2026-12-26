@@ -212,7 +212,7 @@ inline std::string reskin_display_name(const std::string& id) {
 }
 
 inline std::string reskin_display_blurb(const beta::Preset& p) {
-    if (std::string(p.id) == "classic") return "The original Prowseir look. Always installed.";
+    if (std::string(p.id) == "classic") return "The original PEROW look. Always installed.";
     return p.blurb;
 }
 
@@ -413,7 +413,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
     }
     std::ostringstream o;
     o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-      << "<title>Welcome // Prowseir</title><style>" << page_base_css(pal) << reskin_preview_css()
+      << "<title>Welcome // PEROW</title><style>" << page_base_css(pal) << reskin_preview_css()
       << ".onb{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 16px;gap:24px}"
       << ".onb-card{width:min(640px,100%);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-card);padding:40px 40px 28px}"
       << ".dots{display:flex;gap:8px;justify-content:center;list-style:none;margin:0;padding:0}"
@@ -462,7 +462,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
 
     // Step: welcome.
     o << "<section class=\"step active\" data-step=\"welcome\" aria-labelledby=\"h-welcome\"><div class=\"hero\">" << art::img("welcome/hello", pal.is_light, 270, 175) << "</div>"
-      << "<h1 id=\"h-welcome\" tabindex=\"-1\" style=\"text-align:center\">Welcome to Prowseir</h1>"
+      << "<h1 id=\"h-welcome\" tabindex=\"-1\" style=\"text-align:center\">Welcome to PEROW</h1>"
       << "<p class=\"lead\" style=\"text-align:center\">A fast browser that keeps you in control. This walkthrough brings over your data from another browser, picks a look, "
          "sets your shortcuts and what new tabs show. Skip anything you like; everything can be changed later in Settings.</p>"
       << actions(false, "data-next", "Get started", false);
@@ -474,13 +474,13 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
         if (!found.empty()) {
             std::string names;
             for (size_t i = 0; i < found.size(); ++i) names += (i ? (i + 1 == found.size() ? " and " : ", ") : "") + html_escape(found[i]);
-            o << "<p class=\"lead\">Prowseir found " << names << " on this computer. Nothing is copied unless you choose it.</p></div></div><ul class=\"facts\">";
+            o << "<p class=\"lead\">PEROW found " << names << " on this computer. Nothing is copied unless you choose it.</p></div></div><ul class=\"facts\">";
             for (const auto& b : found)
                 o << "<li><div><b>" << html_escape(b) << "</b><a class=\"btn btn-sm\" href=\"horeyeus://import/?from=setup\" data-import-from=\"" << html_escape(b)
                   << "\">Bring your bookmarks and history from " << html_escape(b) << "</a></div></li>";
             o << "</ul>";
         } else {
-            o << "<p class=\"lead\">Prowseir did not find another browser's data on this computer. You can still open the import page, "
+            o << "<p class=\"lead\">PEROW did not find another browser's data on this computer. You can still open the import page, "
                  "or do it later in Settings, General, Import from another browser.</p></div></div>";
         }
         o << "<p class=\"hint\"><a class=\"btn\" href=\"horeyeus://import/?from=setup\" data-import>Open the import page</a></p>"
@@ -522,7 +522,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
       << "<p class=\"lead\">Start from a set that feels familiar. Every shortcut can be changed in Settings.</p></div></div>"
       << "<fieldset class=\"choices\"><legend class=\"sr-only\">Shortcut set</legend>"
       << "<label class=\"choice\"><input type=\"radio\" name=\"preset\" value=\"keep\" checked><span><b>Keep my current shortcuts</b><small>Nothing changes.</small></span></label>"
-      << "<label class=\"choice\"><input type=\"radio\" name=\"preset\" value=\"default\"><span><b>Prowseir default</b><small>The standard set; replaces any shortcut you changed.</small></span></label>"
+      << "<label class=\"choice\"><input type=\"radio\" name=\"preset\" value=\"default\"><span><b>PEROW default</b><small>The standard set; replaces any shortcut you changed.</small></span></label>"
       << "<label class=\"choice\"><input type=\"radio\" name=\"preset\" value=\"firefox\"><span><b>Firefox</b><small>" << shortcut_kbd("Ctrl+K") << " address bar, "
       << shortcut_kbd("Ctrl+Shift+P") << " isolated tab, " << shortcut_kbd("Ctrl+Shift+Y") << " downloads.</small></span></label></fieldset>"
       << "<fieldset class=\"choices\"><legend class=\"sr-only\">Command bar</legend>"
@@ -558,7 +558,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
     // Step: privacy. Truthful about defaults; the only thing it can change is the opt-in session restore.
     o << "<section class=\"step\" data-step=\"privacy\" aria-labelledby=\"h-privacy\"><div class=\"step-head\">" << art::img("welcome/protect", pal.is_light, 148, 96)
       << "<div><h1 id=\"h-privacy\" tabindex=\"-1\">Your privacy</h1>"
-      << "<p class=\"lead\">Here is what Prowseir does by default. Nothing here changes unless you choose it.</p></div></div>"
+      << "<p class=\"lead\">Here is what PEROW does by default. Nothing here changes unless you choose it.</p></div></div>"
       << "<ul class=\"facts\">"
       << "<li><div><b>The privacy shield shows what it sees</b><span>Trackers on the page you are viewing are counted and listed, so you can see who is watching.</span></div></li>"
       << "<li><div><b>The cache is cleared when you close the browser</b><span>Temporary files do not pile up between sessions.</span></div></li>"
@@ -566,19 +566,19 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
          "Find them in Settings, under Privacy and security.</span></div></li></ul>"
       // Session restore is a choice, off unless the user ticks it (it is sent only when ticked).
       << "<fieldset class=\"choices\"><legend class=\"sr-only\">Start up</legend>"
-      << "<label class=\"choice\"><input type=\"checkbox\" name=\"restore\" value=\"1\"" << (cfg.restore_tabs ? " checked" : "") << "><span><b>Reopen my tabs when Prowseir starts</b>"
+      << "<label class=\"choice\"><input type=\"checkbox\" name=\"restore\" value=\"1\"" << (cfg.restore_tabs ? " checked" : "") << "><span><b>Reopen my tabs when PEROW starts</b>"
       << "<small>Tor and isolated tabs never reopen. Change it any time in Settings.</small></span></label></fieldset>"
       << actions(true, "data-next", "Continue", true);
 
     // Step: done. The summary is filled in by the script from what is chosen; "Start browsing" applies it.
     o << "<section class=\"step\" data-step=\"done\" aria-labelledby=\"h-done\"><div class=\"step-head\">" << art::img("welcome/hello", pal.is_light, 148, 96)
       << "<div><h1 id=\"h-done\" tabindex=\"-1\">You are all set</h1>"
-      << "<p class=\"lead\">Here is what Prowseir will use. Nothing changes until you press Start browsing.</p></div></div>"
+      << "<p class=\"lead\">Here is what PEROW will use. Nothing changes until you press Start browsing.</p></div></div>"
       << "<ul class=\"facts\" id=\"summary\" aria-label=\"Your choices\"></ul>"
-      << "<p class=\"hint\"><button type=\"button\" class=\"btn\" data-default-browser>Make Prowseir my default browser</button> "
+      << "<p class=\"hint\"><button type=\"button\" class=\"btn\" data-default-browser>Make PEROW my default browser</button> "
       << "<span class=\"muted\" id=\"defbrowser-msg\" role=\"status\" aria-live=\"polite\"></span></p>"
       << actions(true, "data-finish", "Start browsing", false, false)
-      << "</div><div class=\"onb-foot\">Prowseir // by roman a. s. arco</div></main><script>"
+      << "</div><div class=\"onb-foot\">PEROW // by roman a. s. arco</div></main><script>"
       << "const PAL_LIGHT=" << pal_json(light_cfg.palette()) << ",PAL_DARK=" << pal_json(dark_cfg.palette()) << ";"
       << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
       << "const START_MODE=" << (is_light ? "'light'" : "'dark'") << ",START_ENGINE=" << ExtensionsManager::js_string_literal(engine)
@@ -611,7 +611,7 @@ function summary(){const ul=$('#summary');if(!ul)return;ul.textContent='';
  const rows=[['Look',chosen('mode')+(chosen('use')?', '+chosen('use'):'')],['Search engine',chosen('engine')],
   ['Shortcuts',chosen('preset')],['Vim-style command bar',($('input[name=vim]')||{}).checked?'On':'Off'],
   ['New tabs',chosen('newtab')+(($('input[name=newtab]:checked')||{}).value==='homepage'?': '+(cleanUrl(($('#hp')||{}).value)||'(no address yet)'):'')],
-  ['Reopen my tabs when Prowseir starts',($('input[name=restore]')||{}).checked?'Yes':'No']];
+  ['Reopen my tabs when PEROW starts',($('input[name=restore]')||{}).checked?'Yes':'No']];
  rows.forEach(r=>{const li=document.createElement('li'),d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
   b.textContent=r[0];s.textContent=r[1];d.appendChild(b);d.appendChild(s);li.appendChild(d);ul.appendChild(li);});}
 function show(n){cur=Math.max(1,Math.min(LAST,n));
@@ -647,7 +647,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.targe
  else if(b.hasAttribute('data-skip')){resetStep(stepName());show(cur+1);}
  else if(b.hasAttribute('data-skip-setup'))post('reskins_done'),goHome();// leaves every setting as it is
  else if(b.hasAttribute('data-back'))show(cur-1);
- else if(b.hasAttribute('data-default-browser')){post(DEFAULT_BROWSER_MSG);const m=$('#defbrowser-msg');if(m)m.textContent=' Asked your system. Prowseir will say whether it worked.';}
+ else if(b.hasAttribute('data-default-browser')){post(DEFAULT_BROWSER_MSG);const m=$('#defbrowser-msg');if(m)m.textContent=' Asked your system. PEROW will say whether it worked.';}
  else if(b.hasAttribute('data-finish'))finish();});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&cur>1){show(cur-1);return;}
@@ -674,7 +674,7 @@ inline std::string build_reskins_page_html(const UserConfig& cfg, bool first_run
     const std::string last_fav = reskin_last_favourite(cfg);
     std::ostringstream o;
     o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-      << "<title>" << (first_run ? "Choose your look" : "Reskins") << " // Prowseir</title><style>"
+      << "<title>" << (first_run ? "Choose your look" : "Reskins") << " // PEROW</title><style>"
       << page_base_css(pal)
       // The colour preview (JS, set on <html>) drives --afg; the shared sheet reads --accent-fg, so link them.
       << ":root{--afg:" << pal.accent_fg << ";--accent-fg:var(--afg)}"
@@ -694,7 +694,7 @@ inline std::string build_reskins_page_html(const UserConfig& cfg, bool first_run
       << "#status{color:var(--ok);font-size:13px}.note{color:var(--muted);font-size:12px;margin-top:16px}"
       << reskin_preview_css() << "</style></head><body><main class=\"wrap\">"
       << "<header class=\"page-head\"><div class=\"brand\">" << art::img("mascot/amazed", pal.is_light, 112, 91)
-      << "<div><span class=\"eyebrow\">Prowseir // by roman a. s. arco</span>"
+      << "<div><span class=\"eyebrow\">PEROW // by roman a. s. arco</span>"
       << "<h1>" << (first_run ? "Choose your look" : "Reskins") << "</h1>"
       << "<p>" << (first_run ? "Pick the reskins you want. You can switch any time in Settings &rarr; Reskins."
                              : "Install the reskins you like and switch between them. Original is always installed.") << "</p></div></div></header>"
@@ -799,7 +799,7 @@ if(location.hash==='#vote')openVote();else{try{history.scrollRestoration='manual
 inline std::string build_tor_blocked_page_html(const UserConfig& cfg) {
     std::ostringstream o;
     o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-      << "<title>Tor blocked // Prowseir</title><style>" << page_base_css(cfg.palette()) << "</style></head><body>"
+      << "<title>Tor blocked // PEROW</title><style>" << page_base_css(cfg.palette()) << "</style></head><body>"
       << "<main class=\"page\"><header class=\"page-head\"><div><h1>Tor blocked</h1><p>Fail-closed: nothing was sent.</p></div></header>"
       << "<div class=\"card art-split\">" << art::img("error/blocked", cfg.palette().is_light, 180, 108) << "<div><p>The requested address has not been opened because Tor is not available. "
       << "Restore Tor and retry, or choose to open it over a normal (clearnet) connection.</p>"
@@ -1004,7 +1004,7 @@ inline std::string driftline_panel_html() {
 <p class="dlp-err" id="dlp-err" role="alert"></p>
 <div class="dlp-row"><button type="submit" class="dlp-go">Open chat</button><button type="button" onclick="hideDriftline()">Close</button></div>
 <h3 class="dlp-h">)DLP" + art::img("drift/account", false, 28, 28) + R"DLP(Find someone</h3>
-<div class="dlp-row"><label class="sr-only" for="dlp-find">Prowseir account name</label><input id="dlp-find" type="text" autocomplete="off" spellcheck="false" placeholder="Prowseir account name" maxlength="40"><button type="button" onclick="findDriftline()">Find</button></div>
+<div class="dlp-row"><label class="sr-only" for="dlp-find">PEROW account name</label><input id="dlp-find" type="text" autocomplete="off" spellcheck="false" placeholder="PEROW account name" maxlength="40"><button type="button" onclick="findDriftline()">Find</button></div>
 <div id="dlp-found" aria-live="polite"></div>
 <details><summary>More options</summary><h3 class="dlp-h">)DLP" + art::img("drift/share", false, 28, 28) + R"DLP(Your own server</h3>
 <div class="dlp-row"><button type="button" onclick="post('driftline_local_start')">Run a server on this PC</button><button type="button" onclick="post('driftline_local_stop')">Stop it</button></div>
@@ -1097,7 +1097,7 @@ inline std::string home_progress_html(const EngagementStats& s, int today, size_
     const int w = engagement_week_count(s, today);
     const int p2 = w * 100 / 7;
     const std::string title2 = std::to_string(w) + " of 7 days";
-    const std::string sub2 = "Days you used Prowseir in the last 7";
+    const std::string sub2 = "Days you used PEROW in the last 7";
     const std::string label2 = std::to_string(w) + " of 7 days used this week";
 
     // Ring 3: badges earned.
@@ -1281,7 +1281,7 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Start page // Prowseir</title><style>" << page_base_css(pal)
+        << "<title>Start page // PEROW</title><style>" << page_base_css(pal)
         << R"HOME(
 .home{min-height:100vh;display:flex;flex-direction:column}
 .home-top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 32px}
@@ -1379,9 +1379,9 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.shi
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const x=e.target&&e.target.classList&&e.target.classList.contains('tile-x')?e.target:null;if(x){e.preventDefault();e.stopPropagation();tsHide(x);}},true);
 </script></head>)HOME"
         << (layout.empty() ? std::string("<body>") : "<body class=\"hl layout-" + layout + "\">")
-        << R"HOME(<div class="home"><header class="home-top"><a class="home-brand" href="horeyeus://home/" aria-label="Prowseir home">)HOME"
+        << R"HOME(<div class="home"><header class="home-top"><a class="home-brand" href="horeyeus://home/" aria-label="PEROW home">)HOME"
         << build_horeyeus_mark_svg(32, cfg.brand_logo)
-        << R"HOME(<span>Prowseir</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="horeyeus://bookmarks/">)HOME"
+        << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="horeyeus://bookmarks/">)HOME"
         << page_icon("bookmark") << "Bookmarks"
         << R"HOME(</a><a class="btn btn-ghost btn-sm" href="horeyeus://history/">)HOME" << page_icon("clock") << "History"
         << R"HOME(</a><a class="btn btn-ghost btn-sm" href="horeyeus://downloads/">)HOME" << page_icon("download") << "Downloads"
@@ -1482,7 +1482,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
 
     const std::string progress = ((eng && cfg.engagement_badges_enabled && !cfg.is_home_card_hidden("progress")) ? home_progress_html(*eng, engagement_day_key(std::time(nullptr)), bm.page_bookmarks().size(), home_enabled_ext_count(exts), !cfg.theme_follows_reskin) : std::string());
     std::ostringstream cards;
-    cards << whats_new::home_card_html(cfg);  // after an update: "Prowseir was updated", the first card
+    cards << whats_new::home_card_html(cfg);  // after an update: "PEROW was updated", the first card
     // Switching help: a card naming the other browsers found on this computer (import_browsers, from data_import::detect_profiles()
     // in the port; nullptr or empty = no card) and a card for the setup walkthrough. Each hides with the usual "Hide this card" row.
     {
@@ -1500,10 +1500,10 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
                   << home_hide_card_row("import") << "</details>";
         }
         if (!cfg.is_home_card_hidden("setup")) {
-            cards << "<details class=\"card\" id=\"home-setup\" open><summary>Set up Prowseir</summary>"
-                  << "<div class=\"row\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("launch") << "</span><div class=\"grow\"><span class=\"row-title\">Make Prowseir yours in a few minutes</span>"
+            cards << "<details class=\"card\" id=\"home-setup\" open><summary>Set up PEROW</summary>"
+                  << "<div class=\"row\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("launch") << "</span><div class=\"grow\"><span class=\"row-title\">Make PEROW yours in a few minutes</span>"
                   << "<span class=\"row-desc\">Import your browser data, pick a look, choose shortcuts and what new tabs show.</span></div>"
-                  << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://onboarding/\">Set up Prowseir</a></div></div>"
+                  << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://onboarding/\">Set up PEROW</a></div></div>"
                   << home_hide_card_row("setup") << "</details>";
         }
     }
@@ -1526,7 +1526,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     if (!cards.str().empty()) out << "<div class=\"home-cards\">" << (layout.empty() ? std::string() : progress) << cards.str() << "</div>";
     if (layout.empty()) out << progress;
     out << "</main>"
-        << "<footer class=\"home-foot\"><span>Prowseir &middot; Free desktop browser &middot; no built-in AI</span>"
+        << "<footer class=\"home-foot\"><span>PEROW &middot; Free desktop browser &middot; no built-in AI</span>"
         << build_creator_arch_svg(pal.fg)
         << "<span>Copyright &copy; 2026 Roman A. S. Arco &middot; by roman a. s. arco &middot; All rights reserved</span></footer></div>"
         << driftline_panel_html() << "</body></html>";
@@ -1558,7 +1558,7 @@ inline std::string build_bookmarks_page_html(const std::vector<BookmarkPageRow>&
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Bookmarks // Prowseir</title><style>" << page_base_css(pal)
+        << "<title>Bookmarks // PEROW</title><style>" << page_base_css(pal)
         << R"LIBRARY(
 .tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
 .tools input[type=search]{flex:1;min-width:200px}.tools select{width:auto}
@@ -2006,7 +2006,7 @@ inline std::string home_sites_rows_html(const UserConfig& cfg) {
     const std::string first = "Turn on Top sites first.";
     const std::string about_source = "Sites you added yourself always come first.";
     const std::string about_count = "Sites you added are always all shown, even if there are more.";
-    const std::string unused_count = "Only used when Prowseir fills up the tiles.";
+    const std::string unused_count = "Only used when PEROW fills up the tiles.";
     std::string source = settings_choice("cfg_home_sites", cfg.home_sites,
                                          {{"bookmarks", "My bookmarks, then sites I visit most"}, {"visited", "Sites I visit most"}, {"own", "Only sites I added"}},
                                          "Sites to show");
@@ -2062,7 +2062,7 @@ inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
       << "</div><div class=\"card\" id=\"text-motion\" data-keywords=\"font text size animations motion reduce\"><span id=\"accessibility\"></span>" << card_title("type", "Text and motion") << ""
       << settings_row("Page font", "Font of the built-in pages", "font typeface serif mono",
                       settings_choice("cfg_page_font", cfg.page_font,
-                                      {{"default", "Prowseir (Inter)"}, {"system", "System"}, {"serif", "Serif"}, {"mono", "Monospace"}, {"rounded", "Rounded"}},
+                                      {{"default", "PEROW (Inter)"}, {"system", "System"}, {"serif", "Serif"}, {"mono", "Monospace"}, {"rounded", "Rounded"}},
                                       "Page font", true))
       << settings_row("Text size", "Size of text on the built-in pages", "text size bigger smaller zoom",
                       settings_choice("cfg_text_size", std::to_string(cfg.page_text_size),
@@ -2117,7 +2117,7 @@ inline std::string settings_zoom_select(double default_zoom) {
 // Settings -> General -> "Keep history". Each choice carries the text the row "History" then shows.
 inline std::string history_keep_select_html(const std::string& current, bool something_saved) {
     static const std::pair<const char*, const char*> kChoices[] = {
-        {"session", "Until I close Prowseir"}, {"7", "7 days"}, {"30", "30 days"}, {"90", "90 days"}, {"365", "1 year"},
+        {"session", "Until I close PEROW"}, {"7", "7 days"}, {"30", "30 days"}, {"90", "90 days"}, {"365", "1 year"},
         {"max", "As long as there is room (5000 pages)"}};
     std::string o = "<select id=\"hk-keep\" class=\"ctl-mid\" style=\"width:280px;max-width:100%\" aria-label=\"Keep history\" data-now=\"" +
                     html_escape(current) + "\" data-saved=\"" + (something_saved ? "1" : "0") + "\" onchange=\"hkPick(this)\">";
@@ -2165,7 +2165,7 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
     // ==================== SETTINGS PAGE HEAD AND SCRIPT ====================
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Settings // Prowseir</title><style>"
+        << "<title>Settings // PEROW</title><style>"
         << page_base_css(pal) << reskin_preview_css() << settings_page_css()
         << ".rp{height:150px}"
         << "</style><script>"
@@ -2289,7 +2289,7 @@ function reloadHint(on){const h=document.getElementById('reload-hint');if(h)h.hi
 function reloadTabs(){post('reload_tabs');reloadHint(false);flashSaved();}
 // The name has a dash, so it is built here (the page-message scan reads only [a-z_] names in post('...')).
 const DEFAULT_BROWSER_MSG='set-default-browser';
-function setDefaultBrowser(){post(DEFAULT_BROWSER_MSG);const m=document.getElementById('defbrowser-msg');if(m)m.textContent=' Asked your system. Prowseir will say whether it worked.';}
+function setDefaultBrowser(){post(DEFAULT_BROWSER_MSG);const m=document.getElementById('defbrowser-msg');if(m)m.textContent=' Asked your system. PEROW will say whether it worked.';}
 function rsAsk(on){const c=document.getElementById('rs-confirm'),b=document.getElementById('rs-ask');if(c)c.hidden=!on;if(b)b.hidden=on;}
 function rsDo(){post('cfg_reset_defaults');setTimeout(()=>location.reload(),500);}
 // Keep history. Going back to "until close" while something is saved asks first; nothing is posted before the answer.
@@ -2350,7 +2350,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://downloads/\">Downloads</a><a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://history/\">History</a>"
         << "<a class=\"btn btn-ghost btn-sm\" href=\"https://horeyeus.com/#docs\">Docs</a></div>"
         << build_creator_arch_svg(pal.fg) << "</aside><main class=\"main\">"
-        << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p>Make Prowseir feel right for you.</p></div></div></header>"
+        << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p>Make PEROW feel right for you.</p></div></div></header>"
         << "<p class=\"nores\" id=\"no-results\" hidden>No settings match your search.</p>"
         << "<div id=\"hy-saved\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span class=\"tick\" aria-hidden=\"true\">&#10003;</span><span>Saved</span></div>";
 
@@ -2386,21 +2386,21 @@ document.addEventListener('DOMContentLoaded',()=>{
                             settings_choice("cfg_newtab", cfg.new_tab_page, {{"home", "Start page"}, {"homepage", "Home page"}, {"blank", "Blank page"}}, "New tabs open"))
             << settings_row("Language", "Language of the built-in pages", "language translate english french german spanish russian chinese",
                             "<div data-lang-picker></div>")
-            << settings_row("Make Prowseir the default browser", "Links from other programs open in Prowseir. Prowseir asks your system, which may ask you to confirm.",
+            << settings_row("Make PEROW the default browser", "Links from other programs open in PEROW. PEROW asks your system, which may ask you to confirm.",
                             "default browser xdg-settings make default links open",
                             "<button type=\"button\" class=\"btn\" onclick=\"setDefaultBrowser()\">Make default</button>"
                             "<span class=\"muted\" id=\"defbrowser-msg\" role=\"status\" aria-live=\"polite\"></span>")
             << settings_row("Import from another browser", "Bring your bookmarks and history from Chrome, Firefox, Edge and other browsers.",
                             "import chrome firefox edge brave opera vivaldi safari switch switching move bookmarks history other browser",
                             "<a class=\"btn\" href=\"horeyeus://import/\">Import</a>")
-            << settings_row("Set up Prowseir", "A short walkthrough: import your data, pick a look, shortcuts, new tab page and default browser.",
+            << settings_row("Set up PEROW", "A short walkthrough: import your data, pick a look, shortcuts, new tab page and default browser.",
                             "setup set up welcome onboarding first run again wizard tour walkthrough guide",
-                            "<a class=\"btn\" href=\"horeyeus://onboarding/\">Set up Prowseir</a>");
+                            "<a class=\"btn\" href=\"horeyeus://onboarding/\">Set up PEROW</a>");
     }
     const std::filesystem::path saved_data = pm && !pm->saved_dir().empty()
         ? std::filesystem::path(pm->saved_dir()) : std::filesystem::path(UserConfig::data_root_dir()) / "saved_data";
     const std::string keep = history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path());
-    out << "</div>" << startup_pages::card_html(cfg, card_title("power", "When Prowseir starts"), settings_row, settings_switch)
+    out << "</div>" << startup_pages::card_html(cfg, card_title("power", "When PEROW starts"), settings_row, settings_switch)
         << settings_keywords_card_html(keyword_rows) << "<div class=\"card\" id=\"downloads\">" << card_title("history", "Downloads and history") << ""
         << settings_row("Downloads", "See saved files and progress (" + shortcut_text("Ctrl+J") + ")", "downloads files folder", "<a class=\"btn\" href=\"horeyeus://downloads/\">Open downloads</a>")
         << settings_row("Download folder", "Full path of the folder new downloads go to. Empty: your Downloads folder.", "download folder directory save location path",
@@ -2428,7 +2428,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << settings_row("History", "<span id=\"hk-row\">" + history_keep::keep_text(keep).row + "</span>", "history clear saved browsing device", "<a class=\"btn\" href=\"horeyeus://history/\">Open history</a>")
         << settings_row("Share the current page", "Copy the address of the page you are viewing", "share url link copy", "<button type=\"button\" class=\"btn\" onclick=\"post('share_url')\">Share current URL</button>")
         << "</div><div class=\"card\">" << card_title("sync", "Updates") << ""
-        << settings_row("Update automatically", "Verify the SHA-256 checksum and update Prowseir when started from the desktop launcher",
+        << settings_row("Update automatically", "Verify the SHA-256 checksum and update PEROW when started from the desktop launcher",
                         "auto update launcher check updates version",
                         settings_switch("cfg_auto_update", cfg.auto_update_enabled, "Update automatically") +
                             "<button type=\"button\" class=\"btn\" onclick=\"post('check_updates')\">Check for updates now</button>")
@@ -2492,7 +2492,7 @@ document.addEventListener('DOMContentLoaded',()=>{
                         settings_switch("cfg_websug", cfg.web_suggestions_enabled, "Live search suggestions"));
 #if defined(__linux__) && !defined(__APPLE__)
     out << settings_row("Window buttons above the tabs",
-                        "Shows macOS-style close, minimize and maximize buttons in the thin row above the tabs. Takes effect the next time Prowseir starts.",
+                        "Shows macOS-style close, minimize and maximize buttons in the thin row above the tabs. Takes effect the next time PEROW starts.",
                         "window buttons title bar decorations close minimize maximize macos",
                         settings_switch("cfg_winbtn", cfg.linux_window_buttons, "Window buttons above the tabs"));
 #endif
@@ -2528,13 +2528,13 @@ document.addEventListener('DOMContentLoaded',()=>{
            "<button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"reloadHint(false)\">Dismiss</button></p>"
         << privacy_checkup::card_html(cfg)
         << "<div class=\"card\">" << card_title("blocked", "Tracking protection") << ""
-        << settings_row("Strict third-party tracker blocking", "Blocks cookies that other sites set while you browse, every time Prowseir starts. Some embedded logins, comments and payment boxes may stop working (off by default).",
+        << settings_row("Strict third-party tracker blocking", "Blocks cookies that other sites set while you browse, every time PEROW starts. Some embedded logins, comments and payment boxes may stop working (off by default).",
                         "tracker blocking strict itp cookies shield third party",
                         settings_switch("cfg_strict_trk", cfg.strict_tracker_block_on_start, "Strict third-party tracker blocking"))
         << settings_row("Strip tracking parameters from links", "Removes tracking tags such as utm_*, fbclid and gclid from addresses you open. A few links that need such a tag may land on a different page (off by default).",
                         "strip tracking parameters utm fbclid gclid clean urls",
                         settings_switch("cfg_cleantrack", cfg.strip_tracking_params, "Strip tracking parameters from links"))
-        << settings_row("Block ads and trackers with a filter list", "Prowseir never downloads a list by itself. Download one in EasyList format yourself and give its file below.",
+        << settings_row("Block ads and trackers with a filter list", "PEROW never downloads a list by itself. Download one in EasyList format yourself and give its file below.",
                         "ads trackers filter list easylist adblock block ublock",
                         settings_switch("cfg_adblock", cfg.adblock_enabled, "Block ads and trackers with a filter list"))
         << settings_row("Filter list file", cfg.filter_list_path.empty() || cfg.filter_list_file_exists()
@@ -2551,7 +2551,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 settings_row("Send debug logs and install debug triggers", "Off by default. When on, a short redacted log (error codes, app version, system; never page addresses, content, chats or keys) is sent to horeyeus.com after a crash or an AI error. Turning it off clears the log",
                         "debug logs triggers crash report diagnostics send",
                         settings_switch("cfg_debuglogs", cfg.debug_logs_enabled, "Send debug logs and install debug triggers"))
- + settings_row("Prowseir AI", "Choose the AI mode (free local, subscription or your own key), the model and the AI sandbox folder",
+ + settings_row("PEROW AI", "Choose the AI mode (free local, subscription or your own key), the model and the AI sandbox folder",
                         "ai assistant claude ollama local model subscription key sandbox",
                         "<a class=\"btn btn-sm\" href=\"horeyeus://ai/\">Open AI settings</a>")
 ) : std::string())
@@ -2576,9 +2576,9 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings&hellip;</a>")
         << settings_row("Delete browsing data", "Remove history, cookies and the cache for a time range", "clear browsing data history cookies cache delete erase",
                         "<a class=\"btn\" href=\"horeyeus://clear-data\">Delete browsing data&hellip;</a>")
-        << settings_row("Delete cookies when I close Prowseir", "Sites listed below keep their cookies that have an expiry date after a normal close; cookies that end when the browser closes are always removed.",
+        << settings_row("Delete cookies when I close PEROW", "Sites listed below keep their cookies that have an expiry date after a normal close; cookies that end when the browser closes are always removed.",
                         "cookies delete exit close clear sign out session",
-                        settings_switch("cfg_clear_cookies_exit", cfg.clear_cookies_on_exit, "Delete cookies when I close Prowseir"))
+                        settings_switch("cfg_clear_cookies_exit", cfg.clear_cookies_on_exit, "Delete cookies when I close PEROW"))
         << settings_row("Sites that keep their cookies", "Website addresses separated by commas, for example example.com, mail.example.org. Their subdomains keep cookies too.",
                         "cookies keep sites exceptions allow list exit",
                         "<input id=\"cfg-cookie-keep\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" placeholder=\"example.com, mail.example.org\" value=\"" +
@@ -2628,7 +2628,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "memory saver unload sleep discard idle tabs ram",
                         settings_choice("cfg_unload_minutes", std::to_string(UserConfig::valid_unload_idle_minutes(cfg.unload_idle_tabs_minutes) ? cfg.unload_idle_tabs_minutes : 0),
                                         {{"0", "Off"}, {"15", "After 15 minutes"}, {"30", "After 30 minutes"}, {"60", "After 1 hour"}}, "Free memory from tabs you haven't used"))
-        << settings_row("Ask before closing a window with several tabs", "A message asks you first, so a stray click does not close your tabs. Prowseir always asks while files are downloading.",
+        << settings_row("Ask before closing a window with several tabs", "A message asks you first, so a stray click does not close your tabs. PEROW always asks while files are downloading.",
                         "confirm close window tabs ask warn several many",
                         settings_switch("cfg_confirm_close", cfg.confirm_close_tabs, "Ask before closing a window with several tabs"))
         << settings_row("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
@@ -2675,7 +2675,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                                   "<a class=\"btn btn-sm\" href=\"horeyeus://passwords/\">Edit address&hellip;</a>"
                             : "<label class=\"switch\"><span class=\"sr-only\">Offer to fill address forms</span>"
                               "<input type=\"checkbox\" role=\"switch\" disabled aria-disabled=\"true\"><span class=\"track\"></span></label>")
-        << settings_row("Spelling languages", "Language codes separated by commas, like en_US, de_DE. Empty uses the language of Prowseir.",
+        << settings_row("Spelling languages", "Language codes separated by commas, like en_US, de_DE. Empty uses the language of PEROW.",
                         "spell check spelling languages dictionary codes en_US de_DE",
                         "<input id=\"cfg-spell-langs\" class=\"ctl-mid\" type=\"text\" spellcheck=\"false\" placeholder=\"en_US\" value=\"" +
                             html_escape(UserConfig::sanitize_spell_languages(cfg.spell_check_languages)) + "\" aria-label=\"Spelling languages\">"
@@ -2699,7 +2699,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << "</div></section>";
 
     // ==================== ACCOUNT AND SYNC ====================
-    out << sec_open("account", "Account and sync") << "<div class=\"card\" data-keywords=\"account sign in sync forum karma\">" << card_title("account", "Prowseir account") << "";
+    out << sec_open("account", "Account and sync") << "<div class=\"card\" data-keywords=\"account sign in sync forum karma\">" << card_title("account", "PEROW account") << "";
     if (acc.is_signed_in()) {
         out << "<div class=\"row\"><div><span class=\"row-title\">Signed in as @" << html_escape(acc.username) << "</span>"
             << "<span class=\"row-desc\"><span class=\"pill ok\">Active session</span> <span class=\"pill accent\">Karma: " << acc.karma << "</span></span>"
@@ -2708,7 +2708,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
             << "<button type=\"button\" class=\"btn btn-del\" onclick=\"post('account_signout:')\">Sign out</button></div></div>";
     } else {
         out << "<div class=\"row\"><div><span class=\"row-title\">Not signed in yet</span>"
-            << "<span class=\"row-desc\">Use your forum username and password (no email or phone) across the whole project and inside Prowseir.</span></div>"
+            << "<span class=\"row-desc\">Use your forum username and password (no email or phone) across the whole project and inside PEROW.</span></div>"
             << "<a class=\"btn btn-primary\" href=\"horeyeus://account/\">Sign in or create an account</a></div>";
     }
     out << "</div></section>";
@@ -2719,7 +2719,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << "<p class=\"muted\">Add useful tools and choose where they can run. You can change your choices whenever you like.</p>"
         << "<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"horeyeus://market/\">Open extensions and themes market</a>"
         << "<a class=\"btn\" href=\"https://horeyeus.com/#docs\">Docs</a>"
-        << "<a class=\"btn btn-ghost\" href=\"" << html_escape(cfg.forum_url) << "\">Open Prowseir forum</a></div></div>"
+        << "<a class=\"btn btn-ghost\" href=\"" << html_escape(cfg.forum_url) << "\">Open PEROW forum</a></div></div>"
         << "<details class=\"card\" data-keywords=\"docs extension reference pext api\"><summary>Docs: extension reference</summary>"
         << "<div class=\"muted\">Every <code>.pext</code> file in <code>" << html_escape(exts.storage_dir()) << "</code> auto-loads on startup and receives <code>horeyeusExt</code>: "
         << "<code>horeyeusExt.appendCSS(css)</code>, <code>horeyeusExt.appendHTML(selector, html)</code>, <code>horeyeusExt.onCleanup(fn)</code>, "
@@ -2809,7 +2809,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<input id=\"cfg-forum-url\" class=\"ctl-wide\" type=\"text\" value=\"" + html_escape(cfg.forum_url) + "\" aria-label=\"Community forum URL\">"
                         "<button class=\"btn\" onclick=\"post('cfg_forum_url:'+document.getElementById('cfg-forum-url').value);flashSaved()\">Save forum URL</button>")
         << "</div><div class=\"card\" data-keywords=\"reset settings defaults restore factory start over\">" << card_title("sync", "Reset settings") << ""
-        << settings_row("Reset settings to defaults", "Puts every Prowseir setting back to how it was when you installed it. Your bookmarks, history, saved passwords, extensions and downloads are kept.",
+        << settings_row("Reset settings to defaults", "Puts every PEROW setting back to how it was when you installed it. Your bookmarks, history, saved passwords, extensions and downloads are kept.",
                         "reset settings defaults restore factory start over",
                         "<button type=\"button\" class=\"btn btn-del\" id=\"rs-ask\" onclick=\"rsAsk(true)\">Reset settings to defaults</button>")
         << "<div id=\"rs-confirm\" hidden><p><strong>Reset all settings?</strong></p>"

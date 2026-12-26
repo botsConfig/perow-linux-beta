@@ -111,7 +111,7 @@ inline std::string build_notes_page_html(const UserConfig& cfg,
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Notes // Prowseir</title>
+<title>Notes // PEROW</title>
 <style>
 )N1" << page_vars_css(p) << page_motion_css() << R"N1(
 :root{--sidebar-w:296px;--line:var(--border);--float:0 1px 2px rgba(0,0,0,.12),0 8px 24px rgba(0,0,0,.16)}
@@ -761,7 +761,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
       }
     } catch (_) {}
 
-    // 2. Check native Prowseir disk-persisted multi-board store (survives auto-delete cache!)
+    // 2. Check native PEROW disk-persisted multi-board store (survives auto-delete cache!)
     try {
       const stEl = document.getElementById('horeyeus-notes-store');
       if (stEl && stEl.textContent && stEl.textContent.trim() !== 'null') {

@@ -78,8 +78,8 @@ static int run_b1_07_tests() {
                   !tp::can_copy(row(7, "about:blank", "")),
               "b1 07: only addresses that mean something elsewhere can be copied");
         CHECK(tp::page_name("horeyeus://notes/") == "Notes" && tp::page_name("horeyeus://settings/?tab=privacy") == "Settings" &&
-                  tp::page_name("horeyeus://nothing/") == "Prowseir page",
-              "b1 07: Prowseir pages are listed by name");
+                  tp::page_name("horeyeus://nothing/") == "PEROW page",
+              "b1 07: PEROW pages are listed by name");
 
         std::vector<tp::TabRow> rows;
         for (const tp::Kind k : {tp::Kind::Isolated, tp::Kind::Tor, tp::Kind::Driftline}) {

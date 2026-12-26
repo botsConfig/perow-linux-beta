@@ -127,7 +127,7 @@ constexpr int kIdBookmark = 1019;
 constexpr int kIdPrivacy = 1020;
 constexpr int kIdCmdBtn = 1021;
 constexpr int kIdTabBar = 1022;
-constexpr int kIdAiBtn = 1090;         // Prowseir AI button on the homebar
+constexpr int kIdAiBtn = 1090;         // PEROW AI button on the homebar
 constexpr int kIdExt = 1023;            // puzzle-piece button: installed extensions with on/off rows
 constexpr int kIdBmBar = 1025;         // bookmarks bar row under the toolbar (Settings -> Browsing, Ctrl+Shift+B)
 constexpr int kIdNewTabBtn = 1024;     // + in the toolbar (reskins that put the new-tab button there)
@@ -137,7 +137,7 @@ constexpr int kIdMenuHistory = 2003;
 constexpr int kIdMenuBm = 2004;
 constexpr int kIdMenuNotes = 2005;
 constexpr int kIdMenuImport = 2047;
-constexpr int kIdMenuSetup = 2048;       // Set up Prowseir (the setup tour, horeyeus://onboarding/)
+constexpr int kIdMenuSetup = 2048;       // Set up PEROW (the setup tour, horeyeus://onboarding/)
 constexpr int kIdMenuPasswords = 2049;   // Passwords (the vault page)
 constexpr int kIdMenuLockVault = 2050;   // Lock passwords
 constexpr int kIdMenuFill = 2051;        // Fill password on this page (the one saved login, or the first)
@@ -179,7 +179,7 @@ constexpr int kIdMenuFind = 2037;
 constexpr int kIdMenuMarket = 2038;
 constexpr int kIdMenuForum = 2039;
 constexpr int kIdMenuUpdates = 2040;
-constexpr int kIdMenuAi = 2041;           // Prowseir AI
+constexpr int kIdMenuAi = 2041;           // PEROW AI
 constexpr int kIdMenuSaveReading = 2042;  // Save to reading list
 constexpr int kIdMenuReading = 2043;      // Reading list (Library)
 constexpr int kIdMenuQuickFind = 2044;    // Quick find (command palette)
@@ -1693,7 +1693,7 @@ struct BrowserApp::Impl {
         add(L"Bookmarks", false, kIdMenuBm, L"\xE734");
         add(L"Reading list", false, kIdMenuReading, L"\xE8F1");
         add(L"History", false, kIdMenuHistory, L"\xE81C");
-        add(L"Set up Prowseir", false, kIdMenuSetup, L"\xE713");
+        add(L"Set up PEROW", false, kIdMenuSetup, L"\xE713");
         add(L"Import data", false, kIdMenuImport, L"\xE896");
         if (config.password_manager_enabled) {
             add(L"Passwords", false, kIdMenuPasswords, L"\xE72E");
@@ -1701,7 +1701,7 @@ struct BrowserApp::Impl {
         }
         add(L"Downloads", false, kIdMenuDl, L"\xE896");
         add(L"Notes", false, kIdMenuNotes, L"\xE8A5");
-        add(L"Prowseir AI", false, kIdMenuAi, L"\xE8BD", keys("ai_panel"));
+        add(L"PEROW AI", false, kIdMenuAi, L"\xE8BD", keys("ai_panel"));
         add(L"Extensions", false, kIdMenuExts, L"\xE80A");
         add(L"Market", false, kIdMenuMarket, L"\xE719");
         add(L"Forum", false, kIdMenuForum, L"\xE8F2");
@@ -1742,7 +1742,7 @@ struct BrowserApp::Impl {
         add(L"Contact and support", false, kIdMenuContact);
         add(L"Check for updates", false, kIdMenuUpdates, L"\xE895");
         add(L"Developer tools", false, kIdMenuDevtools, L"\xE756", keys("devtools"));
-        add(L"About Prowseir " + to_wide(updater::kHorEyeUsVersion), false, kIdMenuAbout);
+        add(L"About PEROW " + to_wide(updater::kHorEyeUsVersion), false, kIdMenuAbout);
     }
 
     // ==================== MENU LAYOUT AND PAINTING ====================
@@ -2255,7 +2255,7 @@ struct BrowserApp::Impl {
                     html = build_home_page_html(bookmarks, config, &privacy, account, &extensions.all(), &eng_stats, &icon_hosts,
                                                 import_names.empty() ? nullptr : &import_names);
                 } else {
-                    html = build_load_error_page_html(config, u, "not known: there is no such Prowseir page");
+                    html = build_load_error_page_html(config, u, "not known: there is no such PEROW page");
                 }
             }
             html = finish_builtin_page(html, config, lang_page);
@@ -2706,7 +2706,7 @@ struct BrowserApp::Impl {
     }
 
     void check_for_updates() {
-        set_toast("Checking for Prowseir updates...");
+        set_toast("Checking for PEROW updates...");
         std::thread([target = hwnd, manifest = config.update_manifest_url]() {
             auto* text = new std::string(port::run_update_check(manifest));
             if (!PostMessageW(target, kMsgToast, 0, reinterpret_cast<LPARAM>(text))) delete text;  // window gone
@@ -3445,8 +3445,8 @@ struct BrowserApp::Impl {
         if(trusted && msg=="set-default-browser") {
             // Windows only lets the user pick the default browser: open Settings -> Default apps.
             const HINSTANCE r=ShellExecuteW(nullptr,L"open",L"ms-settings:defaultapps",nullptr,nullptr,SW_SHOWNORMAL);
-            if(reinterpret_cast<INT_PTR>(r)<=32)set_toast("Open Windows Settings -> Apps -> Default apps and choose Prowseir.");
-            else set_toast("Choose Prowseir in Windows Settings -> Default apps");
+            if(reinterpret_cast<INT_PTR>(r)<=32)set_toast("Open Windows Settings -> Apps -> Default apps and choose PEROW.");
+            else set_toast("Choose PEROW in Windows Settings -> Default apps");
             return;
         }
         if(msg=="driftline_local_start" && tab->url.rfind("horeyeus://home",0)==0) {local_chatd_start();return;}
@@ -3542,7 +3542,7 @@ struct BrowserApp::Impl {
                 // Yes = apply to all sites, No = only this site, Cancel = do not install (a MessageBox cannot relabel its
                 // buttons, so the choice is spelled out in the text).
                 const int answer=MessageBoxW(hwnd,to_wide("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
-                                             L"Prowseir extension",MB_YESNOCANCEL|MB_ICONQUESTION);
+                                             L"PEROW extension",MB_YESNOCANCEL|MB_ICONQUESTION);
                 if(answer!=IDYES && answer!=IDNO)return;
                 ext.global=(answer==IDYES);
                 if(ext.global)ext.site_pattern="*";
@@ -3575,7 +3575,7 @@ struct BrowserApp::Impl {
     void engine_failed(HRESULT hr) {
         std::ostringstream m;
         m << "The page engine could not start (error 0x" << std::hex << std::uppercase << static_cast<unsigned long>(hr) << ").\n\n"
-             "Prowseir needs the Microsoft Edge WebView2 Runtime. Install it from\n"
+             "PEROW needs the Microsoft Edge WebView2 Runtime. Install it from\n"
              "https://developer.microsoft.com/microsoft-edge/webview2/\n"
              "and start the browser again.";
         if (engine_lbl) { SetWindowTextW(engine_lbl, to_wide(m.str()).c_str()); ShowWindow(engine_lbl, SW_SHOW); }
@@ -4516,7 +4516,7 @@ struct BrowserApp::Impl {
             }
             extra("Duplicate tab", [this]() { if (cur) open_tab(cur->url, true, cur->isolated, cur->tor); });
             extra("Share page", [this]() { copy_text_win32(hwnd, cur_url()); set_toast("Link copied: " + cur_url()); });
-            extra("Prowseir AI", [this]() { open_page("horeyeus://ai/"); });
+            extra("PEROW AI", [this]() { open_page("horeyeus://ai/"); });
             extra("Check for updates", [this]() { check_for_updates(); });
         }
         // 3. Bookmarks and visited pages: the same sources and ranking as the address bar (suggest_combined), so the
@@ -5023,7 +5023,7 @@ struct BrowserApp::Impl {
     // ==================== TAB DRAG AND DROP ====================
     // tab drag (tab_drag.hpp): press + move past 8px. The pill follows the pointer along the strip and the
     // other tabs take their new slots as it passes them. Letting go well outside the strip or the window opens the
-    // tab in a new window; letting go over another Prowseir window's tab strip moves it there.
+    // tab in a new window; letting go over another PEROW window's tab strip moves it there.
     struct TabDragState {
         int tab_id = 0;
         bool pressed = false;   // button 1 is down on the tab
@@ -6344,7 +6344,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             SetBkColor(dc, impl->col.bar);
             return reinterpret_cast<LRESULT>(impl->br_bar);
         }
-        case WM_COPYDATA: {  // a tab dragged here from another Prowseir window; everything in it is untrusted
+        case WM_COPYDATA: {  // a tab dragged here from another PEROW window; everything in it is untrusted
             const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lp);
             if (!cds || cds->dwData != kTabCopyData || !cds->lpData || !*impl->alive) return 0;
             return impl->accept_tab_payload(static_cast<const char*>(cds->lpData), cds->cbData) ? 1 : 0;
@@ -6433,7 +6433,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuDocs) impl->open_page("https://horeyeus.com/#docs");
             else if (id == kIdMenuContact) impl->open_page("https://horeyeus.com/contact.html");
             else if (id == kIdMenuAbout)
-                impl->set_toast(std::string("Prowseir ") + updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
+                impl->set_toast(std::string("PEROW ") + updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
             else if (id == kIdMenuScale) {  // same 85 / 100 / 125 / 150 cycle as Linux
                 const int pct = static_cast<int>(std::lround(impl->config.ui_scale * 100.0));
                 const double next = (pct < 100) ? 1.00 : (pct < 120) ? 1.25 : (pct < 145) ? 1.50 : 0.85;
@@ -6629,7 +6629,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             start_h = std::min<int>(start_h, std::max<int>(dpi::scale(320, impl_->win_dpi), mi.rcWork.bottom - mi.rcWork.top));
         }
     }
-    impl_->hwnd = CreateWindowExW(0, wc.lpszClassName, L"Prowseir // by roman a. s. arco",
+    impl_->hwnd = CreateWindowExW(0, wc.lpszClassName, L"PEROW // by roman a. s. arco",
                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN, start_x, start_y, start_w, start_h,
                                   nullptr, nullptr, wc.hInstance, impl_.get());
     impl_->update_dpi();  // the DPI of the monitor the window really landed on
@@ -6676,7 +6676,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     g_old_edit_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(impl_->url_edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(horeyeus_edit_proc)));
     impl_->cmd_edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
                                       0, 0, 400, 24, impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdCmd)), wc.hInstance, nullptr);
-    impl_->toast_lbl = CreateWindowW(L"STATIC", L"Prowseir // 100% Free Native Browser (Privacy Controls Opt-In)",
+    impl_->toast_lbl = CreateWindowW(L"STATIC", L"PEROW // 100% Free Native Browser (Privacy Controls Opt-In)",
                                      WS_CHILD | WS_VISIBLE, 0, 0, 600, 18, impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdToast)), wc.hInstance, nullptr);
     impl_->engine_lbl = CreateWindowW(L"STATIC", L"", WS_CHILD | SS_CENTER, 0, 0, 100, 100,
                                       impl_->hwnd, nullptr, wc.hInstance, nullptr);
