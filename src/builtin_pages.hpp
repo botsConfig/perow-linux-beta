@@ -2690,6 +2690,10 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         settings_switch("cfg_smooth_scroll", cfg.smooth_scrolling, "Smooth scrolling"))
         << settings_row("Full-screen videos automatically", "Off by default so videos play inline. Turn on to expand playing videos automatically", "auto fullscreen full-screen video",
                         settings_switch("cfg_autofs", cfg.auto_fullscreen_videos, "Full-screen videos automatically"))
+#if defined(__linux__) && !defined(__APPLE__)
+        // The reader card comes without its closing tag, like the one for email links.
+        << "</div>" << reader_look::card_html(cfg, card_title("eye", "Reader mode"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); })
+#endif
         << "</div><div class=\"card\">" << card_title("code", "Power users") << ""
         << settings_row("Vim-style command prompt", "Press : to open a command bar. Off by default; every action is also in the menu and Settings",
                         "vim command prompt keyboard power user",
