@@ -22,8 +22,8 @@ static horeyeus::DownloadItemInfo b205_download(uint64_t id, const std::string& 
 static int run_b2_05_tests() {
     namespace cg = horeyeus::close_guard;
     const std::set<uint64_t> none;
-    const std::string stop_it = "Closing Prowseir stops it.";
-    const std::string stop_them = "Closing Prowseir stops them.";
+    const std::string stop_it = "Closing PEROW stops it.";
+    const std::string stop_them = "Closing PEROW stops them.";
 
     // ---- nothing to ask about ----
     CHECK(!cg::must_ask(cg::running({}, none)), "b2-05: no downloads, no question");
@@ -96,7 +96,7 @@ static int run_b2_05_tests() {
         const horeyeus::UserConfig cfg;
         horeyeus::ExtensionsManager em;
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "browsing");
-        CHECK(html.find("so a stray click does not close your tabs. Prowseir always asks while files are downloading.") != std::string::npos,
+        CHECK(html.find("so a stray click does not close your tabs. PEROW always asks while files are downloading.") != std::string::npos,
               "b2-05: the settings row has the second sentence");
     }
     return 0;

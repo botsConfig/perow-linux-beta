@@ -14,7 +14,7 @@ static size_t b1_13_count(const std::string& hay, const std::string& needle) {
 
 static int b1_13_test_summary() {
     namespace sc = horeyeus::site_cards;
-    const sc::UaPresets presets = {{"default", "Default (Prowseir)", ""}, {"firefox-linux", "Firefox on Linux", "UA-FF"}};
+    const sc::UaPresets presets = {{"default", "Default (PEROW)", ""}, {"firefox-linux", "Firefox on Linux", "UA-FF"}};
     sc::SiteView v;
     v.host = "a.example";
     CHECK(sc::summary(v, presets) == "Same as other websites", "b1-13: nothing special");
@@ -76,7 +76,7 @@ static int b1_13_test_summary() {
 
 static int b1_13_test_page() {
     using namespace horeyeus;
-    const site_cards::UaPresets presets = {{"default", "Default (Prowseir)", ""}, {"firefox-linux", "Firefox on Linux", "UA-FF"}};
+    const site_cards::UaPresets presets = {{"default", "Default (PEROW)", ""}, {"firefox-linux", "Firefox on Linux", "UA-FF"}};
 
     const std::string html = site_settings_html(
         "[{\"host\":\"maps.example\",\"zoom\":1.25,\"location\":\"allow\",\"reader\":false,\"hidden\":0,\"user_agent\":\"\"}]", presets);

@@ -756,8 +756,8 @@ static int logic_a_fix5_tests() {
     }
     {
         const keybinds::Action* a = keybinds::find_action("quit_app");
-        CHECK(a != nullptr && a->defaults.size() == 1 && a->defaults[0] == "ctrl+q" && std::string(a->label) == "Quit Prowseir",
-              "fix5: quit_app is 'Quit Prowseir' on Ctrl+Q");
+        CHECK(a != nullptr && a->defaults.size() == 1 && a->defaults[0] == "ctrl+q" && std::string(a->label) == "Quit PEROW",
+              "fix5: quit_app is 'Quit PEROW' on Ctrl+Q");
         int uses = 0;
         for (const auto& act : keybinds::actions())
             for (const auto& c : act.defaults) if (keybinds::canonical(c) == "ctrl+q") ++uses;

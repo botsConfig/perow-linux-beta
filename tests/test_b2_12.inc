@@ -33,7 +33,7 @@ static int b2_12_test_groups() {
     CHECK(std::string(sg::group_of("mute")) == "Tabs" && std::string(sg::group_of("fullscreen")) == "Windows" &&
           std::string(sg::group_of("reload")) == "Moving around" && std::string(sg::group_of("find")) == "On the page" &&
           std::string(sg::group_of("find_next")) == "On the page" && std::string(sg::group_of("find_prev")) == "On the page" &&
-          std::string(sg::group_of("downloads")) == "Library" && std::string(sg::group_of("devtools")) == "Prowseir",
+          std::string(sg::group_of("downloads")) == "Library" && std::string(sg::group_of("devtools")) == "PEROW",
           "b2-12: the groups");
     CHECK(std::string(sg::group_of("no_such_action")) == "Other", "b2-12: an unknown action is in Other");
     const std::vector<kb::Action> mine = {{"later_action", "Later action", {}}, {"new_tab", "New tab", {"ctrl+t"}}};

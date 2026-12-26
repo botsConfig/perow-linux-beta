@@ -29,7 +29,7 @@ namespace {
 
 // ==================== HELP TEXT ====================
 void print_help() {
-    std::cout << "Prowseir Auto-Updating Launcher v" << horeyeus::updater::kHorEyeUsVersion << " (by roman a. s. arco)\n"
+    std::cout << "PEROW Auto-Updating Launcher v" << horeyeus::updater::kHorEyeUsVersion << " (by roman a. s. arco)\n"
               << "Usage: horeyeus-launcher [options] [--] [url_or_browser_args...]\n\n"
               << "Options:\n"
               << "  --check-only         Check remote manifest and report whether an update exists\n"
@@ -132,7 +132,7 @@ int main(int argc, char* argv[]) {
             return 0;
         }
         if (!pass_all && (a == "--version" || a == "-v")) {
-            std::cout << "Prowseir " << horeyeus::updater::read_installed_version(horeyeus::UserConfig::data_root_dir()) << "\n";
+            std::cout << "PEROW " << horeyeus::updater::read_installed_version(horeyeus::UserConfig::data_root_dir()) << "\n";
             return 0;
         }
         if (!pass_all && a == "--check-only") {
@@ -176,7 +176,7 @@ int main(int argc, char* argv[]) {
             auto man = horeyeus::updater::parse_release_manifest(body, horeyeus::updater::current_platform_key());
             if (!man.valid()) {
                 if (check_only || update_only) {
-                    std::cout << "Prowseir v" << installed_ver << " (no remote package in manifest)\n";
+                    std::cout << "PEROW v" << installed_ver << " (no remote package in manifest)\n";
                     return update_only ? 1 : 0;
                 }
             } else if (horeyeus::updater::should_apply_update(man, installed_ver, installed_sha)) {
@@ -216,10 +216,10 @@ int main(int argc, char* argv[]) {
                     std::error_code ec;
                     fs::remove(tmp_pkg, ec);
                     if (update_only) {
-                        std::cout << "Updated Prowseir to v" << man.version << " — restart browser to apply\n";
+                        std::cout << "Updated PEROW to v" << man.version << " — restart browser to apply\n";
                         return 0;
                     }
-                    std::cout << "Updated Prowseir to v" << man.version << "\n";
+                    std::cout << "Updated PEROW to v" << man.version << "\n";
                 } else {
                     std::error_code ec;
                     fs::remove(tmp_pkg, ec);
@@ -230,7 +230,7 @@ int main(int argc, char* argv[]) {
                     std::cerr << "[launcher] Update skipped (" << err << ")\n";
                 }
             } else if (check_only || update_only) {
-                std::cout << "Prowseir is up to date (v" << installed_ver << ")\n";
+                std::cout << "PEROW is up to date (v" << installed_ver << ")\n";
                 return 0;
             }
         }

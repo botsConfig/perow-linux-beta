@@ -33,7 +33,7 @@ static int run_b2_06_tests() {
     CHECK(se::summary({}).empty(), "b2-06: no tabs, no sites");
     CHECK(se::summary({tab("https://www.Example.org:8080/a")}) == "example.org", "b2-06: one site, lower case, no www and no port");
     CHECK(se::summary({tab("https://a.example/"), tab("http://b.example/"), tab("horeyeus://home/")}) ==
-          "a.example, b.example, Prowseir pages", "b2-06: up to three sites have no 'and'");
+          "a.example, b.example, PEROW pages", "b2-06: up to three sites have no 'and'");
     std::vector<SessionTab> eight;
     for (int i = 0; i < 8; ++i) eight.push_back(tab("https://s" + std::to_string(i) + ".example/"));
     CHECK(se::summary(eight) == "s0.example, s1.example, s2.example and 5 more", "b2-06: further sites are counted");

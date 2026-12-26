@@ -314,7 +314,7 @@ inline Step plan(const std::string& uri, const std::string& choice, const std::s
     if (kind == Kind::Unknown) {
         std::string s = scheme_of(uri);
         if (s.size() > kMaxShownScheme) s.resize(kMaxShownScheme);
-        step.text = "This link needs a program Prowseir does not know (" + s + ":). Nothing was opened.";
+        step.text = "This link needs a program PEROW does not know (" + s + ":). Nothing was opened.";
         return step;
     }
     if (kind == Kind::Email) {

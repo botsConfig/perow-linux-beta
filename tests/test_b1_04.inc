@@ -12,7 +12,7 @@ static int run_b1_04_tests() {
     const auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
     hy::UserConfig cfg;
     const std::string nf = "Error resolving 'x': Name or service not known";
-    const std::string missing = "not known: there is no such Prowseir page";
+    const std::string missing = "not known: there is no such PEROW page";
     // The offer paragraph of a page, "" without one.
     const auto offer = [](const std::string& page) {
         const size_t a = page.find("<p id=\"err-guess\"");
@@ -81,7 +81,7 @@ static int run_b1_04_tests() {
               "b1-04: the page without an offer is as before");
     }
 
-    // ---- Prowseir pages ----
+    // ---- PEROW pages ----
     {
         const auto names = [](const std::string& url) {
             std::string s;
@@ -94,7 +94,7 @@ static int run_b1_04_tests() {
         CHECK(names("HOREYEUS://HISTORY/") == "history " && names("horeyeus://Histroy") == "history ", "b1-04: upper case");
         CHECK(names("horeyeus://").empty() && names("horeyeus:///x").empty() && names("horeyeus://zzzzzz/").empty() && names("horeyeus://zz/").empty() &&
                   names("https://histroy/").empty(),
-              "b1-04: empty host, nothing close, not a Prowseir address");
+              "b1-04: empty host, nothing close, not a PEROW address");
         for (const char* u : {"horeyeus://ho/", "horeyeus://forun/", "horeyeus://nots/", "horeyeus://market/x"}) {
             const auto got = hy::suggest_internal(u);
             CHECK(got.size() <= 3, std::string("b1-04: at most three offers for ") + u);
@@ -103,7 +103,7 @@ static int run_b1_04_tests() {
         const std::string page = page_for("horeyeus://histroy/", missing);
         CHECK(has(page, "There is no such page") && offer(page) == "<p id=\"err-guess\" style=\"font-size:var(--t-lead)\">Did you mean <a href=\"horeyeus://history/\">History</a>?</p>",
               "b1-04: missing page offer: " + offer(page));
-        CHECK(has(page, "<a class=\"btn btn-primary\" href=\"horeyeus://home/\">Start page</a><a class=\"btn\" id=\"err-pages\" href=\"horeyeus://pages/\">All Prowseir pages</a></div>"),
+        CHECK(has(page, "<a class=\"btn btn-primary\" href=\"horeyeus://home/\">Start page</a><a class=\"btn\" id=\"err-pages\" href=\"horeyeus://pages/\">All PEROW pages</a></div>"),
               "b1-04: both buttons on the missing page");
         CHECK(!has(page, "Try again"), "b1-04: still no retry");
         const std::string none = page_for("horeyeus://zzzzzz/", missing);
@@ -145,7 +145,7 @@ static int run_b1_04_tests() {
               "b1-04: which address is the list");
         const std::string list = page_for("horeyeus://pages/", missing);
         CHECK(list == hy::pages_html(cfg), "b1-04: the error builder serves the list");
-        CHECK(has(list, "<title>All Prowseir pages // Prowseir</title>") && has(list, "<h1>All Prowseir pages</h1>") && has(list, "id=\"pg-q\"") &&
+        CHECK(has(list, "<title>All PEROW pages // PEROW</title>") && has(list, "<h1>All PEROW pages</h1>") && has(list, "id=\"pg-q\"") &&
                   has(list, ">" + std::to_string(hy::internal_pages().size()) + " pages</span>") && has(list, "id=\"pg-none\" hidden"),
               "b1-04: heading, search field and count");
         CHECK(has(list, "<a class=\"row pg-row\" href=\"horeyeus://history/\" data-page><div><span class=\"row-title\">History</span>"

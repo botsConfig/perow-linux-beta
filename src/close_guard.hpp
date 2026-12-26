@@ -56,7 +56,7 @@ inline std::string heading(const Running& r) {
 }
 
 inline std::string detail(const Running& r) {
-    const std::string stops = r.count == 1 ? "Closing Prowseir stops it." : "Closing Prowseir stops them.";
+    const std::string stops = r.count == 1 ? "Closing PEROW stops it." : "Closing PEROW stops them.";
     return r.only_name.empty() ? stops : r.only_name + "\n" + stops;
 }
 

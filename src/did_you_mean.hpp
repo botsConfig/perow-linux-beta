@@ -43,10 +43,10 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"recently-closed", "Recently closed tabs", "Tabs you closed, ready to open again."},
             {"tabs", "All open tabs", "Search, close and save the tabs of this window."},
 #endif
-            {"settings", "Settings", "Everything you can change in Prowseir."},
+            {"settings", "Settings", "Everything you can change in PEROW."},
 #if defined(__linux__)
             {"shortcuts", "Keyboard shortcuts", "Every action and its keys."},
-            {"onboarding", "Set up Prowseir", "The short walkthrough from the first start."},
+            {"onboarding", "Set up PEROW", "The short walkthrough from the first start."},
             {"import", "Import from another browser", "Bring bookmarks and history from Chrome, Firefox and others."},
             {"site-settings", "Site settings", "Zoom and permissions for single websites."},
             {"cookies", "Cookies", "Which sites stored cookies, and how to delete them."},
@@ -55,7 +55,7 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"passwords", "Passwords", "Your saved logins."},
             {"passkeys", "Passkeys", "Sign in to websites without a password."},
 #endif
-            {"extensions", "Extensions", "Add-ons that change how Prowseir works."},
+            {"extensions", "Extensions", "Add-ons that change how PEROW works."},
 #if defined(__linux__)
             {"reskins", "Reskins", "Complete looks for the whole browser."},
             {"market", "Extensions and themes market", "Extensions and themes made by others."},
@@ -64,8 +64,8 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"account", "Account", "Sign in for the forum and the market."},
         };
 #if defined(__linux__)
-        if (kAiCompanionAvailable) v.push_back({"ai", "Prowseir AI", "The assistant and its settings."});
-        v.push_back({"about", "About Prowseir", "Version and details for a bug report."});
+        if (kAiCompanionAvailable) v.push_back({"ai", "PEROW AI", "The assistant and its settings."});
+        v.push_back({"about", "About PEROW", "Version and details for a bug report."});
 #endif
         return v;
     }();
@@ -265,12 +265,12 @@ inline std::string pages_html(const UserConfig& cfg) {
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>All Prowseir pages // Prowseir</title><style>" << page_base_css(pal)
+        << "<title>All PEROW pages // PEROW</title><style>" << page_base_css(pal)
         << ".pg-row{color:var(--fg);text-decoration:none}.pg-row:hover .row-title{color:var(--accent)}.pg-row code{flex:none}"
         << "</style></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/exploring", pal.is_light, 112, 91)
-        << "<div><h1>All Prowseir pages</h1>"
-        << "<div class=\"muted\">Everything built into Prowseir. You can also type these addresses in the address bar.</div></div></div>"
+        << "<div><h1>All PEROW pages</h1>"
+        << "<div class=\"muted\">Everything built into PEROW. You can also type these addresses in the address bar.</div></div></div>"
         << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a></div></header>"
         << "<section class=\"card\"><div style=\"display:flex;gap:8px;align-items:center;margin-bottom:12px;\">"
         << "<input id=\"pg-q\" type=\"search\" autocomplete=\"off\" placeholder=\"Search pages\" aria-label=\"Search pages\">"
@@ -281,7 +281,7 @@ inline std::string pages_html(const UserConfig& cfg) {
             << "</span><span class=\"row-desc\">" << p.text << "</span></div><code class=\"muted\">horeyeus://" << p.host << "/</code></a>";
     out << "<div class=\"empty\" id=\"pg-none\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"pg-none-t\"></p><p class=\"muted\"><a href=\"#\" id=\"pg-clear\">Clear search</a></p></div>"
-        << "</section><footer><span>Prowseir &middot; All pages</span><span>by roman a. s. arco</span></footer></main>"
+        << "</section><footer><span>PEROW &middot; All pages</span><span>by roman a. s. arco</span></footer></main>"
         << R"PGJS(<script>(function(){
 var q=document.getElementById('pg-q'),cnt=document.getElementById('pg-cnt'),none=document.getElementById('pg-none'),rows=document.querySelectorAll('[data-page]');
 function run(){var t=q.value.trim(),l=t.toLowerCase(),n=0;

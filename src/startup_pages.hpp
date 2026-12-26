@@ -1,5 +1,5 @@
 // Several pages at start-up: the saved list (config.ini key startup_pages, one address per line), what may stand in it,
-// and the card "When Prowseir starts" on Settings > General. Pure C++, header-only, no files and no windows.
+// and the card "When PEROW starts" on Settings > General. Pure C++, header-only, no files and no windows.
 #pragma once
 
 #include "config.hpp"
@@ -224,7 +224,7 @@ function save(){const seen=new Set(),out=[];let bad=null;
   if(u&&!seen.has(suKey(u))){seen.add(suKey(u));out.push(u);}}
  if(bad){msg.textContent='';bad.focus();return;}
  post('cfg_startup_pages:'+out.join('\n'));
- msg.textContent=out.length?'Saved '+out.length+(out.length===1?' page':' pages'):'Saved. Prowseir starts with your home page.';}
+ msg.textContent=out.length?'Saved '+out.length+(out.length===1?' page':' pages'):'Saved. PEROW starts with your home page.';}
 add.addEventListener('click',()=>{if(lines().length>=MAX)return;list.insertBefore(tpl.content.cloneNode(true),empty);renumber();
  const all=lines();all[all.length-1].querySelector('input').focus();msg.textContent=all.length>=MAX?FULL:'';});
 document.getElementById('su-now').addEventListener('click',()=>post(SU_TABS_MSG));
@@ -244,7 +244,7 @@ card.addEventListener('change',e=>{if(e.target.matches('input[data-post=cfg_rest
 template <class Config, class Row, class Switch>
 std::string card_html(const Config& cfg, const std::string& heading, Row row, Switch toggle, bool several = kSeveral) {
     std::string o = "<div class=\"card\" id=\"startup\" data-keywords=\"startup start up launch open pages reopen restore tabs\">" + heading;
-    o += row("Reopen tabs from last time", "Opens the tabs you had when you closed Prowseir. Isolated and Tor tabs are never reopened.",
+    o += row("Reopen tabs from last time", "Opens the tabs you had when you closed PEROW. Isolated and Tor tabs are never reopened.",
              "restore reopen session tabs startup continue last time",
              toggle("cfg_restore_tabs", cfg.restore_tabs, "Reopen tabs from last time"));
     if (!several) {
@@ -265,7 +265,7 @@ std::string card_html(const Config& cfg, const std::string& heading, Row row, Sw
          "<div id=\"su-list\" style=\"flex:1 1 100%\">";
     for (std::size_t i = 0; i < pages.size(); ++i) o += detail::address_line(pages[i], i + 1);
     o += "<p class=\"muted\" id=\"su-empty\" style=\"margin:0 0 8px\"" + std::string(pages.empty() ? "" : " hidden") +
-         ">Prowseir starts with your home page.</p>"
+         ">PEROW starts with your home page.</p>"
          "<template id=\"su-new\">" + detail::address_line(std::string(), 1) + "</template>"
          "<div class=\"btn-row\"><button type=\"button\" class=\"btn\" id=\"su-add\"" + std::string(full ? " disabled" : "") + ">Add a page</button>"
          "<button type=\"button\" class=\"btn\" id=\"su-now\">Use the pages open now</button>"

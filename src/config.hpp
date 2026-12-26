@@ -264,7 +264,7 @@ struct UserConfig {
     std::string hidden_home_cards;    // start page cards the user hid with "Hide this card": ids tools, driftline, progress, extensions; comma list
     std::string release_seen;         // the beta release whose news the user has seen (whats_new.hpp); "" = none
     std::string search_keywords;      // address-bar search keywords; "" = built-in defaults. Opaque, single-line-safe text
-    bool clear_cookies_on_exit = false;   // delete cookies when Prowseir closes, except for cookie_keep_sites (off by default)
+    bool clear_cookies_on_exit = false;   // delete cookies when PEROW closes, except for cookie_keep_sites (off by default)
     std::string cookie_keep_sites;        // hosts whose cookies stay (and their subdomains): lower-case, comma separated, "" = none
     std::string email_links = "program";  // where email links open: program | gmail | custom (external_links.hpp)
     std::string email_links_url;          // the web mail address for "custom" (rule of the custom search address)
@@ -1364,7 +1364,7 @@ struct UserConfig {
     }
 
     std::string export_config_text() const {
-        return "# HorEYEuS BASE Config Export (by roman a. s. arco)\n" + settings_text();
+        return "# PEROW Config Export (by roman a. s. arco)\n" + settings_text();
     }
 
 private:

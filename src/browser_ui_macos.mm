@@ -1,5 +1,5 @@
 // macOS port of the browser window (Objective-C++, ARC): WKWebView tabs, AppKit toolbar and pill tab strip,
-// Prowseir Passkeys glue, goudp:// app tabs and the horeyeus:// page scheme handler.
+// PEROW Passkeys glue, goudp:// app tabs and the horeyeus:// page scheme handler.
 // ==================== INCLUDES ====================
 #include "navigation.hpp"
 #if defined(__APPLE__)
@@ -67,7 +67,7 @@
 #include <vector>
 
 // ==================== PASSKEY SYSTEM IMPORTS ====================
-// Prowseir Passkeys (macOS): Security.framework keys, LocalAuthentication user verification,
+// PEROW Passkeys (macOS): Security.framework keys, LocalAuthentication user verification,
 // CommonCrypto SHA-256 / PBKDF2. Imported after the portable headers so no Apple macro touches them.
 #import <LocalAuthentication/LocalAuthentication.h>
 #import <Security/Security.h>
@@ -192,7 +192,7 @@ int extract_json_num(const std::string& json, const std::string& key, int fb = 0
 } // namespace
 
 // ==================== PASSKEYS: MACOS GLUE ====================
-// Prowseir Passkeys — macOS glue
+// PEROW Passkeys — macOS glue
 //  * Shim: build_passkey_shim_script(token, /*force_install=*/true) as a document-start WKUserScript,
 //    forMainFrameOnly:YES, page world (the native PublicKeyCredential fails without Apple's entitlement).
 //  * Handler "horeyeusPasskey": WKScriptMessageHandlerWithReply on macOS 11+, otherwise a plain
@@ -558,7 +558,7 @@ public:
         open.swap(active_);
         for (auto& kv : open) {
             cancel(kv.second);
-            send_reply(kv.second, error_reply("NotAllowedError", "Prowseir Passkeys is shutting down."), false);
+            send_reply(kv.second, error_reply("NotAllowedError", "PEROW Passkeys is shutting down."), false);
             kv.second->view = nil;
         }
     }
@@ -836,13 +836,13 @@ inline void show_consent_sheet(const std::shared_ptr<MacCeremony>& c, const std:
     if (!req.notice.empty()) info += "\n" + req.notice;
     if (!notice && !consent) info += "\nYou will confirm with Touch ID or your Mac login password.";
     if (req.private_mode && !notice)
-        info += "\n\nThis tab is in Isolation/Tor mode. Prowseir Passkeys still works here, and the site will "
+        info += "\n\nThis tab is in Isolation/Tor mode. PEROW Passkeys still works here, and the site will "
                 "recognise the passkey's account.";
     if (!req.error.empty()) info += "\n\n" + req.error;
 
     NSAlert* alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleInformational;
-    alert.messageText = create ? @"Prowseir Passkeys: create a passkey?" : @"Prowseir Passkeys: sign in with a passkey?";
+    alert.messageText = create ? @"PEROW Passkeys: create a passkey?" : @"PEROW Passkeys: sign in with a passkey?";
     alert.informativeText = ns_utf8(info);
     if (notice) {
         [alert addButtonWithTitle:@"Close"];
@@ -1151,7 +1151,7 @@ struct BrowserApp::Impl {
     unsigned long long suggest_gen = 0;      // bumped on every address-bar change; an older web answer is dropped
     std::vector<Suggestion> suggest_local;   // local rows of the text now typed (web rows are merged into these)
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);  // async UI guard
-    std::unique_ptr<passkeys::mac::MacPasskeyBridge> passkey_bridge;  // Prowseir Passkeys
+    std::unique_ptr<passkeys::mac::MacPasskeyBridge> passkey_bridge;  // PEROW Passkeys
     // Password vault (vault.hpp): the same vault.bin as on Linux (data root of horeyeus-base). The backend does the
     // AES-GCM through gcm_portable; the vault is destroyed (and so locked) before it. Locked from the start.
     passkeys::mac::MacCryptoBackend vault_crypto{true};
@@ -2035,7 +2035,7 @@ struct BrowserApp::Impl {
 
     // ==================== UPDATE CHECK ====================
     void check_for_updates() {
-        show_toast("Checking for Prowseir updates...");
+        show_toast("Checking for PEROW updates...");
         const std::string manifest = config.update_manifest_url;
         auto guard = alive;
         Impl* owner = this;
@@ -2552,7 +2552,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     }
     else {  // no such built-in page: say so (with artwork) instead of showing the start page
         body = horeyeus::build_load_error_page_html(self.impl->config, std::string(urlSchemeTask.request.URL.absoluteString.UTF8String ?: ""),
-                                                    "not known: there is no such Prowseir page");
+                                                    "not known: there is no such PEROW page");
     }
     if (mime == "text/html")
         body = horeyeus::finish_builtin_page(body, self.impl->config, host == "settings" || host == "extensions");
@@ -2611,7 +2611,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     if (self.impl && self.impl->passkey_bridge) {
         self.impl->passkey_bridge->on_message(message, replyHandler);
     } else {
-        replyHandler(@"{\"ok\":false,\"name\":\"NotAllowedError\",\"message\":\"Prowseir Passkeys is unavailable.\"}", nil);
+        replyHandler(@"{\"ok\":false,\"name\":\"NotAllowedError\",\"message\":\"PEROW Passkeys is unavailable.\"}", nil);
     }
 }
 @end
@@ -2914,7 +2914,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 }
 @end
 
-// The tab strip is a drop target for tabs dragged from this or another Prowseir window.
+// The tab strip is a drop target for tabs dragged from this or another PEROW window.
 @interface HoreyeusTabStrip : NSStackView
 @property (nonatomic, weak) HoreyeusBaseMacController* controller;
 @property (nonatomic, assign) CGFloat fittedWidth;
@@ -2995,7 +2995,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                                                  injectionTime:WKUserScriptInjectionTimeAtDocumentEnd
                                               forMainFrameOnly:YES];
     [ucc addUserScript:audio];
-    // Prowseir Passkeys: forced shim (native WebAuthn needs Apple's browser entitlement), top frame only.
+    // PEROW Passkeys: forced shim (native WebAuthn needs Apple's browser entitlement), top frame only.
     if (self.passkeyHandler && self.impl->passkey_bridge && !self.impl->passkey_bridge->shim_script().empty()) {
         WKUserScript* pk = [[WKUserScript alloc] initWithSource:horeyeus::passkeys::mac::ns_utf8(self.impl->passkey_bridge->shim_script())
                                                   injectionTime:WKUserScriptInjectionTimeAtDocumentStart
@@ -4217,7 +4217,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     self.impl->execute_command("scale " + std::to_string(next));
 }
 - (void)onAbout:(id)sender {
-    self.impl->show_toast(std::string("Prowseir ") + horeyeus::updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
+    self.impl->show_toast(std::string("PEROW ") + horeyeus::updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
 }
 // Opens a page in a new tab; settings / extensions / reskins reuse a tab that already shows one (like Linux).
 - (void)openPageTab:(NSString*)url reusing:(NSArray<NSString*>*)prefixes {
@@ -5079,9 +5079,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     addPage(@"Downloads", @"arrow.down.circle", @"horeyeus://downloads/");
     addPage(@"Reading list", @"book", @"horeyeus://reading/");
     addPage(@"Import data", @"square.and.arrow.down", @"horeyeus://import/");
-    addPage(@"Set up Prowseir\xE2\x80\xA6", @"checklist", @"horeyeus://onboarding/");
+    addPage(@"Set up PEROW\xE2\x80\xA6", @"checklist", @"horeyeus://onboarding/");
     addPage(@"Notes", @"doc.text", @"horeyeus://notes/");
-    addAction(@"Prowseir AI", @"sparkles", @"ai_panel", -1);
+    addAction(@"PEROW AI", @"sparkles", @"ai_panel", -1);
     addPage(@"Extensions", @"square.grid.2x2", @"horeyeus://extensions/");
     addPage(@"Market", @"bag", @"horeyeus://market/");
     addPage(@"Forum", @"bubble.left.and.bubble.right", @"horeyeus://forum/");
@@ -5130,7 +5130,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     addPage(@"Contact and support", nil, @"https://horeyeus.com/contact.html");
     addItem(@"Check for updates", @"arrow.triangle.2.circlepath", @selector(onCheckUpdates:), -1);
     addAction(@"Developer tools", @"hammer", @"devtools", -1);
-    addItem([NSString stringWithFormat:@"About Prowseir %s", horeyeus::updater::kHorEyeUsVersion], nil, @selector(onAbout:), -1);
+    addItem([NSString stringWithFormat:@"About PEROW %s", horeyeus::updater::kHorEyeUsVersion], nil, @selector(onAbout:), -1);
     [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, sender.bounds.size.height + 2) inView:sender];
 }
 // Puzzle-piece button: one on/off row per installed extension, then Manage extensions (the Linux popover).
@@ -5732,7 +5732,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         // Settings / start page: make this app the handler of http and https. macOS asks the user to confirm.
         NSURL* appUrl = [NSBundle mainBundle].bundleURL;
         if (![appUrl.pathExtension isEqualToString:@"app"]) {
-            self.impl->show_toast("Prowseir is not running from an installed app, so the system default was not changed.");
+            self.impl->show_toast("PEROW is not running from an installed app, so the system default was not changed.");
         } else if (@available(macOS 12.0, *)) {
             auto guard = self.impl->alive;
             __weak HoreyeusBaseMacController* weakSelf = self;
@@ -5746,15 +5746,15 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                         if (--waiting > 0) return;
                         HoreyeusBaseMacController* me = weakSelf;
                         if (!guard->load() || !me) return;
-                        me.impl->show_toast(allOk ? "Prowseir is now your default browser"
-                                                  : "macOS did not accept the change. Choose Prowseir under System Settings > Desktop & Dock > Default web browser.");
+                        me.impl->show_toast(allOk ? "PEROW is now your default browser"
+                                                  : "macOS did not accept the change. Choose PEROW under System Settings > Desktop & Dock > Default web browser.");
                     });
                 }];
             }
-            self.impl->show_toast("Confirm the question from macOS to make Prowseir your default browser.");
+            self.impl->show_toast("Confirm the question from macOS to make PEROW your default browser.");
         } else {
             [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.general"]];
-            self.impl->show_toast("Choose Prowseir as the default web browser in System Preferences > General.");
+            self.impl->show_toast("Choose PEROW as the default web browser in System Preferences > General.");
         }
     } else if (msg == "driftline_local_start" && srcStr.rfind("horeyeus://home", 0) == 0) {
         self.impl->local_chatd_start();
@@ -6057,17 +6057,17 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     };
     auto line = [&](NSMenu* m) { [m addItem:[NSMenuItem separatorItem]]; };
 
-    NSMenu* app = menu(@"Prowseir");
-    fixed(app, @"About Prowseir", @selector(onAbout:), @"");
+    NSMenu* app = menu(@"PEROW");
+    fixed(app, @"About PEROW", @selector(onAbout:), @"");
     fixed(app, @"Check for updates", @selector(onCheckUpdates:), @"");
     line(app);
     fixed(app, @"Settings\u2026", @selector(onSettingsTab:), @",");
     line(app);
-    fixed(app, @"Hide Prowseir", @selector(hide:), @"h");
+    fixed(app, @"Hide PEROW", @selector(hide:), @"h");
     fixed(app, @"Hide others", @selector(hideOtherApplications:), @"h", NSEventModifierFlagCommand | NSEventModifierFlagOption);
     fixed(app, @"Show all", @selector(unhideAllApplications:), @"");
     line(app);
-    fixed(app, @"Quit Prowseir", @selector(terminate:), @"q");
+    fixed(app, @"Quit PEROW", @selector(terminate:), @"q");
 
     NSMenu* file = menu(@"File");
     action(file, @"New tab", "new_tab");
@@ -6106,7 +6106,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     fixed(view, @"Reader mode", @selector(onReader:), @"");
     action(view, @"Split screen", "split");
     action(view, @"Bookmarks bar", "bookmarks_bar");
-    action(view, @"Prowseir AI", "ai_panel");
+    action(view, @"PEROW AI", "ai_panel");
     action(view, @"Mute tab", "mute");
     fixed(view, @"Full screen", @selector(toggleFullScreen:), @"f", NSEventModifierFlagCommand | NSEventModifierFlagControl);
 
@@ -6225,7 +6225,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
                                  NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)
                         backing:NSBackingStoreBuffered
                           defer:NO];
-        win.title = @"Prowseir // by roman a. s. arco";
+        win.title = @"PEROW // by roman a. s. arco";
         win.titlebarAppearsTransparent = YES; win.titleVisibility = NSWindowTitleHidden;
         win.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
         // Reopen at the last size and place (set before the window is shown). A window of a second browser process
@@ -6325,7 +6325,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->downloads_btn.hidden = YES;               // shown once a download exists (update_toolbar_state)
         addBtn(@"plus", @"New tab", @"+", @selector(onNewTab:));  // only placed when Reskins -> New tab button is "toolbar"
         addBtn(@"puzzlepiece", @"Extensions", @"Ext", @selector(onExtensionsMenu:));
-        addBtn(@"sparkles", @"Prowseir AI", @"AI", @selector(onAi:));
+        addBtn(@"sparkles", @"PEROW AI", @"AI", @selector(onAi:));
         addBtn(@"gearshape", @"Settings", @"\xE2\x9A\x99", @selector(onSettings:));
         addBtn(@"ellipsis", @"Menu", @"\xE2\x8B\xAE", @selector(onMenu:));
         // Narrow windows: the stack view detaches the least-used buttons first (they stay in the ⋮ menu).
@@ -6384,7 +6384,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         strip.translatesAutoresizingMaskIntoConstraints = NO;
         [strip setClippingResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
         impl_->tab_strip = strip;
-        NSTextField* toast = [NSTextField labelWithString:@"Prowseir // 100% Free Native Browser (All Privacy Controls Opt-In)"];
+        NSTextField* toast = [NSTextField labelWithString:@"PEROW // 100% Free Native Browser (All Privacy Controls Opt-In)"];
         toast.translatesAutoresizingMaskIntoConstraints = NO;
         impl_->toast_label = toast;
         NSTextField* cmd = [[NSTextField alloc] initWithFrame:NSZeroRect];

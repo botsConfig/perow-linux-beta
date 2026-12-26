@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir keyboard shortcuts as the user reads them (by roman a. s. arco): the groups both pages use, the rows of the
+// PEROW keyboard shortcuts as the user reads them (by roman a. s. arco): the groups both pages use, the rows of the
 // Settings card with their style and script, and the "Ready-made shortcuts" controls. Pure text, no browser calls.
 // keybinds.hpp stays the only place that knows which actions exist; an action this table does not name is shown under
 // "Other", so a new one is never missing.
@@ -31,7 +31,7 @@ inline const std::vector<Group>& groups() {
                          "save_pdf", "screenshot", "screenshot_full", "copy_text_link", "copy_markdown", "hide_element",
                          "caret_browsing", "view_source"}},
         {"Library", {"bookmark", "bookmarks_bar", "read_later", "history", "downloads", "clear_data"}},
-        {"Prowseir", {"palette", "settings", "menu", "ai_panel", "add_search_keyword", "devtools"}},
+        {"PEROW", {"palette", "settings", "menu", "ai_panel", "add_search_keyword", "devtools"}},
     };
     return k;
 }
@@ -121,7 +121,7 @@ inline std::string set_control_html(const keybinds::Keymap& km) {
                label + "</button>";
     };
     return "<div class=\"segmented\" id=\"kb-set\" role=\"group\" aria-label=\"Shortcut set\" data-changed=\"" + std::to_string(s.changed) + "\">" +
-           button("default", "Prowseir default") + button("firefox", "Firefox") + "</div>";
+           button("default", "PEROW default") + button("firefox", "Firefox") + "</div>";
 }
 
 // The question before own changes are lost (nothing without changes) and the line that says which set is in use now.
@@ -279,7 +279,7 @@ function restore(){const s=load();drop();
  if(!s||!s.b||Date.now()-s.t>30000){fromHash();return;}
  setSection('shortcuts');byId('kb-q').value=s.q||'';filter();
  if(s.k==='start'){const r=row(s.a);if(r){r.classList.remove('kb-off');reveal(r);record(r);}return;}
- if(s.k==='set'){const p=byId('kb-set-say');p.textContent='Now using the '+(s.s==='firefox'?'Firefox':'Prowseir default')+' shortcuts.';p.hidden=false;
+ if(s.k==='set'){const p=byId('kb-set-say');p.textContent='Now using the '+(s.s==='firefox'?'Firefox':'PEROW default')+' shortcuts.';p.hidden=false;
   const b=document.querySelector('#kb-set [data-set="'+(s.s==='firefox'?'firefox':'default')+'"]');if(b)b.focus({preventScroll:true});return;}
  after(s);}
 function escape(e){if((e.key!=='Escape'&&e.key!=='Esc')||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)return;

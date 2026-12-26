@@ -67,8 +67,8 @@ static int run_r2_pages_tests() {
     // ---- B2: the setup card ----
     {
         const std::string page = home(cfg, nullptr);
-        CHECK(r2_has(page, "href=\"horeyeus://onboarding/\"") && r2_has(page, "Set up Prowseir") && r2_has(page, "data-hide-card=\"setup\""),
-              "r2 B2: the start page has a Set up Prowseir card that links to the walkthrough");
+        CHECK(r2_has(page, "href=\"horeyeus://onboarding/\"") && r2_has(page, "Set up PEROW") && r2_has(page, "data-hide-card=\"setup\""),
+              "r2 B2: the start page has a Set up PEROW card that links to the walkthrough");
         horeyeus::UserConfig c = cfg;
         c.hide_home_card("setup");
         CHECK(!r2_has(home(c, nullptr), "data-hide-card=\"setup\"") && !r2_has(home(c, nullptr), "id=\"home-setup\""), "r2 B2: a dismissed setup card is gone");
@@ -79,9 +79,9 @@ static int run_r2_pages_tests() {
         const std::string st = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
         CHECK(r2_has(st, "Import from another browser") && r2_has(st, "href=\"horeyeus://import/\"") && r2_has(st, "chrome firefox edge") && r2_has(st, "switch"),
               "r2 B3: Settings has the Import from another browser row with search keywords");
-        CHECK(r2_has(st, "href=\"horeyeus://onboarding/\">Set up Prowseir</a>") && !r2_has(st, "Run setup again"), "r2 B3: Run setup again is now Set up Prowseir");
+        CHECK(r2_has(st, "href=\"horeyeus://onboarding/\">Set up PEROW</a>") && !r2_has(st, "Run setup again"), "r2 B3: Run setup again is now Set up PEROW");
         // B6: the default-browser row is no longer Linux only
-        CHECK(r2_has(st, "Make Prowseir the default browser") && r2_has(st, "setDefaultBrowser()"), "r2 B6: the default browser row is on every platform");
+        CHECK(r2_has(st, "Make PEROW the default browser") && r2_has(st, "setDefaultBrowser()"), "r2 B6: the default browser row is on every platform");
         CHECK(r2_has(st, "post('kb_preset:firefox')") && r2_has(st, "post('kb_preset:default')"), "r2 B5: Settings -> Shortcuts has the preset picker");
     }
 
@@ -94,13 +94,13 @@ static int run_r2_pages_tests() {
             for (const char* step : {"welcome", "import", "look", "search", "shortcuts", "newtab", "privacy", "done"})
                 CHECK(r2_has(*page, std::string("data-step=\"") + step + "\""), std::string("r2 B4: the step ") + step + " is on the page");
         CHECK(r2_has(plain, "href=\"horeyeus://import/?from=setup\"") && !r2_has(plain, "data-import-from"), "r2 B4: the import step is there with no browser found");
-        CHECK(r2_has(html, "data-import-from=\"Firefox\"") && r2_has(html, "data-import-from=\"Brave\"") && r2_has(html, "Prowseir found Firefox and Brave"),
+        CHECK(r2_has(html, "data-import-from=\"Firefox\"") && r2_has(html, "data-import-from=\"Brave\"") && r2_has(html, "PEROW found Firefox and Brave"),
               "r2 B4: the import step lists the browsers found");
         CHECK(!r2_has(html, "horeyeus://import/?from=setup\" target"), "r2 B4: the import link opens in the same tab");
         CHECK(r2_has(html, "id=\"step-count\"") && r2_has(html, "'Step '+cur+' of '+LAST") && r2_has(html, "URLSearchParams(pageQuery()).get('step')"),
               "r2 B4: Step n of N and the ?step= deep link");
         CHECK(r2_has(html, "e.key==='Enter'") && r2_has(html, "data-back") && r2_has(html, "data-skip") && r2_has(html, "data-next"), "r2 B4: Enter, Back, Skip and Next");
-        CHECK(r2_has(html, "Make Prowseir my default browser") && r2_has(html, "DEFAULT_BROWSER_MSG='set-default-browser'") && r2_has(html, "href=\"horeyeus://settings/?tab=shortcuts\""),
+        CHECK(r2_has(html, "Make PEROW my default browser") && r2_has(html, "DEFAULT_BROWSER_MSG='set-default-browser'") && r2_has(html, "href=\"horeyeus://settings/?tab=shortcuts\""),
               "r2 B4: default browser button and shortcuts link");
         CHECK(r2_has(html, "post('cfg_home_show:card-setup:0')") && r2_has(html, "location.href='horeyeus://home/'") && r2_has(html, "Start browsing"),
               "r2 B4: finishing hides the setup card and goes to the start page");

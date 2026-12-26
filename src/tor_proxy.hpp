@@ -114,7 +114,7 @@ public:
                 st.proxy_uri = "socks5://127.0.0.1:" + std::to_string(managed_port_);
                 st.running = true;
                 st.managed_by_horeyeus = true;
-                st.message = "TOR ACTIVE via managed Prowseir Tor (" + st.proxy_uri + ")";
+                st.message = "TOR ACTIVE via managed PEROW Tor (" + st.proxy_uri + ")";
                 return st;
             }
         }
@@ -137,7 +137,7 @@ public:
             std::string torrc_path = (std::filesystem::path(managed_data_dir_) / "torrc").string();
             {
                 std::ofstream rc(torrc_path, std::ios::trunc);
-                rc << "# Isolated Prowseir ephemeral torrc (ignores /etc/tor/torrc & /run/tor/control)\n";
+                rc << "# Isolated PEROW ephemeral torrc (ignores /etc/tor/torrc & /run/tor/control)\n";
             }
 
             pid_t pid = ::fork();

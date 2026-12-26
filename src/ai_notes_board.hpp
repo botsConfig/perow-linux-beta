@@ -213,7 +213,7 @@ inline void notes_stamp_companion_write(passkeys::Json& store, const std::set<st
     store.set("rev", store.get_number("rev") + 1);
 }
 
-// Appends one card (a clip card when source_url is an http(s) link) to the board "Prowseir AI research".
+// Appends one card (a clip card when source_url is an http(s) link) to the board "PEROW AI research".
 // Returns "" on success or a short error.
 inline std::string add_note_to_board(const std::filesystem::path& store_file, std::string title, std::string text,
                                      const std::string& source_url) {
@@ -237,7 +237,7 @@ inline std::string add_note_to_board(const std::filesystem::path& store_file, st
         if (b.is_object() && b.get_string("id") == kAiBoardId) { board = &b; break; }
     if (!board) {
         Json nb = Json::object();
-        nb.set("id", kAiBoardId).set("name", "Prowseir AI research");
+        nb.set("id", kAiBoardId).set("name", "PEROW AI research");
         nb.set("elements", Json::array()).set("links", Json::array());
         boards.push(std::move(nb));
         board = &boards.items.back();
@@ -368,7 +368,7 @@ inline bool merge_unseen_ai(const passkeys::Json& disk_boards, passkeys::Json& b
 }
 
 // The Notes page saves its whole in-memory store, which would drop cards the companion wrote while the page was open
-// (the page never saw them). Every UI therefore saves through this. The research board "Prowseir AI research": the
+// (the page never saw them). Every UI therefore saves through this. The research board "PEROW AI research": the
 // companion's own cards (ids starting "ai") always stay as they are on disk, the user's cards there come from the page.
 // Everything else comes from the page, except the items the companion wrote that the page has not saved yet
 // (merge_unseen_ai above), so the user's edits to their own notes are untouched.

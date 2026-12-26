@@ -28,7 +28,7 @@ namespace horeyeus::history_keep {
 inline constexpr size_t kMaxEntries = 5000;
 
 // ==================== THE SETTING ====================
-// session (until Prowseir closes), a number of days, or max (as long as there is room).
+// session (until PEROW closes), a number of days, or max (as long as there is room).
 inline bool valid(const std::string& v) {
     return v == "session" || v == "7" || v == "30" || v == "90" || v == "365" || v == "max";
 }
@@ -49,7 +49,7 @@ inline Text keep_text(const std::string& v) {
     if (v == "max")
         return {"Pages you visit are saved on this computer, up to 5000 pages.", "Kept as long as there is room (5000 pages)."};
     const int d = days(v);
-    if (d == 0) return {"Pages you visit are forgotten when you close Prowseir.", "Forgotten when you close Prowseir."};
+    if (d == 0) return {"Pages you visit are forgotten when you close PEROW.", "Forgotten when you close PEROW."};
     const std::string span = d == 365 ? std::string("1 year") : std::to_string(d) + " days";
     return {"Pages you visit are saved on this computer for " + span + ".", "Kept for " + span + "."};
 }

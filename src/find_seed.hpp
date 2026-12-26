@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir find bar (by roman a. s. arco): the words selected on the page become the search text, and "Find next" /
+// PEROW find bar (by roman a. s. arco): the words selected on the page become the search text, and "Find next" /
 // "Find previous" decide what to do. Pure logic, no GTK; the wiring is in browser_ui.cpp.
 
 #include <cstddef>

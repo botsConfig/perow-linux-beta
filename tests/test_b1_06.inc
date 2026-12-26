@@ -26,7 +26,7 @@ static int run_b1_06_tests() {
     bare.version = "1.2.3";
     bare.data_dir = "~/data";
     const std::string small = horeyeus::report_text(bare);
-    CHECK(small.rfind("Prowseir 1.2.3\nData folder: ~/data\n\nSettings\nHardware acceleration: Off\n", 0) == 0 &&
+    CHECK(small.rfind("PEROW 1.2.3\nData folder: ~/data\n\nSettings\nHardware acceleration: Off\n", 0) == 0 &&
           has(small, "Extensions switched on: 0\n"), "b1-06: the copied text leaves out unknown details");
     CHECK(!has(small, "Web engine") && !has(small, "Toolkit") && !has(small, "System:") && !has(small, "Processor") && !has(small, "Display"),
           "b1-06: no empty detail lines");

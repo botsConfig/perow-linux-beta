@@ -401,7 +401,7 @@ public:
            << "      fn(horeyeusExt, horeyeusExt);\n"
            << "    }\n"
            << "  } catch(err) {\n"
-           << "    try { console.error('[Horeyeus Ext Error]', err); } catch(_) {}\n"
+           << "    try { console.error('[PEROW Ext Error]', err); } catch(_) {}\n"
            << "  }\n"
            << "})();\n";
         return js.str();

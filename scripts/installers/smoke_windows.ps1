@@ -10,7 +10,7 @@ $dir = Join-Path $env:LOCALAPPDATA "Programs\Prowseir"
 $url = "http://127.0.0.1:8765/page.html"
 $script:failed = 0
 
-Set-Content "$web\page.html" '<!doctype html><meta charset="utf-8"><title>HOREYEUS-SMOKE</title><h1>Prowseir smoke page</h1><p id="r" style="font-size:40px">JavaScript did not run</p><script>document.getElementById("r").textContent="JavaScript ran: "+(6*7);fetch("/js-ok?v="+(6*7))</script>'
+Set-Content "$web\page.html" '<!doctype html><meta charset="utf-8"><title>HOREYEUS-SMOKE</title><h1>PEROW smoke page</h1><p id="r" style="font-size:40px">JavaScript did not run</p><script>document.getElementById("r").textContent="JavaScript ran: "+(6*7);fetch("/js-ok?v="+(6*7))</script>'
 $server = Start-Process python -ArgumentList "-u", "-m", "http.server", "8765", "--bind", "127.0.0.1" -WorkingDirectory $web `
   -RedirectStandardError "$out\server.log" -RedirectStandardOutput "$out\server.out" -PassThru -NoNewWindow
 

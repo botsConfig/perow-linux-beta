@@ -28,8 +28,8 @@ static int b2_07_test_rules() {
     const auto says = [](const char* v, const char* row, const char* header) {
         return hk::keep_text(v).row == row && hk::keep_text(v).header == header;
     };
-    CHECK(says("session", "Pages you visit are forgotten when you close Prowseir.", "Forgotten when you close Prowseir."), "b2-07: text session");
-    CHECK(says("junk", "Pages you visit are forgotten when you close Prowseir.", "Forgotten when you close Prowseir."), "b2-07: text unknown");
+    CHECK(says("session", "Pages you visit are forgotten when you close PEROW.", "Forgotten when you close PEROW."), "b2-07: text session");
+    CHECK(says("junk", "Pages you visit are forgotten when you close PEROW.", "Forgotten when you close PEROW."), "b2-07: text unknown");
     CHECK(says("7", "Pages you visit are saved on this computer for 7 days.", "Kept for 7 days."), "b2-07: text 7");
     CHECK(says("30", "Pages you visit are saved on this computer for 30 days.", "Kept for 30 days."), "b2-07: text 30");
     CHECK(says("90", "Pages you visit are saved on this computer for 90 days.", "Kept for 90 days."), "b2-07: text 90");

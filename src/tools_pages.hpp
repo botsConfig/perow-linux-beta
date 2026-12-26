@@ -86,7 +86,7 @@ inline std::string page(const std::string& title, const std::string& subtitle, c
     out << "</div></div>";
     if (!actions_html.empty()) out << "<div class=\"actions\">" << actions_html << "</div>";
     out << "</header>" << body_html
-        << "<footer><span>Prowseir &middot; " << esc(footer_label) << "</span><span>by roman a. s. arco</span></footer>"
+        << "<footer><span>PEROW &middot; " << esc(footer_label) << "</span><span>by roman a. s. arco</span></footer>"
         << "</main></body></html>";
     return out.str();
 }
@@ -802,7 +802,7 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
          << "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings</a>"
          << "<a class=\"btn\" href=\"horeyeus://cookies\">Cookies</a>"
          << "<a class=\"btn btn-del\" href=\"horeyeus://clear-data\">Delete browsing data</a></div></section>";
-    return d::page("Privacy report", "What Prowseir kept out and what it stored", "", body.str(), "", "Privacy report", cfg);
+    return d::page("Privacy report", "What PEROW kept out and what it stored", "", body.str(), "", "Privacy report", cfg);
 }
 
 // ==================== A52: QR CODE (SVG) ====================

@@ -51,7 +51,7 @@ static int run_b1_12_tests() {
     horeyeus::UserConfig cfg;
     cfg.bridge_token = horeyeus::UserConfig::new_bridge_token();
     const std::string page = horeyeus::clear_data_html(&cfg);
-    CHECK(has(page, "<title>Delete browsing data</title>") && has(page, "<h1>Delete browsing data</h1>") && has(page, "Prowseir &middot; Delete browsing data"),
+    CHECK(has(page, "<title>Delete browsing data</title>") && has(page, "<h1>Delete browsing data</h1>") && has(page, "PEROW &middot; Delete browsing data"),
           "b1-12: one name for title, heading and footer");
     for (const auto& id : thing_ids) {
         const bool on = std::find(f::default_items().begin(), f::default_items().end(), id) != f::default_items().end();

@@ -157,7 +157,7 @@ inline std::string home_card_for(const std::string& id, const std::string& notes
     if (id.empty()) return "";
     const std::string safe = detail::esc(id);
     std::ostringstream out;
-    out << "<details class=\"card\" id=\"home-news\" open><summary>Prowseir was updated</summary>"
+    out << "<details class=\"card\" id=\"home-news\" open><summary>PEROW was updated</summary>"
         << "<div class=\"row\" style=\"flex-wrap:wrap\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("wand")
         << "</span><div class=\"grow\"><span class=\"row-title\">You now have beta " << safe << ".</span>";
     size_t named = 0;

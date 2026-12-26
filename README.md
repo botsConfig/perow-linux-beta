@@ -1,8 +1,8 @@
-# HOREYEUS BASE — Free No-AI High-Contrast C++ Browser
+# PEROW — Free No-AI High-Contrast C++ Browser
 
 `by roman a. s. arco`
 
-**Horeyeus Base** is the free, fast, **100% AI-free** base browser edition of Horeyeus, built on the scalable Horeyeus Beta UI architecture with zero AI modules, zero Clearview Atlas telemetry/taxonomies, and zero paywalls.
+**PEROW** is the free, fast, **100% AI-free** base browser edition, built on a scalable UI architecture with zero AI modules, zero Clearview Atlas telemetry/taxonomies, and zero paywalls.
 
 ## Features
 

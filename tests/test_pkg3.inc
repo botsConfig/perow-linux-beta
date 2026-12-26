@@ -62,7 +62,7 @@ static int run_pkg3_tests() {
     // ---- B37 honest heading, folder note ----
     {
         const std::string page = hy::build_downloads_page_html({}, cfg, "/home/u/My <Files>");
-        CHECK(has(page, "This list clears when Prowseir closes. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
+        CHECK(has(page, "This list clears when PEROW closes. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
         CHECK(!has(page, "Session downloads") && has(page, "<h2>Downloads ("), "downloads heading no longer says Session");
         CHECK(has(hy::build_downloads_page_html({}, cfg), "Your files stay in your Downloads folder."), "downloads note without a folder");
     }
@@ -293,8 +293,8 @@ static int run_pkg3_tests() {
                 CHECK(!has(page, ">Go back</button>"), std::string("only certificate errors offer Go back (") + c.cause + ")");
             }
         }
-        const std::string missing = hy::build_load_error_page_html(cfg, "https://a.example/m", "no such prowseir page");
-        CHECK(has(missing, "There is no such page") && !has(missing, "Try again") && has(missing, "data-cause=\"missing-page\""), "missing Prowseir page keeps no retry");
+        const std::string missing = hy::build_load_error_page_html(cfg, "https://a.example/m", "no such perow page");
+        CHECK(has(missing, "There is no such page") && !has(missing, "Try again") && has(missing, "data-cause=\"missing-page\""), "missing PEROW page keeps no retry");
     }
 
     // ---- A71 history export ----
