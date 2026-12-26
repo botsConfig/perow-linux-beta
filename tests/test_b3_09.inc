@@ -104,6 +104,8 @@ static int run_b3_09_tests() {
         const std::string nf = hy::build_load_error_page_html(cfg, "https://gogle.com/", unknown_name, "gogle.com", "E", "https://s.example/?q=g");
         CHECK(nf.find("id=\"err-stop\"") < nf.find("id=\"err-search\"") && nf.find("id=\"err-search\"") < nf.find("<script>") && has(nf, ",timed=false,"),
               "b3-09: the line stands before the search offer, the script after it");
+        CHECK(has(nf, "id=\"err-stop\">Stop</button></div><p><a id=\"err-search\"") && has(nf, "next=line.nextElementSibling,search=next&&next.tagName==='P'?next:null;"),
+              "b3-09: the script finds the search offer right after the line");
         for (const char* r : {"Operation timed out", "TLS error: certificate", "weird"})
             CHECK(has(page_for("https://a.example/", r), ",timed=false,"), std::string("b3-09: only the offline check for ") + r);
         const std::string off = page_for("https://a.example/", lookup_down);
