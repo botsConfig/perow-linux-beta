@@ -18,6 +18,7 @@
 #include "site_modes.hpp"
 #include "start_tiles.hpp"
 #include "startup_pages.hpp"
+#include "storage_page.hpp"
 #include "top_sites.hpp"
 #include "updater.hpp"
 
@@ -153,6 +154,9 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
     } else if (is("session-rename:") || is("session-drop-tab:")) {
         // Saved sessions page (session_edit.hpp): rename a session or take one tab out of it.
         r.toast = session_edit::apply(msg, (std::filesystem::path(data_root) / "sessions").string());
+    } else if (is("storage-delete:")) {
+        // "Stored on this computer" (storage_page.hpp): the message names one of three fixed kinds, never a path.
+        r.toast = storage_page::delete_kind(data_root, msg.substr(15)).message;
     } else if (is("cfg_beta:")) {
         // Layout controls (Settings -> Appearance -> Layout): any mix, for everyone.
         const std::string kv = msg.substr(9);

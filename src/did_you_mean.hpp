@@ -51,6 +51,7 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"site-settings", "Site settings", "Zoom and permissions for single websites."},
             {"cookies", "Cookies", "Which sites stored cookies, and how to delete them."},
             {"privacy-report", "Privacy report", "What was blocked and what was stored."},
+            {"storage", "Stored on this computer", "Every kind of data PEROW keeps, and its size."},
             {"clear-data", "Delete browsing data", "Remove history, cookies and more for a time range."},
             {"passwords", "Passwords", "Your saved logins."},
             {"passkeys", "Passkeys", "Sign in to websites without a password."},

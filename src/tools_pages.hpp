@@ -801,6 +801,9 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
          << "<section class=\"card\"><div class=\"actions\">"
          << "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings</a>"
          << "<a class=\"btn\" href=\"horeyeus://cookies\">Cookies</a>"
+#if defined(__linux__)
+         << "<a class=\"btn\" href=\"horeyeus://storage/\">Stored on this computer</a>"
+#endif
          << "<a class=\"btn btn-del\" href=\"horeyeus://clear-data\">Delete browsing data</a></div></section>";
     return d::page("Privacy report", "What Prowseir kept out and what it stored", "", body.str(), "", "Privacy report", cfg);
 }
