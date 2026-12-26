@@ -52,8 +52,8 @@ struct SettingResult {
 // Addresses worth reopening: websites and built-in pages, nothing that runs code or holds secrets in the address.
 inline bool reopenable_url(const std::string& u) {
     if (u.size() > 4096 || u.find_first_of("\r\n") != std::string::npos) return false;
-    if (u.rfind("horeyeus://act/", 0) == 0) return false;
-    return u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("horeyeus://", 0) == 0;
+    if (u.rfind("perow://act/", 0) == 0) return false;
+    return u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("perow://", 0) == 0;
 }
 inline std::string open_tabs_path(const std::string& data_root) {
     return (std::filesystem::path(data_root) / "open-tabs.txt").string();
@@ -106,7 +106,7 @@ inline std::vector<std::string> load_open_tabs(const UserConfig& cfg, const std:
     return out;
 }
 
-// True when one of the tabs opened at start-up is already the given built-in page (for example horeyeus://ai), so
+// True when one of the tabs opened at start-up is already the given built-in page (for example perow://ai), so
 // start-up does not open it a second time.
 inline bool opens_page(const std::vector<std::string>& urls, const std::string& page) {
     for (const auto& u : urls) if (u.rfind(page, 0) == 0) return true;
@@ -520,8 +520,8 @@ inline std::string screenshot_file_name(const std::string& page_url, const std::
 
 // Pages that show secrets or private data must never be written to a picture file.
 inline bool screenshot_blocked_for(const std::string& page_url) {
-    return page_url.rfind("horeyeus://passwords", 0) == 0 || page_url.rfind("horeyeus://passkeys", 0) == 0 ||
-           page_url.rfind("horeyeus://act", 0) == 0;
+    return page_url.rfind("perow://passwords", 0) == 0 || page_url.rfind("perow://passkeys", 0) == 0 ||
+           page_url.rfind("perow://act", 0) == 0;
 }
 
 // ==================== DOWNLOAD TEXT ====================

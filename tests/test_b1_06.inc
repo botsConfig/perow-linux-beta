@@ -59,7 +59,7 @@ static int run_b1_06_tests() {
     cfg.release_seen = horeyeus::kBetaRelease;  // no unseen release: the page posts nothing of its own
     const std::string page = horeyeus::about_page_html(evil, cfg);
     CHECK(!has(page, "</textarea><b>") && has(page, "&lt;/textarea&gt;&lt;b&gt;&amp;"), "b1-06: the page escapes every field");
-    CHECK(has(page, "id=\"ab-copy\"") && has(page, "id=\"ab-manual\" hidden") && has(page, "horeyeus://shortcuts/") &&
+    CHECK(has(page, "id=\"ab-copy\"") && has(page, "id=\"ab-manual\" hidden") && has(page, "perow://shortcuts/") &&
           has(page, "https://horeyeus.com/contact.html") && has(page, "https://horeyeus.com/legal.html"), "b1-06: the page has its buttons and the manual box");
 
     size_t posted = 0;

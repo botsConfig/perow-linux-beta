@@ -66,11 +66,11 @@ inline std::string visible_url(const std::string& url) {
 }
 
 // True for web and PEROW addresses: only those become links.
-inline bool linkable(const std::string& url) { return detail::is_web(url) || detail::starts_with_scheme(url, "horeyeus://"); }
+inline bool linkable(const std::string& url) { return detail::is_web(url) || detail::starts_with_scheme(url, "perow://"); }
 
 // The site of an address: the host name without "www.", "PEROW pages" for internal pages, "" for anything else.
 inline std::string site_of(const std::string& url) {
-    if (detail::starts_with_scheme(url, "horeyeus://")) return "PEROW pages";
+    if (detail::starts_with_scheme(url, "perow://")) return "PEROW pages";
     size_t b = 0, e = 0;
     if (!detail::is_web(url) || !detail::authority(url, b, e)) return "";
     std::string host = url.substr(b, e - b);

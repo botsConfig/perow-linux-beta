@@ -19,7 +19,7 @@
   - `:c` — Purge cache immediately
   - `:theme [name]` — Cycle or select any of the 7 themes
   - `:engine <ddg|wikipedia|scholar|brave|startpage>` — Change default search engine
-  - `:b` / `:bms` — Bookmark current page / open Bookmarks (`horeyeus://bookmarks/`)
+  - `:b` / `:bms` — Bookmark current page / open Bookmarks (`perow://bookmarks/`)
   - `:find <text>` — Find in page (`Ctrl+F`)
   - `:zoom <pct>` — Set per-tab zoom (`Ctrl++` / `Ctrl+-` / `Ctrl+0`)
   - `:q` — Quit cleanly and auto-delete cache

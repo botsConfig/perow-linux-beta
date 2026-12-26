@@ -107,7 +107,7 @@ public:
 
     // True when this page message belongs to the AI bridge.
     static bool wants(const std::string& msg, const std::string& source_uri) {
-        return msg.rfind("ai_", 0) == 0 && source_uri.rfind("horeyeus://ai", 0) == 0;
+        return msg.rfind("ai_", 0) == 0 && source_uri.rfind("perow://ai", 0) == 0;
     }
 
     // Handles one message ("ai_cmd:percent-encoded-argument"). Returns JavaScript to run in the sending page, or "".

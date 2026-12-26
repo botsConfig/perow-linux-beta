@@ -149,8 +149,8 @@ struct OpenAllBurst {
 };
 // True for the built-in bookmarks page as the opener of a window request (an address web pages cannot have).
 inline bool is_bookmarks_page_uri(const std::string& uri) {
-    return uri == "horeyeus://bookmarks" || uri.rfind("horeyeus://bookmarks/", 0) == 0 || uri.rfind("horeyeus://bookmarks?", 0) == 0 ||
-           uri.rfind("horeyeus://bookmarks#", 0) == 0;
+    return uri == "perow://bookmarks" || uri.rfind("perow://bookmarks/", 0) == 0 || uri.rfind("perow://bookmarks?", 0) == 0 ||
+           uri.rfind("perow://bookmarks#", 0) == 0;
 }
 
 // ---- A90: extensions per site ----------------------------------------------------------------------------------------

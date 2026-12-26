@@ -1,5 +1,5 @@
 // macOS port of the browser window (Objective-C++, ARC): WKWebView tabs, AppKit toolbar and pill tab strip,
-// PEROW Passkeys glue, goudp:// app tabs and the horeyeus:// page scheme handler.
+// PEROW Passkeys glue, goudp:// app tabs and the perow:// page scheme handler.
 // ==================== INCLUDES ====================
 #include "navigation.hpp"
 #if defined(__APPLE__)
@@ -471,7 +471,7 @@ private:
 struct MacPasskeyCore {
     MacCryptoBackend crypto;
     Authenticator auth{crypto};
-    std::mutex mutex;  // held around Authenticator::handle(); horeyeus://passkeys deletes use try_lock
+    std::mutex mutex;  // held around Authenticator::handle(); perow://passkeys deletes use try_lock
 };
 
 class MacPasskeyBridge;
@@ -679,7 +679,7 @@ public:
         c->view = nil;  // the worker's later result is not delivered a second time
     }
 
-    // horeyeus://passkeys helpers (main thread).
+    // perow://passkeys helpers (main thread).
     std::vector<PasskeyEntry> list(std::string* err = nullptr) const {
         PasskeyStoreData d;
         if (!core_->auth.store().load(d, err)) return {};
@@ -1071,7 +1071,7 @@ struct BrowserApp::Impl {
     TorManager tor;
     AccountSession account;
     std::vector<DownloadItemInfo> downloads;
-    std::string pending_import_status;  // result text of the last import, shown once on horeyeus://import
+    std::string pending_import_status;  // result text of the last import, shown once on perow://import
 
     NSWindow* window = nil;
     NSView* top_bar = nil;
@@ -1113,7 +1113,7 @@ struct BrowserApp::Impl {
     std::vector<bool> tab_tor;
     std::vector<bool> tab_pinned;                      // pinned tabs form a group at the start of the strip (chrome_layout.hpp)
     std::vector<std::string> pending_tor_urls;
-    ReadingList reading;                               // horeyeus://reading (Ctrl+Shift+D)
+    ReadingList reading;                               // perow://reading (Ctrl+Shift+D)
     // Quick find palette (Ctrl+K): the rows now listed. kind 0 tab, 1 action / command, 2 bookmark, 3 history, 4 web search.
     struct PaletteRow {
         int kind = 0;
@@ -1254,10 +1254,10 @@ struct BrowserApp::Impl {
     // Loads the passwords page again in every tab that shows it.
     void reload_passwords_tabs() {
         for (WKWebView* wv : tabs)
-            if ([wv.URL.scheme isEqualToString:@"horeyeus"] && [wv.URL.host isEqualToString:@"passwords"]) navigate_in(wv, "horeyeus://passwords/");
+            if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"passwords"]) navigate_in(wv, "perow://passwords/");
     }
 
-    // vault_create: / vault_unlock: / vault_lock: / vault_add: / vault_update: / vault_delete: of horeyeus://passwords.
+    // vault_create: / vault_unlock: / vault_lock: / vault_add: / vault_update: / vault_delete: of perow://passwords.
     // The caller has already checked the bridge token and the source page.
     void handle_vault_message(const std::string& msg) {
         if (!vault_available() || msg.size() > 16 * 1024) return;
@@ -1296,14 +1296,14 @@ struct BrowserApp::Impl {
         if (vault) vault->set_enabled(config.password_manager_enabled);
         show_toast(config.password_manager_enabled ? "PASSWORD MANAGER ON" : "PASSWORD MANAGER OFF");
         for (WKWebView* wv : tabs) {
-            if (![wv.URL.scheme isEqualToString:@"horeyeus"]) continue;
+            if (![wv.URL.scheme isEqualToString:@"perow"]) continue;
             NSString* h = wv.URL.host;
-            if ([h isEqualToString:@"passwords"]) navigate_in(wv, "horeyeus://passwords/");
-            else if ([h isEqualToString:@"extensions"] || [h isEqualToString:@"settings"]) navigate_in(wv, "horeyeus://extensions/");
+            if ([h isEqualToString:@"passwords"]) navigate_in(wv, "perow://passwords/");
+            else if ([h isEqualToString:@"extensions"] || [h isEqualToString:@"settings"]) navigate_in(wv, "perow://extensions/");
         }
     }
 
-    // totp-refresh: / totp-set: / vault-export of horeyeus://passwords (the caller checked token and source page).
+    // totp-refresh: / totp-set: / vault-export of perow://passwords (the caller checked token and source page).
     void handle_vault_secret_message(std::string msg, WKWebView* from) {
         if (!vault_available() || !config.password_manager_enabled || !vault->unlocked()) {
             if (msg != "vault-export" && msg.rfind("totp-refresh:", 0) == 0) { Vault::wipe(msg); return; }  // no answer
@@ -1387,7 +1387,7 @@ struct BrowserApp::Impl {
         std::fill(pw.begin(), pw.end(), '\0');
     }
 
-    // ==================== ADDRESS AUTOFILL (Addresses card of horeyeus://passwords) ====================
+    // ==================== ADDRESS AUTOFILL (Addresses card of perow://passwords) ====================
     // Mirrors the Linux handlers: cfg_autofill:, autofill-save:, autofill-delete and the "fill_address" action.
     static bool autofill_string_members(const std::string& payload, std::map<std::string, std::string>& out) {
         passkeys::Json j;
@@ -1457,7 +1457,7 @@ struct BrowserApp::Impl {
     }
 
     // "Fill password" (Options menu, File menu): https only, vault unlocked, exact host, the tab shown. Runs in a script
-    // world of its own: the page sees only the filled fields, never the vault. Never in horeyeus:// or goudp app tabs.
+    // world of its own: the page sees only the filled fields, never the vault. Never in perow:// or goudp app tabs.
     void fill_password(const std::string& entry_id) {
         if (!config.password_manager_enabled) { show_toast("Password Manager is turned off."); return; }
         WKWebView* wv = active_view();
@@ -1468,7 +1468,7 @@ struct BrowserApp::Impl {
         if (uri.rfind("https://", 0) != 0) { show_toast("Passwords are only filled on https pages."); return; }
         if (!vault_unlocked()) {
             show_toast("Unlock your passwords first.");
-            if (vault_available() && create_tab) create_tab("horeyeus://passwords/", false, false);
+            if (vault_available() && create_tab) create_tab("perow://passwords/", false, false);
             return;
         }
         const std::string host = Vault::normalize_host(uri);
@@ -1549,7 +1549,7 @@ struct BrowserApp::Impl {
         show_toast(std::string("BOOKMARKS BAR -> ") + (config.bookmarks_bar_enabled ? "ON" : "OFF"));
         // The switch on an open settings page follows the shortcut.
         for (WKWebView* wv : tabs)
-            if ([wv.URL.scheme isEqualToString:@"horeyeus"] && [wv.URL.host isEqualToString:@"settings"]) [wv reload];
+            if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"settings"]) [wv reload];
     }
     // After a bookmark was added or removed: the star and the bar follow.
     void bookmarks_changed() {
@@ -1973,7 +1973,7 @@ struct BrowserApp::Impl {
         if (!split_pane) return;
         const size_t left = active_index();
         if (tabs.size() < 2 && create_tab) {
-            create_tab("horeyeus://home/", false, false);
+            create_tab("perow://home/", false, false);
             [tab_view selectTabViewItemAtIndex:static_cast<NSInteger>(left)];
         }
         const size_t right = left + 1 < tabs.size() ? left + 1 : left - 1;
@@ -2018,7 +2018,7 @@ struct BrowserApp::Impl {
     void downloads_changed() {
         update_toolbar_state();
         for (WKWebView* wv : tabs)
-            if ([wv.URL.scheme isEqualToString:@"horeyeus"] && [wv.URL.host isEqualToString:@"downloads"]) [wv reload];
+            if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"downloads"]) [wv reload];
     }
 
     void cancel_download(const std::string& id) {
@@ -2175,7 +2175,7 @@ struct BrowserApp::Impl {
     // ==================== RESKINS ====================
     void reload_reskin_pages() {
         for (WKWebView* wv : tabs) {
-            if (![wv.URL.scheme isEqualToString:@"horeyeus"]) continue;
+            if (![wv.URL.scheme isEqualToString:@"perow"]) continue;
             const std::string host = wv.URL.host ? std::string([wv.URL.host UTF8String]) : "";
             if (host == "home" || host == "settings" || host == "reskins" || host == "extensions" || host == "bookmarks" ||
                 host == "downloads" || host == "history" || host == "account" || host == "reading")
@@ -2233,7 +2233,7 @@ struct BrowserApp::Impl {
                 }
                 for (WKWebView* wv : owner->tabs) {
                     const std::string host = wv.URL.host ? std::string([wv.URL.host UTF8String]) : "";
-                    if ([wv.URL.scheme isEqualToString:@"horeyeus"] && (host == "reskins" || host == "settings")) [wv reload];
+                    if ([wv.URL.scheme isEqualToString:@"perow"] && (host == "reskins" || host == "settings")) [wv reload];
                 }
             });
         });
@@ -2277,7 +2277,7 @@ struct BrowserApp::Impl {
             config.tor_whole_browser = !config.tor_whole_browser;
             if(config.tor_whole_browser)for(WKWebView* view:tabs) {
                 [view stopLoading];NSURL* target=view.URL;
-                if(target && ![target.scheme isEqualToString:@"horeyeus"]) [view loadRequest:[NSURLRequest requestWithURL:target]];
+                if(target && ![target.scheme isEqualToString:@"perow"]) [view loadRequest:[NSURLRequest requestWithURL:target]];
             }
             show_toast(config.tor_whole_browser ? "TOR BLOCKED (FAIL-CLOSED): this WKWebView build has no verified SOCKS routing" : "TOR MODE OFF");
         } else if (cmd == "js" || cmd == "jsblock") {
@@ -2299,7 +2299,7 @@ struct BrowserApp::Impl {
             config.save();
             apply_toolbar_colors();
             show_toast("Theme: " + config.theme_name());
-            navigate("horeyeus://home/");
+            navigate("perow://home/");
         } else if (cmd == "b") {
             WKWebView* wv = active_view();
             if (wv && wv.URL.absoluteString) {
@@ -2309,9 +2309,9 @@ struct BrowserApp::Impl {
                 show_toast("BOOKMARKED: " + t);
                 bookmarks_changed();
             }
-        } else if (cmd == "bms") navigate("horeyeus://bookmarks/");
+        } else if (cmd == "bms") navigate("perow://bookmarks/");
         else if (cmd == "home") navigate(config.homepage);
-        else if (cmd == "settings") navigate("horeyeus://settings/");
+        else if (cmd == "settings") navigate("perow://settings/");
         else if (cmd == "c") {
             NSSet<NSString*>* kinds = [NSSet setWithObjects:WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, nil];
             for (WKWebsiteDataStore* store in data_stores())
@@ -2319,8 +2319,8 @@ struct BrowserApp::Impl {
             privacy.purge_cache_now();
             show_toast("CACHE PURGED NOW (all cache also auto-deletes on close).");
         }
-        else if (cmd == "tiso" || cmd.rfind("tiso ",0)==0) {if(create_tab)create_tab(cmd.size()>5?normalize_browser_input(cmd.substr(5),config):"horeyeus://home/",true,false);}
-        else if (cmd == "tortab" || cmd.rfind("tortab ",0)==0) {if(create_tab)create_tab(cmd.size()>7?normalize_browser_input(cmd.substr(7),config):"horeyeus://home/",true,true);}
+        else if (cmd == "tiso" || cmd.rfind("tiso ",0)==0) {if(create_tab)create_tab(cmd.size()>5?normalize_browser_input(cmd.substr(5),config):"perow://home/",true,false);}
+        else if (cmd == "tortab" || cmd.rfind("tortab ",0)==0) {if(create_tab)create_tab(cmd.size()>7?normalize_browser_input(cmd.substr(7),config):"perow://home/",true,true);}
         else if (cmd == "cleantrack") {config.strip_tracking_params=!config.strip_tracking_params;config.save();}
         else if (cmd == "popups") {
             config.allow_popups = !config.allow_popups;
@@ -2430,7 +2430,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
 }
 @end
 
-// ==================== HOREYEUS:// SCHEME HANDLER ====================
+// ==================== PEROW:// SCHEME HANDLER ====================
 @interface HoreyeusBaseSchemeHandler : NSObject <WKURLSchemeHandler>
 @property (nonatomic, assign) horeyeus::BrowserApp::Impl* impl;
 @property (nonatomic, strong) NSHashTable* waiting;  // market/forum requests still running; a stopped one must not be answered
@@ -2454,7 +2454,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     if (host == "logo") { body = horeyeus::load_logo_svg(); mime = "image/svg+xml"; }
     else if (host == "creator") { body = horeyeus::build_creator_arch_svg(self.impl->config.palette().fg); mime = "image/svg+xml"; }
     else if (host == "favicon") {
-        // horeyeus://favicon/?host=<host>: the cached icon of a bookmarked site, for built-in pages only. Anything that
+        // perow://favicon/?host=<host>: the cached icon of a bookmarked site, for built-in pages only. Anything that
         // is not a plain host name, or has no icon, is an error, so the page's <img onerror> shows the letter.
         NSString* from = webView.URL.absoluteString ?: @"";
         const std::string full = urlSchemeTask.request.URL.absoluteString ? std::string(urlSchemeTask.request.URL.absoluteString.UTF8String ?: "") : "";
@@ -2462,7 +2462,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
         const size_t qpos = full.find("?host=");
         if (qpos != std::string::npos) { want = full.substr(qpos + 6); want = want.substr(0, want.find_first_of("&#")); }
         std::string png;
-        if (![from hasPrefix:@"horeyeus://"] || !horeyeus::favicon_cache::valid_host(want) ||
+        if (![from hasPrefix:@"perow://"] || !horeyeus::favicon_cache::valid_host(want) ||
             !horeyeus::favicon_cache::read(self.impl->bookmarks.storage_dir(), want, png)) {
             [urlSchemeTask didFailWithError:[NSError errorWithDomain:@"horeyeus-favicon" code:404 userInfo:nil]];
             return;
@@ -2980,7 +2980,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [cfg.preferences setValue:@YES forKey:@"developerExtrasEnabled"];  // "Inspect Element" in the page's context menu
     cfg.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
     cfg.allowsAirPlayForMediaPlayback = YES;
-    [cfg setURLSchemeHandler:self.schemeHandler forURLScheme:@"horeyeus"];
+    [cfg setURLSchemeHandler:self.schemeHandler forURLScheme:@"perow"];
     WKUserContentController* ucc = [[WKUserContentController alloc] init];
     [ucc addScriptMessageHandler:self name:@"horeyeus"];
     WKUserScript* boot = [[WKUserScript alloc] initWithSource:[NSString stringWithUTF8String:horeyeus::kBootUserScript]
@@ -3203,7 +3203,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     WKWebView* wv = impl->tabs[i];
     NSString* title = wv.title.length ? wv.title : nil;
     if (!title) {
-        const BOOL internal = [wv.URL.scheme isEqualToString:@"horeyeus"];
+        const BOOL internal = [wv.URL.scheme isEqualToString:@"perow"];
         title = (!internal && wv.URL.host.length) ? wv.URL.host : @"New tab";
     }
     NSFont* font = active  // main's tab weights: semibold for the active tab
@@ -3734,7 +3734,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     WKWebView* wv = impl->tabs[idx];
     std::string url = wv.URL.absoluteString.UTF8String ?: "";
-    if (!horeyeus::tabdrag::transferable_url(url)) url = "horeyeus://home/";
+    if (!horeyeus::tabdrag::transferable_url(url)) url = "perow://home/";
     const std::string exe = (horeyeus::platform::executable_dir() / "horeyeus-base").string();
     NSString* exePath = [NSString stringWithUTF8String:exe.c_str()];
     NSString* arg = [NSString stringWithUTF8String:url.c_str()];
@@ -3863,7 +3863,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto* impl = self.impl;
     if (idx < 0 || static_cast<size_t>(idx) >= impl->tabs.size()) return;
     const size_t i = static_cast<size_t>(idx);
-    if (impl->tabs.size() == 1) [self createTabWithUrl:@"horeyeus://home/" isolated:NO tor:NO];  // never leave the window empty
+    if (impl->tabs.size() == 1) [self createTabWithUrl:@"perow://home/" isolated:NO tor:NO];  // never leave the window empty
     impl->close_split();
     const size_t activeBefore = impl->active_index();
     WKWebView* old = impl->tabs[i];
@@ -3897,12 +3897,12 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (WKWebView*)createTabWithUrl:(NSString*)urlStr isolated:(BOOL)iso tor:(BOOL)useTor {
     WKWebView* wv = [self makeWebViewIsolated:iso tor:useTor];
     [self addTabWithView:wv isolated:iso tor:useTor];
-    const std::string first = urlStr ? std::string(urlStr.UTF8String ?: "") : std::string("horeyeus://home/");
+    const std::string first = horeyeus::migrate_legacy_scheme(urlStr ? std::string(urlStr.UTF8String ?: "") : std::string("perow://home/"));
     if (horeyeus::is_goudp_url(first)) {
         [self replaceViewAt:self.impl->tabs.size() - 1 withUrl:first];
         return self.impl->tabs.back();
     }
-    NSURL* u = [NSURL URLWithString:urlStr ?: @"horeyeus://home/"];
+    NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:first.c_str()] ?: @"perow://home/"];
     if (u) [wv loadRequest:[NSURLRequest requestWithURL:u]];
     return wv;
 }
@@ -3942,7 +3942,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     preferences:(WKWebpagePreferences*)preferences
     decisionHandler:(void (^)(WKNavigationActionPolicy, WKWebpagePreferences*))decisionHandler {
     NSString* scheme = navigationAction.request.URL.scheme;
-    BOOL isInternal = [scheme isEqualToString:@"horeyeus"];
+    BOOL isInternal = [scheme isEqualToString:@"perow"];
     auto found=std::find(self.impl->tabs.begin(),self.impl->tabs.end(),webView);
     if (self.aiPanelView && webView == self.aiPanelView) {
         // AI drop-down: only its own pages load inside it; any other link opens in a real tab and the panel closes.
@@ -3971,12 +3971,29 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
         return;
     }
+    const std::string asked = navigationAction.request.URL.absoluteString.UTF8String ?: "";
+    if (horeyeus::has_legacy_scheme(asked)) {
+        // A link or script with an older internal scheme: loaded again as perow://, only on a click.
+        decisionHandler(WKNavigationActionPolicyCancel, preferences);
+        if (navigationAction.navigationType == WKNavigationTypeLinkActivated && found != self.impl->tabs.end()) {
+            const size_t index = static_cast<size_t>(found - self.impl->tabs.begin());
+            const std::string target = horeyeus::migrate_legacy_scheme(asked);
+            const bool newTab = navigationAction.targetFrame == nil;
+            const bool iso = self.impl->tab_isolated[index];
+            const bool tor = self.impl->tab_tor[index];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (newTab) [self createTabWithUrl:[NSString stringWithUTF8String:target.c_str()] isolated:iso tor:tor];
+                else self.impl->navigate_in(webView, target);
+            });
+        }
+        return;
+    }
     bool tabTor=found!=self.impl->tabs.end() && self.impl->tab_tor[static_cast<size_t>(found-self.impl->tabs.begin())];
     if(!isInternal && (tabTor || self.impl->config.tor_whole_browser)) {
         self.impl->show_toast("Tor blocked (fail-closed): no verified WKWebView SOCKS routing; disable Tor explicitly for clearnet.");
         if(found!=self.impl->tabs.end())self.impl->pending_tor_urls[static_cast<size_t>(found-self.impl->tabs.begin())]=navigationAction.request.URL.absoluteString.UTF8String;
         decisionHandler(WKNavigationActionPolicyCancel,preferences);
-        [webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"horeyeus://tor-blocked/"]]];return;
+        [webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"perow://tor-blocked/"]]];return;
     }
     if (navigationAction.shouldPerformDownload && !isInternal) { decisionHandler(WKNavigationActionPolicyDownload, preferences); return; }
     // about: covers srcdoc frames and blank pop-ups; blob: and data: may only fill a frame, never the whole tab.
@@ -4140,7 +4157,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 // ==================== CONTROLLER: TOOLBAR AND PAGE ACTIONS ====================
 // An app's WKWebView has no history of its own: back leaves the app, reload restarts it.
 - (void)onBack:(id)sender {
-    if (self.impl->active_is_goudp()) { self.impl->navigate("horeyeus://home/"); return; }
+    if (self.impl->active_is_goudp()) { self.impl->navigate("perow://home/"); return; }
     [self.impl->active_view() goBack];
 }
 - (void)onFwd:(id)sender { if (!self.impl->active_is_goudp()) [self.impl->active_view() goForward]; }
@@ -4153,13 +4170,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self.impl->active_view() reload];
 }
 - (void)onHome:(id)sender { self.impl->navigate(self.impl->config.homepage); }
-- (void)onDownloads:(id)sender { self.impl->navigate("horeyeus://downloads/"); }
+- (void)onDownloads:(id)sender { self.impl->navigate("perow://downloads/"); }
 - (void)onShare:(id)sender { self.impl->share_current_url(); }
-- (void)onHistory:(id)sender { self.impl->navigate("horeyeus://history/"); }
-- (void)onBookmarks:(id)sender { self.impl->navigate("horeyeus://bookmarks/"); }
-- (void)onNotes:(id)sender { self.impl->navigate("horeyeus://notes/"); }
-- (void)onAccount:(id)sender { [self openPageTab:@"horeyeus://settings/?tab=account" reusing:@[@"horeyeus://settings", @"horeyeus://extensions"]]; }
-- (void)onPasskeys:(id)sender { self.impl->navigate("horeyeus://passkeys/"); }
+- (void)onHistory:(id)sender { self.impl->navigate("perow://history/"); }
+- (void)onBookmarks:(id)sender { self.impl->navigate("perow://bookmarks/"); }
+- (void)onNotes:(id)sender { self.impl->navigate("perow://notes/"); }
+- (void)onAccount:(id)sender { [self openPageTab:@"perow://settings/?tab=account" reusing:@[@"perow://settings", @"perow://extensions"]]; }
+- (void)onPasskeys:(id)sender { self.impl->navigate("perow://passkeys/"); }
 - (void)onSaveSite:(id)sender {
     WKWebView* wv = self.impl->active_view();
     std::string u = (wv && wv.URL.absoluteString) ? std::string([wv.URL.absoluteString UTF8String]) : "";
@@ -4179,13 +4196,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)onNewTab:(id)sender {
     [self createTabWithUrl:[NSString stringWithUTF8String:self.impl->config.new_tab_url().c_str()] isolated:NO tor:NO];
 }
-- (void)onNewIsoTab:(id)sender { [self createTabWithUrl:@"horeyeus://home/" isolated:YES tor:NO]; }
-- (void)onNewTorTab:(id)sender { [self createTabWithUrl:@"horeyeus://home/" isolated:YES tor:YES]; }
-- (void)onPrivacy:(id)sender { self.impl->navigate("horeyeus://settings/?tab=privacy"); }
+- (void)onNewIsoTab:(id)sender { [self createTabWithUrl:@"perow://home/" isolated:YES tor:NO]; }
+- (void)onNewTorTab:(id)sender { [self createTabWithUrl:@"perow://home/" isolated:YES tor:YES]; }
+- (void)onPrivacy:(id)sender { self.impl->navigate("perow://settings/?tab=privacy"); }
 - (void)onToggleBookmark:(id)sender {
     WKWebView* wv = self.impl->active_view();
     const std::string u = (wv && wv.URL.absoluteString) ? std::string(wv.URL.absoluteString.UTF8String ?: "") : std::string();
-    if (u.empty() || u.rfind("horeyeus://bookmarks", 0) == 0) return;
+    if (u.empty() || u.rfind("perow://bookmarks", 0) == 0) return;
     if (self.impl->bookmarks.is_bookmarked(u)) {
         self.impl->bookmarks.remove_page(u);
         [self forgetBookmarkIconForUrl:u];
@@ -4242,22 +4259,22 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSString* url = [sender.representedObject isKindOfClass:[NSString class]] ? (NSString*)sender.representedObject : nil;
     if (!url) return;
     NSArray<NSString*>* reuse = nil;
-    if ([url hasPrefix:@"horeyeus://settings"] || [url hasPrefix:@"horeyeus://extensions"]) reuse = @[@"horeyeus://settings", @"horeyeus://extensions"];
-    else if ([url hasPrefix:@"horeyeus://reskins"]) reuse = @[@"horeyeus://reskins"];
+    if ([url hasPrefix:@"perow://settings"] || [url hasPrefix:@"perow://extensions"]) reuse = @[@"perow://settings", @"perow://extensions"];
+    else if ([url hasPrefix:@"perow://reskins"]) reuse = @[@"perow://reskins"];
     [self openPageTab:url reusing:reuse];
 }
 - (void)onJs:(id)sender { self.impl->execute_command("js"); }
-- (void)onSettings:(id)sender { self.impl->navigate("horeyeus://settings/"); }
+- (void)onSettings:(id)sender { self.impl->navigate("perow://settings/"); }
 - (void)onAi:(id)sender { [self toggleAiPanel]; }
-- (void)onThemes:(id)sender { self.impl->navigate("horeyeus://settings/?tab=themes"); }
-- (void)onExtensions:(id)sender { self.impl->navigate("horeyeus://extensions/"); }
+- (void)onThemes:(id)sender { self.impl->navigate("perow://settings/?tab=themes"); }
+- (void)onExtensions:(id)sender { self.impl->navigate("perow://extensions/"); }
 - (void)onReskin:(NSMenuItem*)sender {
     const auto& list = horeyeus::beta::presets();
     if (sender.tag >= 0 && static_cast<size_t>(sender.tag) < list.size()) self.impl->switch_reskin(list[static_cast<size_t>(sender.tag)].id);
 }
-- (void)onChooseReskins:(id)sender { self.impl->navigate("horeyeus://reskins/"); }
+- (void)onChooseReskins:(id)sender { self.impl->navigate("perow://reskins/"); }
 // ==================== CONTROLLER: READING LIST AND SCREENSHOTS ====================
-// Ctrl+Shift+D: the page goes on the reading list (horeyeus://reading). Not for isolated or Tor tabs.
+// Ctrl+Shift+D: the page goes on the reading list (perow://reading). Not for isolated or Tor tabs.
 - (void)saveCurrentToReadingList {
     auto* impl = self.impl;
     WKWebView* wv = impl->active_view();
@@ -4779,11 +4796,11 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         static const char* kFirst[] = {"new_tab", "new_iso_tab", "reopen_tab", "bookmark", "history", "downloads", "settings",
                                        "find", "focus_url", "tab_switcher"};
         for (const char* id : kFirst) bound(id);
-        extra("Bookmarks page", "page:horeyeus://bookmarks/");
-        extra("Notes", "page:horeyeus://notes/");
+        extra("Bookmarks page", "page:perow://bookmarks/");
+        extra("Notes", "page:perow://notes/");
         extra("Reader mode", "x:reader");
-        extra("Extensions", "page:horeyeus://extensions/");
-        extra("Clear browsing data", "page:horeyeus://settings/?tab=privacy");
+        extra("Extensions", "page:perow://extensions/");
+        extra("Clear browsing data", "page:perow://settings/?tab=privacy");
         for (const auto& a : horeyeus::keybinds::actions()) {
             const std::string id = a.id;
             if (id == "palette") continue;  // this very window
@@ -4792,8 +4809,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
         extra("Duplicate tab", "x:duplicate");
         extra("Share page", "x:share");
-        extra("Reading list", "page:horeyeus://reading/");
-        extra("Passkeys", "page:horeyeus://passkeys/");
+        extra("Reading list", "page:perow://reading/");
+        extra("Passkeys", "page:perow://passkeys/");
         extra("Check for updates", "x:updates");
     }
     // 3. Bookmarks and visited pages: the same sources and ranking the address bar uses (suggest_combined over the
@@ -5005,7 +5022,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         addItem(title, symbol, @selector(onOpenPage:), -1).representedObject = url;
     };
     auto addSettings = [&](NSString* title, NSString* symbol, NSString* tab) {
-        addPage(title, symbol, [@"horeyeus://settings/?tab=" stringByAppendingString:tab]);
+        addPage(title, symbol, [@"perow://settings/?tab=" stringByAppendingString:tab]);
     };
     auto* impl = self.impl;
     WKWebView* wv = impl->active_view();
@@ -5074,19 +5091,19 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
 
     header(@"Library");
-    addPage(@"Bookmarks", @"bookmark", @"horeyeus://bookmarks/");
-    addPage(@"History", @"clock", @"horeyeus://history/");
-    addPage(@"Downloads", @"arrow.down.circle", @"horeyeus://downloads/");
-    addPage(@"Reading list", @"book", @"horeyeus://reading/");
-    addPage(@"Import data", @"square.and.arrow.down", @"horeyeus://import/");
-    addPage(@"Set up PEROW\xE2\x80\xA6", @"checklist", @"horeyeus://onboarding/");
-    addPage(@"Notes", @"doc.text", @"horeyeus://notes/");
+    addPage(@"Bookmarks", @"bookmark", @"perow://bookmarks/");
+    addPage(@"History", @"clock", @"perow://history/");
+    addPage(@"Downloads", @"arrow.down.circle", @"perow://downloads/");
+    addPage(@"Reading list", @"book", @"perow://reading/");
+    addPage(@"Import data", @"square.and.arrow.down", @"perow://import/");
+    addPage(@"Set up PEROW\xE2\x80\xA6", @"checklist", @"perow://onboarding/");
+    addPage(@"Notes", @"doc.text", @"perow://notes/");
     addAction(@"PEROW AI", @"sparkles", @"ai_panel", -1);
-    addPage(@"Extensions", @"square.grid.2x2", @"horeyeus://extensions/");
-    addPage(@"Market", @"bag", @"horeyeus://market/");
-    addPage(@"Forum", @"bubble.left.and.bubble.right", @"horeyeus://forum/");
-    addPage(@"Passkeys", @"key", @"horeyeus://passkeys/");
-    if (impl->config.password_manager_enabled && impl->vault_available()) addPage(@"Passwords", @"key", @"horeyeus://passwords/");
+    addPage(@"Extensions", @"square.grid.2x2", @"perow://extensions/");
+    addPage(@"Market", @"bag", @"perow://market/");
+    addPage(@"Forum", @"bubble.left.and.bubble.right", @"perow://forum/");
+    addPage(@"Passkeys", @"key", @"perow://passkeys/");
+    if (impl->config.password_manager_enabled && impl->vault_available()) addPage(@"Passwords", @"key", @"perow://passwords/");
     addSettings(impl->account.is_signed_in()
                     ? [NSString stringWithFormat:@"Account (@%s)", impl->account.username.c_str()]
                     : @"Account (sign in)",
@@ -5115,7 +5132,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             [m addItem:it];
         }
     }
-    addPage(@"Choose reskins\xE2\x80\xA6", nil, @"horeyeus://reskins/");
+    addPage(@"Choose reskins\xE2\x80\xA6", nil, @"perow://reskins/");
     addItem([NSString stringWithFormat:@"Interface size (%d%%)", static_cast<int>(std::round(impl->config.ui_scale * 100.0))],
             nil, @selector(onScale:), -1);
     addSettings(@"Language", nil, @"general");
@@ -5159,7 +5176,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [m addItem:[NSMenuItem separatorItem]];
     NSMenuItem* manage = [[NSMenuItem alloc] initWithTitle:@"Manage extensions" action:@selector(onOpenPage:) keyEquivalent:@""];
     manage.target = self;
-    manage.representedObject = @"horeyeus://extensions/";
+    manage.representedObject = @"perow://extensions/";
     NSImage* img = horeyeus::hy_symbol(@"slider.horizontal.3", @"Manage extensions", 14);
     if (img) manage.image = img;
     [m addItem:manage];
@@ -5178,9 +5195,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     WKWebView* cur = impl->active_view();
     NSString* at = cur.URL.absoluteString ?: @"";
-    if ([at hasPrefix:@"horeyeus://settings"] || [at hasPrefix:@"horeyeus://extensions"]) impl->navigate("horeyeus://extensions/");
+    if ([at hasPrefix:@"perow://settings"] || [at hasPrefix:@"perow://extensions"]) impl->navigate("perow://extensions/");
 }
-- (void)onOpenBeta:(id)sender { [self openPageTab:@"horeyeus://settings/?tab=beta" reusing:@[@"horeyeus://settings", @"horeyeus://extensions"]]; }
+- (void)onOpenBeta:(id)sender { [self openPageTab:@"perow://settings/?tab=beta" reusing:@[@"perow://settings", @"perow://extensions"]]; }
 // ==================== CONTROLLER: ADDRESS FIELD AND SUGGESTIONS ====================
 - (void)onUrlEnter:(NSTextField*)sender {
     [self showSuggestions:NO];
@@ -5350,7 +5367,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSString* nsUrl = webView.URL.absoluteString;
     if (!nsUrl) return;
     std::string u([nsUrl UTF8String]);
-    // History (address-bar recommendations, horeyeus://history): web pages of normal tabs only.
+    // History (address-bar recommendations, perow://history): web pages of normal tabs only.
     {
         auto it = std::find(self.impl->tabs.begin(), self.impl->tabs.end(), webView);
         const size_t i = static_cast<size_t>(it - self.impl->tabs.begin());
@@ -5391,13 +5408,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSString* source=message.frameInfo.request.URL.absoluteString;
     std::string srcStr = source ? std::string([source UTF8String]) : "";
     std::string allowedProj = horeyeus::origin_of(self.impl->account.api_origin.empty() ? "https://horeyeus.com" : self.impl->account.api_origin);
-    bool trusted=message.frameInfo.mainFrame && [source hasPrefix:@"horeyeus://"] && [message.webView.URL.scheme isEqualToString:@"horeyeus"] && msg.rfind(prefix,0)==0;
+    bool trusted=message.frameInfo.mainFrame && [source hasPrefix:@"perow://"] && [message.webView.URL.scheme isEqualToString:@"perow"] && msg.rfind(prefix,0)==0;
     // The AI drop-down speaks only the AI bridge: nothing else it posts is looked at.
     if(self.aiPanelView && message.webView==self.aiPanelView && msg.rfind(prefix+"ai_",0)!=0)return;
     if(trusted)msg.erase(0,prefix.size());
     else if(msg=="open_cmd") {if(self.impl->config.vim_mode_enabled)[self.impl->window makeFirstResponder:self.impl->cmd_field];return;}
     else if(msg=="media_fs:enter") {
-        if(self.impl->config.auto_fullscreen_videos && message.webView == self.impl->active_view() && ![message.webView.URL.scheme isEqualToString:@"horeyeus"]) {
+        if(self.impl->config.auto_fullscreen_videos && message.webView == self.impl->active_view() && ![message.webView.URL.scheme isEqualToString:@"perow"]) {
             self.impl->set_media_fullscreen(true);
         }
         return;
@@ -5422,9 +5439,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if(msg.rfind("theme_install:",0)==0 && msg.size()<=65536 && [source hasPrefix:@"https://"]) {}
     else if((msg.rfind("account_sync:",0)==0 || msg=="account_signout:") && msg.size()<=8192 && !allowedProj.empty() && horeyeus::origin_of(srcStr)==allowedProj) {}
     else return;
-    if(trusted && msg=="ai_open_tab" && [source hasPrefix:@"horeyeus://ai"]) {  // "Open in a tab" of the AI drop-down
+    if(trusted && msg=="ai_open_tab" && [source hasPrefix:@"perow://ai"]) {  // "Open in a tab" of the AI drop-down
         [self closeAiPanel];
-        [self openPageTab:@"horeyeus://ai/" reusing:@[@"horeyeus://ai"]];
+        [self openPageTab:@"perow://ai/" reusing:@[@"perow://ai"]];
         return;
     }
     if(trusted && horeyeus::ai::AiBridge::wants(msg, srcStr)) {  // AI page: all logic is in ai_bridge.hpp
@@ -5449,9 +5466,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto reply=[&](const char* page) { self.impl->navigate_in(from, page); };
     if (msg == "open_cmd") {if(self.impl->config.vim_mode_enabled)[self.impl->window makeFirstResponder:self.impl->cmd_field];}
     else if (msg == "priv_isolate_toggle") self.impl->execute_command("isolate");
-    else if (msg == "priv_new_iso_tab") [self createTabWithUrl:@"horeyeus://home/" isolated:YES tor:NO];
+    else if (msg == "priv_new_iso_tab") [self createTabWithUrl:@"perow://home/" isolated:YES tor:NO];
     else if (msg == "priv_tor_browser_toggle") self.impl->execute_command("tor");
-    else if (msg == "priv_new_tor_tab") [self createTabWithUrl:@"horeyeus://home/" isolated:YES tor:YES];
+    else if (msg == "priv_new_tor_tab") [self createTabWithUrl:@"perow://home/" isolated:YES tor:YES];
     else if (msg == "priv_js_toggle") self.impl->execute_command("js");
     else if (trusted && !horeyeus::page_messages::data_command(msg).empty()) self.impl->execute_command(horeyeus::page_messages::data_command(msg));
     else if (const horeyeus::port::SettingResult set = trusted ? horeyeus::port::apply_setting(msg, self.impl->config, self.impl->keymap, self.impl->site_rules, horeyeus::UserConfig::data_root_dir())
@@ -5498,21 +5515,21 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         cfg.save();
         self.impl->sync_theme_to_tabs();
         // The reskins chooser also sends this; only Settings should jump to its Themes tab.
-        if ([source hasPrefix:@"horeyeus://settings"]) reply("horeyeus://settings/?tab=themes");
+        if ([source hasPrefix:@"perow://settings"]) reply("perow://settings/?tab=themes");
     } else if (msg.rfind("theme_import:", 0) == 0 || msg.rfind("theme_install:", 0) == 0) {
         size_t off = (msg.rfind("theme_install:", 0) == 0) ? 14 : 13;
         if (self.impl->config.import_shared_theme(msg.substr(off), true)) {
             self.impl->config.save();
             self.impl->sync_theme_to_tabs();
-            if (off == 13) reply("horeyeus://settings/?tab=themes");
+            if (off == 13) reply("perow://settings/?tab=themes");
             self.impl->show_toast("Shared theme applied -> " + self.impl->config.custom_theme_label);
         }
     } else if(msg.rfind("cfg_hardware:",0)==0) {
         self.impl->config.hardware_acceleration=msg.substr(13)=="1";self.impl->config.save();
     } else if(msg.rfind("cfg_autofs:",0)==0) {
-        self.impl->config.auto_fullscreen_videos=msg.substr(11)=="1";self.impl->config.save();self.impl->sync_theme_to_tabs();reply("horeyeus://settings/");
+        self.impl->config.auto_fullscreen_videos=msg.substr(11)=="1";self.impl->config.save();self.impl->sync_theme_to_tabs();reply("perow://settings/");
     } else if(msg.rfind("cfg_smooth_media:",0)==0) {
-        self.impl->config.smooth_media_playback=msg.substr(17)=="1";self.impl->config.save();self.impl->sync_theme_to_tabs();reply("horeyeus://settings/");
+        self.impl->config.smooth_media_playback=msg.substr(17)=="1";self.impl->config.save();self.impl->sync_theme_to_tabs();reply("perow://settings/");
     } else if(msg.rfind("cfg_cleantrack:",0)==0) {
         self.impl->config.strip_tracking_params=msg.substr(15)=="1";self.impl->config.save();
     } else if(msg.rfind("cfg_debuglogs:",0)==0) {
@@ -5539,7 +5556,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         self.impl->apply_bookmarks_bar();
         self.impl->show_toast(std::string("BOOKMARKS BAR -> ")+(self.impl->config.bookmarks_bar_enabled?"ON":"OFF"));
     } else if(msg.rfind("websug:",0)==0) {
-        // Start page search box: same live suggestions as the address bar. Trusted horeyeus:// page with the
+        // Start page search box: same live suggestions as the address bar. Trusted perow:// page with the
         // bridge token only (checked above); refused when the setting is off or Tor mode is on.
         if(!trusted)return;
         WKWebView* page=message.webView;
@@ -5560,7 +5577,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                 WKWebView* wv=weakPage;
                 if(!me||!me.impl||!wv)return;
                 auto at=std::find(me.impl->tabs.begin(),me.impl->tabs.end(),wv);
-                if(at==me.impl->tabs.end()||![wv.URL.scheme isEqualToString:@"horeyeus"])return;
+                if(at==me.impl->tabs.end()||![wv.URL.scheme isEqualToString:@"perow"])return;
                 const size_t wi=static_cast<size_t>(at-me.impl->tabs.begin());
                 if(!horeyeus::web_suggest_wanted(me.impl->config,typed,wi<me.impl->tab_tor.size()&&me.impl->tab_tor[wi]))return;
                 NSString* js=[NSString stringWithUTF8String:horeyeus::home_web_suggest_reply_js(typed,web).c_str()];
@@ -5587,7 +5604,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         self.impl->config.import_config_text(msg.substr(11));
         self.impl->config.save();
         self.impl->sync_theme_to_tabs();
-        reply("horeyeus://settings/");
+        reply("perow://settings/");
     } else if (msg.rfind("ext_install:", 0) == 0) {
         horeyeus::HoreyeusExtension ext = horeyeus::ExtensionsManager::parse_json_payload(msg.substr(12));
         NSAlert* alert = [[NSAlert alloc] init];
@@ -5610,7 +5627,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         auto saved = self.impl->extensions.install_or_update(horeyeus::ExtensionsManager::parse_json_payload(msg.substr(9)));
         NSString* njs = [NSString stringWithUTF8String:horeyeus::ExtensionsManager::build_live_apply_script(saved).c_str()];
         for (WKWebView* wv : self.impl->web_tabs()) [wv evaluateJavaScript:njs completionHandler:nil];
-        reply("horeyeus://extensions/");
+        reply("perow://extensions/");
     } else if (msg.rfind("ext_toggle:", 0) == 0) {
         std::string id = msg.substr(11);
         if (const auto* ex = self.impl->extensions.find(id)) {
@@ -5619,14 +5636,14 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                 NSString* njs = [NSString stringWithUTF8String:horeyeus::ExtensionsManager::build_live_apply_script(*up).c_str()];
                 for (WKWebView* wv : self.impl->web_tabs()) [wv evaluateJavaScript:njs completionHandler:nil];
             }
-            reply("horeyeus://extensions/");
+            reply("perow://extensions/");
         }
     } else if (msg.rfind("ext_delete:", 0) == 0) {
         std::string id = msg.substr(11);
         self.impl->extensions.remove(id);
         NSString* rm = [NSString stringWithUTF8String:horeyeus::ExtensionsManager::build_live_remove_script(id).c_str()];
         for (WKWebView* wv : self.impl->web_tabs()) [wv evaluateJavaScript:rm completionHandler:nil];
-        reply("horeyeus://extensions/");
+        reply("perow://extensions/");
     } else if (msg == "share_url") {
         self.impl->share_current_url();
     } else if (msg == "dl_clear_done:") {
@@ -5634,17 +5651,17 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         self.impl->downloads_changed();
     } else if (msg.rfind("site_save:", 0) == 0) {
         self.impl->privacy.save_site_data(msg.substr(10), "{}");
-        reply("horeyeus://settings/?tab=privacy");
+        reply("perow://settings/?tab=privacy");
     } else if (msg.rfind("site_remove:", 0) == 0) {
         self.impl->privacy.remove_saved_site(msg.substr(12));
-        reply("horeyeus://settings/?tab=privacy");
+        reply("perow://settings/?tab=privacy");
     } else if (msg == "site_clear_all:") {
         self.impl->privacy.clear_all_saved_sites();
-        reply("horeyeus://settings/?tab=privacy");
+        reply("perow://settings/?tab=privacy");
     } else if (msg == "history_clear:") {
         self.impl->privacy.clear_history();
-        reply("horeyeus://history/");
-    } else if (trusted && msg.rfind("import_run:", 0) == 0 && srcStr.rfind("horeyeus://import", 0) == 0) {
+        reply("perow://history/");
+    } else if (trusted && msg.rfind("import_run:", 0) == 0 && srcStr.rfind("perow://import", 0) == 0) {
         const std::string payload = msg.substr(11);
         const size_t amp = payload.find('&');
         if (amp != std::string::npos) {
@@ -5661,8 +5678,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                 self.impl->pending_import_status = result;  // the import page shows it once after the reload below
             }
         }
-        reply(("horeyeus://import/" + horeyeus::safe_page_query(srcStr)).c_str());  // keeps ?from=setup: "Continue setup" stays
-    } else if (trusted && msg.rfind("import_csv:", 0) == 0 && srcStr.rfind("horeyeus://import", 0) == 0) {
+        reply(("perow://import/" + horeyeus::safe_page_query(srcStr)).c_str());  // keeps ?from=setup: "Continue setup" stays
+    } else if (trusted && msg.rfind("import_csv:", 0) == 0 && srcStr.rfind("perow://import", 0) == 0) {
         // A passwords CSV (pasted or loaded by the page itself, URL-encoded) goes into the unlocked vault.
         std::string csv = horeyeus::page_actions::url_decode(msg.substr(11));
         horeyeus::data_import::ImportResult res = horeyeus::data_import::apply_passwords_csv(
@@ -5672,26 +5689,26 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         const std::string result = horeyeus::data_import::summarize(res);
         self.impl->show_toast(result);
         self.impl->pending_import_status = result;  // the import page shows it once after the reload below
-        reply(("horeyeus://import/" + horeyeus::safe_page_query(srcStr)).c_str());
-    } else if (trusted && msg.rfind("vault_", 0) == 0 && srcStr.rfind("horeyeus://passwords", 0) == 0) {
+        reply(("perow://import/" + horeyeus::safe_page_query(srcStr)).c_str());
+    } else if (trusted && msg.rfind("vault_", 0) == 0 && srcStr.rfind("perow://passwords", 0) == 0) {
         self.impl->handle_vault_message(msg);
         horeyeus::Vault::wipe(msg);
     } else if (trusted && (msg.rfind("totp-refresh:", 0) == 0 || msg.rfind("totp-set:", 0) == 0 || msg == "vault-export") &&
-               srcStr.rfind("horeyeus://passwords", 0) == 0) {
+               srcStr.rfind("perow://passwords", 0) == 0) {
         self.impl->handle_vault_secret_message(std::move(msg), from);
         msg.clear();
-    } else if (trusted && msg.rfind("password-generate:", 0) == 0 && srcStr.rfind("horeyeus://passwords", 0) == 0) {
+    } else if (trusted && msg.rfind("password-generate:", 0) == 0 && srcStr.rfind("perow://passwords", 0) == 0) {
         self.impl->generate_password_for(msg, from);
     } else if (trusted && msg.rfind("cfg_autofill:", 0) == 0) {
         self.impl->handle_autofill_message(msg);
         [message.webView reload];  // the Settings switch shows the new state
     } else if (trusted && (msg.rfind("autofill-save:", 0) == 0 || msg == "autofill-delete" || msg == "autofill-delete:") &&
-               srcStr.rfind("horeyeus://passwords", 0) == 0) {
+               srcStr.rfind("perow://passwords", 0) == 0) {
         self.impl->handle_autofill_message(msg);
-    } else if (trusted && msg == "pwm_toggle" && (srcStr.rfind("horeyeus://extensions", 0) == 0 ||
-                                                  srcStr.rfind("horeyeus://settings", 0) == 0)) {
+    } else if (trusted && msg == "pwm_toggle" && (srcStr.rfind("perow://extensions", 0) == 0 ||
+                                                  srcStr.rfind("perow://settings", 0) == 0)) {
         self.impl->toggle_password_manager();
-    } else if (trusted && msg == "import-bookmarks-html" && srcStr.rfind("horeyeus://import", 0) == 0) {
+    } else if (trusted && msg == "import-bookmarks-html" && srcStr.rfind("perow://import", 0) == 0) {
         // Bookmarks exported as an HTML file by any browser: pick the file, import it, tell the page what happened.
         NSOpenPanel* panel = [NSOpenPanel openPanel];
         panel.canChooseFiles = YES;
@@ -5756,9 +5773,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.general"]];
             self.impl->show_toast("Choose PEROW as the default web browser in System Preferences > General.");
         }
-    } else if (msg == "driftline_local_start" && srcStr.rfind("horeyeus://home", 0) == 0) {
+    } else if (msg == "driftline_local_start" && srcStr.rfind("perow://home", 0) == 0) {
         self.impl->local_chatd_start();
-    } else if (msg == "driftline_local_stop" && srcStr.rfind("horeyeus://home", 0) == 0) {
+    } else if (msg == "driftline_local_stop" && srcStr.rfind("perow://home", 0) == 0) {
         self.impl->local_chatd_stop(false);
         self.impl->show_toast("Your Driftline server is stopped.");
     } else if (msg.rfind("account_sync:", 0) == 0) {
@@ -5770,23 +5787,23 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             self.impl->account.username = u; self.impl->account.token = tok; self.impl->account.karma = k;
             horeyeus::save_account_session(self.impl->account, horeyeus::UserConfig::data_root_dir());
             if (self.impl->ai_bridge) self.impl->ai_bridge->apply();
-            if ([source hasPrefix:@"horeyeus://"]) reply("horeyeus://account/");
+            if ([source hasPrefix:@"perow://"]) reply("perow://account/");
             self.impl->show_toast("Signed in unified account -> @" + u);
         }
     } else if (msg == "account_signout:") {
         self.impl->account = horeyeus::AccountSession{};
         if (self.impl->ai_bridge) self.impl->ai_bridge->apply();
         horeyeus::clear_account_session(horeyeus::UserConfig::data_root_dir());
-        if ([source hasPrefix:@"horeyeus://"]) reply("horeyeus://account/");
+        if ([source hasPrefix:@"perow://"]) reply("perow://account/");
         self.impl->show_toast("Signed out of unified account");
     } else if (msg.rfind("cfg_auto_update:", 0) == 0) {
         self.impl->config.auto_update_enabled = (msg.substr(16) == "1");
         self.impl->config.save();
-        reply("horeyeus://settings/");
+        reply("perow://settings/");
     } else if (msg.rfind("cfg_strict_trk:", 0) == 0) {
         self.impl->config.strict_tracker_block_on_start = (msg.substr(15) == "1");
         self.impl->config.save();
-        reply("horeyeus://settings/?tab=privacy");
+        reply("perow://settings/?tab=privacy");
     } else if (msg.rfind("cfg_engine:", 0) == 0) {
         self.impl->config.search_engine = msg.substr(11);
         self.impl->config.save();
@@ -5810,19 +5827,19 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             NSURL* home = [NSURL URLWithString:[NSString stringWithUTF8String:horeyeus::normalize_input_url(self.impl->config.homepage, self.impl->config).c_str()]];
             if (home) [message.webView loadRequest:[NSURLRequest requestWithURL:home]];
         }
-    } else if (trusted && msg.rfind("passkey_delete:", 0) == 0 && [source hasPrefix:@"horeyeus://passkeys"]) {
+    } else if (trusted && msg.rfind("passkey_delete:", 0) == 0 && [source hasPrefix:@"perow://passkeys"]) {
         const std::string credId = msg.substr(15);
         std::string err;
         bool ok = !credId.empty() && credId.size() <= 200 && self.impl->passkey_bridge && self.impl->passkey_bridge->remove(credId, &err);
         self.impl->show_toast(ok ? "PASSKEY DELETED" : ("PASSKEY NOT DELETED: " + (err.empty() ? std::string("unknown error") : err)));
-        reply("horeyeus://passkeys/");
+        reply("perow://passkeys/");
     } else if (msg.rfind("bm_del_page:", 0) == 0) {
         const std::string gone = msg.substr(12);
         self.impl->bookmarks.remove_page(gone);
         [self forgetBookmarkIconForUrl:gone];
         self.impl->bookmarks_changed();
-        reply("horeyeus://bookmarks/");
-    } else if (trusted && msg.rfind("reading_", 0) == 0 && [source hasPrefix:@"horeyeus://reading"]) {
+        reply("perow://bookmarks/");
+    } else if (trusted && msg.rfind("reading_", 0) == 0 && [source hasPrefix:@"perow://reading"]) {
         // Reading-list buttons: only the internal page, through the privileged bridge, may change the list.
         const size_t colon = msg.find(':');
         const std::string verb = colon == std::string::npos ? msg : msg.substr(0, colon);
@@ -5832,7 +5849,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         if (verb == "reading_toggle") changed = self.impl->reading.toggle_read(url);
         else if (verb == "reading_remove") changed = self.impl->reading.remove(url);
         else if (verb == "reading_open") self.impl->reading.set_read(url, true);  // the link itself navigates; no reload
-        if (changed) reply("horeyeus://reading/");
+        if (changed) reply("perow://reading/");
     }
 }
 
@@ -5860,11 +5877,11 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "forward") [self onFwd:nil];
     else if (action == "find") [self showFind:YES];
     else if (action == "bookmark") [self onToggleBookmark:nil];
-    else if (action == "downloads") [self openPageTab:@"horeyeus://downloads/" reusing:@[@"horeyeus://downloads"]];
-    else if (action == "history") [self openPageTab:@"horeyeus://history/" reusing:@[@"horeyeus://history"]];
+    else if (action == "downloads") [self openPageTab:@"perow://downloads/" reusing:@[@"perow://downloads"]];
+    else if (action == "history") [self openPageTab:@"perow://history/" reusing:@[@"perow://history"]];
     else if (action == "mute") impl->toggle_mute();
     else if (action == "print") [self printPage];
-    else if (action == "settings") [self openPageTab:@"horeyeus://settings/" reusing:@[@"horeyeus://settings", @"horeyeus://extensions"]];
+    else if (action == "settings") [self openPageTab:@"perow://settings/" reusing:@[@"perow://settings", @"perow://extensions"]];
     else if (action == "menu") { if (!impl->bar_buttons.empty()) [self onMenu:impl->bar_buttons.back()]; }
     else if (action == "split") impl->toggle_split();
     else if (action == "zoom_in") [self applyZoomDelta:0.1];
@@ -5959,7 +5976,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (!note.empty()) impl->show_toast(note);
     [self buildMainMenu];
     for (WKWebView* wv : impl->tabs)
-        if ([wv.URL.scheme isEqualToString:@"horeyeus"] && [wv.URL.host isEqualToString:@"settings"]) [wv reload];
+        if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"settings"]) [wv reload];
 }
 
 // ==================== CONTROLLER: TAB SWITCHER, FIND IN PAGE, PRINT ====================
@@ -6116,7 +6133,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     fixed(history, @"Home", @selector(onHome:), @"h", NSEventModifierFlagCommand | NSEventModifierFlagShift);
     line(history);
     fixed(history, @"Show history", @selector(onHistoryTab:), @"y");
-    page(history, @"Bookmarks", @"horeyeus://bookmarks/");
+    page(history, @"Bookmarks", @"perow://bookmarks/");
     action(history, @"Downloads", "downloads");
 
     NSMenu* win = menu(@"Window");
@@ -6488,12 +6505,12 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             if (t.pinned) [ctrl setPinned:YES atIndex:static_cast<NSInteger>(impl_->tabs.size()) - 1 announce:NO];
         }
         // First run (fresh install, or first launch after updating from a build without reskins).
-        if (!impl_->config.beta.prompted) [ctrl createTabWithUrl:@"horeyeus://reskins/" isolated:NO tor:NO];
+        if (!impl_->config.beta.prompted) [ctrl createTabWithUrl:@"perow://reskins/" isolated:NO tor:NO];
         impl_->init_ai();
         // The AI choice is offered once per options revision, after the restored tabs; it never blocks the first tab.
         if (horeyeus::ai::needs_onboarding(impl_->config.ai_onboarded_version) &&
-            !horeyeus::port::opens_page(reopen, "horeyeus://ai"))
-            [ctrl createTabWithUrl:@"horeyeus://ai/" isolated:NO tor:NO];
+            !horeyeus::port::opens_page(reopen, "perow://ai"))
+            [ctrl createTabWithUrl:@"perow://ai/" isolated:NO tor:NO];
         impl_->apply_layout();          // tab placement and toolbar order; also palette tint + tab strip (needs the first tab)
         impl_->apply_bookmarks_bar();
         impl_->update_toolbar_state();

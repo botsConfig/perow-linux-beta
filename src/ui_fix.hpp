@@ -99,7 +99,7 @@ inline CookieExitPlan cookie_exit_plan(bool deletion_complete, bool keep_list_se
 }
 
 // ==================== MINIMUM FONT SIZE ====================
-// Settings -> smallest text size applies to web pages only; the browser's own horeyeus:// pages and goudp:// apps keep
+// Settings -> smallest text size applies to web pages only; the browser's own perow:// pages and goudp:// apps keep
 // WebKit's default (0).
 inline unsigned min_font_for_page(bool is_web_page, int configured) {
     if (!is_web_page) return 0;

@@ -55,7 +55,7 @@ try {
   LaunchAndCheck "horeyeus-base.exe" "01-page" 10
   LaunchAndCheck "horeyeus-launcher.exe" "02-launcher" 10
   foreach ($page in "home", "settings", "extensions") {
-    Start-Process "$dir\horeyeus-base.exe" -ArgumentList "horeyeus://$page/"
+    Start-Process "$dir\horeyeus-base.exe" -ArgumentList "perow://$page/"
     Start-Sleep 20
     Check "built-in ${page}: browser still running" (Alive)
     Shot "03-$page"

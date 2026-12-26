@@ -4,6 +4,7 @@
 #include "platform.hpp"
 #include "beta_layouts.hpp"
 #include "history_keep.hpp"
+#include "legacy_names.hpp"
 #include "permission_defaults.hpp"
 #include "release_info.hpp"
 
@@ -29,12 +30,11 @@
 namespace horeyeus {
 
 // ==================== LEGACY COMPATIBILITY (PRE-RENAME) ====================
-// Builds released before the 2026-11 rename stored user data under "prowseir-base", used the
-// internal "prowseir://" scheme and pointed at the old Worker origin. Carry that state forward.
+// Builds released before the 2026-11 rename stored user data under "prowseir-base" and pointed at the old Worker
+// origin; the internal address schemes of older builds are listed in legacy_names.hpp. Carry that state forward.
 inline constexpr const char* kDefaultOrigin = "https://horeyeus.com";
 inline constexpr const char* kLegacyOrigin = "https://prowseir.prowseir.workers.dev";
 inline constexpr const char* kLegacyDataDirName = "prowseir-base";
-inline constexpr const char* kLegacyScheme = "prowseir://";
 
 // Linux window buttons (close / minimize / maximize) colours, macOS traffic-light palette.
 inline constexpr const char* kTrafficClose = "#FF5F57";
@@ -48,13 +48,7 @@ inline std::string migrate_legacy_url(std::string v) {
         const char next = v.size() > legacy_origin.size() ? v[legacy_origin.size()] : '/';
         if (next == '/' || next == '?' || next == '#') v = std::string(kDefaultOrigin) + v.substr(legacy_origin.size());
     }
-    const std::string legacy_scheme(kLegacyScheme);
-    if (v.size() >= legacy_scheme.size()) {
-        std::string head = v.substr(0, legacy_scheme.size());
-        std::transform(head.begin(), head.end(), head.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (head == legacy_scheme) v = "horeyeus://" + v.substr(legacy_scheme.size());
-    }
-    return v;
+    return migrate_legacy_scheme(v);
 }
 
 // ==================== URL ENCODING ====================
@@ -239,7 +233,7 @@ struct UserConfig {
     std::string download_dir;           // "" = the system Downloads folder
     std::string corner_style = "round"; // square | round | angle-s | angle-l (Appearance -> Corners)
     std::string ui_language = "en"; // en | fr | de | ru | es | zh (built-in pages only)
-    std::string homepage = "horeyeus://home/";
+    std::string homepage = "perow://home/";
     std::string extensions_store_url = std::string(kDefaultOrigin) + "/extensions";
     std::string forum_url = std::string(kDefaultOrigin) + "/forum";
     std::string update_manifest_url = std::string(kDefaultOrigin) + "/api/releases";
@@ -279,7 +273,7 @@ struct UserConfig {
     std::string filter_list_path;     // "" or the absolute path of an EasyList-format file the user downloaded
     bool spell_check = true;                  // check spelling in text fields with dictionaries installed on this computer
     std::string spell_check_languages;        // "" = the interface language; else a comma list like "en_US,de_DE" (see sanitize_spell_languages)
-    std::string startup_url;          // "" = the usual start; else an http, https or horeyeus:// address opened at start-up
+    std::string startup_url;          // "" = the usual start; else an http, https or perow:// address opened at start-up
     std::string startup_pages;        // pages opened at start-up, one address per line (startup_pages.hpp); "" = startup_url
     bool ask_download_location = false; // ask where to save each download (Settings -> General)
     bool remember_downloads = false;    // keep the downloads list after closing (download_log.hpp)
@@ -299,10 +293,10 @@ struct UserConfig {
         ui_scale = std::clamp(ui_scale, 0.75, 2.0);
     }
 
-    // Address allowed for startup_url: http, https or horeyeus:// only, one line, no spaces or quote characters.
+    // Address allowed for startup_url: http, https or perow:// only, one line, no spaces or quote characters.
     static bool valid_startup_url(const std::string& u) {
         if (u.empty() || u.size() > 2000) return false;
-        const bool ok = u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("horeyeus://", 0) == 0;
+        const bool ok = u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("perow://", 0) == 0;
         if (!ok) return false;
         const size_t scheme_end = u.find("://") + 3;
         if (scheme_end >= u.size()) return false;  // no host or page after the scheme
@@ -1086,7 +1080,7 @@ struct UserConfig {
     std::string new_tab_url() const {
         if (new_tab_page == "blank") return "about:blank";
         if (new_tab_page == "homepage" && !homepage.empty()) return homepage;
-        return "horeyeus://home/";
+        return "perow://home/";
     }
     // The start page picture, saved as a data: address by Settings -> Start page.
     static std::string home_background_path() {
@@ -1305,7 +1299,8 @@ struct UserConfig {
             } else if (k == "history_keep") {
                 history_keep = history_keep::valid(v) ? v : "session";
             } else if (k == "startup_url") {
-                startup_url = valid_startup_url(v) ? v : "";
+                const std::string address = migrate_legacy_scheme(v);
+                startup_url = valid_startup_url(address) ? address : "";
             } else if (k == "startup_pages") {
                 const std::string text = unescape_config_line(v);
                 startup_pages = text.size() <= 32768 ? text : "";  // each line is checked when it is read

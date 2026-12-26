@@ -1,5 +1,5 @@
 #pragma once
-// Builds the HTML of the built-in horeyeus:// pages: start page (classic and reskin layouts), bookmarks,
+// Builds the HTML of the built-in perow:// pages: start page (classic and reskin layouts), bookmarks,
 // settings, reskin chooser and first-run onboarding. Shared by all three ports (GTK, macOS, Windows).
 
 #include "bookmark_form.hpp"
@@ -102,7 +102,7 @@ inline bool bookmark_has_icon(const std::set<std::string>* icon_hosts, const std
     return icon_hosts && icon_hosts->count(favicon_cache::host_of(url)) > 0;
 }
 inline std::string bookmark_icon_img(const std::string& url) {
-    return "<img class=\"tile-ico\" src=\"horeyeus://favicon/?host=" + html_escape(favicon_cache::host_of(url)) +
+    return "<img class=\"tile-ico\" src=\"perow://favicon/?host=" + html_escape(favicon_cache::host_of(url)) +
            "\" alt=\"\" loading=\"lazy\" width=\"20\" height=\"20\" onerror=\"this.parentNode.classList.remove('has-ico');this.remove()\">";
 }
 // Separate rules for the icons so they stay out of the page's own CSS: the letter hides while the icon shows.
@@ -204,7 +204,7 @@ inline std::string build_creator_arch_svg(const std::string& fg_color = "#FFFFFF
 }
 
 // ==================== RESKIN CHOOSER PREVIEWS ====================
-// Reskins: chooser page (horeyeus://reskins/) + mini wireframe previews
+// Reskins: chooser page (perow://reskins/) + mini wireframe previews
 inline std::string reskin_display_name(const std::string& id) {
     if (id == "classic") return "Original";
     if (const beta::Preset* p = beta::find_preset(id)) return p->name;
@@ -476,14 +476,14 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
             for (size_t i = 0; i < found.size(); ++i) names += (i ? (i + 1 == found.size() ? " and " : ", ") : "") + html_escape(found[i]);
             o << "<p class=\"lead\">PEROW found " << names << " on this computer. Nothing is copied unless you choose it.</p></div></div><ul class=\"facts\">";
             for (const auto& b : found)
-                o << "<li><div><b>" << html_escape(b) << "</b><a class=\"btn btn-sm\" href=\"horeyeus://import/?from=setup\" data-import-from=\"" << html_escape(b)
+                o << "<li><div><b>" << html_escape(b) << "</b><a class=\"btn btn-sm\" href=\"perow://import/?from=setup\" data-import-from=\"" << html_escape(b)
                   << "\">Bring your bookmarks and history from " << html_escape(b) << "</a></div></li>";
             o << "</ul>";
         } else {
             o << "<p class=\"lead\">PEROW did not find another browser's data on this computer. You can still open the import page, "
                  "or do it later in Settings, General, Import from another browser.</p></div></div>";
         }
-        o << "<p class=\"hint\"><a class=\"btn\" href=\"horeyeus://import/?from=setup\" data-import>Open the import page</a></p>"
+        o << "<p class=\"hint\"><a class=\"btn\" href=\"perow://import/?from=setup\" data-import>Open the import page</a></p>"
           << "<p class=\"hint\">The import page lets you pick what to bring, then brings you back here. Come back to this step any time with Back.</p>"
           << actions(true, "data-next", "Continue", true);
     }
@@ -534,8 +534,8 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
       << "<li><div><b>" << shortcut_kbd("Ctrl+K") << "</b><span>Quick find</span></div></li>"
       << "<li><div><b>" << shortcut_kbd("Ctrl+Shift+T") << "</b><span>Reopen closed tab</span></div></li>"
       << "<li><div><b>" << shortcut_kbd("Ctrl+D") << "</b><span>Bookmark</span></div></li></ul>"
-      << "<p class=\"hint\"><a href=\"horeyeus://settings/?tab=shortcuts\" target=\"_blank\" rel=\"noopener\">See all shortcuts</a> &middot; "
-         "<a href=\"horeyeus://settings/#shortcuts\" target=\"_blank\" rel=\"noopener\">Change shortcuts in Settings</a></p>"
+      << "<p class=\"hint\"><a href=\"perow://settings/?tab=shortcuts\" target=\"_blank\" rel=\"noopener\">See all shortcuts</a> &middot; "
+         "<a href=\"perow://settings/#shortcuts\" target=\"_blank\" rel=\"noopener\">Change shortcuts in Settings</a></p>"
       << actions(true, "data-next", "Continue", true);
 
     // Step: new tab page.
@@ -551,7 +551,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
       << "<label class=\"choice\"><input type=\"radio\" name=\"newtab\" value=\"homepage\"" << (own_page ? " checked" : "")
       << "><span><b>My own page</b><small>Opens the address below, in new tabs and new windows.</small></span></label></fieldset>"
       << "<input class=\"input\" id=\"hp\" type=\"url\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"https://example.com/\" aria-label=\"Address of your own page\" value=\""
-      << html_escape(cfg.homepage == "horeyeus://home/" ? std::string() : cfg.homepage) << "\">"
+      << html_escape(cfg.homepage == "perow://home/" ? std::string() : cfg.homepage) << "\">"
       << "<p class=\"hint\" id=\"hp-msg\" role=\"status\" aria-live=\"polite\"></p>"
       << actions(true, "data-next", "Continue", true);
 
@@ -597,7 +597,7 @@ function chosen(name){const r=$('input[name='+name+']:checked');if(!r)return '';
 function modeValue(){const r=$('input[name=mode]:checked');return r?r.value:START_MODE;}
 function resolvedMode(){const m=modeValue();if(m==='system'){return(window.matchMedia&&matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}return m;}
 function preview(){const pal=resolvedMode()==='light'?PAL_LIGHT:PAL_DARK;for(const k in pal)document.documentElement.style.setProperty('--'+k,pal[k]);}
-// The own page address: https://, http:// or horeyeus:// as typed; a bare name like example.com gets https://. '' = not usable.
+// The own page address: https://, http:// or perow:// as typed; a bare name like example.com gets https://. '' = not usable.
 function cleanUrl(v){v=(v||'').trim();if(!v||v.length>2048||/[\s"'<>\\]/.test(v)||/[\u0000-\u001f]/.test(v))return '';
  if(/^(https?|horeyeus):\/\/[^\/?#]+/i.test(v))return v;
  if(/^[a-z][a-z0-9+.-]*:/i.test(v))return '';
@@ -620,7 +620,7 @@ function show(n){cur=Math.max(1,Math.min(LAST,n));
  const c=$('#step-count');if(c)c.textContent='Step '+cur+' of '+LAST;
  if(stepName()==='done')summary();
  const h=$('.step.active h1');if(h)h.focus({preventScroll:true});}
-function goHome(){setTimeout(()=>{location.href='horeyeus://home/';},250);}
+function goHome(){setTimeout(()=>{location.href='perow://home/';},250);}
 function finish(){
  if(!newtabOk()){show(NAMES.indexOf('newtab')+1);newtabOk();return;}
  // Only touched choices are sent. Order matters: the reskin switch first, so a colour mode chosen here is the last word.
@@ -746,7 +746,7 @@ inline std::string build_reskins_page_html(const UserConfig& cfg, bool first_run
       << "<a href=\"https://horeyeus.com/reskins\" target=\"_blank\" rel=\"noopener\">See the results on horeyeus.com/reskins</a>.</p></div></section>"
       << "<div class=\"actions sticky\"><button type=\"button\" class=\"btn btn-primary\" id=\"save\">" << (first_run ? "Save and start browsing" : "Save") << "</button>";
     if (first_run) o << "<button type=\"button\" class=\"btn\" id=\"keep\">Keep the original</button>";
-    else o << "<a class=\"btn\" href=\"horeyeus://settings/?tab=reskins\">Back to settings</a>";
+    else o << "<a class=\"btn\" href=\"perow://settings/?tab=reskins\">Back to settings</a>";
     o << "<span id=\"status\" role=\"status\" aria-live=\"polite\"></span></div></form>"
       << "</main><script>"
       << "const IDS=" << beta::preset_ids_js() << ";const FIRST=" << (first_run ? "true" : "false") << ";"
@@ -818,11 +818,11 @@ function searchTarget(raw){
  const q=raw.trim();if(!q)return '';
  const low=q.toLowerCase();
  const pages=['home','bookmarks','settings','extensions','notes','downloads','history','account','passwords'];
- for(const p of pages)if(low==='about:'+p||low==='horeyeus://'+p)return 'horeyeus://'+p+'/';
+ for(const p of pages)if(low==='about:'+p||low==='perow://'+p)return 'perow://'+p+'/';
  const map={ddg:'https://duckduckgo.com/?q=',wikipedia:'https://en.wikipedia.org/w/index.php?search=',scholar:'https://scholar.google.com/scholar?q=',brave:'https://search.brave.com/search?q=',startpage:'https://www.startpage.com/sp/search?query='};
  const bang=q.match(/^\?(w|s|b|ddg|sp)\s+([\s\S]*)$/i);
  if(bang){const keys={w:'wikipedia',s:'scholar',b:'brave',ddg:'ddg',sp:'startpage'};return map[keys[bang[1].toLowerCase()]]+encodeURIComponent(bang[2].trim()).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());}
- if(/^(https?:\/\/|file:\/\/|horeyeus:\/\/)/i.test(q)||low==='about:blank')return q;
+ if(/^(https?:\/\/|file:\/\/|(perow|horeyeus|prowseir):\/\/)/i.test(q)||low==='about:blank')return q;
  const authority=low.split(/[/?#]/)[0];
  const match=authority.match(/^(localhost|127\.0\.0\.1|\[[0-9a-f:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::([0-9]{1,5}))?$/i);
  if(match&&!/[\s<>"'\\]/.test(q)&&(!match[2]||(+match[2]>0&&+match[2]<=65535))&&validSearchHost(match[1])){const local=['localhost','127.0.0.1','[::1]'].includes(match[1]);return (local?'http://':'https://')+q;}
@@ -944,7 +944,7 @@ function choose(i){const e=rows[i];if(!e)return;input.value=e.v;close();if(e.t==
 // posts the typed text; the browser fetches and answers with hyWebSug(text,[...]). Same merge rule as
 // suggest_merge_web (web_suggest.hpp): local past/page/bookmark rows first (at most 4), then the web rows.
 function norm(s){return low(s).replace(WSE,'').replace(WS,' ');}
-function webWanted(v){const t=norm(v);if(t.length<2||t.length>256||answerFor(v))return false;return !['horeyeus://','goudp://','go://','file:','about:','?w','?s','?b'].some(p=>t.startsWith(p));}
+function webWanted(v){const t=norm(v);if(t.length<2||t.length>256||answerFor(v))return false;return !['perow://','goudp://','go://','file:','about:','?w','?s','?b'].some(p=>t.startsWith(p));}
 function mergeWeb(local,web,typed,max){
  const out=[],seen=[norm(typed)];let added=0;
  local.forEach(e=>{if(e.t==='rec'||out.length>=4||out.length>=max)return;out.push(e);seen.push(norm(e.l),norm(e.v));});
@@ -987,7 +987,7 @@ input.addEventListener('keydown',e=>{
  }else if(e.key==='Enter'){if(open&&active>=0){e.preventDefault();choose(active);}}
  else if(e.key==='Escape'){if(open){e.preventDefault();e.stopPropagation();close();}}
 });
-// horeyeus://home/?q=<text> fills the box and opens the list; it never searches by itself.
+// perow://home/?q=<text> fills the box and opens the list; it never searches by itself.
 let asked='';try{asked=new URLSearchParams(location.search||window.__pageQuery||'').get('q')||'';}catch(_){}
 if(asked){input.value=asked;input.focus();input.setSelectionRange(input.value.length,input.value.length);render();}
 });
@@ -1127,7 +1127,7 @@ inline std::string home_progress_html(const EngagementStats& s, int today, size_
 
     std::ostringstream out;
     out << "<section class=\"prog\" aria-labelledby=\"prog-h\"><div class=\"prog-head\"><h2 id=\"prog-h\">" << art::img("deco/sparkle", false, 24, 24) << "Your progress</h2>"
-        << "<span><a href=\"horeyeus://settings/?tab=privacy\">Progress settings</a>"
+        << "<span><a href=\"perow://settings/?tab=privacy\">Progress settings</a>"
         << "<a href=\"#\" role=\"button\" data-hide-card=\"progress\">Hide this card</a></span></div><div class=\"rings\">"
         << ring(p1, std::to_string(cur), title1, sub1, label1)
         << ring(p2, std::to_string(w), title2, sub2, label2)
@@ -1199,7 +1199,7 @@ inline std::string home_extensions_card_html(const std::vector<HoreyeusExtension
     o << "<details class=\"card home-ext\"" << (open ? " open" : "") << "><summary>Extensions</summary>";
     if (!exts || exts->empty()) {
         o << "<div class=\"row\"><div><span class=\"row-title\">No extensions yet</span><span class=\"row-desc\">Add tools that change how websites look and work.</span></div>"
-             "<a class=\"btn\" href=\"horeyeus://extensions/\">Add extensions</a></div>" << home_hide_card_row("extensions") << "</details>";
+             "<a class=\"btn\" href=\"perow://extensions/\">Add extensions</a></div>" << home_hide_card_row("extensions") << "</details>";
         return o.str();
     }
     for (const auto& e : *exts) {
@@ -1218,7 +1218,7 @@ inline std::string home_extensions_card_html(const std::vector<HoreyeusExtension
         o << "<label class=\"switch\"><span class=\"sr-only\">Enable " << name << "</span><input type=\"checkbox\" role=\"switch\" data-ext-toggle data-ext-id=\"" << id
           << "\"" << (e.enabled ? " checked" : "") << "><span class=\"track\"></span></label></div></div>";
     }
-    o << "<div class=\"row\"><span class=\"row-desc\">Actions run on your most recent website tab.</span><a class=\"btn btn-sm\" href=\"horeyeus://extensions/\">Manage extensions</a></div>" << home_hide_card_row("extensions") << "</details>";
+    o << "<div class=\"row\"><span class=\"row-desc\">Actions run on your most recent website tab.</span><a class=\"btn btn-sm\" href=\"perow://extensions/\">Manage extensions</a></div>" << home_hide_card_row("extensions") << "</details>";
     return o.str();
 }
 
@@ -1379,15 +1379,15 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.shi
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const x=e.target&&e.target.classList&&e.target.classList.contains('tile-x')?e.target:null;if(x){e.preventDefault();e.stopPropagation();tsHide(x);}},true);
 </script></head>)HOME"
         << (layout.empty() ? std::string("<body>") : "<body class=\"hl layout-" + layout + "\">")
-        << R"HOME(<div class="home"><header class="home-top"><a class="home-brand" href="horeyeus://home/" aria-label="PEROW home">)HOME"
+        << R"HOME(<div class="home"><header class="home-top"><a class="home-brand" href="perow://home/" aria-label="PEROW home">)HOME"
         << build_horeyeus_mark_svg(32, cfg.brand_logo)
-        << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="horeyeus://bookmarks/">)HOME"
+        << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="perow://bookmarks/">)HOME"
         << page_icon("bookmark") << "Bookmarks"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="horeyeus://history/">)HOME" << page_icon("clock") << "History"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="horeyeus://downloads/">)HOME" << page_icon("download") << "Downloads"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="horeyeus://account/">)HOME" << page_icon("user")
+        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://history/">)HOME" << page_icon("clock") << "History"
+        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://downloads/">)HOME" << page_icon("download") << "Downloads"
+        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://account/">)HOME" << page_icon("user")
         << (acc.is_signed_in() ? ("@" + html_escape(acc.username)) : std::string("Sign in"))
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="horeyeus://settings/">)HOME" << page_icon("sliders") << "Settings"
+        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://settings/">)HOME" << page_icon("sliders") << "Settings"
         << R"HOME(</a></nav></header>
 <main class="home-main"><section class="hero" )HOME"
         << (cfg.home_show_greeting ? "aria-labelledby=\"greet\">" : "aria-label=\"Search\">");
@@ -1496,23 +1496,23 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
             cards << "<details class=\"card\" id=\"home-import\" open><summary>Switching from another browser?</summary>"
                   << "<div class=\"row\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("sync") << "</span><div class=\"grow\"><span class=\"row-title\">Bring your bookmarks and history from "
                   << names << "</span><span class=\"row-desc\">Nothing is copied until you choose what to bring.</span></div>"
-                  << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://import/\">Import now</a></div></div>"
+                  << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"perow://import/\">Import now</a></div></div>"
                   << home_hide_card_row("import") << "</details>";
         }
         if (!cfg.is_home_card_hidden("setup")) {
             cards << "<details class=\"card\" id=\"home-setup\" open><summary>Set up PEROW</summary>"
                   << "<div class=\"row\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("launch") << "</span><div class=\"grow\"><span class=\"row-title\">Make PEROW yours in a few minutes</span>"
                   << "<span class=\"row-desc\">Import your browser data, pick a look, choose shortcuts and what new tabs show.</span></div>"
-                  << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://onboarding/\">Set up PEROW</a></div></div>"
+                  << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"perow://onboarding/\">Set up PEROW</a></div></div>"
                   << home_hide_card_row("setup") << "</details>";
         }
     }
     if (cfg.home_show_tools && !cfg.is_home_card_hidden("tools")) cards
         << "<details class=\"card\"" << card_open << "><summary>Workspace tools</summary>"
-        << "<a class=\"row home-link\" href=\"horeyeus://notes/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("type") << "</span><div class=\"grow\"><span class=\"row-title\">Notes and mindmap</span><span class=\"row-desc\">Notes, checklists, images and mind maps on one board.</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
-        << "<a class=\"row home-link\" href=\"horeyeus://bookmarks/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("archive") << "</span><div class=\"grow\"><span class=\"row-title\">Bookmarks</span><span class=\"row-desc\">" << bm.page_bookmarks().size() << " saved pages</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
-        << "<a class=\"row home-link\" href=\"horeyeus://history/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("history") << "</span><div class=\"grow\"><span class=\"row-title\">History</span><span class=\"row-desc\">" << hist_cnt << (hist_cnt == 1 ? " page" : " pages") << "</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
-        << "<a class=\"row home-link\" href=\"horeyeus://downloads/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("storage") << "</span><div class=\"grow\"><span class=\"row-title\">Downloads</span><span class=\"row-desc\">Files saved from this session.</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
+        << "<a class=\"row home-link\" href=\"perow://notes/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("type") << "</span><div class=\"grow\"><span class=\"row-title\">Notes and mindmap</span><span class=\"row-desc\">Notes, checklists, images and mind maps on one board.</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
+        << "<a class=\"row home-link\" href=\"perow://bookmarks/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("archive") << "</span><div class=\"grow\"><span class=\"row-title\">Bookmarks</span><span class=\"row-desc\">" << bm.page_bookmarks().size() << " saved pages</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
+        << "<a class=\"row home-link\" href=\"perow://history/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("history") << "</span><div class=\"grow\"><span class=\"row-title\">History</span><span class=\"row-desc\">" << hist_cnt << (hist_cnt == 1 ? " page" : " pages") << "</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
+        << "<a class=\"row home-link\" href=\"perow://downloads/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("storage") << "</span><div class=\"grow\"><span class=\"row-title\">Downloads</span><span class=\"row-desc\">Files saved from this session.</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
         << home_hide_card_row("tools") << "</details>";
     if (cfg.home_show_driftline && !cfg.is_home_card_hidden("driftline")) cards
         << "<details class=\"card\"" << card_open << "><summary>Driftline</summary>"
@@ -1589,7 +1589,7 @@ function bmOpenAll(btn,go){const box=btn.closest('.folder-tools'),g=btn.closest(
 function bmOpenCancel(btn){const box=btn.closest('.folder-tools');box.querySelector('.open-ask').hidden=true;box.querySelector('[data-open-all]').hidden=false;}
 function toggleDups(){const p=document.getElementById('dup-panel'),b=document.getElementById('dup-btn');if(!p)return;p.hidden=!p.hidden;if(b)b.setAttribute('aria-expanded',p.hidden?'false':'true');if(!p.hidden)p.scrollIntoView({block:'nearest'});}
 function bmRow(el){return el.closest('[data-saved-page]');}
-</script></head><body><main class="page"><header class="page-head"><div class="brand">)LIBRARY" << art::img("mascot/saved", pal.is_light, 112, 91) << R"LIBRARY(<div><h1>Saved bookmarks</h1><p>The pages you want to come back to. Search by title or web address.</p></div></div><div class="actions"><a class="btn" href="horeyeus://home/">Start page</a><button class="btn" id="dup-btn" aria-expanded="false" aria-controls="dup-panel" onclick="toggleDups()">Find duplicates</button>)LIBRARY" << bookmarks_bulk::head_button_html(!rows.empty()) << R"LIBRARY(<button class="btn" onclick="post('bm_export')">Export</button></div></header>
+</script></head><body><main class="page"><header class="page-head"><div class="brand">)LIBRARY" << art::img("mascot/saved", pal.is_light, 112, 91) << R"LIBRARY(<div><h1>Saved bookmarks</h1><p>The pages you want to come back to. Search by title or web address.</p></div></div><div class="actions"><a class="btn" href="perow://home/">Start page</a><button class="btn" id="dup-btn" aria-expanded="false" aria-controls="dup-panel" onclick="toggleDups()">Find duplicates</button>)LIBRARY" << bookmarks_bulk::head_button_html(!rows.empty()) << R"LIBRARY(<button class="btn" onclick="post('bm_export')">Export</button></div></header>
 <section aria-label="Find and sort bookmarks"><div class="tools"><label class="sr-only" for="library-search">Search saved bookmarks</label><input id="library-search" class="input" type="search" autocomplete="off" placeholder="Search titles and addresses" oninput="updateLibrary()" onkeydown="if(event.key==='Escape'){this.value='';updateLibrary();}"><label class="muted" for="library-sort">Sort by</label><select id="library-sort" onchange="updateLibrary()"><option value="saved">Saved order</option><option value="title">Title A&ndash;Z</option><option value="address">Web address</option></select></div><p class="muted" id="library-status" role="status" aria-live="polite">)LIBRARY"
         << bookmarks_bulk::count_text(rows.size()) << "</p></section>";
     // Duplicate groups (hidden until Find duplicates is pressed). Each address has its own Remove, the same message the list uses.
@@ -1784,11 +1784,11 @@ inline std::string build_reskins_settings_pane_html(const UserConfig& cfg) {
     }
     o << "</div>"
       << "<div class=\"row\"><div><span class=\"row-title\">Installed reskins</span><span class=\"row-desc\">" << cfg.beta.installed.size() << " of " << beta::presets().size()
-      << " installed. Original is always included.</span></div><a class=\"btn\" href=\"horeyeus://reskins/\">Choose installed reskins</a></div>"
+      << " installed. Original is always included.</span></div><a class=\"btn\" href=\"perow://reskins/\">Choose installed reskins</a></div>"
       << "<div class=\"row\"><div><span class=\"row-title\">Anonymous vote</span><span class=\"row-desc\">";
     if (cfg.beta.voted.empty()) o << "You have not voted. Voting is optional and sends nothing unless you confirm it.";
     else o << "Your last vote: " << html_escape(reskin_display_name(reskin_last_favourite(cfg))) << ".";
-    o << "</span></div><a class=\"btn\" href=\"horeyeus://reskins/#vote\">Vote</a></div></div>";
+    o << "</span></div><a class=\"btn\" href=\"perow://reskins/#vote\">Vote</a></div></div>";
     return o.str();
 }
 
@@ -2276,7 +2276,7 @@ function csProblem(u){if(!u)return'';if(u.indexOf('https://')!==0)return'Must st
  const h=u.slice(8).search(/[\/?#]/);if(h===0||(h>0&&h+8>i)||i<9)return'%s cannot be in the website name';if(u.length>300)return'Address is too long';if(u.length<12||/[^\x21-\x7e]/.test(u)||/["'<>\\]/.test(u))return'Remove spaces and special characters';return'';}
 function csCheck(){const i=document.getElementById('cfg-search'),m=document.getElementById('cs-msg'),b=document.getElementById('cs-save');if(!i||!m)return;const v=i.value.trim(),p=csProblem(v);
  m.textContent=p||(v?'Example search for "test": '+v.replace('%s','test'):'');if(b)b.disabled=!!p;}
-// Deep links: horeyeus://settings#privacy opens that section; #search, #downloads and #accessibility open the card (and its section) and flash its heading.
+// Deep links: perow://settings#privacy opens that section; #search, #downloads and #accessibility open the card (and its section) and flash its heading.
 function gotoHash(){let h='';try{h=decodeURIComponent((location.hash||'').slice(1));}catch(_){return;}if(!h)return;
  const sec=document.getElementById('sec-'+h),el=sec?null:document.getElementById(h);if(!sec&&!el)return;
  const owner=sec||el.closest('.sec');if(!owner)return;setSection(owner.id.slice(4));
@@ -2346,8 +2346,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         if (std::string(n.id) == "account" && acc.is_signed_in()) out << " (@" << html_escape(acc.username) << ")";
         out << "</button>";
     }
-    out << "</nav><div class=\"side-links\"><a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://home/\">Home</a>"
-        << "<a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://downloads/\">Downloads</a><a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://history/\">History</a>"
+    out << "</nav><div class=\"side-links\"><a class=\"btn btn-ghost btn-sm\" href=\"perow://home/\">Home</a>"
+        << "<a class=\"btn btn-ghost btn-sm\" href=\"perow://downloads/\">Downloads</a><a class=\"btn btn-ghost btn-sm\" href=\"perow://history/\">History</a>"
         << "<a class=\"btn btn-ghost btn-sm\" href=\"https://horeyeus.com/#docs\">Docs</a></div>"
         << build_creator_arch_svg(pal.fg) << "</aside><main class=\"main\">"
         << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p>Make PEROW feel right for you.</p></div></div></header>"
@@ -2392,17 +2392,17 @@ document.addEventListener('DOMContentLoaded',()=>{
                             "<span class=\"muted\" id=\"defbrowser-msg\" role=\"status\" aria-live=\"polite\"></span>")
             << settings_row("Import from another browser", "Bring your bookmarks and history from Chrome, Firefox, Edge and other browsers.",
                             "import chrome firefox edge brave opera vivaldi safari switch switching move bookmarks history other browser",
-                            "<a class=\"btn\" href=\"horeyeus://import/\">Import</a>")
+                            "<a class=\"btn\" href=\"perow://import/\">Import</a>")
             << settings_row("Set up PEROW", "A short walkthrough: import your data, pick a look, shortcuts, new tab page and default browser.",
                             "setup set up welcome onboarding first run again wizard tour walkthrough guide",
-                            "<a class=\"btn\" href=\"horeyeus://onboarding/\">Set up PEROW</a>");
+                            "<a class=\"btn\" href=\"perow://onboarding/\">Set up PEROW</a>");
     }
     const std::filesystem::path saved_data = pm && !pm->saved_dir().empty()
         ? std::filesystem::path(pm->saved_dir()) : std::filesystem::path(UserConfig::data_root_dir()) / "saved_data";
     const std::string keep = history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path());
     out << "</div>" << startup_pages::card_html(cfg, card_title("power", "When PEROW starts"), settings_row, settings_switch)
         << settings_keywords_card_html(keyword_rows) << "<div class=\"card\" id=\"downloads\">" << card_title("history", "Downloads and history") << ""
-        << settings_row("Downloads", "See saved files and progress (" + shortcut_text("Ctrl+J") + ")", "downloads files folder", "<a class=\"btn\" href=\"horeyeus://downloads/\">Open downloads</a>")
+        << settings_row("Downloads", "See saved files and progress (" + shortcut_text("Ctrl+J") + ")", "downloads files folder", "<a class=\"btn\" href=\"perow://downloads/\">Open downloads</a>")
         << settings_row("Download folder", "Full path of the folder new downloads go to. Empty: your Downloads folder.", "download folder directory save location path",
                         "<input id=\"cfg-dl-dir\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" + html_escape(cfg.download_dir) +
                             "\" aria-label=\"Download folder\"><button type=\"button\" class=\"btn\" onclick=\"post('cfg_download_dir:'+document.getElementById('cfg-dl-dir').value)\">Save</button>")
@@ -2425,7 +2425,7 @@ document.addEventListener('DOMContentLoaded',()=>{
            "<div class=\"btn-row\"><button type=\"button\" class=\"btn btn-del\" onclick=\"hkAnswer(true)\">Delete it</button>"
            "<button type=\"button\" class=\"btn\" onclick=\"hkAnswer(false)\">Cancel</button></div></div>"
 #endif
-        << settings_row("History", "<span id=\"hk-row\">" + history_keep::keep_text(keep).row + "</span>", "history clear saved browsing device", "<a class=\"btn\" href=\"horeyeus://history/\">Open history</a>")
+        << settings_row("History", "<span id=\"hk-row\">" + history_keep::keep_text(keep).row + "</span>", "history clear saved browsing device", "<a class=\"btn\" href=\"perow://history/\">Open history</a>")
         << settings_row("Share the current page", "Copy the address of the page you are viewing", "share url link copy", "<button type=\"button\" class=\"btn\" onclick=\"post('share_url')\">Share current URL</button>")
         << "</div><div class=\"card\">" << card_title("sync", "Updates") << ""
         << settings_row("Update automatically", "Verify the SHA-256 checksum and update PEROW when started from the desktop launcher",
@@ -2472,7 +2472,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<div class=\"segmented\" role=\"group\" aria-label=\"Corner style\">";
     for (const auto& [ck, cl] : corners::styles()) {
         const bool on = (cfg.corner_style == ck);
-        out << "<a" << (on ? " class=\"on\" aria-current=\"true\"" : "") << " href=\"horeyeus://settings/?tab=themes&amp;corners=" << ck << "#corners\">" << html_escape(cl) << "</a>";
+        out << "<a" << (on ? " class=\"on\" aria-current=\"true\"" : "") << " href=\"perow://settings/?tab=themes&amp;corners=" << ck << "#corners\">" << html_escape(cl) << "</a>";
     }
     out << "</div></div>" << build_layout_settings_cards_html(cfg) << "<div class=\"card\">" << card_title("eye", "Display") << ""
         << "<div class=\"row\" data-keywords=\"window scale size ui zoom interface\"><div><span class=\"row-title\">Window scale (" << static_cast<int>(std::round(cfg.ui_scale * 100.0)) << "%)</span>"
@@ -2553,7 +2553,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         settings_switch("cfg_debuglogs", cfg.debug_logs_enabled, "Send debug logs and install debug triggers"))
  + settings_row("PEROW AI", "Choose the AI mode (free local, subscription or your own key), the model and the AI sandbox folder",
                         "ai assistant claude ollama local model subscription key sandbox",
-                        "<a class=\"btn btn-sm\" href=\"horeyeus://ai/\">Open AI settings</a>")
+                        "<a class=\"btn btn-sm\" href=\"perow://ai/\">Open AI settings</a>")
 ) : std::string())
         << "</div><div class=\"card\">" << card_title("filter", "Privacy suite (all off by default)") << ""
         << settings_row("Isolate tabs", "Gives each tab its own cookies and storage, so sites cannot connect your tabs. You will have to sign in again in every tab.", "isolation isolate tabs iso sessions",
@@ -2573,9 +2573,9 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
 #endif
     out << "<div class=\"card\">" << card_title("archive", "Your data and tools") << ""
         << settings_row("Site settings", "Permissions and saved data for each website", "site settings permissions per site camera microphone location cookies",
-                        "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings&hellip;</a>")
+                        "<a class=\"btn\" href=\"perow://site-settings\">Site settings&hellip;</a>")
         << settings_row("Delete browsing data", "Remove history, cookies and the cache for a time range", "clear browsing data history cookies cache delete erase",
-                        "<a class=\"btn\" href=\"horeyeus://clear-data\">Delete browsing data&hellip;</a>")
+                        "<a class=\"btn\" href=\"perow://clear-data\">Delete browsing data&hellip;</a>")
         << settings_row("Delete cookies when I close PEROW", "Sites listed below keep their cookies that have an expiry date after a normal close; cookies that end when the browser closes are always removed.",
                         "cookies delete exit close clear sign out session",
                         settings_switch("cfg_clear_cookies_exit", cfg.clear_cookies_on_exit, "Delete cookies when I close PEROW"))
@@ -2585,7 +2585,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                             html_escape(cfg.cookie_keep_sites.empty() ? std::string() : [&] { std::string s; for (char c : UserConfig::sanitize_cookie_keep_sites(cfg.cookie_keep_sites)) { s += c; if (c == ',') s += ' '; } return s; }()) +
                             "\" aria-label=\"Sites that keep their cookies\"><button type=\"button\" class=\"btn\" onclick=\"post('cfg_cookie_keep:'+document.getElementById('cfg-cookie-keep').value.trim());flashSaved()\">Save</button>")
         << settings_row("Recently closed tabs", "Open a tab you closed by mistake", "recently closed tabs reopen undo restore",
-                        "<a class=\"btn\" href=\"horeyeus://recently-closed\">Recently closed tabs</a>")
+                        "<a class=\"btn\" href=\"perow://recently-closed\">Recently closed tabs</a>")
         << "</div>";
     {
         // Site modes: how typed links to each site open (isolated / Tor / standard).
@@ -2623,7 +2623,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<label class=\"switch\"><span class=\"sr-only\">Block pop-up windows</span><input type=\"checkbox\" role=\"switch\" id=\"cfg-block-popups\"" +
                             std::string(cfg.allow_popups ? "" : " checked") +
                             " onchange=\"post('cfg_popups:'+(this.checked?'0':'1'));flashSaved()\"><span class=\"track\"></span></label>"
-                            "<a class=\"btn btn-sm\" href=\"horeyeus://site-settings\">Site settings&hellip;</a>")
+                            "<a class=\"btn btn-sm\" href=\"perow://site-settings\">Site settings&hellip;</a>")
         << settings_row("Free memory from tabs you haven't used", "A background tab you have not looked at for this long is unloaded to free memory. It reloads when you open it.",
                         "memory saver unload sleep discard idle tabs ram",
                         settings_choice("cfg_unload_minutes", std::to_string(UserConfig::valid_unload_idle_minutes(cfg.unload_idle_tabs_minutes) ? cfg.unload_idle_tabs_minutes : 0),
@@ -2639,7 +2639,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Default page zoom (" + std::to_string(zoom_pct) + "%)", "Applied to new tabs", "zoom page size default percent",
                         settings_zoom_select(cfg.default_zoom))
         << settings_row("Sites with their own zoom", "A site you zoomed on its own keeps that zoom instead of the default.", "zoom sites own per site manage remembered",
-                        "<a class=\"btn\" href=\"horeyeus://site-settings\">Manage&hellip;</a>");
+                        "<a class=\"btn\" href=\"perow://site-settings\">Manage&hellip;</a>");
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     out << settings_row("Smallest tab size", "Tabs get smaller as the window narrows or more tabs open. At this size they stop and the tab strip scrolls.",
                         "tab size width shrink small narrow scroll",
@@ -2672,7 +2672,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "autofill address forms fill name street phone email",
                         cfg.password_manager_enabled
                             ? settings_switch("cfg_autofill", cfg.autofill_enabled, "Offer to fill address forms") +
-                                  "<a class=\"btn btn-sm\" href=\"horeyeus://passwords/\">Edit address&hellip;</a>"
+                                  "<a class=\"btn btn-sm\" href=\"perow://passwords/\">Edit address&hellip;</a>"
                             : "<label class=\"switch\"><span class=\"sr-only\">Offer to fill address forms</span>"
                               "<input type=\"checkbox\" role=\"switch\" disabled aria-disabled=\"true\"><span class=\"track\"></span></label>")
         << settings_row("Spelling languages", "Language codes separated by commas, like en_US, de_DE. Empty uses the language of PEROW.",
@@ -2704,12 +2704,12 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         out << "<div class=\"row\"><div><span class=\"row-title\">Signed in as @" << html_escape(acc.username) << "</span>"
             << "<span class=\"row-desc\"><span class=\"pill ok\">Active session</span> <span class=\"pill accent\">Karma: " << acc.karma << "</span></span>"
             << "<span class=\"row-desc\">Your account stays signed in across this browser, the website, the extensions market and the community forum.</span></div>"
-            << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://account/\">Manage account</a><a class=\"btn\" href=\"horeyeus://forum/\">Open forum</a>"
+            << "<div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"perow://account/\">Manage account</a><a class=\"btn\" href=\"perow://forum/\">Open forum</a>"
             << "<button type=\"button\" class=\"btn btn-del\" onclick=\"post('account_signout:')\">Sign out</button></div></div>";
     } else {
         out << "<div class=\"row\"><div><span class=\"row-title\">Not signed in yet</span>"
             << "<span class=\"row-desc\">Use your forum username and password (no email or phone) across the whole project and inside PEROW.</span></div>"
-            << "<a class=\"btn btn-primary\" href=\"horeyeus://account/\">Sign in or create an account</a></div>";
+            << "<a class=\"btn btn-primary\" href=\"perow://account/\">Sign in or create an account</a></div>";
     }
     out << "</div></section>";
 
@@ -2717,7 +2717,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
     out << sec_open("extensions", "Extensions")
         << "<div class=\"card\" data-keywords=\"extensions themes market store forum docs\">" << card_title("cloud", "Extensions and themes") << ""
         << "<p class=\"muted\">Add useful tools and choose where they can run. You can change your choices whenever you like.</p>"
-        << "<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"horeyeus://market/\">Open extensions and themes market</a>"
+        << "<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"perow://market/\">Open extensions and themes market</a>"
         << "<a class=\"btn\" href=\"https://horeyeus.com/#docs\">Docs</a>"
         << "<a class=\"btn btn-ghost\" href=\"" << html_escape(cfg.forum_url) << "\">Open PEROW forum</a></div></div>"
         << "<details class=\"card\" data-keywords=\"docs extension reference pext api\"><summary>Docs: extension reference</summary>"
@@ -2736,7 +2736,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
             << "<span class=\"pill" << (on ? " ok" : "") << "\">" << (on ? "Live" : "Disabled") << "</span></div>"
             << "<div class=\"btn-row\" style=\"margin:0\"><button class=\"btn\" onclick=\"post('pwm_toggle')\">"
             << (on ? "Disable" : "Enable") << "</button>";
-        if (on) out << "<a class=\"btn\" href=\"horeyeus://passwords/\">Open passwords</a>";
+        if (on) out << "<a class=\"btn\" href=\"perow://passwords/\">Open passwords</a>";
         out << "</div></div><div class=\"muted\">Saved passwords, encrypted on this computer and filled only when you ask, on https pages of the same site.</div></div>";
     }
 

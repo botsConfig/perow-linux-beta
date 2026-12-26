@@ -1,5 +1,5 @@
 #pragma once
-// Adds AI research notes to the built-in Notes board (horeyeus://notes, notes_boards.json) so the companion's
+// Adds AI research notes to the built-in Notes board (perow://notes, notes_boards.json) so the companion's
 // findings show up as note cards next to the user's own. Native side only; the page re-reads the file when opened.
 // Besides the single research card (add_note_to_board) the companion can build whole boards: mind-map topics,
 // checklists, notes, clips and the lines between them (apply_board_plan). It gives no coordinates; notes_layout places
@@ -1041,7 +1041,7 @@ inline std::string apply_board_plan(const std::filesystem::path& store_file, Boa
     std::string msg = std::string(created ? "Created board '" : "Added to board '") + plan.board + "': ";
     for (std::size_t i = 0; i < parts.size(); ++i) msg += (i ? ", " : "") + parts[i];
     if (!existing.empty()) msg += " (placed below the cards already there)";
-    msg += ". The user finds it in Notes (horeyeus://notes/); tell them the board name.";
+    msg += ". The user finds it in Notes (perow://notes/); tell them the board name.";
     if (!warn.empty()) {
         msg += " Skipped: ";
         for (std::size_t i = 0; i < warn.size() && i < 5; ++i) msg += (i ? "; " : "") + warn[i];

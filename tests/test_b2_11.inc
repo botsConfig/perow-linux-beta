@@ -148,7 +148,7 @@ static int run_b2_11_tests() {
         CHECK(has(page, "<div data-dl-group=\"running\"><h3") && has(page, "<div data-dl-group=\"finished\"><h3"), "b2-11: both groups are shown");
         CHECK(has(page, "id=\"dl-clear\" title=\"Your files stay on the computer.\" onclick=\"dlClear()\">Clear list</button>") && !has(page, "Clear finished"),
               "b2-11: Clear list with its hint");
-        CHECK(has(page, "href=\"horeyeus://settings/?tab=general#downloads\""), "b2-11: Settings leads to the downloads card");
+        CHECK(has(page, "href=\"perow://settings/?tab=general#downloads\""), "b2-11: Settings leads to the downloads card");
         CHECK(has(page, "<div class=\"toast\" id=\"dl-toast\" role=\"status\" aria-live=\"polite\" hidden></div>") &&
                   has(page, "List cleared. Your files stay on the computer.") && has(page, "post('dl_clear_done:')"),
               "b2-11: the message after clearing");

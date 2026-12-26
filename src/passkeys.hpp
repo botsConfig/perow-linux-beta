@@ -190,7 +190,7 @@ inline bool is_display_unsafe_cp(uint32_t cp) {
            cp == 0x061C || cp == 0x180E;
 }
 
-// Page-supplied names (rp.name, user.name, user.displayName) shown in prompts and on horeyeus://passkeys:
+// Page-supplied names (rp.name, user.name, user.displayName) shown in prompts and on perow://passkeys:
 // valid UTF-8, one line (controls/bidi/zero-width removed, whitespace runs collapsed), at most max_chars
 // code points with a trailing ellipsis when cut.
 inline std::string sanitize_display_text(const std::string& in, size_t max_chars = 64) {

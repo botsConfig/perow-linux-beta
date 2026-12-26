@@ -32,7 +32,7 @@ inline std::string pick_search_phrase(bool has_fetched, const std::string& fetch
     return ui_life::clean_selection(prefetched);
 }
 
-// The horeyeus://act/ route used to answer first (the answer sends the page straight back, which loads the page again) and apply
+// The perow://act/ route used to answer first (the answer sends the page straight back, which loads the page again) and apply
 // the page messages in an idle callback afterwards. The page is then built before the setting is saved, so the start page came
 // back with the tip or card it had just hidden. Messages that only change a start-page setting (no view is rebuilt or closed
 // by them) are applied before the answer, so the reload sees the new config. All messages of the request must qualify.

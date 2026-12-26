@@ -335,7 +335,7 @@ public:
         js << "(function(){\n"
            << "  try {\n"
            << "    var href = String(location.href || '');\n"
-           << "    if (href.indexOf('horeyeus://') === 0 || href.indexOf('about:') === 0) return;\n"
+           << "    if (href.indexOf('perow://') === 0 || href.indexOf('about:') === 0) return;\n"
            << "    var host = String(location.hostname || '').toLowerCase();\n"
            << "    var isGlobal = " << (ext.global ? "true" : "false") << ";\n"
            << "    var pattern = " << js_string_literal(ext.site_pattern) << ";\n"

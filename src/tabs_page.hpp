@@ -1,5 +1,5 @@
 #pragma once
-// "All open tabs" (horeyeus://tabs/), by roman a. s. arco. The tabs of one window as a list to sort out: go to a tab, close
+// "All open tabs" (perow://tabs/), by roman a. s. arco. The tabs of one window as a list to sort out: go to a tab, close
 // several, copy their addresses, save them as bookmarks. Pure functions; the browser fills the rows and handles the messages.
 //
 // Messages the page posts: tabs-select:<id>  tabs-close:<id,id,...>  tabs-bookmark:{"folder":"...","ids":"1,2,3"}
@@ -37,7 +37,7 @@ inline Kind classify(const std::string& url, bool isolated, bool tor, bool drift
     if (driftline || url.rfind("goudp://", 0) == 0) return Kind::Driftline;
     if (tor) return Kind::Tor;
     if (isolated) return Kind::Isolated;
-    return url.rfind("horeyeus://", 0) == 0 ? Kind::Page : Kind::Web;
+    return url.rfind("perow://", 0) == 0 ? Kind::Page : Kind::Web;
 }
 
 // A private row without its title and address; any other row unchanged.
@@ -67,14 +67,14 @@ inline std::string page_name(const std::string& url) {
         {"reskins", "Reskins"},       {"sessions", "Saved sessions"},   {"settings", "Settings"},
         {"shortcuts", "Keyboard shortcuts"},                            {"site-settings", "Site settings"},
         {"source", "View source"},    {"tabs", "All open tabs"},        {"tor-blocked", "Tor is not ready"}};
-    const std::string rest = url.rfind("horeyeus://", 0) == 0 ? url.substr(11) : url;
+    const std::string rest = url.rfind("perow://", 0) == 0 ? url.substr(8) : url;
     const auto it = kNames.find(rest.substr(0, rest.find_first_of("/?#")));
     return it == kNames.end() ? "PEROW page" : it->second;
 }
 
 // Only addresses that mean something outside this window: not private, not PEROW's own, not an empty page.
 inline bool can_copy(const TabRow& row) {
-    return row.kind == Kind::Web && !row.url.empty() && row.url.rfind("about:", 0) != 0 && row.url.rfind("horeyeus://", 0) != 0;
+    return row.kind == Kind::Web && !row.url.empty() && row.url.rfind("about:", 0) != 0 && row.url.rfind("perow://", 0) != 0;
 }
 
 // ==================== DUPLICATES ====================
@@ -302,7 +302,7 @@ inline std::string tabs_page_html(const std::vector<TabRow>& rows, const UserCon
     const size_t dup = duplicate_ids(rows).size();
     std::string actions;
     if (dup) actions = "<button type=\"button\" class=\"btn\" id=\"tb-dup\">Close duplicates (" + std::to_string(dup) + ")</button>";
-    actions += "<a class=\"btn\" href=\"horeyeus://recently-closed/\">Recently closed</a>";
+    actions += "<a class=\"btn\" href=\"perow://recently-closed/\">Recently closed</a>";
 
     const std::string hide_empty = rows.empty() ? " hidden" : "";
     std::ostringstream body;

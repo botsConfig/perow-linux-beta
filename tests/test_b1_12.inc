@@ -92,7 +92,7 @@ static int run_b1_12_tests() {
     // The Shortcuts section lists the command under the same name; the privacy section must not have two such rows.
     CHECK(has(settings, "clear trackers session\"><div><span class=\"row-title\">Data from this session</span>"),
           "b1-12: the saved-data card's row has its own name");
-    CHECK(has(report, "href=\"horeyeus://clear-data\">Delete browsing data</a>"), "b1-12: the privacy report button");
+    CHECK(has(report, "href=\"perow://clear-data\">Delete browsing data</a>"), "b1-12: the privacy report button");
     std::error_code ec;
     fs::remove_all(dir, ec);
     return 0;

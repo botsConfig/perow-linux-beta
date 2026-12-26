@@ -27,7 +27,7 @@ static int run_b2_02_tests() {
                           "spotify", "steam", "TEL", "Magnet"})
         CHECK(el::kind_of(std::string(s) + ":x") == el::Kind::Known, std::string("b2-02: known kind ") + s);
     for (const char* u : {"http://a", "HTTPS://a", "file:///x", "about:blank", "data:text/plain,x", "blob:https://a/1",
-                          "javascript:void(0)", "horeyeus://home/", "prowseir://home/", "go://a", "goudp://a", "view-source:https://a",
+                          "javascript:void(0)", "perow://home/", "horeyeus://home/", "prowseir://home/", "go://a", "goudp://a", "view-source:https://a",
                           "ws://a", "wss://a", "webkit-pdfjs-viewer://pdfjs/web/viewer.html?file=", "webkit://gpu", "mailto", "",
                           "C:/x", "/a:b", "1abc:x", "a b:c"})
         CHECK(el::kind_of(u) == el::Kind::NotExternal, std::string("b2-02: stays on today's path: ") + u);

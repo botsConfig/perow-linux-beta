@@ -131,7 +131,7 @@ static int run_pkg3_tests() {
 
     // ---- B26 more from this site ----
     {
-        const std::string page = hy::build_history_page_dated_html({{"https://www.example.org/a?b=1", 50}, {"horeyeus://home/", 40}}, cfg, 100, 0);
+        const std::string page = hy::build_history_page_dated_html({{"https://www.example.org/a?b=1", 50}, {"perow://home/", 40}}, cfg, 100, 0);
         CHECK(has(page, "data-host=\"") && has(page, "onclick=\"histSite(this);return false\"") && has(page, "title=\"More from this site\""), "history row has the site filter link");
         CHECK(has(page, "function histSite(a){var i=document.getElementById('hist-q');i.value='site:'+a.dataset.host;filterHist();"), "the link fills the search box with site:<host> and applies the filter");
         const std::string host = hy::site_modes::host_of_url("https://www.example.org/a?b=1");
@@ -338,8 +338,8 @@ static int run_pkg3_tests() {
         hy::UserConfig on = cfg;
         on.password_manager_enabled = true;
         const std::string pw0 = hy::build_passwords_page_html(true, true, {}, on, "");
-        CHECK(has(pw0, "No saved passwords yet") && has(pw0, ">Import from a CSV file</a>") && has(pw0, ">Import from another browser</a>") && has(pw0, "href=\"horeyeus://import/#csv-import\"") &&
-                  has(pw0, "href=\"horeyeus://import/\""),
+        CHECK(has(pw0, "No saved passwords yet") && has(pw0, ">Import from a CSV file</a>") && has(pw0, ">Import from another browser</a>") && has(pw0, "href=\"perow://import/#csv-import\"") &&
+                  has(pw0, "href=\"perow://import/\""),
               "empty passwords page text and import buttons");
         const std::string pw1 = hy::build_passwords_page_html(true, true, {hy::VaultEntry{}}, on, "");
         CHECK(!has(pw1, "No saved passwords yet") && !has(pw1, "Import from a CSV file"), "no empty text when passwords exist");

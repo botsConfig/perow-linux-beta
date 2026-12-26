@@ -1,5 +1,5 @@
 #pragma once
-// Built-in Notes board page (horeyeus://notes/): on-disk store helpers and the HTML/JS page builder.
+// Built-in Notes board page (perow://notes/): on-disk store helpers and the HTML/JS page builder.
 
 #include "config.hpp"
 #include "page_art.hpp"
@@ -94,7 +94,7 @@ inline std::string handle_notes_save_file_message(const std::string& body,
 }
 
 // ==================== NOTES PAGE HTML ====================
-// Notes page (horeyeus://notes/): infinite canvas, mindmaps, red-string links, checklists.
+// Notes page (perow://notes/): infinite canvas, mindmaps, red-string links, checklists.
 // Sparse (x, y) distance-from-center storage; empty space is not saved.
 // Themes and backgrounds: soft grid, dots, paper, corkboard, slate, blueprint, custom color.
 // Exports: standalone .html, .pnote.json, .md outline, .svg and .png.
@@ -285,7 +285,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
   <aside id="sidebar" aria-label="Notes panel">
     <div class="sb-head">
       <span class="sb-brand-title">Notes</span>
-      <a id="btn-home-link" class="btn icon quiet" href="horeyeus://home/" title="Start page" aria-label="Start page"><svg class="ic"><use href="#i-home"/></svg></a>
+      <a id="btn-home-link" class="btn icon quiet" href="perow://home/" title="Start page" aria-label="Start page"><svg class="ic"><use href="#i-home"/></svg></a>
     </div>
     <div class="sb-scroll">
       <div class="sb-sec">
@@ -435,7 +435,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
       window.webkit.messageHandlers.horeyeus.postMessage(wire);
     } catch (_) {}
   }
-  if (location.protocol !== 'horeyeus:' && !hasNativeBridge) {
+  if (location.protocol !== 'perow:' && !hasNativeBridge) {
     const hl = document.getElementById('btn-home-link');
     if (hl) hl.style.display = 'none';
   }

@@ -1,8 +1,8 @@
 #pragma once
 // PEROW page actions without the WebKit message bridge (by roman a. s. arco).
-// Built-in horeyeus:// pages call post('<message>'). On builds where the script-message bridge does not
+// Built-in perow:// pages call post('<message>'). On builds where the script-message bridge does not
 // deliver, the page's post() is replaced after load by one that batches messages and navigates to
-//   horeyeus://act/?t=<bridge token>&m=<msg>[&m=<msg>...]&back=<horeyeus:// page>
+//   perow://act/?t=<bridge token>&m=<msg>[&m=<msg>...]&back=<perow:// page>
 // The scheme handler checks the token (same secret as the bridge's "@internal:<token>:" prefix, so web
 // pages cannot forge it), runs each message through the same handler the bridge uses, then returns to
 // the page it came from. The bridge itself is unchanged.
@@ -58,12 +58,12 @@ inline std::string first(const std::vector<std::pair<std::string, std::string>>&
 struct ActRequest {
     bool ok = false;
     std::vector<std::string> messages;
-    std::string back = "horeyeus://home/";
+    std::string back = "perow://home/";
     std::string nonce;
 };
 
 // ==================== ACT REQUEST AND RETURN PAGE ====================
-// Validates a horeyeus://act/ URI against the bridge token. back must be a horeyeus:// page.
+// Validates a perow://act/ URI against the bridge token. back must be a perow:// page.
 inline ActRequest parse_act(const std::string& uri, const std::string& token) {
     ActRequest r;
     if (token.empty() || uri.size() > 2 * 1024 * 1024) return r;
@@ -74,7 +74,7 @@ inline ActRequest parse_act(const std::string& uri, const std::string& token) {
     }
     r.nonce = first(q, "n").substr(0, 64);
     const std::string back = first(q, "back");
-    if (back.rfind("horeyeus://", 0) == 0 && back.rfind("horeyeus://act", 0) != 0 && back.find('"') == std::string::npos &&
+    if (back.rfind("perow://", 0) == 0 && back.rfind("perow://act", 0) != 0 && back.find('"') == std::string::npos &&
         back.find('<') == std::string::npos)
         r.back = back;
     r.ok = !r.messages.empty();
@@ -95,7 +95,7 @@ inline std::string return_page(const std::string& back) {
 // ==================== ROUTING SCRIPT ====================
 constexpr std::size_t kMaxMessageChars = 1000000;  // longer page messages are dropped by the script below
 
-// Message prefixes that keep the real bridge instead of the horeyeus://act/ round trip. Each one is either sent
+// Message prefixes that keep the real bridge instead of the perow://act/ round trip. Each one is either sent
 // while the user is typing, or answered by a script the browser runs in the live page (window.__pwGenerated,
 // __totpCode, __importDone, __dlUpdate), or acts on one row without a reload. A reload would throw away the
 // typed text, the filter, the scroll position and the callback target (e.g. the form whose Generate was pressed).
@@ -120,18 +120,18 @@ inline const std::vector<std::string>& live_page_messages() {
     return k;
 }
 
-// Script injected into built-in pages (GTK): reroutes post() through horeyeus://act/ after load.
+// Script injected into built-in pages (GTK): reroutes post() through perow://act/ after load.
 inline std::string route_script(const std::string& token) {
     std::string tok;
     for (char c : token) if (std::isalnum(static_cast<unsigned char>(c))) tok.push_back(c);
-    // "websug:" (start page, sent on every typed key) keeps the real bridge: a horeyeus://act/ navigation per key
+    // "websug:" (start page, sent on every typed key) keeps the real bridge: a perow://act/ navigation per key
     // would reload the start page and throw away what the user is typing in its search field. The other prefixes
     // of live_page_messages() keep it for the reason given there.
     std::string live = "[";
     for (const std::string& p : live_page_messages()) live += std::string(live.size() > 1 ? "," : "") + "'" + p + "'";
     live += "]";
     return "<script>(function(){var T='" + tok + "',L=" + live + ",Q=[],timer=0,direct=null;"
-           "function flush(){timer=0;if(!Q.length)return;var u='horeyeus://act/?t='+T;"
+           "function flush(){timer=0;if(!Q.length)return;var u='perow://act/?t='+T;"
            "Q.forEach(function(m){u+='&m='+encodeURIComponent(m);});Q=[];"
            "u+='&n='+Date.now().toString(36)+Math.random().toString(36).slice(2);"
            "u+='&back='+encodeURIComponent(location.href);location.replace(u);}"

@@ -69,7 +69,7 @@ static int tools_test_page_info() {
     CHECK(html.find("<dt>Trackers blocked</dt><dd>7</dd>") != std::string::npos, "page info: tracker count");
     CHECK(html.find("Camera: <strong>Allowed</strong>") != std::string::npos, "page info: permission shown");
     CHECK(html.find("User agent: <strong>&lt;i&gt;x&lt;/i&gt;</strong>") != std::string::npos, "page info: permission value escaped");
-    CHECK(html.find("href=\"horeyeus://site-settings\"") != std::string::npos && html.find("Site settings") != std::string::npos, "page info: site settings link");
+    CHECK(html.find("href=\"perow://site-settings\"") != std::string::npos && html.find("Site settings") != std::string::npos, "page info: site settings link");
     CHECK(html.find("Clear data for this site") != std::string::npos && html.find("post('clear-site-data:'+JSON.stringify({host:") != std::string::npos, "page info: clear data button posts the host");
     d.secure = false;
     d.perms_json = "";
@@ -174,7 +174,7 @@ static int tools_test_shortcuts_help() {
     CHECK(html.find(shortcut_kbd("Ctrl+F")) != std::string::npos, "shortcuts: single string keys");
     CHECK(html.find("No shortcut</span>") != std::string::npos, "shortcuts: unbound action says so");
     CHECK(html.find("id=\"sc-q\"") != std::string::npos && html.find("filterShortcuts") != std::string::npos, "shortcuts: search box");
-    CHECK(html.find("href=\"horeyeus://settings/?tab=shortcuts\">Edit shortcuts</a>") != std::string::npos, "shortcuts: edit link");
+    CHECK(html.find("href=\"perow://settings/?tab=shortcuts\">Edit shortcuts</a>") != std::string::npos, "shortcuts: edit link");
     CHECK(html.find("3 shortcuts") != std::string::npos, "shortcuts: count");
     CHECK(shortcuts_help_html("[]").find("No shortcuts to show") != std::string::npos, "shortcuts: empty state");
     return 0;
@@ -554,8 +554,8 @@ static int tools_test_privacy_report() {
     CHECK(html.find("obj.example</td><td>2</td>") != std::string::npos, "privacy report: object entries accepted");
     CHECK(tools_count(html, "<tr><td") == 3, "privacy report: invalid entries skipped");
     CHECK(html.find("17 cookies from 4 sites") != std::string::npos, "privacy report: cookie summary");
-    CHECK(html.find("href=\"horeyeus://site-settings\"") != std::string::npos && html.find("href=\"horeyeus://cookies\"") != std::string::npos &&
-          html.find("href=\"horeyeus://clear-data\"") != std::string::npos, "privacy report: links");
+    CHECK(html.find("href=\"perow://site-settings\"") != std::string::npos && html.find("href=\"perow://cookies\"") != std::string::npos &&
+          html.find("href=\"perow://clear-data\"") != std::string::npos, "privacy report: links");
     return 0;
 }
 

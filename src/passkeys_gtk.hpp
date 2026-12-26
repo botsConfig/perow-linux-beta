@@ -476,7 +476,7 @@ public:
     }
 
     // ==================== PASSKEY MANAGEMENT PAGE ====================
-    // horeyeus://passkeys helpers (main thread). Listing reads the atomically-replaced file directly.
+    // perow://passkeys helpers (main thread). Listing reads the atomically-replaced file directly.
     std::vector<PasskeyEntry> list(std::string* err = nullptr) const {
         PasskeyStoreData d;
         if (!core_->auth.store().load(d, err)) return {};

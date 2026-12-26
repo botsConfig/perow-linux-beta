@@ -71,7 +71,7 @@ static int run_b1_11_tests() {
         const std::string longp = "https://a.example/" + std::string(5000, 'x');
         CHECK(hp::readable_address(longp) == "a.example/" + std::string(5000, 'x'), "a very long path is not cut and the host stays first");
         CHECK(hp::readable_address("file:///home/u/My%20Notes.txt") == "file:///home/u/My Notes.txt" && hp::readable_address("file:///") == "file:///", "file addresses");
-        CHECK(hp::readable_address("horeyeus://settings/") == "horeyeus://settings" && hp::readable_address("data:text/plain,a%20b") == "data:text/plain,a%20b",
+        CHECK(hp::readable_address("perow://settings/") == "perow://settings" && hp::readable_address("data:text/plain,a%20b") == "data:text/plain,a%20b",
               "other schemes");
     }
 
@@ -115,7 +115,7 @@ static int run_b1_11_tests() {
         CHECK(has(page, "aria-expanded=\"false\" aria-controls=\"hist-ask\" onclick="), "Clear history opens the question");
         CHECK(has(page, "<section class=\"card\" id=\"hist-ask\" role=\"group\" aria-labelledby=\"hist-ask-h\" hidden>") &&
                   has(page, "Delete all history? This cannot be undone.") &&
-                  has(page, "<a class=\"btn\" href=\"horeyeus://clear-data/?items=history\">Choose a time range</a>") && has(page, ">Cancel</button>"),
+                  has(page, "<a class=\"btn\" href=\"perow://clear-data/?items=history\">Choose a time range</a>") && has(page, ">Cancel</button>"),
               "the question is hidden at first and has its three controls");
         CHECK(count(page, "history_clear:") == 1 &&
                   has(page, "<button type=\"button\" class=\"btn btn-del\" onclick=\"post('history_clear:');histAskSent()\">Delete all history</button>"),

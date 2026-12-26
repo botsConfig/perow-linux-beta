@@ -1,8 +1,8 @@
 #pragma once
-// "Did you mean" for mistyped addresses, and horeyeus://pages/, the list of all built-in pages. Used by the load error
+// "Did you mean" for mistyped addresses, and perow://pages/, the list of all built-in pages. Used by the load error
 // page on all ports. Everything is decided on this computer from the tables below: nothing is looked up, opened or
 // remembered. The typed address is untrusted text; an offered link is always built from these tables or from a checked
-// host name and starts with https:// or horeyeus://.
+// host name and starts with https:// or perow://.
 
 #include "config.hpp"
 #include "navigation.hpp"
@@ -189,13 +189,13 @@ inline int edit_distance(const std::string& a, const std::string& b, int limit) 
     return (std::min)(one[m], limit + 1);
 }
 
-// Up to three built-in pages whose name is at most two letters off the one in a horeyeus:// address, best first.
+// Up to three built-in pages whose name is at most two letters off the one in a perow:// address, best first.
 inline std::vector<const InternalPage*> suggest_internal(const std::string& url) {
     std::vector<const InternalPage*> out;
     const std::string low = did_you_mean_detail::lower(url);
-    if (low.rfind("horeyeus://", 0) != 0) return out;
-    const size_t end = low.find_first_of("/?#", 11);
-    const std::string host = low.substr(11, end == std::string::npos ? std::string::npos : end - 11);
+    if (low.rfind("perow://", 0) != 0) return out;
+    const size_t end = low.find_first_of("/?#", 8);
+    const std::string host = low.substr(8, end == std::string::npos ? std::string::npos : end - 8);
     if (host.empty()) return out;
     std::vector<std::pair<int, const InternalPage*>> hits;
     for (const auto& p : internal_pages()) {
@@ -242,7 +242,7 @@ inline std::string guess_offer_html(const std::string& cause, const std::string&
         const std::string site = suggest_website(url);
         if (!site.empty()) offers.push_back({site, site.substr(8, site.size() - 9)});
     } else if (cause == "missing-page") {
-        for (const InternalPage* p : suggest_internal(url)) offers.push_back({std::string("horeyeus://") + p->host + "/", p->title});
+        for (const InternalPage* p : suggest_internal(url)) offers.push_back({std::string("perow://") + p->host + "/", p->title});
     }
     if (offers.empty()) return "";
     std::string out = "<p id=\"err-guess\" style=\"font-size:var(--t-lead)\">Did you mean ";
@@ -253,10 +253,10 @@ inline std::string guess_offer_html(const std::string& cause, const std::string&
     return out + "?</p>";
 }
 
-// ==================== horeyeus://pages/ ====================
+// ==================== perow://pages/ ====================
 inline bool is_pages_request(const std::string& url) {
-    const std::string low = did_you_mean_detail::lower(url.substr(0, 17));
-    return low.rfind("horeyeus://pages", 0) == 0 && (low.size() == 16 || low[16] == '/' || low[16] == '?' || low[16] == '#');
+    const std::string low = did_you_mean_detail::lower(url.substr(0, 14));
+    return low.rfind("perow://pages", 0) == 0 && (low.size() == 13 || low[13] == '/' || low[13] == '?' || low[13] == '#');
 }
 
 inline std::string pages_html(const UserConfig& cfg) {
@@ -271,14 +271,14 @@ inline std::string pages_html(const UserConfig& cfg) {
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/exploring", pal.is_light, 112, 91)
         << "<div><h1>All PEROW pages</h1>"
         << "<div class=\"muted\">Everything built into PEROW. You can also type these addresses in the address bar.</div></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a></div></header>"
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a></div></header>"
         << "<section class=\"card\"><div style=\"display:flex;gap:8px;align-items:center;margin-bottom:12px;\">"
         << "<input id=\"pg-q\" type=\"search\" autocomplete=\"off\" placeholder=\"Search pages\" aria-label=\"Search pages\">"
         << "<span class=\"badge\" id=\"pg-cnt\" role=\"status\" aria-live=\"polite\" style=\"flex:none;white-space:nowrap\">" << pages.size()
         << " pages</span></div>";
     for (const auto& p : pages)
-        out << "<a class=\"row pg-row\" href=\"horeyeus://" << p.host << "/\" data-page><div><span class=\"row-title\">" << p.title
-            << "</span><span class=\"row-desc\">" << p.text << "</span></div><code class=\"muted\">horeyeus://" << p.host << "/</code></a>";
+        out << "<a class=\"row pg-row\" href=\"perow://" << p.host << "/\" data-page><div><span class=\"row-title\">" << p.title
+            << "</span><span class=\"row-desc\">" << p.text << "</span></div><code class=\"muted\">perow://" << p.host << "/</code></a>";
     out << "<div class=\"empty\" id=\"pg-none\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"pg-none-t\"></p><p class=\"muted\"><a href=\"#\" id=\"pg-clear\">Clear search</a></p></div>"
         << "</section><footer><span>PEROW &middot; All pages</span><span>by roman a. s. arco</span></footer></main>"

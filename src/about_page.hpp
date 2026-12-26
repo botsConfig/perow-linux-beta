@@ -1,5 +1,5 @@
 #pragma once
-// The About page (horeyeus://about/): version, system details and the settings that matter for a bug report, with one
+// The About page (perow://about/): version, system details and the settings that matter for a bug report, with one
 // button that copies them as plain text. Everything on the page and in the copied text comes from AboutInfo, which holds
 // no addresses, names, tokens or search text, and the home folder is written as "~". Nothing here uses the network.
 
@@ -146,7 +146,7 @@ inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg)
          << "<p class=\"muted\">Free native browser by roman a. s. arco</p></div></div>"
          << "<div class=\"actions\" style=\"margin-top:16px\">"
          << "<button type=\"button\" class=\"btn\" onclick=\"post('check_updates')\">Check for updates</button>"
-         << "<a class=\"btn\" href=\"horeyeus://shortcuts/\">Keyboard shortcuts</a>"
+         << "<a class=\"btn\" href=\"perow://shortcuts/\">Keyboard shortcuts</a>"
          << "<a class=\"btn\" href=\"https://horeyeus.com/contact.html\" target=\"_blank\" rel=\"noopener\">Contact and support</a>"
          << "<a class=\"btn\" href=\"https://horeyeus.com/legal.html\" target=\"_blank\" rel=\"noopener\">Licence</a>"
          << "</div></section>"

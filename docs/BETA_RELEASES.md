@@ -25,7 +25,7 @@ New
 - Your own sites on the start page: add, edit, order and keep your own tiles.
 - Answers while you type: sums, percentages and unit conversions in the address bar and on the start page, worked out on your computer.
 - More search engines in one click: Google, Bing, Ecosia, Qwant and Mojeek without typing an address. DuckDuckGo stays the default.
-- "Did you mean" for mistyped addresses: the error page offers the right website or PEROW page, and `horeyeus://pages/` lists every built-in page.
+- "Did you mean" for mistyped addresses: the error page offers the right website or PEROW page, and `perow://pages/` lists every built-in page.
 - Privacy check-up: one card in Settings > Privacy says what is on, what is off and what each choice costs, with a button per line.
 - About page: version and details on a real page, with one button that copies safe details for a bug report.
 - All open tabs on one page: search, close many, close duplicates, copy addresses and save tabs as bookmarks.

@@ -156,7 +156,7 @@ inline Security security_state(const std::string& uri, bool load_failed) {
     const auto starts = [&uri](const char* p) { return uri.rfind(p, 0) == 0; };
     if (starts("goudp://")) return Security::Driftline;
     if (starts("https://")) return Security::Secure;
-    if (starts("horeyeus://") || starts("file://") || starts("about:")) return Security::Local;
+    if (starts("perow://") || starts("file://") || starts("about:")) return Security::Local;
     return Security::NotSecure;
 }
 

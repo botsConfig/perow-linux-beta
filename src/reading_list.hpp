@@ -1,7 +1,7 @@
 #pragma once
 // Reading list ("read later"): a small saved-pages list kept next to the bookmarks file. Plain tab-separated
 // text so a damaged line costs one entry, never the list. No UI calls here; the browser and the
-// horeyeus://reading/ page both use this class. Every browser window is its own process, so saving reads the files
+// perow://reading/ page both use this class. Every browser window is its own process, so saving reads the files
 // again under a folder lock and combines them with what this window changed: no window drops or restores another's work.
 
 #include "platform.hpp"

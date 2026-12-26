@@ -1,7 +1,7 @@
 #pragma once
 // Built-in tool pages: view-source, recently closed tabs, page info, site settings, clear browsing data,
 // shortcuts help, saved sessions and cookie manager (plus a QR code). Pure functions that return a complete
-// HTML page; the browser decides which horeyeus:// address shows which page and handles the messages the pages post.
+// HTML page; the browser decides which perow:// address shows which page and handles the messages the pages post.
 //
 // Every builder takes an optional trailing `const UserConfig* cfg`. With it the page uses the theme palette and the
 // bridge token of that configuration (so its buttons reach the browser); without it the page uses the default palette
@@ -203,8 +203,8 @@ inline std::string recently_closed_html(const std::string& items_json, long long
         body << "<h2>Closed tabs (" << shown << ")</h2>" << rows.str();
     }
     body << "</section>";
-    const std::string actions = "<a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-                                "<a class=\"btn\" href=\"horeyeus://history/\">History</a>";
+    const std::string actions = "<a class=\"btn\" href=\"perow://home/\">Start page</a>"
+                                "<a class=\"btn\" href=\"perow://history/\">History</a>";
     const std::string script =
         "function reopenClosed(b){post('reopen-closed:'+JSON.stringify({index:Number(b.dataset.index)}));"
         "b.disabled=true;b.textContent='Reopened';}";
@@ -236,7 +236,7 @@ inline std::string state_label(const std::string& v) {
 }
 }  // namespace tools_pages_detail
 
-// Sends: clear-site-data:{host}. "Site settings" is a plain link to horeyeus://site-settings.
+// Sends: clear-site-data:{host}. "Site settings" is a plain link to perow://site-settings.
 inline std::string page_info_html(const PageInfoData& info, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     std::ostringstream body;
@@ -277,7 +277,7 @@ inline std::string page_info_html(const PageInfoData& info, const UserConfig* cf
     }
     body << "</dd></dl></section>"
          << "<section class=\"card\"><div class=\"actions\">"
-         << "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings</a>"
+         << "<a class=\"btn\" href=\"perow://site-settings\">Site settings</a>"
          << "<button type=\"button\" class=\"btn btn-del\" data-host=\"" << d::esc(info.host) << "\" onclick=\"clearSiteData(this)\""
          << (info.host.empty() ? " disabled" : "") << ">Clear data for this site</button></div></section>";
     const std::string script =
@@ -327,7 +327,7 @@ inline std::string site_settings_html(const std::string& prefs_json, const std::
                  << slash_focus_script("site-q");
         }
     }
-    const std::string actions = "<a class=\"btn\" href=\"horeyeus://settings/\">Settings</a>";
+    const std::string actions = "<a class=\"btn\" href=\"perow://settings/\">Settings</a>";
     return tools_pages_detail::page("Site settings", "What you changed for single websites", actions, body.str(),
                                     site_cards::script(), "Site settings", cfg);
 }
@@ -397,13 +397,13 @@ inline std::string clear_data_html(const UserConfig* cfg = nullptr) {
     body << "<p class=\"cd-note\" id=\"clear-warn\" role=\"status\" aria-live=\"polite\"></p>"
          << "<button type=\"submit\" class=\"btn btn-del\" id=\"clear-btn\">" << button << "</button></form>"
          << "<p class=\"muted\">Bookmarks, saved passwords and downloaded files are never deleted here.</p>";
-    return d::page("Delete browsing data", "Choose what to remove from this computer", "<a class=\"btn\" href=\"horeyeus://settings/\">Settings</a>",
+    return d::page("Delete browsing data", "Choose what to remove from this computer", "<a class=\"btn\" href=\"perow://settings/\">Settings</a>",
                    body.str(), f::script(), "Delete browsing data", cfg);
 }
 
 // ==================== A19: KEYBOARD SHORTCUTS HELP ====================
 // rows_json: array of {action (or label), keys}; keys is an array of key combinations or one string.
-// "Edit shortcuts" opens the Shortcuts section of Settings (horeyeus://settings/?tab=shortcuts).
+// "Edit shortcuts" opens the Shortcuts section of Settings (perow://settings/?tab=shortcuts).
 inline std::string shortcuts_help_html(const std::string& rows_json, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     namespace sg = shortcut_groups;
@@ -460,7 +460,7 @@ inline std::string shortcuts_help_html(const std::string& rows_json, const UserC
         body << "<tr data-shortcut><td>" << d::esc(row.name) << "</td><td data-find=\"" << d::esc(find) << "\">"
              << (row.keys.empty() ? std::string("<span class=\"muted\">No shortcut</span>") : keys) << "</td><td>";
         if (row.known)
-            body << "<a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://settings/?tab=shortcuts#kb-" << d::esc(row.known->id)
+            body << "<a class=\"btn btn-ghost btn-sm\" href=\"perow://settings/?tab=shortcuts#kb-" << d::esc(row.known->id)
                  << "\" aria-label=\"Change the shortcut of " << d::esc(row.name) << "\">Change</a>";
         body << "</td></tr>";
     }
@@ -487,7 +487,7 @@ inline std::string shortcuts_help_html(const std::string& rows_json, const UserC
         "try{q=new URLSearchParams(location.search||window.__pageQuery||'').get('q')||'';}catch(_){}"
         "if(q){document.getElementById('sc-q').value=q;filterShortcuts();}});";
     return d::page("Keyboard shortcuts", "Every action and the keys that run it",
-                   "<a class=\"btn btn-primary\" href=\"horeyeus://settings/?tab=shortcuts\">Edit shortcuts</a>", body.str(), script,
+                   "<a class=\"btn btn-primary\" href=\"perow://settings/?tab=shortcuts\">Edit shortcuts</a>", body.str(), script,
                    "Keyboard shortcuts", cfg);
 }
 
@@ -644,7 +644,7 @@ document.addEventListener('DOMContentLoaded',function(){let n=null;
 try{n=new URLSearchParams(location.search||window.__pageQuery||'').get('show');}catch(_){}
 const r=n===null?null:findRow(n);if(!r||!r.querySelector('.s-box'))return;openTabs(r,true);r.scrollIntoView({block:'start'});});
 )JS";
-    return d::page("Saved sessions", "Save your open tabs and bring them back later", "<a class=\"btn\" href=\"horeyeus://home/\">Start page</a>",
+    return d::page("Saved sessions", "Save your open tabs and bring them back later", "<a class=\"btn\" href=\"perow://home/\">Start page</a>",
                    body.str(), script, "Sessions", cfg);
 }
 
@@ -754,8 +754,8 @@ inline std::string cookies_html(const std::string& rows_json, const UserConfig* 
 
 // ==================== A61: PRIVACY REPORT ====================
 // json: {"blocked_total":N,"top_blocked":[["domain",count],...],"cookie_sites":N,"cookies_total":N}. A top_blocked entry may
-// also be {"domain":..,"count":..}. Plain numbers and a two-column table, no charts. Links: horeyeus://site-settings,
-// horeyeus://cookies and horeyeus://clear-data (nothing is posted).
+// also be {"domain":..,"count":..}. Plain numbers and a two-column table, no charts. Links: perow://site-settings,
+// perow://cookies and perow://clear-data (nothing is posted).
 inline std::string privacy_report_html(const std::string& json, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     passkeys::Json root;
@@ -799,9 +799,9 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
     body << "</section><section class=\"card\"><h2>Cookies</h2><p>" << cookies_total << (cookies_total == 1 ? " cookie" : " cookies")
          << " from " << cookie_sites << (cookie_sites == 1 ? " site" : " sites") << "</p></section>"
          << "<section class=\"card\"><div class=\"actions\">"
-         << "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings</a>"
-         << "<a class=\"btn\" href=\"horeyeus://cookies\">Cookies</a>"
-         << "<a class=\"btn btn-del\" href=\"horeyeus://clear-data\">Delete browsing data</a></div></section>";
+         << "<a class=\"btn\" href=\"perow://site-settings\">Site settings</a>"
+         << "<a class=\"btn\" href=\"perow://cookies\">Cookies</a>"
+         << "<a class=\"btn btn-del\" href=\"perow://clear-data\">Delete browsing data</a></div></section>";
     return d::page("Privacy report", "What PEROW kept out and what it stored", "", body.str(), "", "Privacy report", cfg);
 }
 

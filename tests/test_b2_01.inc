@@ -17,8 +17,8 @@ static int run_b2_01_tests() {
     CHECK(sp::clean("example.org") == "https://example.org", "b2-01: no scheme gets https");
     CHECK(sp::clean(" https://a.example/x ") == "https://a.example/x", "b2-01: outer spaces are cut");
     CHECK(sp::clean("http://a.example/") == "http://a.example/", "b2-01: http is kept");
-    CHECK(sp::clean("horeyeus://notes/") == "horeyeus://notes/", "b2-01: a PEROW page");
-    for (const std::string& bad : {std::string(), std::string("https://user:pw@a.example/"), std::string("horeyeus://user:pw@notes/"),
+    CHECK(sp::clean("perow://notes/") == "perow://notes/", "b2-01: a PEROW page");
+    for (const std::string& bad : {std::string(), std::string("https://user:pw@a.example/"), std::string("perow://user:pw@notes/"),
                                    std::string("javascript:alert(1)"), std::string("file:///etc/hosts"), std::string("https://a b.example/"),
                                    std::string("a.example/one two"), std::string("about:blank"), std::string("goudp://room"), std::string("words"),
                                    "https://a.example/" + std::string(2001 - 18, 'a')})
@@ -30,7 +30,7 @@ static int run_b2_01_tests() {
     CHECK(sp::parse(eleven).size() == sp::kMax && sp::parse(eleven).back() == "https://s9.example/", "b2-01: at most ten pages");
     CHECK(sp::parse("a.example\njavascript:x\n\nhttps://a.example/\nhttps://b.example/\r\n") == (List{"https://a.example", "https://b.example/"}),
           "b2-01: invalid lines and repeats are left out");
-    CHECK(sp::serialize({"a.example", "", "https://A.example/", "horeyeus://notes/"}) == "https://a.example\nhoreyeus://notes/",
+    CHECK(sp::serialize({"a.example", "", "https://A.example/", "perow://notes/"}) == "https://a.example\nperow://notes/",
           "b2-01: one address per line");
     {
         std::string out = "kept";
@@ -40,7 +40,7 @@ static int run_b2_01_tests() {
     }
 
     // ---- what opens ----
-    CHECK(sp::effective("https://a.example/\nhoreyeus://notes/", "") == (List{"https://a.example/", "horeyeus://notes/"}), "b2-01: the new list");
+    CHECK(sp::effective("https://a.example/\nperow://notes/", "") == (List{"https://a.example/", "perow://notes/"}), "b2-01: the new list");
     CHECK(sp::effective("", "https://old.example/") == List{"https://old.example/"}, "b2-01: the old address keeps working");
     CHECK(sp::effective("https://new.example/", "https://old.example/") == List{"https://new.example/"}, "b2-01: the list counts before the old address");
     CHECK(sp::effective("", "").empty() && sp::effective("", "javascript:alert(1)").empty(), "b2-01: nothing to open");
@@ -48,11 +48,11 @@ static int run_b2_01_tests() {
     // ---- the pages open now ----
     {
         const std::vector<sp::OpenTab> tabs = {{"https://a.example/", false, false},  {"https://secret.example/", true, false},
-                                               {"horeyeus://settings/", false, true}, {"horeyeus://notes/", false, false},
+                                               {"perow://settings/", false, true}, {"perow://notes/", false, false},
                                                {"https://a.example/", false, false},  {"https://u:p@b.example/", false, false},
-                                               {"about:blank", false, false},         {"horeyeus://act/?t=x", false, false}};
+                                               {"about:blank", false, false},         {"perow://act/?t=x", false, false}};
         const sp::FromTabs got = sp::from_open_tabs(tabs, false);
-        CHECK(got.urls == (List{"https://a.example/", "horeyeus://notes/"}) && got.candidates == 2, "b2-01: web and PEROW pages in tab order");
+        CHECK(got.urls == (List{"https://a.example/", "perow://notes/"}) && got.candidates == 2, "b2-01: web and PEROW pages in tab order");
         const sp::FromTabs tor = sp::from_open_tabs(tabs, true);
         CHECK(tor.urls.empty() && tor.candidates == 0, "b2-01: nothing while whole-browser Tor is on");
         std::vector<sp::OpenTab> many;
@@ -69,10 +69,10 @@ static int run_b2_01_tests() {
     {
         UserConfig a;
         CHECK(a.startup_pages.empty(), "b2-01: the list is empty by default");
-        sp::store(a, "https://a.example/?x=1#y\nhoreyeus://notes/");
+        sp::store(a, "https://a.example/?x=1#y\nperow://notes/");
         CHECK(a.startup_url == "https://a.example/?x=1#y", "b2-01: the first page stays readable for an older version");
         const std::string text = a.export_config_text();
-        CHECK(b2_01_has(text, "startup_pages=https://a.example/?x=1#y\\nhoreyeus://notes/\n"), "b2-01: one config line");
+        CHECK(b2_01_has(text, "startup_pages=https://a.example/?x=1#y\\nperow://notes/\n"), "b2-01: one config line");
         UserConfig b;
         b.import_config_text(text + "a_key_from_the_future=1\n");
         CHECK(b.startup_pages == a.startup_pages && b.startup_url == a.startup_url, "b2-01: the list survives export and import");
@@ -91,8 +91,8 @@ static int run_b2_01_tests() {
         horeyeus::keybinds::Keymap keys;
         horeyeus::site_modes::Rules rules;
         UserConfig s;
-        const auto ok = horeyeus::port::apply_setting("cfg_startup_pages:a.example\nhoreyeus://notes/", s, keys, rules, dir.string());
-        CHECK(ok.handled && s.startup_pages == "https://a.example\nhoreyeus://notes/" && s.startup_url == "https://a.example", "b2-01: the list is saved");
+        const auto ok = horeyeus::port::apply_setting("cfg_startup_pages:a.example\nperow://notes/", s, keys, rules, dir.string());
+        CHECK(ok.handled && s.startup_pages == "https://a.example\nperow://notes/" && s.startup_url == "https://a.example", "b2-01: the list is saved");
         UserConfig loaded;
         loaded.load();
         CHECK(loaded.startup_pages == s.startup_pages, "b2-01: the list is in config.ini");

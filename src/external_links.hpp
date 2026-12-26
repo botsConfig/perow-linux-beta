@@ -57,7 +57,7 @@ inline Kind kind_of(const std::string& uri) {
     const std::string s = scheme_of(uri);
     if (s.empty()) return Kind::NotExternal;
     // Handled by the browser or by WebKit itself (its PDF viewer and inspector load their own schemes in frames).
-    for (const char* own : {"http", "https", "file", "about", "data", "blob", "javascript", "horeyeus", "prowseir", "go", "goudp",
+    for (const char* own : {"http", "https", "file", "about", "data", "blob", "javascript", "perow", "horeyeus", "prowseir", "go", "goudp",
                             "view-source", "ws", "wss", "resource"})
         if (s == own) return Kind::NotExternal;
     if (s.rfind("webkit", 0) == 0) return Kind::NotExternal;

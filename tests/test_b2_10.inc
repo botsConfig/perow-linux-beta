@@ -53,7 +53,7 @@ static int run_b2_10_tests() {
     }
     {
         const auto r = ts::rank({"https://duckduckgo.com/?q=test", "https://www.google.com/search?q=cats", "https://duckduckgo.com/?q=more",
-                                 "javascript:alert(1)", "data:text/html,x", "horeyeus://home/", "file:///etc/hosts", "plain words",
+                                 "javascript:alert(1)", "data:text/html,x", "perow://home/", "file:///etc/hosts", "plain words",
                                  "https://once.example/"},
                                 {}, now, 10);
         CHECK(hosts(r) == "once.example", "b2-10: search pages and addresses that are not http or https do not count");

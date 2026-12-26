@@ -68,17 +68,17 @@ static int run_b1_07_tests() {
 
     // ---- kinds, private rows, copying ----
     {
-        CHECK(tp::classify("https://a.example/", false, false, false) == tp::Kind::Web && tp::classify("horeyeus://notes/", false, false, false) == tp::Kind::Page &&
+        CHECK(tp::classify("https://a.example/", false, false, false) == tp::Kind::Web && tp::classify("perow://notes/", false, false, false) == tp::Kind::Page &&
                   tp::classify("https://a.example/", true, false, false) == tp::Kind::Isolated && tp::classify("https://a.example/", true, true, false) == tp::Kind::Tor &&
-                  tp::classify("goudp://x", false, false, false) == tp::Kind::Driftline && tp::classify("horeyeus://notes/", true, false, false) == tp::Kind::Isolated,
+                  tp::classify("goudp://x", false, false, false) == tp::Kind::Driftline && tp::classify("perow://notes/", true, false, false) == tp::Kind::Isolated,
               "b1 07: what kind of tab it is");
         CHECK(tp::can_copy(row(1, "https://a.example/", "A")) && tp::can_copy(row(2, "file:///home/x/a.pdf", "F")) &&
-                  !tp::can_copy(row(3, "horeyeus://notes/", "Notes", tp::Kind::Page)) && !tp::can_copy(row(4, "https://a.example/", "A", tp::Kind::Isolated)) &&
+                  !tp::can_copy(row(3, "perow://notes/", "Notes", tp::Kind::Page)) && !tp::can_copy(row(4, "https://a.example/", "A", tp::Kind::Isolated)) &&
                   !tp::can_copy(row(5, "https://a.example/", "A", tp::Kind::Tor)) && !tp::can_copy(row(6, "goudp://x", "A", tp::Kind::Driftline)) &&
                   !tp::can_copy(row(7, "about:blank", "")),
               "b1 07: only addresses that mean something elsewhere can be copied");
-        CHECK(tp::page_name("horeyeus://notes/") == "Notes" && tp::page_name("horeyeus://settings/?tab=privacy") == "Settings" &&
-                  tp::page_name("horeyeus://nothing/") == "PEROW page",
+        CHECK(tp::page_name("perow://notes/") == "Notes" && tp::page_name("perow://settings/?tab=privacy") == "Settings" &&
+                  tp::page_name("perow://nothing/") == "PEROW page",
               "b1 07: PEROW pages are listed by name");
 
         std::vector<tp::TabRow> rows;
@@ -96,7 +96,7 @@ static int run_b1_07_tests() {
 
     // ---- the page ----
     {
-        std::vector<tp::TabRow> rows{row(11, "horeyeus://notes/", "Notes", tp::Kind::Page), row(12, "https://example.com/a", "<script>alert(1)</script>"),
+        std::vector<tp::TabRow> rows{row(11, "perow://notes/", "Notes", tp::Kind::Page), row(12, "https://example.com/a", "<script>alert(1)</script>"),
                                      row(13, "https://example.com/a#b", "")};
         rows[0].pinned = true;
         rows[1].current = rows[1].playing = rows[1].muted = true;
@@ -107,7 +107,7 @@ static int run_b1_07_tests() {
                   has(page, ">Current</span>") && has(page, ">Pinned</span>") && has(page, ">Playing sound</span>") && has(page, ">Muted</span>") &&
                   has(page, ">Unloaded</span>") && has(page, "aria-label=\"Close tab: https://example.com/a#b\""),
               "b1 07: count, duplicates button, rows and marks");
-        CHECK(has(page, "data-id=\"11\" data-kind=\"page\"") && has(page, "data-id=\"12\" data-kind=\"web\"") && has(page, "href=\"horeyeus://recently-closed/\""),
+        CHECK(has(page, "data-id=\"11\" data-kind=\"page\"") && has(page, "data-id=\"12\" data-kind=\"web\"") && has(page, "href=\"perow://recently-closed/\""),
               "b1 07: row kinds and the link to Recently closed");
 
         const std::string empty = tp::tabs_page_html({});

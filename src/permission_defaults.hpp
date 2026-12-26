@@ -106,7 +106,7 @@ std::string card_html(const Config& cfg, const std::string& heading, Row row, Ch
                  choice("cfg_perm_default", kind + (blocked(cfg.permission_defaults, kind) ? "=block" : "=ask"), options, line.title));
     }
     o += row("Exceptions for single sites", "Sites you allowed or blocked on their own. They count more than the choices above.",
-             "exceptions site settings allow block", "<a class=\"btn\" href=\"horeyeus://site-settings/\">Open site settings</a>");
+             "exceptions site settings allow block", "<a class=\"btn\" href=\"perow://site-settings/\">Open site settings</a>");
     return o + "</div>";
 }
 

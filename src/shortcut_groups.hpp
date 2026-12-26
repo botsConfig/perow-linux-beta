@@ -201,7 +201,7 @@ inline std::string card_body_html(const keybinds::Keymap& km) {
     const std::string n = std::to_string(keybinds::actions().size());
     return "<h2>Keyboard shortcuts</h2>"
            "<p class=\"muted\">An action can have several shortcuts. A quick tap on a single modifier, such as Right Shift, also counts. "
-           "<a href=\"horeyeus://shortcuts/\">Show all on one page to read or print</a></p>"
+           "<a href=\"perow://shortcuts/\">Show all on one page to read or print</a></p>"
            "<div style=\"display:flex;gap:8px;align-items:center;margin-bottom:12px\"><input id=\"kb-q\" type=\"search\" autocomplete=\"off\" "
            "placeholder=\"Search shortcuts\" aria-label=\"Search shortcuts by name or keys\">"
            "<span class=\"badge\" id=\"kb-cnt\" role=\"status\" aria-live=\"polite\" style=\"flex:none;white-space:nowrap\">" + n +
@@ -232,7 +232,7 @@ function drop(){try{sessionStorage.removeItem(KEY);}catch(_){}}
 function keys(){const m={};rows().forEach(r=>{m[r.dataset.action]=Array.from(r.querySelectorAll('.kb-chip')).map(c=>[c.dataset.c,c.dataset.text]);});return m;}
 function remember(k,a,s){store({k:k,a:a,s:s,q:byId('kb-q').value,t:Date.now(),b:keys()});}
 // The address names the row, so that a page the browser loads again opens there.
-function place(tail){try{if(location.protocol==='horeyeus:')history.replaceState(null,'','horeyeus://settings/?tab=shortcuts'+tail);}catch(_){}}
+function place(tail){try{if(location.protocol==='perow:')history.replaceState(null,'','perow://settings/?tab=shortcuts'+tail);}catch(_){}}
 function norm(t){t=t.toLowerCase().trim();if(t.length>1)t=t.replace(/\+/g,' ').replace(/\s+/g,' ').trim();return t;}
 function filter(){const q=norm(byId('kb-q').value),all=rows();let n=0;
  all.forEach(r=>{const hit=!q||title(r).toLowerCase().includes(q)||Array.from(r.querySelectorAll('.kb-chip')).some(c=>c.dataset.find.includes(q));r.classList.toggle('kb-off',!hit);if(hit)n++;});
@@ -254,7 +254,7 @@ function record(r){const a=r.dataset.action;quiet();remember('add',a);waiting=r;
  post('kb_record:'+a);}
 function add(r){const a=r.dataset.action;if(waiting)return;
  // The browser loads this page again after recording only when the address says tab=shortcuts.
- if(location.protocol==='horeyeus:'&&location.href.indexOf('tab=shortcuts')<0){remember('start',a);location.href='horeyeus://settings/?tab=shortcuts#kb-'+a;return;}
+ if(location.protocol==='perow:'&&location.href.indexOf('tab=shortcuts')<0){remember('start',a);location.href='perow://settings/?tab=shortcuts#kb-'+a;return;}
  place('#kb-'+a);record(r);}
 function change(k,r,c){const a=r.dataset.action;stop();remember(k,a);place('#kb-'+a);
  if(k==='del')post('kb_del:'+a+'|'+c);else post('kb_reset:'+a);}

@@ -668,7 +668,7 @@ std::string PrivacyManager::extract_site_host(const std::string& raw_url) {
         if (scheme != "http" && scheme != "https") return {};
         s = s.substr(scheme_pos + 3);
     } else if (s.rfind("about:", 0) == 0 || s.rfind("data:", 0) == 0 ||
-               s.rfind("javascript:", 0) == 0 || s.rfind("horeyeus:", 0) == 0) {
+               s.rfind("javascript:", 0) == 0 || s.rfind("perow:", 0) == 0 || s.rfind("horeyeus:", 0) == 0) {
         return {};
     }
 

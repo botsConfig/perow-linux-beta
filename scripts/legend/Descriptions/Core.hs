@@ -444,7 +444,7 @@ symbols =
       ] )
   , ( "src/go_native_linux.hpp"
     , [ ("on_go_runtime_request", "Serves the Go wasm runtime to a view that shows a go:// page and refuses all others.")
-      , ("register_go_runtime_scheme", "Registers the horeyeus-go:// scheme handler on a web context.")
+      , ("register_go_runtime_scheme", "Registers the perow-go:// scheme handler on a web context.")
       , ("set_link_hints", "Turns WebKit link preconnect, preload and prefetch features off, or back to default, for a view.")
       , ("set_media_stream", "Switches camera and microphone support of a view; callers turn it on only for goudp:// pages.")
       , ("on_goudp_permission_request", "Asks before a goudp:// page uses mic or camera, denies other pages; other requests: WebKit default.")

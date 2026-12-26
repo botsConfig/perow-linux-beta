@@ -167,7 +167,7 @@ inline std::string home_card_for(const std::string& id, const std::string& notes
                 out << "<span class=\"row-desc\">" << detail::esc(n.title) << "</span>";
                 ++named;
             }
-    out << "</div><div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://about/#whats-new\">See what is new</a>"
+    out << "</div><div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"perow://about/#whats-new\">See what is new</a>"
            "</div></div><div class=\"row\"><span class=\"row-desc\">You can read it again on the About page.</span>"
            "<button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"news-hide\" onclick=\"post('cfg_release_seen:"
         << safe
