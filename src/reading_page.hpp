@@ -255,10 +255,13 @@ delete RD.msg;delete RD.undo;RD.t=Date.now();RD.focus={k:'toggle',u:u};
 rdToastOff();rdApply();rdFocus(RD.focus);rdSave();post('reading_toggle:'+u);rdAfter();}
 /* Leaving through this page while a removal waits: remove first, go on after the page has loaded again. */
 function rdLater(next){RD.next=next;RD.t=Date.now();rdFlush();}
+/* A navigation started while the page still loads would take this page's place in the history: Back must return here. */
+function rdGo(url){var go=function(){setTimeout(function(){location.assign(url);},0);};
+if(document.readyState==='complete')go();else window.addEventListener('load',go);}
 function readingOpened(a,e){
 var r=a.closest('[data-reading]'),u=r.dataset.url,stays=e.type==='auxclick'||e.ctrlKey||e.metaKey||e.shiftKey;
 if(!stays&&RD.rm){e.preventDefault();rdLater({open:u});return;}
-post('reading_open:'+u);r.dataset.opened='1';rdSave();}
+post('reading_open:'+u);r.dataset.opened='1';if(!stays)delete RD.focus;rdSave();}
 function readingOpenOffline(btn){var u=rowUrl(btn);RD.t=Date.now();RD.focus={k:'offline',u:u};
 if(RD.rm){rdLater({offline:u});return;}rdSave();post('reading-open-offline:'+JSON.stringify({url:u}));}
 function rdLeaving(u){
@@ -297,8 +300,8 @@ if(typeof RD.y==='number')window.scrollTo(0,RD.y);
 if(rdRecent())rdFocus(RD.focus,true);
 var n=RD.next;delete RD.next;rdSave();
 if(n&&rdRecent()){
-if(n.open){post('reading_open:'+n.open);location.assign(n.open);}
-else if(n.go)location.assign(n.go);
+if(n.open){delete RD.focus;rdSave();post('reading_open:'+n.open);rdGo(n.open);}
+else if(n.go)rdGo(n.go);
 else if(n.offline)post('reading-open-offline:'+JSON.stringify({url:n.offline}));}})();
 )JS";
     return js;
