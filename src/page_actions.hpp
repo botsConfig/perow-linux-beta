@@ -116,6 +116,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "cfg_release_seen:",
         "cfg_home_sites",  // both start page tile rows: the settings page keeps the chosen value
         "cfg_history_keep:",
+        "cfg_tab_links:", "cfg_tab_after_close:",  // the choice stays and the focus stays in its list
         "kb_record:"};  // the row says "press the keys now"; a reload would take that away
     return k;
 }

@@ -284,6 +284,18 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         const std::string v = msg.substr(11);
         cfg.new_tab_page = (v == "blank" || v == "homepage") ? v : "home";
         cfg.save();
+    } else if (is("cfg_tab_links:")) {
+        const std::string v = msg.substr(14);
+        if (!tab_order::valid_links(v)) return r;
+        cfg.tab_links_open = v;
+        cfg.chosen("tab_links_open");  // so save() writes it
+        cfg.save();
+    } else if (is("cfg_tab_after_close:")) {
+        const std::string v = msg.substr(20);
+        if (!tab_order::valid_after_close(v)) return r;
+        cfg.tab_after_close = v;
+        cfg.chosen("tab_after_close");
+        cfg.save();
     } else if (is("cfg_startup_pages:")) {
         std::string list;
         if (msg.size() > 65536 || !startup_pages::read_list(msg.substr(18), list)) {

@@ -2026,6 +2026,26 @@ inline std::string home_sites_rows_html(const UserConfig& cfg) {
            "if(d)d.textContent=own?'" + unused_count + "':'" + about_count + "';}</script>";
 }
 
+// Settings -> Tabs and browsing, "Tabs and windows": where a link's tab stands and which tab follows a closed one
+// (tab_order.hpp). Only the Linux window does both, so the other systems show no rows.
+inline std::string link_tab_rows_html(const UserConfig& cfg) {
+#if defined(__linux__)
+    std::string links = settings_choice("cfg_tab_links", cfg.tab_links_open, {{"beside", "Beside the page"}, {"end", "At the end"}}, "Links open");
+    std::string closing = settings_choice("cfg_tab_after_close", cfg.tab_after_close,
+                                          {{"opener", "The page it came from"}, {"recent", "The tab I used before"}, {"next", "The next tab"}},
+                                          "After closing a tab, show");
+    for (std::string* list : {&links, &closing}) list->insert(7, " style=\"width:240px;max-width:100%\"");  // 7: after "<select"
+    return settings_row("<span id=\"links-open\">Links open</span>",
+                        "Where the tab stands when you open a link in a new tab. Empty new tabs follow Appearance, Layout, New tabs open.",
+                        "links open new tab place position beside next end order opener middle click background", links) +
+           settings_row("After closing a tab, show", "Which tab comes up when you close the one you are looking at.",
+                        "close tab after show next previous last used opener parent page order", closing);
+#else
+    (void)cfg;
+    return std::string();
+#endif
+}
+
 inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
     std::ostringstream o;
     o << "<div class=\"card\" id=\"layout\" data-keywords=\"layout tabs toolbar tab position density new tab button\">" << card_title("display", "Layout") << ""
@@ -2631,6 +2651,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Ask before closing a window with several tabs", "A message asks you first, so a stray click does not close your tabs. Prowseir always asks while files are downloading.",
                         "confirm close window tabs ask warn several many",
                         settings_switch("cfg_confirm_close", cfg.confirm_close_tabs, "Ask before closing a window with several tabs"))
+        << link_tab_rows_html(cfg)
         << settings_row("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
                         "dark mode websites force dark night theme invert experimental",
                         settings_switch("cfg_force_dark", cfg.force_dark_web, "Make websites dark (experimental)"))

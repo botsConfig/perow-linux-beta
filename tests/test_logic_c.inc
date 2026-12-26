@@ -808,7 +808,8 @@ static int run_logic_c_tests() {
         CHECK(ul::link_open_mode(true, true, 2, ul::kModSuper) == LO::Normal, "life: Super+middle is untouched");
         CHECK(ul::link_open_mode(false, true, 2, 0) == LO::Normal, "life: not a link click -> untouched");
         CHECK(ul::link_open_mode(true, false, 2, ul::kModCtrl) == LO::Normal, "life: a script's click without a gesture is untouched");
-        CHECK(ul::link_open_mode(true, true, 0, ul::kModCtrl) == LO::Normal, "life: no mouse button (script event) is untouched");
+        CHECK(ul::link_open_mode(true, true, 0, 0) == LO::Normal, "life: no mouse button and no Ctrl (plain Enter) is untouched");
+        CHECK(ul::link_open_mode(true, false, 0, ul::kModCtrl) == LO::Normal, "life: no mouse button without a gesture (script) is untouched");
         {
             ul::TabMode m = ul::inherited_tab_mode(false, false, false);
             CHECK(!m.isolated && !m.tor, "life: a normal tab opens normal tabs");

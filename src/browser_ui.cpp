@@ -5598,7 +5598,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
             const ui_life::TabMode m = ui_life::inherited_tab_mode(src->isolated, src->tor_enabled, app->config_.tor_whole_browser);
             if (a->kind == 0 || a->kind == 1) {
                 if (!is_web_uri(a->text)) return;
-                app->open_tab(a->text, false, m.isolated || a->kind == 1, m.tor);
+                app->open_link_tab(src, a->text, false, m.isolated || a->kind == 1, m.tor);
                 app->show_status_toast(a->kind == 1 ? "Link opened in an isolated tab." : "Link opened in a new tab.", 2500);
             } else if (a->kind == 2) {
                 // [fix4] 1: the selection is read now (async, no nested main loop); the new tab takes the mode of the source tab.
@@ -5610,7 +5610,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
                     const std::string q = ui_fix4::pick_search_phrase(has, text, pre ? *pre : std::string());
                     if (q.empty()) return;
                     const ui_life::TabMode mm = ui_life::inherited_tab_mode(st->isolated, st->tor_enabled, app->config_.tor_whole_browser);
-                    app->open_tab(app->config_.search_url_for(url_encode(q)), true, mm.isolated, mm.tor);
+                    app->open_link_tab(st, app->config_.search_url_for(url_encode(q)), true, mm.isolated, mm.tor);
                 });
             }
         }), act, +[](gpointer d, void*) { delete static_cast<LifeMenuAct*>(d); }, 0);
@@ -5944,6 +5944,40 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     if(was_split && tab!=current_tab_)split_with_tab(tab);
 }
 
+// ==================== TAB ORDER (tab_order.hpp) ====================
+std::vector<tab_order::Ref> BrowserApp::tab_order_refs() const {
+    std::vector<tab_order::Ref> strip;
+    strip.reserve(tabs_.size());
+    for (const auto& t : tabs_)
+        strip.push_back({t->tab_id, t->opener_id, t->pinned, t->shown_order, tab_groups_.group_of(t->tab_id).value_or(0)});
+    return strip;
+}
+
+BrowserTab* BrowserApp::open_link_tab(BrowserTab* from, const std::string& url, bool switch_to, bool isolated, bool tor) {
+    link_from_id_ = from ? from->tab_id : 0;  // only the id: open_tab may move tabs_
+    return open_tab(url, switch_to, isolated, tor);
+}
+
+size_t BrowserApp::link_tab_place(const BrowserTab& tab) {
+    const std::vector<tab_order::Ref> strip = tab_order_refs();
+    if (const int group = tab_order::group_of(strip, tab.opener_id)) {
+        tab_groups_.assign(tab.tab_id, group);
+        tab_groups_.set_collapsed(group, false);  // the new tab must be seen
+    }
+    return tab_order::new_link_slot(strip, tab.opener_id, config_.tab_links_open);
+}
+
+// Going to a tab that has nothing to do with the one shown before ends the memory of who opened whom. The split pane
+// is on screen too, so a tab of its family keeps the memory.
+void BrowserApp::tab_order_shown(BrowserTab* tab) {
+    const std::vector<tab_order::Ref> strip = tab_order_refs();
+    if (tab_order::leaves_family(strip, shown_id_, tab->tab_id) &&
+        (!split_tab_ || tab_order::leaves_family(strip, split_tab_->tab_id, tab->tab_id)))
+        for (const auto& t : tabs_) t->opener_id = 0;
+    shown_id_ = tab->tab_id;
+    tab->shown_order = ++shown_count_;
+}
+
 // ==================== TAB OPEN, CLOSE AND SELECT ====================
 BrowserTab* BrowserApp::open_tab(const std::string& url,
                                  bool switch_to,
@@ -6059,7 +6093,10 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     // Beta "next to current": insert right after the active tab in tabs_ and in tab_strip_ so
     // switching, closing, Ctrl+Tab and Ctrl+1..9 keep following the visible order.
     size_t insert_at = tabs_.size();
-    if (ui_ready_ && current_tab_ && config_.beta.get(beta::kNewTabOpens) == "next") {
+    tab->opener_id = std::exchange(link_from_id_, 0);  // [tabs] set by open_link_tab only
+    if (tab->opener_id) {
+        insert_at = link_tab_place(*tab);  // [tabs] a tab opened from a page: "Links open", not "New tabs open"
+    } else if (ui_ready_ && current_tab_ && config_.beta.get(beta::kNewTabOpens) == "next") {
         for (size_t i = 0; i < tabs_.size(); ++i) {
             if (tabs_[i].get() == current_tab_) { insert_at = i + 1; break; }
         }
@@ -6249,6 +6286,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     const bool was_current = (current_tab_ == tab);
     if (was_current) current_tab_ = nullptr;  // select_tab() must not touch the freed tab
     tab_groups_.unassign(tab->tab_id);  // [tabs] A55: a group with no tab left goes away
+    const uint64_t opener = tab->opener_id;  // [tabs] read before the tab is gone
     tabs_.erase(it);
 
     if (tabs_.empty()) {
@@ -6256,7 +6294,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
         return;
     }
     if (was_current) {
-        select_tab(tabs_[std::min(idx, tabs_.size() - 1)].get());
+        select_tab(tabs_[tab_order::after_close(tab_order_refs(), idx, opener, config_.tab_after_close)].get());
     } else {
         update_tab_styles();
     }
@@ -6508,6 +6546,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     // Memory saver: the tab being left starts its idle time now; an unloaded tab comes back when it is selected.
     if (current_tab_ && current_tab_ != tab && current_tab_->web_view) tab_extra(current_tab_->web_view).last_active = memory_saver_now();
     current_tab_ = tab;
+    tab_order_shown(tab);  // [tabs] tab_order.hpp
     if (tab->web_view && tab_extra(tab->web_view).lazy) {  // [life] A76: first time shown: load the pending address the normal way
         TabExtra& lx = tab_extra(tab->web_view);
         lx.lazy = false;
@@ -13050,7 +13089,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
                 if (t->udp) break;
                 const ui_life::TabMode m = ui_life::inherited_tab_mode(t->isolated, t->tor_enabled, app->config_.tor_whole_browser);
                 webkit_policy_decision_ignore(decision);
-                app->open_tab(uri, lo == ui_life::LinkOpen::Foreground, m.isolated, m.tor);
+                app->open_link_tab(t.get(), uri, lo == ui_life::LinkOpen::Foreground, m.isolated, m.tor);
                 return 1;
             }
         }
@@ -13062,10 +13101,11 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
         }
         webkit_policy_decision_ignore(decision);
         bool inherit_tor = false, inherit_iso = false;
+        BrowserTab* src = nullptr;
         for (const auto& t : app->tabs_) {
-            if (t->web_view == view) { inherit_tor = t->tor_enabled; inherit_iso = t->isolated; break; }
+            if (t->web_view == view) { src = t.get(); inherit_tor = t->tor_enabled; inherit_iso = t->isolated; break; }
         }
-        app->open_tab(uri, true, inherit_iso, inherit_tor);
+        app->open_link_tab(src, uri, true, inherit_iso, inherit_tor);
         return 1;
     }
     return 0;
