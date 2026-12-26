@@ -64,6 +64,8 @@ inline std::string line_html() {
 // error page, so it first gets an entry of its own, which the load then replaces.
 // If the load fails after the site answered, the next error page takes over the count of tries and the 30 minutes
 // (one sessionStorage entry, read once), so the two can never go round without end.
+// A port that shows the page without the site's origin (Windows) cannot ask the site first: there the page is only
+// loaded when the system reports the network back, once per report, and nothing is tried on a timer.
 inline std::string script(const std::string& cause, const std::string& url) {
     const std::string probe = probe_url(url);
     if (probe.empty()) return "";
@@ -76,10 +78,10 @@ function $(i){return document.getElementById(i);}
 var line=$('err-wait'),say=$('err-wait-t'),num=$('err-wait-n'),stop=$('err-stop'),said=$('err-said'),off=$('err-offline'),search=$('err-search');
 var end=Date.now()+limit,tries=0,due=0,timer=0,busy=false,again=false,done=false,active=timed,ctl=null;
 var BY_ITSELF='PEROW tries again by itself.',NO_NET='PEROW tries again as soon as the network is back.',OVER='Not trying any more.';
-var retry=$('err-retry'),KEY='perow-retry',prior=null;
+var retry=$('err-retry'),KEY='perow-retry',prior=null,own=location.origin===new URL(probe).origin;
 try{prior=JSON.parse(sessionStorage.getItem(KEY));sessionStorage.removeItem(KEY);}catch(e){}
 if(prior&&prior.u===url&&Date.now()-prior.at<120000){tries=prior.n|0;end=Math.min(end,prior.e);}
-function load(){if(url.indexOf('#')<0){location.assign(url);return;}history.pushState(null,'','/perow-retry');location.replace(url);}
+function load(){if(!own||url.indexOf('#')<0){location.assign(url);return;}history.pushState(null,'','/perow-retry');location.replace(url);}
 function put(a,b,button){line.hidden=false;if(say.textContent!==a)say.textContent=a;num.textContent=b;stop.hidden=!button;}
 function face(lost){if(!off)return;said.hidden=lost;off.hidden=!lost;if(search)search.parentNode.hidden=lost;}
 function idle(){clearTimeout(timer);timer=setTimeout(over,Math.max(0,end-Date.now()));}
@@ -98,6 +100,7 @@ if(done||busy)return;
 if(Date.now()>=end||tries>=waits.length){over();return;}
 if(!navigator.onLine){lost();return;}
 if(document.hidden){idle();return;}
+if(!own){done=true;clearTimeout(timer);load();return;}
 clearTimeout(timer);busy=true;tries++;put(BY_ITSELF,'Trying now\u2026',true);
 var began=Date.now(),c=ctl=new AbortController(),cut=setTimeout(function(){c.abort();},8000);
 function answer(ok){clearTimeout(cut);setTimeout(function(){busy=false;after(ok);},Math.max(0,500-(Date.now()-began)));}
@@ -121,7 +124,7 @@ window.addEventListener('online',function(){if(done){face(false);return;}if(!act
 document.addEventListener('visibilitychange',function(){if(done||!active||busy)return;if(document.hidden)idle();else go();});
 stop.addEventListener('click',function(){if(retry)retry.focus();over();});
 if(retry&&url.indexOf('#')>=0)retry.addEventListener('click',function(e){if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();load();});
-if(!navigator.onLine)lost();else if(timed)wait();
+if(!navigator.onLine)lost();else if(timed&&own)wait();
 })();</script>)JS";
 }
 

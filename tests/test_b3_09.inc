@@ -83,6 +83,8 @@ static int run_b3_09_tests() {
         CHECK(has(s, "sessionStorage.setItem(KEY,") && has(s, "tries=prior.n|0;end=Math.min(end,prior.e);"),
               "b3-09: a load that fails again goes on with the same count and the same 30 minutes");
         CHECK(has(s, "8000") && has(s, "limit=1800000;"), "b3-09: a try ends after 8 seconds, all tries after 30 minutes");
+        CHECK(has(s, "own=location.origin===new URL(probe).origin") && has(s, "else if(timed&&own)wait();") && has(s, "if(!own){done=true;clearTimeout(timer);load();return;}"),
+              "b3-09: without the site's origin nothing is tried on a timer");
         const std::string evil = rp::script("offline", "https://a.example/?q=</script><b>\"");
         CHECK(evil.find("</script>") == evil.rfind("</script>") && has(evil, "\\u003c/script\\u003e") && !has(evil, "<b>"),
               "b3-09: the address cannot leave the script");
