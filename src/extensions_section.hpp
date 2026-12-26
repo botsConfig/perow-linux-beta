@@ -322,7 +322,9 @@ function extRestore(){
  }else if(o.focus){
   if(o.focus.id){extFocus(document.getElementById(o.focus.id));}
   else{const row=extRow(o.focus.k);if(!row||!o.focus.c)return;
-   const el=o.focus.c==='where'?row.querySelector('[data-exs="where"]:checked'):extPart(row,o.focus.c);
+   // A "Save" is off after the reload: the focus goes to what it saved.
+   const c=o.focus.c==='save'?'where':o.focus.c==='savecode'?'js':o.focus.c;
+   const el=c==='where'?row.querySelector('[data-exs="where"]:checked'):extPart(row,c);
    if(!extFocus(el))extFocus(extPart(row,'more'));}
  }
  if(said&&imported)extShowSay();
