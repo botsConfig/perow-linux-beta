@@ -354,12 +354,12 @@ static int run_pkg3_tests() {
         std::filesystem::remove_all(rl_dir, rl_ec);
         rl.init(rl_dir.string());
         const std::string rd0 = hy::build_reading_page_html(rl, cfg, 1000);
-        CHECK(has(rd0, "Use the reading list button or the command palette (" + hy::shortcut_text("Ctrl+K") + ") to add the current page."), "empty reading list text");
+        CHECK(has(rd0, "<p class=\"muted\">Press " + hy::shortcut_kbd("Ctrl+Shift+D") + " on a page to save it here.</p>"), "empty reading list text");
         rl.add("https://pkg3.example/", "A", 10);
         const std::string rd1 = hy::build_reading_page_html(rl, cfg, 1000);
-        CHECK(!has(rd1, "command palette (" + hy::shortcut_text("Ctrl+K") + ")") && !has(rd1, "Nothing saved"), "no empty text when the reading list has items");
+        CHECK(!has(rd1, "on a page to save it here") && !has(rd1, "Nothing saved"), "no empty text when the reading list has items");
 
-    // ---- A60 reading list: minutes, Unread/All filter, read marks ----
+    // ---- A60 reading list: minutes, the two views, read marks ----
     {
         hy::ReadingList rl;
         const auto rl_dir = test_tmp_path("horeyeus_test_pkg3_reading_a60");
@@ -372,15 +372,15 @@ static int run_pkg3_tests() {
         const std::string pg = hy::build_reading_page_html(rl, cfg, 1000);
         CHECK(has(pg, "<span>5 min read</span>"), "a known length shows as N min read");
         CHECK(pg.find("min read") == pg.rfind("min read"), "an unknown length shows no minutes");
-        CHECK(has(pg, "data-rfilter=\"unread\"") && has(pg, "data-rfilter=\"all\" aria-pressed=\"true\"") && has(pg, "onclick=\"setReadingFilter('unread')\""),
-              "Unread / All filter buttons, All pressed at first");
-        CHECK(has(pg, "readingMode==='unread'&&r.classList.contains('is-read')"), "the filter hides read rows");
-        CHECK(has(pg, "readingToggle(this)") && has(pg, ">Mark read</button>"), "rows can be marked read");
+        CHECK(has(pg, "data-view=\"unread\" aria-pressed=\"true\">To read (2)</button>") && has(pg, "data-view=\"read\" aria-pressed=\"false\">Read (0)</button>"),
+              "To read / Read views with their numbers, To read at first");
+        CHECK(has(pg, "r.hidden=gone||k!==v||!m;"), "a view hides the rows of the other one");
+        CHECK(has(pg, "data-act=\"toggle\"") && has(pg, ">Done</button>"), "rows can be marked done");
         CHECK(!has(pg, "Long <b>read</b>") && has(pg, "Long &lt;b&gt;read&lt;/b&gt;"), "titles stay escaped");
         rl.toggle_read("https://a60.example/long");
         const std::string pg2 = hy::build_reading_page_html(rl, cfg, 1000);
-        CHECK(has(pg2, "Mark unread") && has(pg2, "is-read"), "a read item shows Mark unread");
-        CHECK(!has(hy::build_reading_page_html(hy::ReadingList{}, cfg, 1000), "data-rfilter=\"unread\""), "no filter on an empty list");
+        CHECK(has(pg2, ">Read again</button>") && has(pg2, "data-read=\"1\""), "a read item shows Read again");
+        CHECK(!has(hy::build_reading_page_html(hy::ReadingList{}, cfg, 1000), "data-view=\"unread\""), "no filter on an empty list");
     }
 
     // ---- A88 reading list: offline copies ----
@@ -393,19 +393,19 @@ static int run_pkg3_tests() {
         rl.add("https://a88.example/saved", "Saved page", 10);
         rl.add("https://a88.example/plain", "Plain page", 20);
         const std::string before = hy::build_reading_page_html(rl, cfg, 1000);
-        CHECK(!has(before, "Saved offline") && !has(before, ">Open offline copy</button>") && !has(before, "readingOpenOffline(this)"),
+        CHECK(!has(before, ">Offline copy</span>") && !has(before, ">Open offline copy</button>") && !has(before, "data-act=\"offline\""),
               "no offline mark or action when no item has a copy");
         const std::string file = (rl_dir / "reading_offline" / "a88.mhtml").string();
         CHECK(rl.set_offline_path("https://a88.example/saved", file), "an offline path can be recorded");
         const std::string pg = hy::build_reading_page_html(rl, cfg, 1000);
-        CHECK(pg.find("Saved offline") != std::string::npos && pg.find("Saved offline") == pg.rfind("Saved offline"), "only the item with a copy is marked Saved offline");
+        CHECK(pg.find(">Offline copy</span>") != std::string::npos && pg.find(">Offline copy</span>") == pg.rfind(">Offline copy</span>"), "only the item with a copy is marked Offline copy");
         CHECK(pg.find(">Open offline copy</button>") != std::string::npos && pg.find(">Open offline copy</button>") == pg.rfind(">Open offline copy</button>"),
               "only the item with a copy has the Open offline copy action");
-        CHECK(has(pg, "post('reading-open-offline:'+JSON.stringify({url:rowUrl(btn)}))"), "the action posts reading-open-offline with the url as JSON");
+        CHECK(has(pg, "post('reading-open-offline:'+JSON.stringify({url:u}))") && has(pg, "var u=rowUrl(btn);"), "the action posts reading-open-offline with the url as JSON");
         CHECK(pg.find("file://") == std::string::npos && pg.find("a88.mhtml") == std::string::npos && pg.find(rl_dir.string()) == std::string::npos,
               "the page never contains the file path or a file:// address");
         rl.set_offline_path("https://a88.example/saved", "");
-        CHECK(!has(hy::build_reading_page_html(rl, cfg, 1000), "Saved offline"), "clearing the copy removes the mark");
+        CHECK(!has(hy::build_reading_page_html(rl, cfg, 1000), ">Offline copy</span>"), "clearing the copy removes the mark");
         std::filesystem::remove_all(rl_dir, rl_ec);
     }
     }

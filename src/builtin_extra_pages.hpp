@@ -1012,91 +1012,66 @@ inline std::string build_saved_sites_settings_section(const PrivacyManager* pm) 
     return out.str();
 }
 
+}  // namespace horeyeus
+
+#include "reading_page.hpp"
+
+namespace horeyeus {
+
 // ==================== READING LIST PAGE ====================
-// horeyeus://reading — pages saved with Ctrl+Shift+D (shown as the Mac keys on macOS). Unread first; the buttons talk to the browser through the
-// privileged bridge (reading_toggle / reading_remove / reading_open). Looks like the bookmarks page in every theme.
+// horeyeus://reading — pages saved to read later (shortcut "read_later"). Two views, "To read" and "Read"; the buttons
+// talk to the browser through the privileged bridge (reading_toggle / reading_remove / reading_open). Rows, texts and
+// the page script are in reading_page.hpp. Looks like the bookmarks page in every theme.
 inline std::string build_reading_page_html(const ReadingList& list, const UserConfig& cfg,
                                            long long now = static_cast<long long>(std::time(nullptr))) {
     const auto pal = cfg.palette();
-    std::vector<const ReadingItem*> order;
-    for (const auto& i : list.items()) if (!i.read) order.push_back(&i);
-    const size_t unread = order.size();
-    for (const auto& i : list.items()) if (i.read) order.push_back(&i);
+    const auto unread = reading_page::rows(list, false), read = reading_page::rows(list, true);
+    const bool empty = unread.empty() && read.empty();
+    const long long words = reading_page::word_sum(unread);
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Reading list // Prowseir</title><style>" << page_base_css(pal)
-        << R"READING(
-.tools{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
-.tools input[type=search]{flex:1;min-width:200px}
-.item{display:flex;align-items:center;gap:16px;margin-bottom:8px;padding:12px 16px}.item[hidden]{display:none}
-.item.is-read .link{color:var(--muted);font-weight:400}
-.item .tile-icon{width:40px;height:40px;font-size:15px;flex:none;border-radius:var(--r-ctl)}
-.item.is-read .tile-icon{color:var(--muted)}
-.copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent)}
-.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:2px}
-.row-btns{display:flex;gap:8px;flex:none}
-@media (max-width:560px){.item{flex-wrap:wrap}.row-btns{width:100%;justify-content:flex-end}}
-)READING"
+        << "<title>Reading list // Prowseir</title><style>" << page_base_css(pal) << reading_page::style_css()
         << "</style><script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
-        << R"READING(
-function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}
-function rowUrl(el){return el.closest('[data-reading]').dataset.url;}
-function readingToggle(btn){post('reading_toggle:'+rowUrl(btn));}
-function readingRemove(btn){post('reading_remove:'+rowUrl(btn));}
-function readingOpenOffline(btn){post('reading-open-offline:'+JSON.stringify({url:rowUrl(btn)}));}
-function readingOpened(a){post('reading_open:'+rowUrl(a));}
-let readingMode='all';
-function setReadingFilter(m){readingMode=m;document.querySelectorAll('[data-rfilter]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rfilter===m?'true':'false'));filterReading();}
-function filterReading(){const q=document.getElementById('reading-search').value.trim().toLocaleLowerCase();const rows=Array.from(document.querySelectorAll('[data-reading]'));let shown=0;rows.forEach(r=>{r.hidden=!r.querySelector('.copy').textContent.toLocaleLowerCase().includes(q)||(readingMode==='unread'&&r.classList.contains('is-read'));if(!r.hidden)shown++;});document.getElementById('reading-status').textContent=(q||readingMode==='unread')?shown+' of '+rows.length+' items match':document.getElementById('reading-status').dataset.all;const e=document.getElementById('reading-nomatch');e.hidden=!(rows.length&&shown===0);}
-)READING"
+        << "const RD_LEAVE=" << ExtensionsManager::js_string_literal(reading_page::leave_url(cfg.bridge_token)) << ";"
+        << reading_page::head_script()
         << "</script></head><body><main class=\"page\"><header class=\"page-head\"><div class=\"brand\">" << art::img("mascot/reading", pal.is_light, 112, 91)
-        << "<div><h1>Reading list</h1>"
-        << "<p>Pages you saved to read later. Press " << shortcut_kbd("Ctrl+Shift+D") << " on any page to add it.</p></div></div>"
+        << "<div><h1>Reading list</h1><p id=\"reading-sum\">"
+        << (empty ? std::string("Pages you saved to read later") : reading_page::summary_text(unread.size(), words))
+        << "</p></div></div>"
         << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
         << "<a class=\"btn\" href=\"horeyeus://bookmarks/\">Bookmarks</a></div></header>";
-    if (!order.empty()) {
-        const std::string summary = std::to_string(unread) + " unread, " + std::to_string(order.size() - unread) + " read";
+    if (!empty) {
         out << "<section aria-label=\"Find saved pages\"><div class=\"tools\"><label class=\"sr-only\" for=\"reading-search\">Search the reading list</label>"
-            << "<input id=\"reading-search\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search titles and addresses\" "
-            << "oninput=\"filterReading()\" onkeydown=\"if(event.key==='Escape'){this.value='';filterReading();}\">"
-            << "<div class=\"segmented\" role=\"group\" aria-label=\"Show\"><button type=\"button\" data-rfilter=\"unread\" aria-pressed=\"false\" onclick=\"setReadingFilter('unread')\">Unread</button>"
-            << "<button type=\"button\" data-rfilter=\"all\" aria-pressed=\"true\" onclick=\"setReadingFilter('all')\">All</button></div></div>"
-            << "<p class=\"muted\" id=\"reading-status\" role=\"status\" aria-live=\"polite\" data-all=\"" << extra_html_escape(summary) << "\">"
-            << extra_html_escape(summary) << "</p></section>";
+            << "<input id=\"reading-search\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search titles and addresses\">"
+            << "<div class=\"segmented\" role=\"group\" aria-label=\"Show\"><button type=\"button\" data-view=\"unread\" aria-pressed=\"true\">To read ("
+            << unread.size() << ")</button><button type=\"button\" data-view=\"read\" aria-pressed=\"false\">Read (" << read.size()
+            << ")</button></div></div><p class=\"muted\" id=\"reading-status\" role=\"status\" aria-live=\"polite\"></p></section>"
+            // Before the list, so that Shift+Tab from the first row reaches "Undo".
+            << "<div class=\"toast\" id=\"reading-toast\" hidden><span role=\"status\" id=\"reading-toast-t\"></span>"
+            << "<button type=\"button\" class=\"btn btn-sm\">Undo</button></div>";
     }
     out << "<section id=\"reading-items\" aria-label=\"Saved pages\">";
-    for (const ReadingItem* it : order) {
-        const std::string shown = it->title.empty() ? it->url : it->title;
-        const std::string host = site_modes::host_of_url(it->url);
-        std::string letter = "?";
-        for (char c : host.empty() ? shown : host)
-            if (std::isalnum(static_cast<unsigned char>(c))) { letter.assign(1, static_cast<char>(std::toupper(static_cast<unsigned char>(c)))); break; }
-        const bool offline = !list.offline_path_of(it->url).empty();
-        out << "<article class=\"card item" << (it->read ? " is-read" : "") << "\" data-reading data-url=\"" << extra_html_escape(it->url) << "\">"
-            << "<span class=\"tile-icon\" aria-hidden=\"true\">" << extra_html_escape(letter) << "</span><div class=\"copy\">"
-            << "<a class=\"link\" href=\"" << extra_html_escape(it->url) << "\" onclick=\"readingOpened(this)\" onauxclick=\"readingOpened(this)\">"
-            << extra_html_escape(shown) << "</a><div class=\"meta\"><span>" << extra_html_escape(host.empty() ? it->url : host)
-            << "</span>" << (it->words > 0 ? "<span>&middot;</span><span>" + extra_html_escape(reading_minutes_text(it->words)) + "</span>" : std::string())
-            << "<span>&middot;</span><span>added " << extra_html_escape(reading_age_text(now, it->added)) << "</span>"
-            << (it->read ? "<span class=\"badge\">Read</span>" : "<span class=\"badge badge-acc\">Unread</span>")
-            << (offline ? "<span class=\"badge\">Saved offline</span>" : std::string()) << "</div></div>"
-            << "<div class=\"row-btns\">"
-            << (offline ? "<button class=\"btn btn-sm\" onclick=\"readingOpenOffline(this)\" aria-label=\"Open offline copy: " + extra_html_escape(shown) + "\">Open offline copy</button>"
-                        : std::string())
-            << "<button class=\"btn btn-sm\" onclick=\"readingToggle(this)\" aria-label=\""
-            << (it->read ? "Mark unread: " : "Mark read: ") << extra_html_escape(shown) << "\">" << (it->read ? "Mark unread" : "Mark read") << "</button>"
-            << "<button class=\"btn btn-del btn-sm\" onclick=\"readingRemove(this)\" aria-label=\"Remove from reading list: " << extra_html_escape(shown)
-            << "\">Remove</button></div></article>";
-    }
+    for (const ReadingItem* it : unread)
+        out << reading_page::row_html(*it, now, reading_page::summary_text(unread.size() - 1, words - std::max(it->words, 0)));
+    for (const ReadingItem* it : read) out << reading_page::row_html(*it, now);
     out << "</section>";
-    if (order.empty())
-        out << "<div class=\"empty\">" << art::img("empty/reading", pal.is_light, 220, 132) << "<p class=\"empty-title\">Nothing saved yet</p><p class=\"muted\">Press " << shortcut_text("Ctrl+Shift+D") << " on any page to read it later.</p>"
-            << "<p class=\"muted\" id=\"reading-empty-hint\">Use the reading list button or the command palette (" << shortcut_text("Ctrl+K") << ") to add the current page.</p></div>";
-    else
-        out << "<div class=\"empty\" id=\"reading-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132) << "<p class=\"empty-title\">No matches</p><p class=\"muted\">No saved page matches your search. Try a different title or address.</p></div>";
-    out << "<footer>" << "<span>Prowseir &middot; Reading list</span><span>by roman a. s. arco</span></footer></main>" << slash_focus_script("reading-search") << "</body></html>";
+    if (empty) {
+        keybinds::Keymap keys;
+        keys.load(UserConfig::data_root_dir());
+        out << "<div class=\"empty\">" << art::img("empty/reading", pal.is_light, 220, 132) << "<p class=\"empty-title\">Nothing saved yet</p><p class=\"muted\">"
+            << reading_page::empty_text(reading_page::read_later_combo(keys)) << "</p></div>";
+    } else {
+        out << "<div class=\"empty\" id=\"rd-allread\"" << (unread.empty() ? "" : " hidden") << "><p class=\"empty-title\">All read</p>"
+            << "<button type=\"button\" class=\"btn\" id=\"rd-show-read\">" << reading_page::show_read_text(read.size()) << "</button></div>"
+            << "<div class=\"empty\" id=\"rd-noread\" hidden><p class=\"empty-title\">Nothing here yet</p><p class=\"muted\">Pages you open or mark as done appear here.</p></div>"
+            << "<div class=\"empty\" id=\"rd-other\" hidden><p class=\"empty-title\" id=\"rd-other-t\"></p><a href=\"#\" data-act=\"other\">Show them</a></div>"
+            << "<div class=\"empty\" id=\"reading-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
+            << "<p class=\"empty-title\">No matches</p><p class=\"muted\">No saved page matches your search.</p><a href=\"#\" data-act=\"clear\">Clear search</a></div>";
+    }
+    out << "<footer>" << "<span>Prowseir &middot; Reading list</span><span>by roman a. s. arco</span></footer></main>" << slash_focus_script("reading-search")
+        << "<script>" << reading_page::body_script() << "</script></body></html>";
     return out.str();
 }
 

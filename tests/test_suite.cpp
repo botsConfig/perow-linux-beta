@@ -154,6 +154,7 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_b2_11.inc"
 #include "test_b2_12.inc"
 #include "test_b2_13.inc"
+#include "test_b3_13.inc"
 #include "test_f01.inc"
 #include "test_f02.inc"
 #include "test_f03.inc"
@@ -1950,7 +1951,7 @@ int main(int argc, char** argv) {
             fs::remove_all(dir, ec);
             rl.init(dir.string());
             const std::string empty = horeyeus::build_reading_page_html(rl, cfg, 5000);
-            CHECK(empty.find("<p class=\"empty-title\">Nothing saved yet</p><p class=\"muted\">Press " + horeyeus::shortcut_text("Ctrl+Shift+D") + " on any page to read it later.</p>") != std::string::npos, "reading page: empty state text");
+            CHECK(empty.find("<p class=\"empty-title\">Nothing saved yet</p><p class=\"muted\">Press " + horeyeus::shortcut_kbd("Ctrl+Shift+D") + " on a page to save it here.</p>") != std::string::npos, "reading page: empty state text");
             rl.add("https://example.com/a?x=1&y=2", "<script>alert(1)</script> \"quoted\"", 1000);
             rl.add("https://example.org/b", "Newer unread", 2000);
             rl.add("https://example.net/c", "Old read", 500);
@@ -1961,7 +1962,7 @@ int main(int argc, char** argv) {
             CHECK(html.find("x=1&amp;y=2") != std::string::npos, "reading page: URLs are escaped in attributes");
             const size_t unread_pos = html.find("Newer unread"), read_pos = html.find("Old read");
             CHECK(unread_pos != std::string::npos && read_pos != std::string::npos && unread_pos < read_pos, "reading page: unread items come first");
-            CHECK(html.find("added 3 days ago") != std::string::npos && html.find("Mark unread") != std::string::npos && html.find("Mark read") != std::string::npos &&
+            CHECK(html.find("added 3 days ago") != std::string::npos && html.find(">Read again</button>") != std::string::npos && html.find(">Done</button>") != std::string::npos &&
                   html.find("reading_toggle:") != std::string::npos && html.find("reading_remove:") != std::string::npos && html.find("reading-search") != std::string::npos,
                   "reading page: buttons, filter and age text");
             CHECK(html.find("Nothing saved yet") == std::string::npos, "reading page: no empty text when there are items");
@@ -3117,6 +3118,7 @@ int main(int argc, char** argv) {
     if (run_b2_11_tests() != 0) return 1;
     if (run_b2_12_tests() != 0) return 1;
     if (run_b2_13_tests() != 0) return 1;
+    if (run_b3_13_tests() != 0) return 1;
     if (run_f01_tests() != 0) return 1;
     if (run_f02_tests() != 0) return 1;
     if (run_f03_tests() != 0) return 1;
