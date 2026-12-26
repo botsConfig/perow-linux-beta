@@ -57,8 +57,11 @@ inline const char* extra_css() {
            ".sitegrid tr:last-child td{border-bottom:0}.sitegrid select{min-height:32px;line-height:30px}"
            ".tablewrap{overflow-x:auto}"
            ".confirm{display:none;gap:8px;align-items:center;flex-wrap:wrap}.confirm.show{display:flex}"
-           ".ck summary{cursor:pointer;display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0}"
-           ".ck-list{padding:0 0 8px 16px}"
+           ".ck{border-bottom:1px solid var(--border)}.ck:last-child{border-bottom:0}.ck>.row{border-bottom:0}"
+           ".ck .row-title,.ck .row-desc{overflow-wrap:anywhere}"
+           ".ck-list{padding:0 0 var(--s3) var(--s4)}.ck-list .row{padding:var(--s2) 0}"
+           ".ck-tech>summary{cursor:pointer;color:var(--muted);font-size:13px;padding:var(--s2) 0}"
+           ".ck-msg{margin:0 0 var(--s2);font-weight:500;overflow-wrap:anywhere}.ck-end{margin-top:var(--s4)}"
            ".searchrow{display:flex;gap:8px;align-items:center;margin-bottom:12px}";
 }
 
@@ -649,107 +652,16 @@ const r=n===null?null:findRow(n);if(!r||!r.querySelector('.s-box'))return;openTa
 }
 
 // ==================== A37: COOKIE MANAGER ====================
-// rows_json: groups as cookies_to_json gives them, [{"site":S,"cookies":[{domain,name,path,expires (unix seconds, 0 or
-// missing = session),secure,httpOnly}]}], rendered as given. A flat array of cookies {domain,name,expires,secure,
-// http_only|httpOnly,same_site} is accepted too and grouped by domain. Cookie values are never shown.
-// Sends cookie-delete:{domain} (whole site: the group's site), cookie-delete:{domain,name} (one cookie: its own domain,
-// else the site) and, after an in-page confirmation, clear_cookies (all cookies; the message the privacy page already uses).
-inline std::string cookies_html(const std::string& rows_json, const UserConfig* cfg = nullptr) {
-    namespace d = tools_pages_detail;
-    struct Cookie { std::string name, domain, expires, flags; };
-    struct Site { std::string key; std::vector<Cookie> cookies; };
-    std::vector<Site> sites;
-    passkeys::Json root;
-    size_t total = 0;
-    auto make_cookie = [&](const passkeys::Json& it) {
-        Cookie c;
-        c.name = it.get_string("name");
-        c.domain = it.get_string("domain");
-        const passkeys::Json* ex = it.find("expires");
-        if (ex && ex->is_number() && ex->number > 0) c.expires = d::utc_text(static_cast<long long>(ex->number));
-        else if (ex && ex->is_string() && !ex->string.empty()) c.expires = ex->string;
-        if (c.expires.empty()) c.expires = "Session";
-        std::string flags;
-        auto add = [&](const std::string& f) { flags += (flags.empty() ? "" : ", ") + f; };
-        if (it.get_bool("secure")) add("Secure");
-        if (it.get_bool("http_only", it.get_bool("httpOnly"))) add("HttpOnly");
-        const std::string ss = it.get_string("same_site", it.get_string("sameSite"));
-        if (!ss.empty()) add("SameSite=" + ss);
-        c.flags = flags.empty() ? "none" : flags;
-        return c;
-    };
-    if (d::parse(rows_json, root) && root.is_array()) {
-        for (const auto& it : root.items) {
-            if (!it.is_object()) continue;
-            const passkeys::Json* group = it.find("cookies");
-            if (group && group->is_array()) {  // already grouped: keep the groups as given
-                const std::string site = it.get_string("site");
-                if (site.empty()) continue;
-                Site s;
-                s.key = site;
-                for (const auto& c : group->items) {
-                    if (!c.is_object()) continue;
-                    s.cookies.push_back(make_cookie(c));
-                    ++total;
-                }
-                sites.push_back(std::move(s));
-                continue;
-            }
-            const std::string domain = it.get_string("domain");
-            if (domain.empty()) continue;
-            auto at = std::find_if(sites.begin(), sites.end(), [&](const Site& s) { return s.key == domain; });
-            if (at == sites.end()) { sites.push_back({domain, {}}); at = sites.end() - 1; }
-            at->cookies.push_back(make_cookie(it));
-            ++total;
-        }
-    }
-    auto lower = [](std::string s) { for (char& ch : s) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a'); return s; };
-    std::ostringstream body;
-    body << "<section class=\"card\"><div class=\"searchrow\"><input id=\"ck-q\" type=\"search\" placeholder=\"Search sites and cookies\" "
-            "aria-label=\"Search cookies\" oninput=\"filterCookies()\"><span class=\"badge\" id=\"ck-cnt\" style=\"flex:none;white-space:nowrap\">"
-         << sites.size() << (sites.size() == 1 ? " site" : " sites") << " &middot; " << total << (total == 1 ? " cookie" : " cookies") << "</span></div>";
-    if (sites.empty()) {
-        body << "<div class=\"empty\" id=\"ck-empty\"><p class=\"empty-title\">No cookies stored</p></div>";
-    } else {
-        body << "<div id=\"ck-list\">";
-        for (const auto& s : sites) {
-            std::string q = lower(s.key);
-            for (const auto& c : s.cookies) q += " " + lower(c.name);
-            body << "<details class=\"ck\" data-site data-domain=\"" << d::esc(s.key) << "\" data-q=\"" << d::esc(q) << "\">"
-                 << "<summary><span><strong style=\"word-break:break-all\">" << d::esc(s.key) << "</strong> <span class=\"muted ck-n\">"
-                 << s.cookies.size() << (s.cookies.size() == 1 ? " cookie" : " cookies") << "</span></span>"
-                 << "<button type=\"button\" class=\"btn btn-sm btn-del\" onclick=\"event.preventDefault();delSite(this)\">Delete</button></summary>"
-                 << "<div class=\"ck-list\">";
-            for (const auto& c : s.cookies) {
-                body << "<div class=\"row\" data-cookie data-name=\"" << d::esc(c.name) << "\" data-domain=\"" << d::esc(c.domain.empty() ? s.key : c.domain)
-                     << "\"><div><strong>" << d::esc(c.name.empty() ? "(no name)" : c.name)
-                     << "</strong><div class=\"muted\">Expires: " << d::esc(c.expires) << " &middot; Flags: " << d::esc(c.flags) << "</div></div>"
-                     << "<div class=\"actions\"><button type=\"button\" class=\"btn btn-sm btn-del\" onclick=\"delCookie(this)\">Delete</button></div></div>";
-            }
-            body << "</div></details>";
-        }
-        body << "</div><div class=\"empty\" id=\"ck-empty\" hidden><p class=\"empty-title\">No cookies stored</p></div>";
-    }
-    body << "</section>";
-    std::string actions =
-        "<span id=\"all-ask\"><button type=\"button\" class=\"btn btn-del\" onclick=\"askAll(true)\">Delete all</button></span>"
-        "<span class=\"confirm\" id=\"all-confirm\"><span>Delete all cookies?</span>"
-        "<button type=\"button\" class=\"btn btn-del\" onclick=\"confirmAll()\">Yes, delete all</button>"
-        "<button type=\"button\" class=\"btn\" onclick=\"askAll(false)\">Cancel</button></span>";
-    const std::string script =
-        "function counts(){const s=document.querySelectorAll('#ck-list [data-site]');let c=0;"
-        "s.forEach(function(e){const n=e.querySelectorAll('[data-cookie]').length;c+=n;e.querySelector('.ck-n').textContent=n+(n===1?' cookie':' cookies');});"
-        "document.getElementById('ck-cnt').textContent=s.length+(s.length===1?' site':' sites')+' \\u00b7 '+c+(c===1?' cookie':' cookies');"
-        "document.getElementById('ck-empty').hidden=s.length>0;}"
-        "function filterCookies(){const q=(document.getElementById('ck-q').value||'').toLowerCase().trim();"
-        "document.querySelectorAll('#ck-list [data-site]').forEach(function(e){e.hidden=!!q&&e.dataset.q.indexOf(q)<0;});}"
-        "function delSite(b){const s=b.closest('[data-site]');post('cookie-delete:'+JSON.stringify({domain:s.dataset.domain}));s.remove();counts();}"
-        "function delCookie(b){const r=b.closest('[data-cookie]');const s=r.closest('[data-site]');"
-        "post('cookie-delete:'+JSON.stringify({domain:r.dataset.domain||s.dataset.domain,name:r.dataset.name}));r.remove();"
-        "if(!s.querySelector('[data-cookie]'))s.remove();counts();}"
-        "function askAll(on){document.getElementById('all-confirm').classList.toggle('show',on);document.getElementById('all-ask').hidden=on;}"
-        "function confirmAll(){post('clear_cookies');document.querySelectorAll('#ck-list [data-site]').forEach(function(e){e.remove();});askAll(false);counts();}";
-    return d::page("Cookies", "Sites that stored cookies in this browser", actions, body.str(), script, "Cookies", cfg);
+// The page is built in cookies_page.hpp, which also says what it reads and what it posts.
+}  // namespace horeyeus
+
+#include "cookies_page.hpp"
+
+namespace horeyeus {
+
+// now: unix seconds that decide whether a cookie has ended; 0 = the clock.
+inline std::string cookies_html(const std::string& rows_json, const UserConfig* cfg = nullptr, long long now = 0) {
+    return cookies_page::page_html(rows_json, cfg, now > 0 ? now : static_cast<long long>(std::time(nullptr)));
 }
 
 // ==================== A61: PRIVACY REPORT ====================

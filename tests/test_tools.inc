@@ -205,36 +205,38 @@ static int tools_test_sessions() {
 static int tools_test_cookies() {
     using namespace horeyeus;
     const std::string empty = cookies_html("[]");
-    CHECK(empty.find("No cookies stored") != std::string::npos, "cookies: empty state");
+    CHECK(empty.find("No cookies right now") != std::string::npos, "cookies: empty state");
     const std::string json =
         "[{\"domain\":\"a.example\",\"name\":\"sid\",\"expires\":1767225600,\"secure\":true,\"http_only\":true,\"same_site\":\"Lax\"},"
         "{\"domain\":\"a.example\",\"name\":\"<b>x\"},"
         "{\"domain\":\".b.example\\\"\",\"name\":\"t\",\"expires\":0},{\"name\":\"nodomain\"}]";
-    const std::string html = cookies_html(json);
-    CHECK(tools_count(html, "<details class=\"ck\"") == 2, "cookies: sites grouped");
+    const std::string html = cookies_html(json, nullptr, 1700000000);
+    CHECK(tools_count(html, "<div class=\"ck\" data-site") == 2, "cookies: sites grouped");
     CHECK(tools_count(html, "<div class=\"row\" data-cookie") == 3, "cookies: one row per cookie");
-    CHECK(html.find("a.example</strong> <span class=\"muted ck-n\">2 cookies") != std::string::npos, "cookies: per-site count");
-    CHECK(html.find("Expires: 2026-01-01 00:00 UTC") != std::string::npos, "cookies: expiry date");
-    CHECK(html.find("Flags: Secure, HttpOnly, SameSite=Lax") != std::string::npos, "cookies: flags");
-    CHECK(html.find("Expires: Session") != std::string::npos, "cookies: session cookie");
+    CHECK(html.find("a.example</span><span class=\"row-desc ck-n\">2 cookies<") != std::string::npos, "cookies: per-site count");
+    CHECK(html.find("Valid until 1 January 2026") != std::string::npos && html.find("2026-01-01 00:00 UTC") != std::string::npos,
+          "cookies: expiry date");
+    CHECK(html.find("<td>Secure, HttpOnly, SameSite=Lax</td>") != std::string::npos, "cookies: flags");
+    CHECK(html.find("Until you close this window") != std::string::npos, "cookies: session cookie");
     CHECK(html.find("<b>x") == std::string::npos && html.find("&lt;b&gt;x") != std::string::npos, "cookies: name escaped");
     CHECK(html.find("data-domain=\".b.example&quot;\"") != std::string::npos, "cookies: domain attribute escaped");
     CHECK(html.find("id=\"ck-q\"") != std::string::npos, "cookies: search box");
     CHECK(html.find("post('cookie-delete:'+JSON.stringify({domain:r.dataset.domain||s.dataset.domain,name:r.dataset.name}))") != std::string::npos, "cookies: posts per-cookie delete");
     CHECK(html.find("post('cookie-delete:'+JSON.stringify({domain:s.dataset.domain}))") != std::string::npos, "cookies: posts per-site delete");
-    CHECK(html.find("Delete all") != std::string::npos && html.find("Yes, delete all") != std::string::npos, "cookies: delete all with confirmation");
+    CHECK(html.find("Delete all cookies</button>") != std::string::npos && html.find(">Delete all</button>") != std::string::npos,
+          "cookies: delete all with confirmation");
     // groups as cookies_to_json gives them, kept as given (also a site that appears twice and a group without cookies)
     const std::string grouped =
         "[{\"site\":\"z.example\",\"cookies\":[{\"domain\":\".z.example\",\"name\":\"a\",\"path\":\"/\",\"expires\":1767225600,\"secure\":true,\"httpOnly\":true}]},"
         "{\"site\":\"<m>.example\",\"cookies\":[{\"domain\":\"sub.<m>.example\",\"name\":\"b\",\"expires\":0,\"secure\":false,\"httpOnly\":false},"
         "{\"domain\":\"<m>.example\",\"name\":\"c\"}]},{\"site\":\"empty.example\",\"cookies\":[]}]";
-    const std::string g = cookies_html(grouped);
-    CHECK(tools_count(g, "<details class=\"ck\"") == 3, "cookies: grouped input keeps its groups");
+    const std::string g = cookies_html(grouped, nullptr, 1700000000);
+    CHECK(tools_count(g, "<div class=\"ck\" data-site") == 3, "cookies: grouped input keeps its groups");
     CHECK(g.find("data-domain=\"z.example\"") != std::string::npos && g.find("data-domain=\".z.example\"") != std::string::npos, "cookies: site and cookie domains");
-    CHECK(g.find("z.example</strong>") < g.find("&lt;m&gt;.example</strong>"), "cookies: group order is kept");
+    CHECK(g.find("z.example</span>") < g.find("&lt;m&gt;.example</span>"), "cookies: group order is kept");
     CHECK(g.find("<m>") == std::string::npos && g.find("data-domain=\"sub.&lt;m&gt;.example\"") != std::string::npos, "cookies: grouped values escaped, own domain on the row");
-    CHECK(g.find("Flags: Secure, HttpOnly") != std::string::npos && g.find("Flags: none") != std::string::npos, "cookies: httpOnly flag read");
-    CHECK(g.find("3 sites &middot; 3 cookies") != std::string::npos, "cookies: grouped totals");
+    CHECK(g.find("<td>Secure, HttpOnly</td>") != std::string::npos && g.find("<td>None</td>") != std::string::npos, "cookies: httpOnly flag read");
+    CHECK(g.find(">3 websites</span>") != std::string::npos, "cookies: grouped totals");
     return 0;
 }
 
