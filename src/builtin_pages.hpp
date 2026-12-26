@@ -2576,6 +2576,12 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings&hellip;</a>")
         << settings_row("Delete browsing data", "Remove history, cookies and the cache for a time range", "clear browsing data history cookies cache delete erase",
                         "<a class=\"btn\" href=\"horeyeus://clear-data\">Delete browsing data&hellip;</a>")
+#if defined(__linux__)
+        << settings_row("Delete the cookies of a saved session when I close PEROW",
+                        "PEROW always forgets cookies when it closes, except on the websites under Stay signed in. Only Save all session data keeps the others too. Switched on, those are deleted as well.",
+                        "cookies delete exit close clear sign out session",
+                        settings_switch("cfg_clear_cookies_exit", cfg.clear_cookies_on_exit, "Delete the cookies of a saved session when I close PEROW"))
+#else
         << settings_row("Delete cookies when I close Prowseir", "Sites listed below keep their cookies that have an expiry date after a normal close; cookies that end when the browser closes are always removed.",
                         "cookies delete exit close clear sign out session",
                         settings_switch("cfg_clear_cookies_exit", cfg.clear_cookies_on_exit, "Delete cookies when I close Prowseir"))
@@ -2584,6 +2590,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<input id=\"cfg-cookie-keep\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" placeholder=\"example.com, mail.example.org\" value=\"" +
                             html_escape(cfg.cookie_keep_sites.empty() ? std::string() : [&] { std::string s; for (char c : UserConfig::sanitize_cookie_keep_sites(cfg.cookie_keep_sites)) { s += c; if (c == ',') s += ' '; } return s; }()) +
                             "\" aria-label=\"Sites that keep their cookies\"><button type=\"button\" class=\"btn\" onclick=\"post('cfg_cookie_keep:'+document.getElementById('cfg-cookie-keep').value.trim());flashSaved()\">Save</button>")
+#endif
         << settings_row("Recently closed tabs", "Open a tab you closed by mistake", "recently closed tabs reopen undo restore",
                         "<a class=\"btn\" href=\"horeyeus://recently-closed\">Recently closed tabs</a>")
         << "</div>";
@@ -2612,7 +2619,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                             "if(h)post('site_mode_set:'+h+'='+document.getElementById('sm-mode').value)\">Add</button>")
             << "</div>";
     }
-    out << build_saved_sites_settings_section(pm) << "</section>";
+    out << build_saved_sites_settings_section(pm, &cfg) << "</section>";
 
     // ==================== TABS AND BROWSING ====================
     out << sec_open("browsing", "Tabs and browsing")

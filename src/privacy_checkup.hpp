@@ -5,6 +5,7 @@
 // row in Settings where the user changes it.
 
 #include "config.hpp"
+#include "kept_cookies.hpp"
 #include "page_art.hpp"
 
 #include <string>
@@ -64,9 +65,13 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
         "Stops sites from opening extra windows. A site that needs one can be allowed on its own.",
         on_off(cfg.block_popups()), "Open setting", "", "#cfg-block-popups");
 #if defined(__linux__)
-    add("exit", "Delete cookies when Prowseir closes",
-        "Sites do not recognise you the next time. You have to sign in again, except on sites you keep.",
-        on_off(cfg.clear_cookies_on_exit), "Turn on", "cfg_clear_cookies_exit:1", "");
+    // Cookies are forgotten at closing anyway; only a saved session with cookies keeps them while the setting is off.
+    const bool forgets = cfg.clear_cookies_on_exit ||
+                         !kept_cookies::saved_session_has_cookies(std::filesystem::path(UserConfig::data_root_dir()) / "saved_data");
+    add("exit", "Forget cookies when PEROW closes",
+        forgets ? "Websites do not recognise you the next time, except those you chose under Stay signed in."
+                : "You saved a session with its cookies. Websites recognise you until you switch this on.",
+        on_off(forgets), "Turn on", "cfg_clear_cookies_exit:1", "");
 #endif
     {
         // The same three settings that stop web_suggest_wanted() for every tab.

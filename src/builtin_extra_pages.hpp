@@ -10,6 +10,7 @@
 #include "horeyeus_mark_data.hpp"
 #include "page_art.hpp"
 #include "extensions_manager.hpp"
+#include "kept_cookies.hpp"
 #include "navigation.hpp"
 #include "page_style.hpp"
 #include "passkeys.hpp"
@@ -980,7 +981,103 @@ inline std::string build_account_page_html(const AccountSession& acc,
 }
 
 // ==================== SAVED SITES SETTINGS SECTION ====================
-inline std::string build_saved_sites_settings_section(const PrivacyManager* pm) {
+#if defined(__linux__)
+// "Cookies and saved data": the websites PEROW stays signed in on (kept_cookies.hpp) and what this session stored.
+inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, const UserConfig* cfg = nullptr) {
+    const std::vector<std::string> list = kept_cookies::sites(cfg ? cfg->cookie_keep_sites : std::string(),
+                                                              pm ? pm->saved_sites() : std::vector<std::string>());
+    std::ostringstream out;
+    out << "<style>.keep-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s5);margin-bottom:var(--s3)}"
+           ".keep-list .row{padding:var(--s1) 0;border-bottom:0;flex-wrap:nowrap}.keep-list .row-title{overflow-wrap:anywhere}"
+           ".keep-ask{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) 0}.keep-ask[hidden]{display:none}"
+           "@media(max-width:640px){.keep-list{grid-template-columns:minmax(0,1fr)}}</style>"
+        << "<div class=\"card\" id=\"stay-signed-in\" data-keywords=\"cookies stay signed in sign login keep sites remember saved\">"
+        << "<h2 class=\"h-ico\">" << art::icon("storage") << "<span>Cookies and saved data</span></h2>"
+        << "<p class=\"muted\">When PEROW closes, it forgets all cookies and signs you out everywhere, except on the websites in this list. "
+           "Isolated and Tor tabs always forget.</p>";
+    if (cfg && cfg->tor_whole_browser)
+        out << "<p class=\"muted\">Tor is on for the whole browser. Nothing on this list is read or stored until you turn it off.</p>";
+    out << "<h3 class=\"row-title\" style=\"margin:0 0 4px\">Stay signed in</h3>";
+    if (list.empty()) {
+        out << "<p class=\"muted\" id=\"keep-none\">No website yet.</p>";
+    } else {
+        out << "<div class=\"keep-list\">";
+        for (const std::string& site : list) {
+            const std::string name = extra_html_escape(site);
+            out << "<div class=\"row\" data-keywords=\"stay signed in cookies " << name << "\"><div><span class=\"row-title\">" << name
+                << "</span></div><div class=\"row-ctl\"><button type=\"button\" class=\"btn btn-del btn-sm\" data-keep-remove=\"" << name
+                << "\" aria-label=\"Remove " << name << " from the list\">Remove</button></div></div>";
+        }
+        out << "</div>";
+    }
+    out << "<div class=\"row\" data-keywords=\"stay signed in cookies add a website\"><div><span class=\"row-title\">Add a website</span>"
+           "<span class=\"row-desc\">For example example.org. Its subdomains, such as mail.example.org, are included.</span></div><div class=\"row-ctl\">"
+           "<input id=\"cfg-cookie-keep\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" autocomplete=\"off\" placeholder=\"example.org\" "
+           "aria-label=\"Website to stay signed in on\"><button type=\"button\" class=\"btn\" id=\"keep-add\">Add</button></div></div>"
+           "<p id=\"keep-say\" role=\"alert\" style=\"margin:0 0 8px;font-size:13px;color:var(--danger)\" hidden></p>"
+           "<p class=\"muted\">Some websites sign you in through another one, for example with a Google account. Then add that one too (google.com).</p>";
+    if (list.size() >= 2) {
+        out << "<div><button type=\"button\" class=\"btn btn-del btn-sm\" id=\"keep-all\">Remove all</button>"
+               "<div class=\"keep-ask\" id=\"keep-all-ask\" role=\"group\" aria-labelledby=\"keep-all-q\" hidden><span id=\"keep-all-q\">Remove all "
+            << list.size() << " websites? You are signed out there when this window closes.</span>"
+               "<button type=\"button\" class=\"btn btn-sm btn-del\" data-keep-yes>Remove all</button>"
+               "<button type=\"button\" class=\"btn btn-sm\" data-keep-no>Cancel</button></div></div>";
+    }
+    out << "<div class=\"row\" data-keywords=\"cookies cache delete browsing data clear trackers session\"><div><span class=\"row-title\">Data from this session</span>"
+           "<span class=\"row-desc\">Save or clear what this session stored on this computer. The cache is always deleted when you close PEROW.</span></div><div class=\"row-ctl\">"
+           "<button type=\"button\" class=\"btn btn-ok\" onclick=\"post('save_all_session')\">Save all session data</button>"
+           "<button type=\"button\" class=\"btn\" onclick=\"post('remove_trackers')\">Remove trackers only</button>"
+           "<button type=\"button\" class=\"btn btn-del\" id=\"keep-cookies\">Clear all cookies</button>"
+           "<button type=\"button\" class=\"btn\" onclick=\"post('purge_cache')\">Purge cache now</button>"
+           "</div></div>"
+           "<div class=\"keep-ask\" id=\"keep-cookies-ask\" role=\"group\" aria-labelledby=\"keep-cookies-q\" hidden><span id=\"keep-cookies-q\">"
+        << (list.empty() ? std::string("Delete all cookies? You are signed out everywhere.")
+            : list.size() == 1 ? std::string("Delete all cookies? You are signed out everywhere, also on the website in the list.")
+                               : "Delete all cookies? You are signed out everywhere, also on the " + std::to_string(list.size()) + " websites in the list.")
+        << "</span><button type=\"button\" class=\"btn btn-sm btn-del\" data-keep-yes>Delete all cookies</button>"
+           "<button type=\"button\" class=\"btn btn-sm\" data-keep-no>Cancel</button></div></div>";
+    // The page is loaded again after a change (sometimes twice): where the focus belongs is kept for 5 seconds.
+    out << R"KEEP(<script>
+(function(){
+const card=document.getElementById('stay-signed-in'),field=document.getElementById('cfg-cookie-keep'),say=document.getElementById('keep-say');
+const removes=()=>Array.from(card.querySelectorAll('[data-keep-remove]'));
+function note(what,index){try{sessionStorage.setItem('hy_keep',JSON.stringify({what:what,index:index||0,t:Date.now()}));}catch(_){}}
+function complain(text){say.textContent=text;say.hidden=false;field.setAttribute('aria-invalid','true');field.focus();}
+function add(){
+ const h=field.value.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//,'').split(/[\/?#]/)[0].replace(/^.*@/,'').replace(/:\d*$/,'').replace(/\.+$/,'').replace(/^www\./,'');
+ if(h.length>253||!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)){complain('Enter a website, for example example.org.');return;}
+ const have=removes().map(b=>b.dataset.keepRemove).find(s=>h===s||h.endsWith('.'+s));
+ if(have){complain(have+' is already on the list.');return;}
+ note('add');post('site_save:'+h);}
+document.getElementById('keep-add').addEventListener('click',add);
+field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add();}});
+field.addEventListener('input',()=>{say.hidden=true;field.removeAttribute('aria-invalid');});
+removes().forEach((b,i)=>b.addEventListener('click',()=>{note('remove',i);post('site_remove:'+b.dataset.keepRemove);}));
+function question(openId,askId,hideOpener,yes){
+ const open=document.getElementById(openId),ask=document.getElementById(askId);if(!open||!ask)return;
+ const no=ask.querySelector('[data-keep-no]'),close=()=>{ask.hidden=true;open.hidden=false;};
+ const cancel=()=>{close();open.focus();};
+ open.addEventListener('click',()=>{ask.hidden=false;if(hideOpener)open.hidden=true;no.focus();});
+ no.addEventListener('click',cancel);
+ ask.querySelector('[data-keep-yes]').addEventListener('click',()=>{close();yes();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ask.hidden){e.preventDefault();cancel();}});}
+question('keep-all','keep-all-ask',true,()=>{note('all');post('site_clear_all:');});
+question('keep-cookies','keep-cookies-ask',false,()=>{note('cookies');post('clear_cookies');});
+document.addEventListener('DOMContentLoaded',()=>{
+ let o=null;try{o=JSON.parse(sessionStorage.getItem('hy_keep')||'null');}catch(_){}
+ if(!o||!(Date.now()-o.t<5000))return;
+ const sec=card.closest('.sec');if(sec&&typeof setSection==='function')setSection(sec.id.slice(4));
+ card.scrollIntoView({block:'start'});
+ let el=field;
+ if(o.what==='remove'){const r=removes();if(r.length)el=r[Math.min(o.index,r.length-1)];}
+ else if(o.what==='cookies')el=document.getElementById('keep-cookies');
+ el.focus();});
+})();
+</script>)KEEP";
+    return out.str();
+}
+#else
+inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, const UserConfig* = nullptr) {
     std::ostringstream out;
     out << "<div class=\"card\"><h2 class=\"h-ico\">" << art::icon("storage") << "<span>Cookies and saved data</span></h2>"
         << "<p class=\"muted\">The cache is always deleted when you close the browser. Keep data only for the sites where you want to stay signed in.</p>"
@@ -1011,6 +1108,7 @@ inline std::string build_saved_sites_settings_section(const PrivacyManager* pm) 
         << "</div>";
     return out.str();
 }
+#endif
 
 // ==================== READING LIST PAGE ====================
 // horeyeus://reading — pages saved with Ctrl+Shift+D (shown as the Mac keys on macOS). Unread first; the buttons talk to the browser through the

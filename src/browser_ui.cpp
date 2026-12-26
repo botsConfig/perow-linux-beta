@@ -27,6 +27,7 @@
 #include "browser_ui.hpp"
 #include "bookmarks_bulk.hpp"
 #include "gtk_bookmark_pop.hpp"
+#include "gtk_kept_cookies.hpp"
 
 #include "builtin_pages.hpp"
 #include "js_payloads.hpp"
@@ -1112,73 +1113,6 @@ std::string cookie_site_key(const char* domain) {
 bool cookie_domain_under(const std::string& key, const std::string& site) {
     return key == site || (key.size() > site.size() && key.compare(key.size() - site.size(), site.size(), site) == 0 &&
                            key[key.size() - site.size() - 1] == '.');
-}
-
-// Settings -> Privacy "Clear cookies when Prowseir closes": deletes every cookie of the shared profile except those of the
-// kept sites (UserConfig::keeps_cookies_for), waiting at most 2 seconds for the cookie manager. A saved-session copy of the
-// cookie file (Save site data) is replaced by the cleaned live file, or removed when the wait ran out.
-void clear_cookies_at_exit(WebKitCookieManager* cm, const UserConfig& cfg, const std::string& live_dir, const std::string& saved_dir) {
-    if (!cm) return;
-    struct State { UserConfig keep; WebKitCookieManager* cm = nullptr; int pending = 0; bool listed = false; size_t kept = 0; };  // [fix] item 2: kept counts the cookies that stay
-    auto st = std::make_shared<State>();
-    st->keep.cookie_keep_sites = cfg.cookie_keep_sites;
-    st->cm = cm;
-    webkit_cookie_manager_get_all_cookies(cm, nullptr, +[](GObject*, GAsyncResult* res, gpointer d) {
-        std::unique_ptr<std::shared_ptr<State>> h(static_cast<std::shared_ptr<State>*>(d));
-        State& s = **h;
-        GError* err = nullptr;
-        GList* list = webkit_cookie_manager_get_all_cookies_finish(s.cm, res, &err);
-        if (err) g_error_free(err);
-        for (GList* l = list; l; l = l->next) {
-            auto* ck = static_cast<SoupCookie*>(l->data);
-            if (!s.keep.keeps_cookies_for(cookie_site_key(soup_cookie_get_domain(ck)))) {
-                ++s.pending;
-                webkit_cookie_manager_delete_cookie(s.cm, ck, nullptr, +[](GObject*, GAsyncResult* r, gpointer d2) {
-                    std::unique_ptr<std::shared_ptr<State>> h2(static_cast<std::shared_ptr<State>*>(d2));
-                    GError* e2 = nullptr;
-                    webkit_cookie_manager_delete_cookie_finish((*h2)->cm, r, &e2);
-                    if (e2) g_error_free(e2);
-                    --(*h2)->pending;
-                }, new std::shared_ptr<State>(*h));
-            } else {
-                ++s.kept;  // [fix] item 2
-            }
-            soup_cookie_free(ck);
-        }
-        g_list_free(list);
-        s.listed = true;
-    }, new std::shared_ptr<State>(st));
-    const gint64 deadline = g_get_monotonic_time() + 2000000;
-    while (g_get_monotonic_time() < deadline && !(st->listed && st->pending == 0)) {
-        if (!g_main_context_iteration(nullptr, 0)) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    const bool complete = st->listed && st->pending == 0;
-    std::error_code ec;
-    // [fix] item 2: the browser's cookie file lives in a per-run folder that is deleted on exit, and only saved_data/webkit_data
-    // comes back at the next start. A site on the keep list is the user's own choice to keep its cookies, so the live file (which
-    // now holds only kept cookies) is stored there, creating the folder with private modes when it does not exist yet.
-    // A site's cookies without an expiry date are session cookies: WebKit never writes them to the file, so they cannot be kept.
-    const fs::path saved = fs::path(saved_dir) / "webkit_data";
-    const bool live_file = !live_dir.empty() && fs::is_regular_file(fs::path(live_dir) / "cookies.sqlite", ec);
-    const ui_fix::CookieExitPlan plan = ui_fix::cookie_exit_plan(complete, !st->keep.cookie_keep_sites.empty(), st->kept,
-                                                                 !saved_dir.empty() && fs::is_directory(saved, ec), live_file);
-    if (saved_dir.empty()) return;
-    if (plan.remove_saved) {
-        for (const char* suffix : {"", "-wal", "-shm"}) fs::remove(saved / (std::string("cookies.sqlite") + suffix), ec);
-    }
-    if (plan.create_dir) {
-        fs::create_directories(saved, ec);
-        fs::permissions(fs::path(saved_dir), fs::perms::owner_all, fs::perm_options::replace, ec);
-        fs::permissions(saved, fs::perms::owner_all, fs::perm_options::replace, ec);
-    }
-    if (plan.copy) {
-        for (const char* suffix : {"", "-wal", "-shm"}) {
-            const std::string name = std::string("cookies.sqlite") + suffix;
-            if (!fs::is_regular_file(fs::path(live_dir) / name, ec)) continue;
-            fs::copy_file(fs::path(live_dir) / name, saved / name, fs::copy_options::overwrite_existing, ec);
-            fs::permissions(saved / name, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
-        }
-    }
 }
 
 // Spell checking follows Settings -> Writing on the shared and on every private context.
@@ -2807,24 +2741,21 @@ void BrowserApp::share_current_url() {
     }, this);
 }
 
+// "Stay signed in on <site>": the menu switch and the button of the privacy panel.
 void BrowserApp::toggle_save_current_site() {
-    if (!current_tab_ || current_tab_->uri.empty()) return;
+    if (!current_tab_) return;
+    if (current_tab_->tor_enabled || config_.tor_whole_browser) { show_status_toast("Nothing is kept while Tor is on.", 5000); return; }
+    if (current_tab_->isolated) { show_status_toast("Isolated tabs always forget your sign-ins.", 5000); return; }
     const std::string host = PrivacyManager::extract_site_host(current_tab_->uri);
-    if (host.empty()) {
-        show_status_toast("Open a website (https://...) to save per-site login/storage data.");
-        return;
-    }
-    if (privacy_.is_site_saved(host)) {
-        privacy_.remove_saved_site(host);
-        if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
-        show_status_toast("REMOVED SAVED SITE DATA FOR: " + host);
-        return;
-    }
-    if (!current_tab_->web_view) {
-        privacy_.save_site_data(host, "{}");
-        show_status_toast("SAVED SITE DATA FOR: " + host);
-        return;
-    }
+    if (host.empty()) { show_status_toast("Open a website first, then choose Stay signed in.", 5000); return; }
+    const std::string site = site_modes::base_domain(host);
+    WebKitCookieManager* cm = wdm_ ? webkit_website_data_manager_get_cookie_manager(wdm_) : nullptr;
+    const bool on = !gtk_kept::is_on(config_, privacy_, site);
+    const std::string message = gtk_kept::set_site(config_, privacy_, cm, site, on);
+    if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
+    show_status_toast(message, 5000);
+    if (!on || !current_tab_->web_view || !gtk_kept::is_on(config_, privacy_, site)) return;
+    // Switched on: the page's local storage is copied too, as before.
     struct SaveSiteCtx { BrowserApp* app; std::string host; std::shared_ptr<std::atomic<bool>> alive; };
     auto* ctx = new SaveSiteCtx{this, host, app_alive_flag()};
     webkit_web_view_evaluate_javascript(
@@ -2842,9 +2773,8 @@ void BrowserApp::toggle_save_current_site() {
                 if (s) { json = s; g_free(s); }
             }
             if (!c->alive || !c->alive->load()) return;
-            c->app->privacy_.save_site_data(c->host, json);
-            if (c->app->privacy_panel_ && gtk_widget_is_visible(c->app->privacy_panel_)) c->app->render_privacy_panel();
-            c->app->show_status_toast("SAVED SITE DATA FOR " + c->host + " (auto-restores next visit; cache still auto-deletes on close)", 7000);
+            if (gtk_kept::is_on(c->app->config_, c->app->privacy_, site_modes::base_domain(c->host)))
+                c->app->privacy_.save_site_data(c->host, json);
         },
         ctx);
 }
@@ -3594,9 +3524,16 @@ void BrowserApp::rebuild_three_dots_menu() {
     }
     const bool bm_on = current_tab_ && bookmarks_.find_equivalent(current_tab_->uri) != nullptr;
     add(menu_entry(bm_on ? "Edit bookmark" : "Bookmark this page", key("bookmark"), "bookmark"), false, [this]() { toggle_bookmark_current_page(); });
-    const bool site_saved = !cur_host.empty() && privacy_.is_site_saved(cur_host);
-    add(menu_entry(cur_host.empty() ? "Save site data (open a site first)" : ("Always save data for " + cur_host), "", "lock", "s"),
-        site_saved, [this]() { toggle_save_current_site(); });
+    // "Stay signed in": the switch of the open website; otherwise the reason why there is none.
+    const bool keep_tor = config_.tor_whole_browser || (current_tab_ && current_tab_->tor_enabled);
+    const bool keep_iso = current_tab_ && current_tab_->isolated;
+    const std::string keep_site = keep_tor || keep_iso ? std::string() : site_modes::base_domain(cur_host);
+    const std::string keep_label = keep_tor ? "Stay signed in (not while Tor is on)"
+                                 : keep_iso ? "Stay signed in (not in isolated tabs)"
+                                 : keep_site.empty() ? "Stay signed in (open a website first)"
+                                                     : "Stay signed in on " + keep_site;
+    add(menu_entry(keep_label, "", "lock", "s"), !keep_site.empty() && gtk_kept::is_on(config_, privacy_, keep_site),
+        [this]() { toggle_save_current_site(); });
     const bool is_reader = current_tab_ && current_tab_->reader_mode;
     add(menu_entry("View page source", key("view_source"), "code"), false, [this]() { run_action("view_source"); });
     add(menu_entry("Page info", "", "shield"), false, [this]() { run_action("page_info"); });
@@ -3890,6 +3827,7 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab) {
     privacy_.remove_saved_domain(domain);
     WebKitWebsiteDataManager* mgr = tab->own_wdm ? tab->own_wdm : wdm_;
     if (!mgr) return;
+    if (!tab->own_wdm) gtk_kept::forget_site(config_, privacy_.saved_dir(), domain);
     struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; };
     const auto types = static_cast<WebKitWebsiteDataTypes>(0x3FFF);  // every website data type
     webkit_website_data_manager_fetch(mgr, types, nullptr, +[](GObject*, GAsyncResult* res, gpointer d) {
@@ -3994,22 +3932,15 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
     if (!host.empty()) {
         sep(menu);
         item(menu, "Delete browsing data for " + domain, [](BrowserApp* app, BrowserTab* t) { app->delete_site_data_for_tab(t); });
-        GtkWidget* save = submenu("Always save browsing data");
-        const bool host_saved = privacy_.is_site_saved(host);
-        item(save, "Only " + host, [host](BrowserApp* app, BrowserTab*) {
-            if (app->privacy_.save_site_data(host)) app->show_status_toast("Browsing data for " + host + " will be kept (this address only).", 5000);
-        });
-        item(save, domain + " and all its subdomains", [domain](BrowserApp* app, BrowserTab*) {
-                if (app->privacy_.save_site_domain(domain))
-                    app->show_status_toast("Browsing data for " + domain + " and every subdomain will be kept.", 5000);
-            });
-        if (host_saved) {
-            sep(save);
-            item(save, "Stop saving data for this site", [host, domain](BrowserApp* app, BrowserTab*) {
-                app->privacy_.remove_saved_site(host);
-                app->privacy_.remove_saved_domain(domain);
-                app->show_status_toast("Stopped saving browsing data for " + domain + ".", 5000);
-            });
+        if (!tab->isolated && !tab->tor_enabled && !config_.tor_whole_browser && !SitePrefs::host_of(tab->uri).empty()) {
+            const bool keep_on = gtk_kept::is_on(config_, privacy_, domain);
+            item(menu, keep_on ? "Forget sign-in on " + domain + " when closing" : "Stay signed in on " + domain,
+                 [domain, keep_on](BrowserApp* app, BrowserTab*) {
+                     WebKitCookieManager* cm = app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr;
+                     const std::string message = gtk_kept::set_site(app->config_, app->privacy_, cm, domain, !keep_on);
+                     if (app->privacy_panel_ && gtk_widget_is_visible(app->privacy_panel_)) app->render_privacy_panel();
+                     app->show_status_toast(message, 5000);
+                 });
         }
         if (!tab->isolated && !tab->tor_enabled && !config_.tor_whole_browser && !SitePrefs::host_of(tab->uri).empty()) {
             // Per-site user agent: stored in Site settings and used for every visit to this site.
@@ -4518,6 +4449,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     register_go_runtime_scheme(web_ctx_);
     horeyeus_signal_connect(web_ctx_, "download-started", reinterpret_cast<GCallback>(on_download_started), this);
     privacy_.attach_webkit(web_ctx_, wdm_);
+    // "Stay signed in": the kept cookies are in the shared store before the first page loads.
+    gtk_kept::load(wdm_ ? webkit_website_data_manager_get_cookie_manager(wdm_) : nullptr, config_, privacy_.saved_dir());
 
     extensions_.init(config_.extensions_dir());
 
@@ -9202,9 +9135,10 @@ void BrowserApp::render_privacy_panel() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
                        make_wrapped_lbl("PER-SITE DATA & OPT-IN PRIVACY:", "panel-title"), 0, 1, 4);
 
-    if (!cur_host.empty()) {
-        add_btn(cur_saved ? ("FORGET SAVED DATA: " + cur_host) : ("SAVE DATA FOR SITE: " + cur_host),
-                cur_saved ? "toggle-on" : "",
+    if (!cur_host.empty() && !cur_iso && !cur_tor && !config_.tor_whole_browser) {
+        const std::string keep_site = site_modes::base_domain(cur_host);
+        const bool keep_on = gtk_kept::is_on(config_, privacy_, keep_site);
+        add_btn(std::string("STAY SIGNED IN: ") + (keep_on ? "ON (" : "OFF (") + keep_site + ")", keep_on ? "toggle-on" : "",
                 [this]() { toggle_save_current_site(); });
     }
     add_btn("MANAGE SAVED SITES & PRIVACY SETTINGS", "", [this]() { open_settings("privacy"); });
@@ -9935,9 +9869,10 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     if(app->shutdown_timer_id_) {g_source_remove(app->shutdown_timer_id_);app->shutdown_timer_id_=0;}
     // [data] A59: a clean exit leaves no autosave behind unless the autosave is wanted (restore_tabs on; B92 may widen it).
     if (!ui_data::autosave_wanted(app->config_)) clear_autosaves(sessions_dir());
-    if (app->config_.clear_cookies_on_exit)
-        clear_cookies_at_exit(app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr, app->config_,
-                              app->privacy_.data_dir(), app->privacy_.saved_dir());
+    // "Stay signed in": the cookies of the listed sites are stored; all others go with the per-run folder.
+    gtk_kept::store(app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr, app->config_,
+                    app->privacy_.saved_dir(), true);
+    if (app->config_.clear_cookies_on_exit) kept_cookies::remove_saved_cookie_files(app->privacy_.saved_dir());
     app->tor_.stop_managed_tor();
     app->privacy_.shutdown_and_delete_cache();
     gtk_main_quit();
@@ -11844,6 +11779,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
         }
+        if (what.count("cookies")) gtk_kept::forget_all(app->config_, app->privacy_.saved_dir());
         if (app->wdm_) {
             const GTimeSpan span_us = static_cast<GTimeSpan>(span_s) * 1000000;
             if (what.count("cookies"))
@@ -11860,28 +11796,22 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->show_status_toast("Cleared", 4000);
     } else if (msg == "dl_open_dir:") {
         app->show_status_toast("Downloads folder: " + platform::downloads_dir().string(), 7500);
-    } else if (msg.rfind("site_save:", 0) == 0) {
-        std::string host = trim_ws(msg.substr(10));
-        if (!host.empty()) {
-            app->privacy_.save_site_data(host, "{}");
-            if (app->privacy_panel_ && gtk_widget_is_visible(app->privacy_panel_)) app->render_privacy_panel();
-            if (app->current_tab_ && app->current_tab_->uri.rfind("horeyeus://settings", 0) == 0)
-                app->load_uri_in_tab(app->current_tab_, "horeyeus://settings/?tab=privacy");
-            app->show_status_toast("SAVED SITE DATA ALLOWLIST -> " + host);
+    } else if (msg.rfind("site_save:", 0) == 0 || msg.rfind("site_remove:", 0) == 0 || msg == "site_clear_all:") {
+        // Settings -> Privacy -> "Stay signed in".
+        WebKitCookieManager* cm = app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr;
+        std::string message;
+        if (msg == "site_clear_all:") {
+            message = gtk_kept::clear_list(app->config_, app->privacy_);
+        } else {
+            const bool on = msg.rfind("site_save:", 0) == 0;
+            const std::string host = trim_ws(msg.substr(on ? 10 : 12));
+            if (host.empty()) return;
+            message = gtk_kept::set_site(app->config_, app->privacy_, cm, site_modes::base_domain(host), on);
         }
-    } else if (msg.rfind("site_remove:", 0) == 0) {
-        std::string host = trim_ws(msg.substr(12));
-        app->privacy_.remove_saved_site(host);
         if (app->privacy_panel_ && gtk_widget_is_visible(app->privacy_panel_)) app->render_privacy_panel();
         if (app->current_tab_ && app->current_tab_->uri.rfind("horeyeus://settings", 0) == 0)
             app->load_uri_in_tab(app->current_tab_, "horeyeus://settings/?tab=privacy");
-        app->show_status_toast("REMOVED SAVED SITE -> " + host);
-    } else if (msg == "site_clear_all:") {
-        size_t n = app->privacy_.clear_all_saved_sites();
-        if (app->privacy_panel_ && gtk_widget_is_visible(app->privacy_panel_)) app->render_privacy_panel();
-        if (app->current_tab_ && app->current_tab_->uri.rfind("horeyeus://settings", 0) == 0)
-            app->load_uri_in_tab(app->current_tab_, "horeyeus://settings/?tab=privacy");
-        app->show_status_toast("CLEARED " + std::to_string(n) + " SAVED SITES");
+        app->show_status_toast(message, 5000);
     } else if (trusted && msg.rfind("history-remove:", 0) == 0) {
         const std::string url = extract_json_string_field(msg.substr(15), "url");
         if (!url.empty()) { app->privacy_.remove_history_entry(url); g_history_titles.keep_only(app->privacy_.history()); }  // [fix4] 3
@@ -12233,8 +12163,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->show_status_toast(std::string("CLEAR COOKIES WHEN CLOSING -> ") + (app->config_.clear_cookies_on_exit ? "ON" : "OFF"));
     } else if (msg.rfind("cfg_cookie_keep:", 0) == 0) {
         if (msg.size() > 16 + 8192) return;
-        app->config_.cookie_keep_sites = UserConfig::sanitize_cookie_keep_sites(msg.substr(16));
-        app->config_.save();
+        gtk_kept::replace_list(app->config_, app->privacy_,
+                               app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr, msg.substr(16));
         if (app->current_tab_ && app->current_tab_->uri.rfind("horeyeus://settings", 0) == 0)
             app->load_uri_in_tab(app->current_tab_, "horeyeus://settings/?tab=privacy");  // the field shows the cleaned list
         app->show_status_toast(app->config_.cookie_keep_sites.empty() ? "KEPT COOKIE SITES -> NONE" : "KEPT COOKIE SITES SAVED");
@@ -12841,6 +12771,8 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         }
         // Two sites that share one icon address give no notify::favicon, so look again at the end.
         if (ev == WEBKIT_LOAD_FINISHED) app->update_tab_icon(tab);
+        if (ev == WEBKIT_LOAD_FINISHED && !tab->udp && !tab->isolated && !tab->tor_enabled && !tab->own_wdm && app->wdm_ && is_web_uri(tab->uri))
+            gtk_kept::page_loaded(webkit_website_data_manager_get_cookie_manager(app->wdm_), app->config_, app->privacy_.saved_dir(), tab->uri);
         // Stored per-site choices (never for isolated or Tor tabs): elements the user hid, and the reader as the site's default.
         if (!tab->udp && !tab->isolated && !tab->tor_enabled && !app->config_.tor_whole_browser && is_web_uri(tab->uri)) {
             const std::string site = SitePrefs::host_of(tab->uri);

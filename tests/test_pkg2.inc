@@ -911,7 +911,11 @@ static int run_pkg2_round2_tests() {
         CHECK(b.keeps_cookies_for("example.com") && b.keeps_cookies_for("https://x") == false && b.keeps_cookies_for("shop.example.com") && !b.keeps_cookies_for("notexample.com") && !b.keeps_cookies_for("example.org"),
               "A94: keeps_cookies_for matches the host and its subdomains only");
         const std::string html = horeyeus::build_settings_page_html(a, em, "privacy", &pm);
+#if defined(__linux__)
+        CHECK(pkg2_has(html, "data-post=\"cfg_clear_cookies_exit\" checked") && pkg2_has(html, "data-keep-remove=\"example.com\"") && pkg2_has(html, "data-keep-remove=\"example.org\""), "A94: the toggle and the keep list are in Privacy");
+#else
         CHECK(pkg2_has(html, "data-post=\"cfg_clear_cookies_exit\" checked") && pkg2_has(html, "value=\"example.com, mail.example.org\"") && pkg2_has(html, "post('cfg_cookie_keep:'"), "A94: the toggle and the keep list are in Privacy");
+#endif
         CHECK(!pkg2_has(horeyeus::build_settings_page_html(cfg, em, "privacy", &pm), "data-post=\"cfg_clear_cookies_exit\" checked"), "A94: off by default in the page");
     }
 
