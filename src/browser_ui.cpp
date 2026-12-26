@@ -59,6 +59,8 @@
 #include "port_common.hpp"
 #include "external_links.hpp"
 #include "ui_save.hpp"
+#include "copy_address.hpp"
+#include "open_file.hpp"
 #include "ui_fix.hpp"  // [fix]
 #include "ui_fix3.hpp"  // [fix3]
 #include "ui_fix4.hpp"  // [fix4]
@@ -3571,12 +3573,12 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("New Tor tab", key("new_tor_tab"), "globe"), false, [this]() { open_tab("horeyeus://home/", true, true, true); });
     add(menu_entry("Reopen closed tab", key("reopen_tab"), "rotate-cw"), false, [this]() { reopen_closed_tab(); });
     add(menu_entry("Reopen closed window", key("reopen_window"), "rotate-cw"), false, [this]() { run_action("reopen_window"); });
-    add(menu_entry("Recently closed", "", "clock"), false, [this]() { open_tab("horeyeus://recently-closed/", true); });
+    add(menu_entry("Recently closed", key("recently_closed"), "clock"), false, [this]() { open_tab("horeyeus://recently-closed/", true); });
 
     cat("Tabs");
     add(menu_entry("Tab switcher", key("tab_switcher"), "layout-grid"), false, [this]() { open_tab_switcher(); });
-    add(menu_entry("All open tabs", "", "layout-grid"), false, [this]() { show_tabs_page(this, tabs_); });
-    add(menu_entry("Duplicate tab", "", "copy"), false, [this]() { duplicate_current_tab(); });
+    add(menu_entry("All open tabs", key("tabs_page"), "layout-grid"), false, [this]() { show_tabs_page(this, tabs_); });
+    add(menu_entry("Duplicate tab", key("duplicate_tab"), "copy"), false, [this]() { duplicate_current_tab(); });
     add(menu_entry("Split screen", key("split"), "layout-grid", "s"), split_tab_ != nullptr, [this]() { toggle_split_screen(); });
     const bool is_muted = current_tab_ && current_tab_->muted;
     add(menu_entry("Mute tab", key("mute"), "", "s"), is_muted, [this]() { toggle_mute_current_tab(); });
@@ -3586,7 +3588,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     if (config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ > 0) {
         // Minimal toolbar or a narrow window: every button hidden from the bar stays one click away here.
         add(menu_entry("Forward", key("forward"), "arrow-right"), false, [this]() { on_forward_clicked(nullptr, this); });
-        add(menu_entry("Home", "", "house"), false, [this]() { navigate_active("horeyeus://home/"); });
+        add(menu_entry("Home", key("home"), "house"), false, [this]() { navigate_active("horeyeus://home/"); });
         if (config_.vim_mode_enabled) {
             const bool cmd_on = cmd_bar_ && gtk_widget_is_visible(cmd_bar_);
             add(menu_entry("Command bar", "", "terminal", "s"), cmd_on, [this]() { on_cmd_btn_clicked(nullptr, this); });
@@ -3599,8 +3601,8 @@ void BrowserApp::rebuild_three_dots_menu() {
         site_saved, [this]() { toggle_save_current_site(); });
     const bool is_reader = current_tab_ && current_tab_->reader_mode;
     add(menu_entry("View page source", key("view_source"), "code"), false, [this]() { run_action("view_source"); });
-    add(menu_entry("Page info", "", "shield"), false, [this]() { run_action("page_info"); });
-    add(menu_entry("Reader mode", "", "book-open", "s"), is_reader, [this]() { toggle_reader_mode(); });
+    add(menu_entry("Page info", key("page_info"), "shield"), false, [this]() { run_action("page_info"); });
+    add(menu_entry("Reader mode", key("reader"), "book-open", "s"), is_reader, [this]() { toggle_reader_mode(); });
     add(menu_entry("Save to reading list", key("read_later"), "list-plus"), false, [this]() { save_current_to_reading_list(); });
     add(menu_entry("Find in page", key("find"), "search"), false, [this]() { open_find_bar(); });
     add(menu_entry("Quick find", key("palette"), "search"), false, [this]() { defer_ui([this]() { toggle_palette(); }); });
@@ -3655,11 +3657,11 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Add search keyword from the focused search box", key("add_search_keyword")), false, [this]() { run_action("add_search_keyword"); });
 
     cat("Library");
-    add(menu_entry("Bookmarks", "", "bookmark"), false, [this]() { open_tab("horeyeus://bookmarks/", true); });
-    add(menu_entry("Reading list", "", "book-open"), false, [this]() { open_reading_list(); });
+    add(menu_entry("Bookmarks", key("bookmarks_page"), "bookmark"), false, [this]() { open_tab("horeyeus://bookmarks/", true); });
+    add(menu_entry("Reading list", key("reading_list"), "book-open"), false, [this]() { open_reading_list(); });
     add(menu_entry("History", key("history"), "clock"), false, [this]() { open_history_page(); });
     add(menu_entry("Downloads", key("downloads"), "download"), false, [this]() { open_downloads_page(); });
-    add(menu_entry("Notes", "", "file-text"), false, [this]() { open_tab("horeyeus://notes/", true); });
+    add(menu_entry("Notes", key("notes"), "file-text"), false, [this]() { open_tab("horeyeus://notes/", true); });
     add(menu_entry("Extensions", "", "layout-grid"), false, [this]() { open_tab("horeyeus://extensions/", true); });
     add(menu_entry("Extensions and themes market"), false, [this]() { open_tab("horeyeus://market/", true); });
     add(menu_entry("Forum"), false, [this]() { open_tab("horeyeus://forum/", true); });
@@ -3667,7 +3669,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Passkeys", "", "key"), false, [this]() { open_tab("horeyeus://passkeys/", true); });
     if (config_.password_manager_enabled)
         add(menu_entry("Passwords", "", "lock"), false, [this]() { open_tab("horeyeus://passwords/", true); });
-    add(menu_entry("Open PDF\xE2\x80\xA6", "", "file-text"), false, [this]() { open_pdf_dialog(); });
+    add(menu_entry("Open file\xE2\x80\xA6", key("open_file"), "file-text"), false, [this]() { open_file_dialog(); });
     add(menu_entry(account_.is_signed_in() ? ("Account (@" + account_.username + ")") : "Account (sign in)"), false,
         [this]() { open_settings("account"); });
 
@@ -7675,20 +7677,27 @@ void BrowserApp::fill_password(const std::string& entry_id) {
     Vault::wipe(script);
 }
 
-void BrowserApp::open_pdf_dialog() {
-    GtkFileChooserNative* dlg = gtk_file_chooser_native_new("Open PDF", reinterpret_cast<GtkWindow*>(window_),
+void BrowserApp::open_file_dialog() {
+    GtkFileChooserNative* dlg = gtk_file_chooser_native_new("Open file", reinterpret_cast<GtkWindow*>(window_),
                                                             0 /* GTK_FILE_CHOOSER_ACTION_OPEN */, "_Open", "_Cancel");
-    GtkFileFilter* filter = gtk_file_filter_new();
-    gtk_file_filter_set_name(filter, "PDF documents (*.pdf)");
-    gtk_file_filter_add_pattern(filter, "*.[pP][dD][fF]");
-    gtk_file_chooser_add_filter(reinterpret_cast<GtkFileChooser*>(dlg), filter);
+    auto offer = [dlg](const char* name, const std::vector<std::string>& endings) {
+        GtkFileFilter* filter = gtk_file_filter_new();
+        gtk_file_filter_set_name(filter, name);
+        for (const auto& e : endings) gtk_file_filter_add_pattern(filter, open_file::glob(e).c_str());
+        gtk_file_chooser_add_filter(reinterpret_cast<GtkFileChooser*>(dlg), filter);
+    };
+    offer("Files PEROW can show", open_file::patterns());  // the first filter is the one chosen at the start
+    offer("PDF documents", {"pdf"});
     std::string path;
     if (gtk_native_dialog_run(reinterpret_cast<GtkNativeDialog*>(dlg)) == -3 /* GTK_RESPONSE_ACCEPT */) {
         gchar* name = gtk_file_chooser_get_filename(reinterpret_cast<GtkFileChooser*>(dlg));
         if (name) { path = name; g_free(name); }
     }
     g_object_unref(dlg);
-    if (!path.empty()) open_tab(path_to_file_uri(path), true);
+    if (!path.empty() && open_file::showable(path)) { open_tab(path_to_file_uri(path), true); return; }
+    // A name typed into the chooser can get past its filter.
+    if (!path.empty()) show_status_toast("PEROW cannot show this kind of file.", 5000);
+    if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
 }
 
 // ---- AI companion ---------------------------------------------------------------------------------------
@@ -9732,6 +9741,34 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "zoom_out") adjust_zoom(-0.1, false);
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
     else if (id == "fullscreen") toggle_browser_fullscreen();
+    // Everyday commands (keybinds.hpp).
+    else if (id == "home") on_home_clicked(nullptr, this);
+    else if (id == "open_file") open_file_dialog();
+    else if (id == "bookmarks_page") open_tab("horeyeus://bookmarks/", true);
+    else if (id == "reader") toggle_reader_mode();
+    else if (id == "duplicate_tab") duplicate_current_tab();
+    else if (id == "close_other_tabs" || id == "close_tabs_right") {
+        // As in the tab menu: pinned tabs stay. With nothing to close the user is told why.
+        size_t cur = tabs_.size();
+        for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
+        if (cur >= tabs_.size()) return;
+        const bool right = id == "close_tabs_right";
+        const auto doomed = right ? chrome::close_right_slots(pinned_flags(), cur) : chrome::close_others_slots(pinned_flags(), cur);
+        if (!doomed.empty()) {
+            if (right) close_tabs_to_the_right(current_tab_); else close_other_tabs(current_tab_);
+        } else if (right ? cur + 1 < tabs_.size() : tabs_.size() > 1) show_status_toast("Only pinned tabs are left. They stay open.", 3000);
+        else show_status_toast(right ? "There are no tabs to the right to close." : "There are no other tabs to close.", 3000);
+    }
+    else if (id == "copy_address" || id == "copy_clean_address") {
+        const std::string url = current_tab_ ? current_tab_->uri : std::string();
+        const copy_address::Copy copy = id == "copy_address" ? copy_address::plain(url) : copy_address::clean(url);
+        copy_text_to_clipboard(copy.text);  // an empty text leaves the clipboard alone
+        show_status_toast(copy.message, 3000);
+    }
+    else if (id == "reading_list") open_reading_list();
+    else if (id == "notes") open_tab("horeyeus://notes/", true);
+    else if (id == "tabs_page") show_tabs_page(this, tabs_);
+    else if (id == "recently_closed") open_tab("horeyeus://recently-closed/", true);
     else if (id == "devtools") execute_command("devtools");
 }
 
@@ -10640,7 +10677,10 @@ const char* palette_action_icon(const std::string& id) {
         {"find", "search"}, {"find_next", "search"}, {"find_prev", "search"}, {"bookmark", "bookmark"}, {"downloads", "download"}, {"clear_data", "trash"}, {"view_source", "code"}, {"history", "clock"},
         {"mute", "volume-x"}, {"print", "printer"}, {"settings", "sliders"}, {"menu", "ellipsis-vertical"},
         {"split", "layout-grid"}, {"ai_panel", "sparkles"}, {"zoom_in", "zoom-in"}, {"zoom_out", "zoom-in"}, {"zoom_reset", "zoom-in"},
-        {"fullscreen", "layout-grid"}, {"devtools", "terminal"}};
+        {"fullscreen", "layout-grid"}, {"devtools", "terminal"}, {"home", "house"}, {"open_file", "file-text"},
+        {"duplicate_tab", "copy"}, {"close_other_tabs", "x"}, {"close_tabs_right", "x"}, {"tabs_page", "layout-grid"},
+        {"recently_closed", "clock"}, {"reader", "book-open"}, {"page_info", "shield"}, {"copy_address", "copy"},
+        {"copy_clean_address", "copy"}, {"bookmarks_page", "bookmark"}, {"reading_list", "book-open"}, {"notes", "file-text"}};
     auto it = icons.find(id);
     return it == icons.end() ? "terminal" : it->second;
 }
@@ -10802,11 +10842,8 @@ void BrowserApp::palette_refill() {
             add(std::move(r));
         };
         static const char* kFirst[] = {"new_tab", "new_iso_tab", "reopen_tab", "bookmark", "history", "downloads", "settings",
-                                       "find", "focus_url", "tab_switcher"};
+                                       "find", "focus_url", "tab_switcher", "bookmarks_page", "notes", "reader"};
         for (const char* id : kFirst) bound(id);
-        extra("Bookmarks page", "bookmark", [this]() { open_tab("horeyeus://bookmarks/", true); });
-        extra("Notes", "file-text", [this]() { open_tab("horeyeus://notes/", true); });
-        extra("Reader mode", "book-open", [this]() { toggle_reader_mode(); });
         extra("Extensions", "layout-grid", [this]() { open_tab("horeyeus://extensions/", true); });
         if (config_.password_manager_enabled) extra("Passwords", "lock", [this]() { open_tab("horeyeus://passwords/", true); });
         extra("Import data", "download", [this]() { open_tab("horeyeus://import/", true); });
@@ -10818,12 +10855,9 @@ void BrowserApp::palette_refill() {
             if (std::find(std::begin(kFirst), std::end(kFirst), id) != std::end(kFirst)) continue;
             bound(id);
         }
-        extra("All open tabs", "layout-grid", [this]() { show_tabs_page(this, tabs_); });
-        extra("Duplicate tab", "copy", [this]() { duplicate_current_tab(); });
         extra("Share page", "share", [this]() { share_current_url(); });
         extra("Prowseir AI", "sparkles", [this]() { open_ai_page(); });
         extra("Passkeys", "key", [this]() { open_tab("horeyeus://passkeys/", true); });
-        extra("Open PDF", "file-text", [this]() { open_pdf_dialog(); });
         extra("Check for updates", "rotate-cw", [this]() { check_for_updates_now(); });
     }
 

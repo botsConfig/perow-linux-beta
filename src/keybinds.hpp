@@ -56,6 +56,22 @@ inline const std::vector<Action>& actions() {
         {"find_next", "Find next", {"f3", "ctrl+g"}},
         {"find_prev", "Find previous", {"shift+f3", "ctrl+shift+g"}},
 #endif
+#if defined(__linux__)  // everyday commands, only the Linux port runs them
+        {"home", "Home page", {"alt+home"}},
+        {"open_file", "Open file", {"ctrl+o"}},
+        {"bookmarks_page", "Bookmarks page", {"ctrl+shift+o"}},
+        {"reader", "Reader mode", {"ctrl+alt+r"}},
+        {"page_info", "Page info", {}},
+        {"duplicate_tab", "Duplicate tab", {}},
+        {"close_other_tabs", "Close other tabs", {}},
+        {"close_tabs_right", "Close tabs to the right", {}},
+        {"copy_address", "Copy page address", {}},
+        {"copy_clean_address", "Copy page address without tracking tags", {}},
+        {"reading_list", "Reading list", {}},
+        {"notes", "Notes", {}},
+        {"tabs_page", "All open tabs", {}},
+        {"recently_closed", "Recently closed tabs", {}},
+#endif
         {"palette", "Quick find (tabs, actions, bookmarks, history)", {"ctrl+k", "ctrl+shift+a"}},
         {"bookmark", "Bookmark page", {"ctrl+d"}},
         {"read_later", "Save page to reading list", {"ctrl+shift+d"}},
@@ -212,11 +228,15 @@ public:
     // Only actions the user changed are stored; others use their defaults.
     std::map<std::string, std::vector<std::string>> overrides;
 
+    // A default key the user's own entries use stays with those: the action it belonged to has no key then.
     std::vector<std::string> combos(const std::string& action) const {
         auto it = overrides.find(action);
         if (it != overrides.end()) return it->second;
-        const Action* a = find_action(action);
-        return a ? a->defaults : std::vector<std::string>{};
+        std::vector<std::string> out;
+        if (const Action* a = find_action(action))
+            for (const auto& c : a->defaults)
+                if (!used_by_own_entry(c)) out.push_back(c);
+        return out;
     }
 
     // Adds a shortcut to an action; the combo is taken away from any other action first.
@@ -347,6 +367,12 @@ private:
     using Overrides = std::map<std::string, std::vector<std::string>>;
     Overrides base_;            // the overrides as this window last read or wrote them
     bool replace_all_ = false;  // reset_all() or a preset: the file's content no longer counts
+
+    bool used_by_own_entry(const std::string& combo) const {
+        for (const auto& [id, list] : overrides)
+            if (std::find(list.begin(), list.end(), combo) != list.end()) return true;
+        return false;
+    }
 
     static bool read_overrides(const std::filesystem::path& file, Keymap& out) {
         std::error_code ec;

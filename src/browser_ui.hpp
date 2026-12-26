@@ -150,7 +150,7 @@ public:
     void open_password_menu();
     void toggle_password_manager();
     static void on_passwords_btn_clicked(GtkButton* btn, gpointer data);
-    void open_pdf_dialog();
+    void open_file_dialog();
     void handle_vault_message(const std::string& msg);
     void handle_import_message(const std::string& msg);
     // AI companion (ai_service.hpp): the horeyeus://ai page talks to these through the token-checked bridge.
