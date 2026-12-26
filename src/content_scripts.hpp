@@ -770,7 +770,7 @@ inline std::string reader_js_part3(const std::string& back_label, const reader_l
     'right:0!important;bottom:0!important;z-index:2147483647!important;direction:'+(rtl?'rtl':'ltr')+'!important;');
   host.setAttribute('lang',html.getAttribute('lang')||'');
   var root=host.attachShadow({mode:'closed'});
-  var SANS=)JS") + js_literal(reader_look::kSans) + R"JS(;
+  var SANS=)JS" + js_literal(reader_look::kSans) + R"JS(;
   var st=D.createElement('style');
   st.textContent=
     )JS" + js_literal(reader_look::reader_rules()) + R"JS(+
