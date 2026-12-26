@@ -358,7 +358,7 @@ inline std::string title_on_page(const std::string& page, const std::string& mar
 }  // namespace detail
 
 // The settings of `cfg` (with its config.ini values `now`) that differ from `fresh` (with `def`). `page` is the Settings
-// page built so far; two titles are taken from it.
+// page built so far: two titles are taken from it, and whether it has a password manager.
 inline std::vector<Changed> changed_from(const UserConfig& cfg, const Values& now, const UserConfig& fresh, const Values& def,
                                          const std::string& page = std::string()) {
     std::vector<Changed> out;
@@ -370,11 +370,15 @@ inline std::vector<Changed> changed_from(const UserConfig& cfg, const Values& no
 #endif
         const auto mine = detail::value_of(k, cfg, now), theirs = detail::value_of(k, fresh, def);
         if (!mine || !theirs || *mine == *theirs) continue;
+        // Without a password vault the page has no password manager, and so neither has this list.
+        if (k.key == "password_manager_enabled" && !page.empty() && page.find("id=\"builtin-passwords\"") == std::string::npos) continue;
         Changed c;
         c.key = k.key;
         c.title = k.title;
         c.section = k.section;
         c.control = k.control;
+        // With the password manager off the address switch is greyed out and has nothing to jump to.
+        if (k.key == "autofill_enabled" && !cfg.password_manager_enabled) c.control.clear();
         c.is_list = k.kind == Kind::Sites || k.kind == Kind::Pages || k.kind == Kind::Keywords;
         c.now = detail::in_words(k, cfg, *mine);
         if (!c.is_list) c.was_default = detail::in_words(k, fresh, *theirs);

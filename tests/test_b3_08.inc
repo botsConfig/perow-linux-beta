@@ -280,6 +280,18 @@ static int run_b3_08_tests() {
         CHECK(cs::card_in_place(c, "H", "") == "</div>" + alone.substr(0, alone.size() - 6), "b3-08: the form the builder writes");
     }
 
+    // The password manager: listed only where the page has one.
+    {
+        UserConfig c;
+        c.password_manager_enabled = false;
+        const std::string without = horeyeus::build_settings_page_html(c, exts, "advanced");
+        CHECK(!has(without, "data-chg=\"password_manager_enabled\"") && has(settings_page(c), "data-chg=\"password_manager_enabled\""),
+              "b3-08: no password manager row without a vault");
+        c.autofill_enabled = true;
+        for (const auto& row : cs::changed(c))
+            if (row.key == "autofill_enabled") CHECK(row.control.empty(), "b3-08: no Show for a greyed out switch");
+    }
+
     // A setting without a line: a plain row without value and buttons. Book-keeping stays out.
     {
         cs::Values now = def, was = def;
