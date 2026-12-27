@@ -140,9 +140,8 @@ function ckRows(s){return Array.from(s.querySelectorAll('[data-cookie]'));}
 function ckCount(n,word){return n+' '+word+(n===1?'':'s');}
 function ckName(s){return s.querySelector('.row-title').textContent;}
 function ckHost(d){d=d.toLowerCase().replace(/^\.+/,'');return d.length>4&&d.indexOf('www.')===0?d.slice(4):d;}
-// The rows the browser deletes with one cookie: the same name on the same host; without a name, all of that host.
-function ckSame(x,name,host){const h=ckHost(x.dataset.domain);if(!name)return h===host||h.endsWith('.'+host);
-return x.dataset.name===name&&h===host;}
+// The rows the browser deletes with one cookie: the same name on the same host. An empty name is a name like any other.
+function ckSame(x,name,host){return x.dataset.name===name&&ckHost(x.dataset.domain)===host;}
 function ckSay(text){const m=ckEl('ck-msg');m.hidden=!text;m.textContent=text;}
 function ckAskOff(){ckEl('ck-ask').classList.remove('show');ckEl('ck-all').hidden=false;}
 function ckRefresh(){const all=ckSites(),typed=ckEl('ck-q').value.trim(),q=typed.toLowerCase();let shown=0;
@@ -186,7 +185,7 @@ const rows=ckRows(s),at=rows.indexOf(r),name=r.dataset.name,host=ckHost(r.datase
 const gone=rows.filter(function(x){return x===r||ckSame(x,name,host);});
 gone.forEach(function(x){s.querySelector('tr[data-i="'+x.dataset.i+'"]').remove();x.remove();});
 const left=ckRows(s),counted=/^Deleted \d+ cookies?/;
-const text=name?'Deleted the cookie '+name+' of '+site+'.':s.dataset.done.replace(counted,'Deleted '+ckCount(gone.length,'cookie'));
+const text='Deleted the cookie '+(name||'without a name')+' of '+site+'.';
 if(!left.length)s.remove();else{s.dataset.done=s.dataset.done.replace(counted,'Deleted '+ckCount(left.length,'cookie'));
 s.dataset.q=[site].concat(left.map(function(x){return x.dataset.name;})).join(' ');}
 ckRefresh();

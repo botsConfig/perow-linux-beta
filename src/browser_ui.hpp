@@ -132,7 +132,7 @@ public:
     void open_downloads_page();
     void open_history_page();
     void open_account_page();
-    void share_current_url();
+    void share_current_url(BrowserTab* tab = nullptr);  // nullptr = the current tab
     void toggle_save_current_site();
     void toggle_mute_current_tab();
     void toggle_mute_tab(BrowserTab* tab);
@@ -500,7 +500,8 @@ private:
     // Tab right-click menu.
     void show_tab_menu(BrowserTab* tab, GdkEvent* event);
     void rename_tab(BrowserTab* tab);
-    void delete_site_data_for_tab(BrowserTab* tab);
+    // shared_too: for a tab with its own store (isolated, Tor) the normal store is cleaned as well.
+    void delete_site_data_for_tab(BrowserTab* tab, bool shared_too = false);
     bool tab_alive(BrowserTab* tab) const;
     void attach_mouse_gestures(BrowserTab* tab);                    // [fix] item 1: host-side right-button drag gestures
     void run_mouse_gesture(BrowserTab* tab, const std::string& name);  // [fix] item 1: back|forward|reload|close

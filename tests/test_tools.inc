@@ -2,6 +2,7 @@
 // Include the headers under test here, the same way test_suite.cpp does.
 #include "../src/tools_pages.hpp"
 #include "../src/ui_sugg.hpp"
+#include "../src/ui_data.hpp"
 
 static size_t tools_count(const std::string& hay, const std::string& needle) {
     size_t n = 0;
@@ -559,6 +560,26 @@ static int tools_test_privacy_report() {
     CHECK(html.find("17 cookies from 4 sites") != std::string::npos, "privacy report: cookie summary");
     CHECK(html.find("href=\"perow://site-settings\"") != std::string::npos && html.find("href=\"perow://cookies\"") != std::string::npos &&
           html.find("href=\"perow://clear-data\"") != std::string::npos, "privacy report: links");
+
+    const std::vector<std::pair<std::string, int>> top = {{"track.example", 3}};
+    const std::string full = ui_data::privacy_report_json(top, 1, 2, 3);
+    const std::string cookies = ui_data::privacy_report_json(top, 1, 2, 3, true);
+    CHECK(full == ui_data::privacy_report_json(top, 1, 2, 3, false) && full.find("cookies_only") == std::string::npos &&
+          cookies.find(",\"cookies_only\":true}") != std::string::npos, "privacy report: cookies_only only when set");
+    const std::string blocked_page = privacy_report_html(full);
+    CHECK(blocked_page.find("<h2>Trackers blocked this session</h2>") != std::string::npos &&
+          blocked_page.find("<span class=\"muted\">blocked</span></p>") != std::string::npos &&
+          blocked_page.find("<th>Domain</th><th>Blocked</th>") != std::string::npos &&
+          blocked_page.find("were not blocked") == std::string::npos, "privacy report: the words with a filter list");
+    const std::string cookie_page = privacy_report_html(cookies);
+    CHECK(cookie_page.find("<h2>Trackers kept from storing cookies this session</h2>") != std::string::npos &&
+          cookie_page.find("<span class=\"muted\">kept from storing cookies</span></p>") != std::string::npos &&
+          cookie_page.find("<th>Domain</th><th>Times seen</th>") != std::string::npos &&
+          cookie_page.find("<p>Their requests were not blocked. A filter list in Settings, Privacy and security, blocks those too.</p>") !=
+              std::string::npos, "privacy report: the words for cookie blocking only");
+    const std::string cookie_empty = privacy_report_html(ui_data::privacy_report_json({}, 0, 0, 0, true));
+    CHECK(cookie_empty.find("Nothing has been kept from storing cookies yet this session.") != std::string::npos &&
+          cookie_empty.find("were not blocked") == std::string::npos, "privacy report: empty with cookie blocking only");
     return 0;
 }
 

@@ -760,7 +760,8 @@ inline std::string cookies_html(const std::string& rows_json, const UserConfig* 
 // ==================== A61: PRIVACY REPORT ====================
 // json: {"blocked_total":N,"top_blocked":[["domain",count],...],"cookie_sites":N,"cookies_total":N}. A top_blocked entry may
 // also be {"domain":..,"count":..}. Plain numbers and a two-column table, no charts. Links: perow://site-settings,
-// perow://cookies and perow://clear-data (nothing is posted).
+// perow://cookies and perow://clear-data (nothing is posted). "cookies_only":true (only Linux sets it) words the page for
+// trackers whose cookies were blocked while their requests went through.
 inline std::string privacy_report_html(const std::string& json, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     passkeys::Json root;
@@ -789,14 +790,19 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
     const long long blocked = num("blocked_total");
     const long long cookie_sites = num("cookie_sites");
     const long long cookies_total = num("cookies_total");
+    const bool cookies_only = ok && root.get_bool("cookies_only");
+    const char* const done = cookies_only ? "kept from storing cookies" : "blocked";
     std::ostringstream body;
-    body << "<section class=\"card\"><h2>Trackers blocked this session</h2>";
+    body << "<section class=\"card\"><h2>Trackers " << done << " this session</h2>";
     if (blocked == 0 && top.empty()) {
-        body << "<div class=\"empty\"><p class=\"empty-title\">Nothing has been blocked yet this session.</p></div>";
+        body << "<div class=\"empty\"><p class=\"empty-title\">Nothing has been " << done << " yet this session.</p></div>";
     } else {
-        body << "<p><strong style=\"font-size:24px\">" << blocked << "</strong> <span class=\"muted\">blocked</span></p>";
+        body << "<p><strong style=\"font-size:24px\">" << blocked << "</strong> <span class=\"muted\">" << done << "</span></p>";
+        if (cookies_only)
+            body << "<p>Their requests were not blocked. A filter list in Settings, Privacy and security, blocks those too.</p>";
         if (!top.empty()) {
-            body << "<div class=\"tablewrap\"><table class=\"sitegrid\"><thead><tr><th>Domain</th><th>Blocked</th></tr></thead><tbody>";
+            body << "<div class=\"tablewrap\"><table class=\"sitegrid\"><thead><tr><th>Domain</th><th>"
+                 << (cookies_only ? "Times seen" : "Blocked") << "</th></tr></thead><tbody>";
             for (const auto& t : top) body << "<tr><td style=\"word-break:break-all\">" << d::esc(t.first) << "</td><td>" << t.second << "</td></tr>";
             body << "</tbody></table></div>";
         }

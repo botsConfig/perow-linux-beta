@@ -223,6 +223,28 @@ inline LoadErrorInfo classify_load_error(const std::string& reason) {
     return e;
 }
 
+// The system writes the error message in its own language. When the words above do not tell the cause, the GError's
+// domain and code do: the English words go in front, the system's message follows in brackets.
+inline std::string load_error_reason(const std::string& domain, int code, const std::string& message) {
+    if (classify_load_error(message).cause != "other") return message;
+    std::string d = domain;
+    for (auto& ch : d) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const char* english = nullptr;
+    if (d == "g-io-error-quark") {
+        if (code == 24) english = "Connection timed out";
+        else if (code == 28) english = "Host name not found: unknown host";
+        else if (code == 37) english = "Host unreachable";
+        else if (code == 38) english = "Network is unreachable";
+        else if (code == 39) english = "Connection refused";
+    } else if (d == "g-resolver-error-quark") {
+        if (code == 0) english = "Unknown host";
+        else if (code == 1) english = "Temporary failure in name resolution";
+    } else if (d == "g-tls-error-quark") {
+        english = "TLS certificate error";
+    }
+    return english ? std::string(english) + " (" + message + ")" : message;
+}
+
 // The layout rules shared by the load error page and the HTTP fallback page (the same classes, nothing new).
 inline std::string load_error_page_css() {
     return ".err{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:32px 16px;text-align:center}"

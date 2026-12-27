@@ -1026,9 +1026,9 @@ std::string web_pages_only_js(const std::string& script) {
 }
 
 // Collects the string members of a JSON object text ("" for anything else: not an object, other value types, too deep).
-bool json_string_members(const std::string& payload, std::map<std::string, std::string>& out) {
+bool json_string_members(const std::string& payload, std::map<std::string, std::string>& out, size_t max_bytes = 4096) {
     passkeys::Json j;
-    if (payload.size() > 4096 || !passkeys::json_parse(payload, j, 4) || !j.is_object()) return false;
+    if (payload.size() > max_bytes || !passkeys::json_parse(payload, j, 4) || !j.is_object()) return false;
     for (const auto& m : j.members) {
         if (!m.second.is_string()) return false;
         out[m.first] = m.second.string;
@@ -2706,18 +2706,23 @@ void BrowserApp::copy_text_to_clipboard(const std::string& text) {
     if (prim) gtk_clipboard_set_text(prim, text.c_str(), static_cast<gint>(text.size()));
 }
 
-void BrowserApp::share_current_url() {
-    if (!current_tab_ || current_tab_->uri.empty()) {
+void BrowserApp::share_current_url(BrowserTab* tab) {
+    const BrowserTab* shared = tab ? tab : current_tab_;
+    if (!shared || shared->uri.empty()) {
         show_status_toast("No active link to copy.");
         return;
     }
     // [keys] A95: a small menu (Copy link, Copy as Markdown link, QR code) instead of copying at once. It opens on the
     // next idle turn so the popover or context menu that started it is gone first.
+    struct ShareFor { BrowserApp* app; BrowserTab* tab; };  // tab nullptr = whichever tab is current
     g_idle_add(+[](gpointer d) -> gboolean {
+        std::unique_ptr<ShareFor> from(static_cast<ShareFor*>(d));
         if (!app_alive_flag() || !app_alive_flag()->load()) return 0;
-        auto* app = static_cast<BrowserApp*>(d);
-        if (!app->current_tab_ || app->current_tab_->uri.empty()) return 0;
-        struct ShareAct { BrowserApp* app; int kind; };
+        BrowserApp* app = from->app;
+        if (from->tab && !app->tab_alive(from->tab)) return 0;
+        const BrowserTab* shown = from->tab ? from->tab : app->current_tab_;
+        if (!shown || shown->uri.empty()) return 0;
+        struct ShareAct { BrowserApp* app; int kind; BrowserTab* tab; };
         GtkWidget* menu = gtk_menu_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
         const char* labels[3] = {"Copy link", "Copy as Markdown link", "QR code"};
@@ -2726,7 +2731,8 @@ void BrowserApp::share_current_url() {
             g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer p) {
                 auto* a = static_cast<ShareAct*>(p);
                 BrowserApp* app = a->app;
-                BrowserTab* tab = app->current_tab_;
+                if (a->tab && !app->tab_alive(a->tab)) return;
+                BrowserTab* tab = a->tab ? a->tab : app->current_tab_;
                 if (!tab || tab->uri.empty()) return;
                 if (a->kind == 0) {
                     app->copy_text_to_clipboard(tab->uri);
@@ -2745,7 +2751,7 @@ void BrowserApp::share_current_url() {
                         }
                     app->open_tab("perow://qr/", true, tab->isolated, tab->tor_enabled);
                 }
-            }), new ShareAct{app, k}, +[](gpointer p, void*) { delete static_cast<ShareAct*>(p); }, 0);
+            }), new ShareAct{app, k, from->tab}, +[](gpointer p, void*) { delete static_cast<ShareAct*>(p); }, 0);
             gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(menu), mi);
         }
         gtk_widget_show_all(menu);
@@ -2754,7 +2760,7 @@ void BrowserApp::share_current_url() {
         // Pop it up under the address bar instead (south-west of the widget, menu hangs from its north-west corner).
         gtk_menu_popup_at_widget(reinterpret_cast<GtkMenu*>(menu), app->url_entry_, 7, 1, nullptr);
         return 0;
-    }, this);
+    }, new ShareFor{this, tab});
 }
 
 // "Stay signed in on <site>": the menu switch and the button of the privacy panel.
@@ -3832,7 +3838,7 @@ void BrowserApp::rename_tab(BrowserTab* tab) {
     gtk_editable_select_region(reinterpret_cast<GtkEditable*>(entry), 0, -1);
 }
 
-void BrowserApp::delete_site_data_for_tab(BrowserTab* tab) {
+void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
     if (!tab_alive(tab)) return;
     const std::string host = PrivacyManager::extract_site_host(tab->uri);
     if (host.empty()) { show_status_toast("Open a website first: this tab has no site data."); return; }
@@ -3841,10 +3847,12 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab) {
     privacy_.remove_saved_domain(domain);
     WebKitWebsiteDataManager* mgr = tab->own_wdm ? tab->own_wdm : wdm_;
     if (!mgr) return;
-    if (!tab->own_wdm) gtk_kept::forget_site(config_, privacy_.saved_dir(), domain);
-    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; };
+    const bool both = shared_too && tab->own_wdm && wdm_;
+    if (!tab->own_wdm || both) gtk_kept::forget_site(config_, privacy_.saved_dir(), domain);
+    // report: the pass that tells the user and reloads the tab. There is one per call.
+    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report; };
     const auto types = static_cast<WebKitWebsiteDataTypes>(0x3FFF);  // every website data type
-    webkit_website_data_manager_fetch(mgr, types, nullptr, +[](GObject*, GAsyncResult* res, gpointer d) {
+    const GAsyncReadyCallback remove_matches = +[](GObject*, GAsyncResult* res, gpointer d) {
         std::unique_ptr<Del> del(static_cast<Del*>(d));
         if (!app_alive_flag() || !app_alive_flag()->load()) return;
         GError* err = nullptr;
@@ -3861,14 +3869,20 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab) {
         }
         const auto types2 = static_cast<WebKitWebsiteDataTypes>(0x3FFF);
         if (match) webkit_website_data_manager_remove(del->mgr, types2, match, nullptr, nullptr, nullptr);
-        del->app->show_status_toast("Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
-        if (del->app->tab_alive(del->tab) && del->tab->web_view) {
-            del->app->go_step_view_ = del->tab->web_view;
-            webkit_web_view_reload(del->tab->web_view);
+        if (del->report) {
+            del->app->show_status_toast("Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
+            if (del->app->tab_alive(del->tab) && del->tab->web_view) {
+                del->app->go_step_view_ = del->tab->web_view;
+                webkit_web_view_reload(del->tab->web_view);
+            }
         }
         if (match) g_list_free(match);
         g_list_free_full(all, reinterpret_cast<void (*)(gpointer)>(webkit_website_data_unref));
-    }, new Del{this, tab, mgr, domain, host});
+    };
+    // The tab's own store is asked first, while the tab is certainly there; the message then comes from the normal store.
+    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false});
+    WebKitWebsiteDataManager* last = both ? wdm_ : mgr;
+    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true});
 }
 
 // [data] A49: "Forget this site" = history of the host and its subdomains, cookies and other site data (the existing
@@ -4109,7 +4123,7 @@ void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
             if (t->uri.rfind("perow://settings", 0) == 0 || t->uri.rfind("perow://extensions", 0) == 0)
                 ps->app->load_uri_in_tab(t.get(), "perow://extensions/");
         }
-        ps->app->show_status_toast("INSTALLED LIVE: " + saved.name + " [GLOBAL — auto-imports next session]", 8000);
+        ps->app->show_status_toast("Installed " + saved.name + " for all websites.", 8000);
         gtk_widget_destroy(ps->dlg);
     }), st);
 
@@ -4127,7 +4141,7 @@ void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
             if (t->uri.rfind("perow://settings", 0) == 0 || t->uri.rfind("perow://extensions", 0) == 0)
                 ps->app->load_uri_in_tab(t.get(), "perow://extensions/");
         }
-        ps->app->show_status_toast("INSTALLED LIVE: " + saved.name + " [SITE: " + saved.site_pattern + "]", 8000);
+        ps->app->show_status_toast("Installed " + saved.name + " for " + saved.site_pattern + ".", 8000);
         gtk_widget_destroy(ps->dlg);
     }), st);
 
@@ -11563,7 +11577,11 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (msg == "devtools" || msg == "cfg_devtools") {
         app->execute_command("devtools");
     } else if (msg == "share_url") {
-        app->share_current_url();
+        // From a page of PEROW (Settings) the page meant is the website shown last, not that page itself.
+        if (source_uri.rfind("perow://", 0) != 0) { app->share_current_url(); return; }
+        BrowserTab* web = app->last_web_tab_;
+        if (web && app->tab_alive(web) && web->web_view && is_web_uri(web->uri)) app->share_current_url(web);
+        else app->show_status_toast("Open a website first, then share it.");
     } else if (trusted && !page_messages::data_command(msg).empty()) {  // "Delete browsing data" buttons
         app->execute_command(page_messages::data_command(msg));
     } else if (msg == "check_updates") {
@@ -11792,13 +11810,16 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (trusted && msg.rfind("cookie-delete:", 0) == 0 && source_uri.rfind("perow://cookies", 0) == 0) {
         // Cookie manager: the site and name only select among the cookies the manager itself lists.
         std::map<std::string, std::string> f;
-        if (msg.size() > 1024 || !json_string_members(msg.substr(14), f) || !f.count("domain")) return;
+        // A cookie name can be long. No "name" member means the whole site; an empty name is a cookie without a name.
+        constexpr size_t kMax = 16 * 1024;
+        if (msg.size() > kMax || !json_string_members(msg.substr(14), f, kMax) || !f.count("domain")) return;
         const std::string site = cookie_site_key(f["domain"].c_str());
-        const std::string name = f.count("name") ? f["name"] : std::string();
+        const bool one = f.count("name") != 0;
+        const std::string name = one ? f["name"] : std::string();
         if (site.empty() || site.size() > 253) return;
         WebKitCookieManager* cm = app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr;
         if (!cm) return;
-        struct Ctx { BrowserApp* app; WebKitCookieManager* cm; std::string site, name; std::shared_ptr<std::atomic<bool>> alive; };
+        struct Ctx { BrowserApp* app; WebKitCookieManager* cm; std::string site, name; bool one; std::shared_ptr<std::atomic<bool>> alive; };
         webkit_cookie_manager_get_all_cookies(cm, nullptr, +[](GObject*, GAsyncResult* res, gpointer d) {
             std::unique_ptr<Ctx> c(static_cast<Ctx*>(d));
             GError* err = nullptr;
@@ -11806,7 +11827,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (err) g_error_free(err);
             // One cookie: prefer the one on exactly that domain, else any on the site. A whole site: every cookie under it.
             bool exact = false;
-            if (!c->name.empty())
+            if (c->one)
                 for (GList* l = list; l; l = l->next) {
                     auto* ck = static_cast<SoupCookie*>(l->data);
                     if (cookie_site_key(soup_cookie_get_domain(ck)) == c->site && c->name == (soup_cookie_get_name(ck) ? soup_cookie_get_name(ck) : "")) exact = true;
@@ -11815,7 +11836,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             for (GList* l = list; l; l = l->next) {
                 auto* ck = static_cast<SoupCookie*>(l->data);
                 const std::string key = cookie_site_key(soup_cookie_get_domain(ck));
-                const bool hit = c->name.empty() ? cookie_domain_under(key, c->site)
+                const bool hit = !c->one ? cookie_domain_under(key, c->site)
                                                  : (exact ? key == c->site : cookie_domain_under(key, c->site)) &&
                                                        c->name == (soup_cookie_get_name(ck) ? soup_cookie_get_name(ck) : "");
                 if (hit && c->alive && c->alive->load()) {
@@ -11831,17 +11852,24 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             for (const auto& t : c->app->tabs_) if (t->web_view && t->uri.rfind("perow://cookies", 0) == 0) c->app->load_uri_in_tab(t.get(), "perow://cookies/");
             c->app->show_status_toast(removed ? "Deleted " + std::to_string(removed) + (removed == 1 ? " cookie" : " cookies") + " of " + c->site
                                               : std::string("No matching cookie found."), 3500);
-        }, new Ctx{app, cm, site, name, app_alive_flag()});
+        }, new Ctx{app, cm, site, name, one, app_alive_flag()});
     } else if (trusted && msg.rfind("clear-site-data:", 0) == 0 && source_uri.rfind("perow://page-info", 0) == 0) {
         // Page info button: only the site this page was opened for, and only a tab that still shows it.
         std::map<std::string, std::string> f;
         if (!json_string_members(msg.substr(16), f) || !f.count("host")) return;
         const std::string host = SitePrefs::host_of(g_page_info_target);
         if (host.empty() || f["host"] != host) return;
+        // A tab that uses the normal store comes first; an isolated or Tor tab only when no other shows the site.
         BrowserTab* hit = nullptr;
-        for (const auto& t : app->tabs_) if (t->web_view && !t->udp && SitePrefs::host_of(t->uri) == host) { hit = t.get(); break; }
+        BrowserTab* apart = nullptr;
+        for (const auto& t : app->tabs_) {
+            if (!t->web_view || t->udp || SitePrefs::host_of(t->uri) != host) continue;
+            if (!t->own_wdm && !t->isolated && !t->tor_enabled) { hit = t.get(); break; }
+            if (!apart) apart = t.get();
+        }
+        if (!hit) hit = apart;
         if (!hit) { app->show_status_toast("Open " + host + " in a tab first, then delete its data.", 5000); return; }
-        app->delete_site_data_for_tab(hit);
+        app->delete_site_data_for_tab(hit, true);
     } else if (trusted && msg.rfind("clear-data:", 0) == 0 && source_uri.rfind("perow://clear-data", 0) == 0) {
         // Delete browsing data page: the payload is checked against the page's own item and range names first.
         const std::string payload = msg.substr(11);
@@ -12524,7 +12552,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (app->current_tab_ && (app->current_tab_->uri.rfind("perow://settings", 0) == 0 ||
                                       app->current_tab_->uri.rfind("perow://extensions", 0) == 0))
                 app->load_uri_in_tab(app->current_tab_, "perow://extensions/");
-            app->show_status_toast("EXTENSION UPDATED LIVE: " + saved.name);
+            app->show_status_toast("Saved " + saved.name + ".");
         }
     } else if (trusted && msg.rfind("reskins_install:", 0) == 0) {
         // ==================== RESKINS ====================
@@ -12619,13 +12647,15 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         }
     } else if (msg.rfind("ext_delete:", 0) == 0) {
         std::string id = msg.substr(11);
+        const HoreyeusExtension* old = app->extensions_.find(id);
+        const std::string name = old && !old->name.empty() ? old->name : id;  // taken before it is gone
         if (app->extensions_.remove(id)) {
             app->rebuild_user_scripts();
             app->remove_extension_live_from_all_tabs(id);
             if (app->current_tab_ && (app->current_tab_->uri.rfind("perow://settings", 0) == 0 ||
                                       app->current_tab_->uri.rfind("perow://extensions", 0) == 0))
                 app->load_uri_in_tab(app->current_tab_, "perow://extensions/");
-            app->show_status_toast("REMOVED EXTENSION LIVE: " + id);
+            app->show_status_toast("Removed " + name + ".");
         }
     } else if (msg == "priv_isolate_toggle") {
         // ==================== PRIVACY BUTTONS, BOOKMARKS AND TRACKER REPORTS ====================
@@ -12790,6 +12820,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
     }
     // The page the view committed to: its own site settings, and nothing may still wait for an answer of the old page.
     if (ev == WEBKIT_LOAD_COMMITTED) {
+        tab->reader_mode = false;  // a new document never has the simple reader
         perm_drop_view(view);
         if (cur_uri && !tab->udp)
             apply_site_view_settings(view, cur_uri, tab->isolated, tab->tor_enabled || app->config_.tor_whole_browser,
@@ -13140,9 +13171,10 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     }
     // [sugg] B86: when the failed address is what the user just typed, the page offers to search for that text instead.
     const std::string typed_for_err = sugg_typed_for_error(uri, g_sugg.last_url, g_sugg.last_raw, static_cast<long long>(std::time(nullptr)), g_sugg.last_at);
+    const std::string reason = load_error_reason(error ? g_quark_to_string(error->domain) : "", error ? error->code : 0, msg);
     const std::string html = typed_for_err.empty()
-        ? build_load_error_page_html(app->config_, uri, msg)
-        : build_load_error_page_html(app->config_, uri, msg, typed_for_err, settings_engine_name(app->config_),
+        ? build_load_error_page_html(app->config_, uri, reason)
+        : build_load_error_page_html(app->config_, uri, reason, typed_for_err, settings_engine_name(app->config_),
                                      app->config_.search_url_for(url_encode(typed_for_err)));
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));  // 2 once the error page commits
     webkit_web_view_load_html(view, html.c_str(), uri.c_str());
@@ -13252,7 +13284,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         for (const auto& b : all_blocked) blocked_total += static_cast<size_t>(b.second);
         std::vector<std::pair<std::string, int>> top(all_blocked.begin(), all_blocked.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(all_blocked.size(), 10)));
         WebKitCookieManager* cm = app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr;
-        if (!cm) { send_html(privacy_report_html(ui_data::privacy_report_json(top, 0, 0, blocked_total), &app->config_)); return; }
+        if (!cm) { send_html(privacy_report_html(ui_data::privacy_report_json(top, 0, 0, blocked_total, !g_filter), &app->config_)); return; }
         struct Ctx { WebKitURISchemeRequest* req; BrowserApp* app; WebKitCookieManager* cm; std::vector<std::pair<std::string, int>> top; size_t blocked_total; std::shared_ptr<std::atomic<bool>> alive; };
         g_object_ref(request);
         webkit_cookie_manager_get_all_cookies(cm, nullptr, +[](GObject*, GAsyncResult* res, gpointer d) {
@@ -13272,7 +13304,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             if (c->alive && c->alive->load()) {
                 const int sites = static_cast<int>(group_cookies_by_site(rows).size());
                 finish_scheme_with_string(c->req,
-                    finish_builtin_page(privacy_report_html(ui_data::privacy_report_json(c->top, sites, static_cast<int>(rows.size()), c->blocked_total), &c->app->config_),
+                    finish_builtin_page(privacy_report_html(ui_data::privacy_report_json(c->top, sites, static_cast<int>(rows.size()), c->blocked_total, !g_filter), &c->app->config_),
                                         c->app->config_, false) + page_actions::route_script(c->app->config_.bridge_token),
                     "text/html; charset=utf-8");
             }
