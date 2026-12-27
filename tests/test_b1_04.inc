@@ -100,6 +100,24 @@ static int run_b1_04_tests() {
             CHECK(got.size() <= 3, std::string("b1-04: at most three offers for ") + u);
         }
 
+        // other names of a page: offered when this build has the page, never otherwise
+        const struct { const char* name; const char* host; } other[] = {
+            {"reading-list", "reading"},  {"readinglist", "reading"},  {"read-later", "reading"},
+            {"preferences", "settings"},  {"options", "settings"},     {"addons", "extensions"},
+            {"add-ons", "extensions"},    {"plugins", "extensions"},   {"bookmark", "bookmarks"},
+            {"favorites", "bookmarks"},   {"closed-tabs", "recently-closed"},
+        };
+        for (const auto& c : other) {
+            bool there = false;
+            for (const auto& p : hy::internal_pages()) there = there || std::string(p.host) == c.host;
+            const std::string url = std::string("perow://") + c.name + "/";
+            const auto got = hy::suggest_internal(url);
+            CHECK(there ? !got.empty() && std::string(got[0]->host) == c.host : got.empty(),
+                  "b1-04: other name " + url + " gives " + c.host + ", got " + names(url));
+        }
+        CHECK(names("PEROW://Preferences?x=1") == "settings ", "b1-04: other name, upper case and query");
+        CHECK(names("perow://wallet-list/").empty(), "b1-04: an unknown name still offers nothing");
+
         const std::string page = page_for("perow://histroy/", missing);
         CHECK(has(page, "There is no such page") && offer(page) == "<p id=\"err-guess\" style=\"font-size:var(--t-lead)\">Did you mean <a href=\"perow://history/\">History</a>?</p>",
               "b1-04: missing page offer: " + offer(page));

@@ -1214,6 +1214,21 @@ static int run_pkg2_round2_tests() {
         fs::remove_all(root, ec);
     }
 
+    // ==================== Settings head: Extensions has its own, and a wider "Close button on tabs" list ====================
+    {
+        const std::string ext = horeyeus::build_settings_page_html(cfg, em, "extensions", &pm);
+        const std::string gen = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
+        CHECK(pkg2_has(ext, "<title>Extensions // PEROW</title>") && pkg2_has(ext, "<p id=\"head-line\">Add-ons that change how PEROW works.</p>"),
+              "head: the Extensions section has its own title and line");
+        CHECK(pkg2_has(gen, "<title>Settings // PEROW</title>") && pkg2_has(gen, "<p id=\"head-line\">Make PEROW feel right for you.</p>"),
+              "head: General keeps the old title and line");
+        CHECK(pkg2_has(gen, "function setHead(id)") && pkg2_has(gen, " setHead(id);") && pkg2_has(gen, "setHead(CUR_SEC);return;}") && pkg2_has(gen, " setHead('');"),
+              "head: the script follows section changes and the search");
+        CHECK(pkg2_has(gen, "<select style=\"width:240px;max-width:100%\" class=\"ctl-mid\" data-post=\"cfg_tab_close\""),
+              "head: the Close button on tabs list has the width of Links open");
+        CHECK(pkg2_has(gen, "<select class=\"ctl-mid\" data-post=\"cfg_tab_min\""), "head: the list beside it is unchanged");
+    }
+
     // ==================== Clean5: the bookmark Keyword texts are translated ====================
     {
         const std::vector<horeyeus::BookmarkPageRow> rows = {{"https://wiki.example/?q=%s", "Wiki", "", "2026-12-01", "wiki"}};
