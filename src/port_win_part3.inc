@@ -459,23 +459,31 @@
     // ----- cookie manager, site data, browsing data -----
     void p3_cookie_delete(WinTab* tab, const std::string& payload) {
         // The site and name only select among the cookies the manager itself lists.
+        // Parsed here: json_string_members stops at 4096 bytes, and an escaped cookie name can be longer.
+        passkeys::Json j;
+        if (payload.size() > 16 * 1024 || !passkeys::json_parse(payload, j, 4) || !j.is_object() || !tab->webview) return;
         std::map<std::string, std::string> f;
-        if (payload.size() > 1024 || !p3win::json_string_members(payload, f) || !f.count("domain") || !tab->webview) return;
+        for (const auto& m : j.members) {
+            if (!m.second.is_string()) return;
+            f[m.first] = m.second.string;
+        }
+        if (!f.count("domain")) return;
         const std::string site = cookie_site_key(f["domain"].c_str());
-        const std::string name = f.count("name") ? f["name"] : std::string();
+        const bool one = f.count("name") != 0;  // a name member, also an empty one: only cookies of exactly that name go
+        const std::string name = one ? f["name"] : std::string();
         if (site.empty() || site.size() > 253) return;
         std::shared_ptr<bool> ia = alive;
-        p3_list_cookies(tab->webview.Get(), L"", [this, site, name, ia](ComPtr<ICoreWebView2CookieManager> jar, std::vector<P3Cookie>& cookies) {
+        p3_list_cookies(tab->webview.Get(), L"", [this, site, one, name, ia](ComPtr<ICoreWebView2CookieManager> jar, std::vector<P3Cookie>& cookies) {
             if (!*ia || !jar) return;
             // One cookie: prefer the one on exactly that domain, else any on the site. A whole site: every cookie under it.
             bool exact = false;
-            if (!name.empty())
+            if (one)
                 for (const auto& c : cookies) if (cookie_site_key(c.row.domain.c_str()) == site && c.row.name == name) exact = true;
             int removed = 0;
             for (const auto& c : cookies) {
                 const std::string key = cookie_site_key(c.row.domain.c_str());
-                const bool hit = name.empty() ? cookie_domain_under(key, site)
-                                              : (exact ? key == site : cookie_domain_under(key, site)) && name == c.row.name;
+                const bool hit = !one ? cookie_domain_under(key, site)
+                                      : (exact ? key == site : cookie_domain_under(key, site)) && name == c.row.name;
                 if (hit && c.ref) { jar->DeleteCookie(c.ref.Get()); ++removed; }
             }
             update_badges();
@@ -511,7 +519,11 @@
         const std::string host = SitePrefs::host_of(g_page_info_target);
         if (host.empty() || f["host"] != host) return;
         WinTab* hit = nullptr;
-        for (const auto& t : tabs) if (t->webview && !t->goudp_view && SitePrefs::host_of(t->url) == host) { hit = t.get(); break; }
+        for (const auto& t : tabs) {  // a private tab has its own cookies: taken only when no other tab shows the host
+            if (!t->webview || t->goudp_view || SitePrefs::host_of(t->url) != host) continue;
+            if (!p3_private(t.get())) { hit = t.get(); break; }
+            if (!hit) hit = t.get();
+        }
         if (!hit) { set_toast("Open " + host + " in a tab first, then delete its data."); return; }
         p3_delete_site_data(hit);
     }
