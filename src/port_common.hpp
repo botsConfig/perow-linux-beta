@@ -13,6 +13,7 @@
 #include "keybinds.hpp"
 #include "page_actions.hpp"
 #include "platform.hpp"
+#include "reader_look.hpp"
 #include "search_presets.hpp"
 #include "session_edit.hpp"
 #include "site_modes.hpp"
@@ -259,6 +260,17 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         try { cfg.page_text_size = std::clamp(std::stoi(msg.substr(14)), 80, 150); } catch (...) { return r; }
         cfg.save();
         r.pages_changed = true;
+    } else if (is("cfg_reader:")) {
+        // The look of Reader mode. The Settings page shows it in its sample, so no page is loaded again.
+        const std::string choice = msg.substr(11);
+        reader_look::Look look = reader_look::from_config(cfg);
+        if (!reader_look::parse_choice(choice, look)) return r;
+        cfg.reader_size = look.size;
+        cfg.reader_width = look.width;
+        cfg.reader_font = look.font;
+        cfg.reader_colors = look.colors;
+        cfg.chosen("reader_" + choice.substr(0, choice.find('=')));  // so save() writes it
+        cfg.save();
     } else if (is("cfg_motion:")) {
         cfg.page_animations = msg.substr(11) == "1";
         cfg.save();
@@ -426,13 +438,33 @@ inline ExtAction find_ext_action(const std::string& payload, const std::vector<H
     return out;
 }
 
-inline std::string reader_mode_script(const ThemePalette& pal, bool on) {
+// The simple reader, for pages without an article. The default look gives the plain style below; other choices from
+// Settings add rules that reach the page's own text elements.
+inline std::string reader_mode_script(const ThemePalette& pal, bool on, const reader_look::Look& chosen = {}) {
     if (!on) return "(function(){try{var st=document.getElementById('__horeyeus_reader_css');if(st)st.remove();}catch(_){}})();";
-    const std::string css =
-        "html,body{background:" + pal.bg + " !important;color:" + pal.fg + " !important;}"
-        "body{max-width:74ch !important;margin:32px auto !important;padding:0 24px !important;font-family:Georgia,'Times New Roman',serif !important;font-size:19px !important;line-height:1.72 !important;}"
+    const reader_look::Look look = reader_look::normalized(chosen);
+    const bool own_paper = look.colors != "auto";  // "Like the system" keeps the palette of the browser
+    const reader_look::Paper& paper = reader_look::paper(look.colors);
+    const std::string bg = own_paper ? std::string(paper.paper) : pal.bg;
+    const std::string fg = own_paper ? std::string(paper.text) : pal.fg;
+    const std::string link = own_paper ? std::string(paper.link) : pal.accent;
+    const std::string family = look.font == "serif" ? "Georgia,'Times New Roman',serif" : reader_look::font_stack(look.font);
+    const std::string width = std::to_string(reader_look::kPageWidths[look.width]) + "ch";
+    const std::string size = std::to_string(reader_look::kSizes[look.size]) + "px";
+    std::string css =
+        "html,body{background:" + bg + " !important;color:" + fg + " !important;}"
+        "body{max-width:" + width + " !important;margin:32px auto !important;padding:0 24px !important;font-family:" + family + " !important;font-size:" + size + " !important;line-height:1.72 !important;}"
         "nav,aside,footer,header,[role='banner'],[role='navigation'],.sidebar,.ads,[id*='cookie']{display:none !important;}"
-        "a{color:" + pal.accent + " !important;} img,video{max-width:100% !important;height:auto !important;}";
+        "a{color:" + link + " !important;} img,video{max-width:100% !important;height:auto !important;}";
+    const std::string text_blocks = "body p,body li,body dd,body td,body blockquote{";
+    if (look.font != "serif") css += text_blocks + "font-family:" + family + " !important;}";
+    if (look.size != reader_look::Look().size) css += text_blocks + "font-size:" + size + " !important;}";
+    if (own_paper) {
+        // The page's own colours would not be readable on another paper.
+        css += std::string(":root{color-scheme:") + (look.colors == "dark" ? "dark" : "light") + " !important;}"
+               "body *{color:" + fg + " !important;background:transparent !important;}"
+               "body a,body a *{color:" + link + " !important;}";
+    }
     return "(function(){try{var id='__horeyeus_reader_css';var st=document.getElementById(id)||document.createElement('style');st.id=id;st.textContent=" +
            ExtensionsManager::js_string_literal(css) + ";(document.head||document.documentElement).appendChild(st);}catch(_){}})();";
 }

@@ -118,6 +118,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "cfg_history_keep:",
         "cookie-delete:",  // the handler loads the page again itself; the page keeps search, place and its line
         "reading_",  // a reload after a click on a title would stop the page from opening
+        "cfg_reader:",  // the sample follows each choice; a reload would move the page
         "kb_record:"};  // the row says "press the keys now"; a reload would take that away
     return k;
 }

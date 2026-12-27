@@ -58,6 +58,7 @@
 #include "favicon_cache.hpp"
 #include "favicon_fetch.hpp"
 #include "port_common.hpp"
+#include "reader_look.hpp"
 #include "external_links.hpp"
 #include "ui_save.hpp"
 #include "copy_address.hpp"
@@ -2950,30 +2951,34 @@ void BrowserApp::close_tabs_to_the_right(BrowserTab* from) {
 void BrowserApp::toggle_reader_mode() {
     if (!current_tab_ || !current_tab_->web_view) return;
     if (current_tab_->uri.rfind("horeyeus://", 0) == 0) {
-        show_status_toast("Reader Mode applies to web articles (http/https).", 3500);
+        show_status_toast("Reader mode works on websites, not on the pages of PEROW.", 6000);
         return;
     }
     if (current_tab_->udp) return;
+    const reader_look::Look look = reader_look::from_config(config_);
     if (!current_tab_->reader_mode) {
         // The article reader first; when the page has no article it falls back to the plain CSS reader below.
         BrowserTab* tab = current_tab_;
         const bool allow_fallback = !g_reader_auto;
         g_reader_auto = false;
-        eval_js_bool(tab->web_view, reader_extract_js(), [this, tab, allow_fallback](WebKitWebView* v, bool opened) {
+        // The command also closes an open article reader; the choice stored for a site (no fallback) only opens it.
+        const std::string extract_js = reader_extract_js("Back to page", look, allow_fallback);
+        eval_js_text(tab->web_view, extract_js, [this, tab, allow_fallback, look](WebKitWebView* v, bool, std::string answer) {
             if (!tab_alive(tab) || tab->web_view != v) return;
-            if (opened) { show_status_toast("READER MODE ON (press Esc or the button to close)", 3500); return; }
+            if (answer == "closed") { show_status_toast("Reader mode closed", 2500); return; }
+            if (answer == "true") { show_status_toast("Reader mode. Esc closes it. Set text and colours in Settings > Tabs and browsing.", 6000); return; }
             if (!allow_fallback) return;
             tab->reader_mode = true;
-            const std::string css_js = port::reader_mode_script(config_.palette(), true);
+            const std::string css_js = port::reader_mode_script(config_.palette(), true, look);
             webkit_web_view_evaluate_javascript(v, css_js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-            show_status_toast("READER MODE ON (click again to restore full layout)", 3500);
+            show_status_toast("Reader mode. Choose it again to close it. Set text and colours in Settings > Tabs and browsing.", 6000);
         });
         return;
     }
     current_tab_->reader_mode = false;
     const std::string js = port::reader_mode_script(config_.palette(), false);
     webkit_web_view_evaluate_javascript(current_tab_->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-    show_status_toast(current_tab_->reader_mode ? "READER MODE ON (click again to restore full layout)" : "READER MODE OFF", 3500);
+    show_status_toast("Reader mode closed", 2500);
 }
 
 void BrowserApp::print_current_page() {

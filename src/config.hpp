@@ -5,6 +5,7 @@
 #include "beta_layouts.hpp"
 #include "history_keep.hpp"
 #include "permission_defaults.hpp"
+#include "reader_look.hpp"
 #include "release_info.hpp"
 
 #include <algorithm>
@@ -273,6 +274,9 @@ struct UserConfig {
     std::string bookmarks_bar_mode = "never";   // always | new_tab_only | never. Source of truth with bookmarks_bar_enabled (see bookmarks_bar_mode_effective)
     int min_font_size = 0;            // smallest text size on websites in px: 0 = off, otherwise 9..24 (Settings -> Appearance -> Text and motion)
     bool smooth_scrolling = true;     // animated scrolling in web pages (Settings -> Tabs and browsing -> Media); applies webkit enable-smooth-scrolling
+    int reader_size = 2, reader_width = 2;    // Reader mode: steps 0..4 (reader_look.hpp), Settings -> Tabs and browsing
+    std::string reader_font = "serif";        // serif | sans | mono
+    std::string reader_colors = "auto";       // auto | light | sepia | dark
     bool autofill_enabled = false;    // offer "Fill address" on forms (Settings -> Writing); off by default
     std::string autofill_profile;     // the saved address as one JSON object (the passwords page, Addresses); "" = none
     bool adblock_enabled = false;     // block ads and trackers with the filter list below (never downloads a list itself)
@@ -1324,6 +1328,14 @@ struct UserConfig {
                 autofill_profile = valid_autofill_profile(text) ? text : "";
             } else if (k == "smooth_scrolling") {
                 smooth_scrolling = !(v == "0" || v == "false" || v == "off");
+            } else if (k == "reader_size") {
+                reader_size = reader_look::step_from_text(v);
+            } else if (k == "reader_width") {
+                reader_width = reader_look::step_from_text(v);
+            } else if (k == "reader_font") {
+                reader_font = reader_look::valid_font(v) ? v : "serif";
+            } else if (k == "reader_colors") {
+                reader_colors = reader_look::valid_colors(v) ? v : "auto";
             } else if (k == "min_font_size") {
                 try { min_font_size = clamp_min_font_size(std::stoll(v)); } catch (...) { min_font_size = 0; }
             } else if (k == "bookmarks_bar_mode") {
@@ -1448,6 +1460,10 @@ private:
             << "autofill_enabled=" << (autofill_enabled ? "1" : "0") << "\n"
             << "autofill_profile=" << escape_config_line(autofill_profile) << "\n"
             << "smooth_scrolling=" << (smooth_scrolling ? "1" : "0") << "\n"
+            << "reader_size=" << std::to_string(reader_size) << "\n"
+            << "reader_width=" << std::to_string(reader_width) << "\n"
+            << "reader_font=" << reader_font << "\n"
+            << "reader_colors=" << reader_colors << "\n"
             << "min_font_size=" << min_font_size << "\n"
             << "bookmarks_bar_mode=" << bookmarks_bar_mode_effective() << "\n"
             << "unload_idle_tabs_minutes=" << unload_idle_tabs_minutes << "\n"
