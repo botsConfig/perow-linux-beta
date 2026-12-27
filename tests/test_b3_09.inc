@@ -117,7 +117,7 @@ static int run_b3_09_tests() {
             const std::string p = page_for(u, "Network is unreachable");
             CHECK(!has(p, "<script>") && !has(p, "id=\"err-wait\"") && !has(p, "id=\"err-offline\""), std::string("b3-09: nothing by itself for ") + u);
         }
-        const std::string missing = page_for("https://a.example/m", "no such prowseir page");
+        const std::string missing = page_for("https://a.example/m", "no such perow page");
         CHECK(!has(missing, "<script>") && !has(missing, "id=\"err-wait\""), "b3-09: a missing page never tries");
     }
     return 0;
