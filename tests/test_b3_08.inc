@@ -79,6 +79,16 @@ static int run_b3_08_tests() {
         CHECK(!cs::not_listed().count(k.key), "b3-08: a key is not both listed and left out: " + k.key);
         CHECK(!k.title.empty() && !k.section.empty() && !k.control.empty(), "b3-08: title, section and control: " + k.key);
     }
+    // A row that Windows and macOS show posts a message that they handle. So a message of Linux alone keeps its row there.
+    for (const auto& k : cs::all_known()) {
+        if (k.message.empty()) continue;
+        const size_t colon = k.message.find(':');
+        const auto* message = horeyeus::page_messages::find(colon == std::string::npos ? k.message : k.message.substr(0, colon + 1));
+        CHECK(message != nullptr, "b3-08: the message of a row is in page_messages.hpp: " + k.key);
+        if (!message) continue;
+        CHECK(k.linux_only || message->ports == horeyeus::page_messages::kAll,
+              "b3-08: listed on every system, so every port handles its message: " + k.key);
+    }
     {
         UserConfig all;
         all.has_custom_theme = true;
@@ -257,11 +267,9 @@ static int run_b3_08_tests() {
         const std::string later = "<div class=\"row\"><div><span class=\"row-title\">Delete the cookies of a saved session when I close PEROW</span>"
                                   "<span class=\"row-desc\">x</span></div><input data-post=\"cfg_clear_cookies_exit\"></div>";
         const auto list = cs::changed(c, later);
-        if (on_linux) {
-            CHECK(list.size() == 1 && list[0].title == "Delete the cookies of a saved session when I close PEROW",
-                  "b3-08: the title of the page is used");
-            CHECK(has(page, "aria-label=\"Back to default: " + title + "\""), "b3-08: the same title in the card of the page");
-        }
+        CHECK(list.size() == 1 && list[0].title == "Delete the cookies of a saved session when I close PEROW",
+              "b3-08: the title of the page is used");
+        CHECK(has(page, "aria-label=\"Back to default: " + title + "\""), "b3-08: the same title in the card of the page");
     }
 
     // The card in Settings.
