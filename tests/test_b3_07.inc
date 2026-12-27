@@ -55,7 +55,7 @@ static int b3_07_test_table() {
         {"History", {"id=\"hk-keep\""}},
         {"What sites may ask for", {"id=\"site-asks\""}},
         {"Block ads and trackers with a filter list", {">Block ads and trackers with a filter list<"}},
-        {"Privacy and security", {"cfg_cookie_keep"}},
+        {"Privacy and security", {"id=\"cfg-cookie-keep\""}},
 #endif
     };
 
@@ -77,9 +77,8 @@ static int b3_07_test_table() {
 
         std::istringstream ids(action);
         for (std::string id; ids >> id;) {
-            // "reader" is added to keybinds.hpp by item 04 of this release; without it the row shows its menu words.
 #if defined(__linux__)
-            if (id != "reader") CHECK(horeyeus::keybinds::find_action(id) != nullptr, "b3-07: the action exists: " + id);
+            CHECK(horeyeus::keybinds::find_action(id) != nullptr, "b3-07: the action exists: " + id);
 #endif
         }
 
@@ -106,8 +105,9 @@ static int b3_07_test_table() {
         for (const auto& mark : promised.at(name)) CHECK(b3_07_has(body, mark), "b3-07: the setting is there: " + name + " / " + mark);
         if (hash == std::string::npos) continue;
         const std::string anchor = href.substr(hash + 1);
-        // The card "stay-signed-in" comes with item 01; without it the link opens the section at its top.
-        if (anchor == "stay-signed-in") continue;
+#if !defined(__linux__)
+        if (anchor == "stay-signed-in") continue;  // only the Linux page has this card; elsewhere the section opens at its top
+#endif
         CHECK(b3_07_has(body, "id=\"" + anchor + "\""), "b3-07: the anchor is in that section: " + href);
     }
 

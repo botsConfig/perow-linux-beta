@@ -131,7 +131,7 @@ inline const std::vector<Known>& all_known() {
         add("tor_socks_port", "Tor SOCKS5 port", kPrivacy, "cfg_tor_port:", "#cfg-tor-port", Kind::Text);
         add("permission_defaults", "What sites may ask for", kPrivacy, "cfg_perm_default:", "#site-asks select", Kind::Refused, "", kLinuxOnly);
         // The title of this one is taken from the page being built (see changed_from).
-        row("clear_cookies_on_exit", "Delete cookies when I close PEROW", kPrivacy, "cfg_clear_cookies_exit", Kind::Switch, "", kLinuxOnly);
+        row("clear_cookies_on_exit", "Delete the cookies of a saved session when I close PEROW", kPrivacy, "cfg_clear_cookies_exit", Kind::Switch, "", kLinuxOnly);
         add("cookie_keep_sites", "Stay signed in", kPrivacy, "", "#cfg-cookie-keep", Kind::Sites, "", kLinuxOnly);
 
         const char* kTabs = "Tabs and browsing";
