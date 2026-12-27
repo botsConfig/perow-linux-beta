@@ -101,17 +101,17 @@ inline PageKind kind_of(const std::string& url, bool failed, const Certificate& 
     if (failed) return PageKind::Failed;
     if (detail::starts(url, "https://")) return certificate.problems ? PageKind::HttpsProblem : PageKind::Https;
     if (detail::starts(url, "http://")) return PageKind::Http;
-    if (detail::starts(url, "horeyeus://")) return PageKind::BuiltIn;
+    if (detail::starts(url, "perow://")) return PageKind::BuiltIn;
     if (detail::starts(url, "file://")) return PageKind::File;
     return PageKind::Other;
 }
 
 inline bool is_website(PageKind k) { return k == PageKind::Https || k == PageKind::HttpsProblem || k == PageKind::Http; }
 
-// "horeyeus://market/x?y" -> "market"; "" for any other address.
+// "perow://market/x?y" -> "market"; "" for any other address.
 inline std::string builtin_name(const std::string& url) {
-    if (!detail::starts(url, "horeyeus://")) return std::string();
-    const size_t start = std::string("horeyeus://").size();
+    if (!detail::starts(url, "perow://")) return std::string();
+    const size_t start = std::string("perow://").size();
     const size_t end = url.find_first_of("/?#", start);
     return url.substr(start, end == std::string::npos ? std::string::npos : end - start);
 }

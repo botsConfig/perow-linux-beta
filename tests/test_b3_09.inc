@@ -25,7 +25,7 @@ static int run_b3_09_tests() {
             {"Connection refused", "refused"},
             {"Operation timed out", "timeout"},
             {"TLS error: certificate has expired", "certificate"},
-            {"not known: there is no such Prowseir page", "missing-page"},
+            {"not known: there is no such PEROW page", "missing-page"},
             {"Something strange happened", "other"}};
         for (const auto& c : cases)
             CHECK(hy::classify_load_error(c.reason).cause == c.cause, "b3-09: cause of '" + c.reason + "' is " + c.cause);
@@ -58,7 +58,7 @@ static int run_b3_09_tests() {
         CHECK(rp::probe_url("https://me:pw@w@a.example/x") == "https://a.example/favicon.ico", "b3-09: no user name or password");
         CHECK(rp::probe_url("https://a.example\\@b.example/") == "https://a.example/favicon.ico", "b3-09: a backslash ends the host");
         CHECK(rp::probe_url("http://[::1]:80/x") == "http://[::1]:80/favicon.ico", "b3-09: IPv6");
-        for (const char* u : {"", "http://", "https:///x", "http://:80/", "file:///etc/hosts", "horeyeus://home/", "javascript:alert(1)",
+        for (const char* u : {"", "http://", "https:///x", "http://:80/", "file:///etc/hosts", "perow://home/", "javascript:alert(1)",
                               "data:text/html,x", "ftp://a.example/", "view-source:https://a.example/"}) {
             CHECK(rp::probe_url(u).empty(), std::string("b3-09: no try for '") + u + "'");
             CHECK(!rp::may_retry("refused", u) && !rp::may_retry("offline", u), std::string("b3-09: never by itself for '") + u + "'");
@@ -113,7 +113,7 @@ static int run_b3_09_tests() {
         const std::string off = page_for("https://a.example/", lookup_down);
         CHECK(has(off, "data-cause=\"offline\"") && has(off, ",timed=true,") && !has(off, "id=\"err-offline\""),
               "b3-09: the offline page needs no second offline block");
-        for (const char* u : {"file:///nowhere", "horeyeus://notes/", "javascript:alert(1)", "data:text/html,x"}) {
+        for (const char* u : {"file:///nowhere", "perow://notes/", "javascript:alert(1)", "data:text/html,x"}) {
             const std::string p = page_for(u, "Network is unreachable");
             CHECK(!has(p, "<script>") && !has(p, "id=\"err-wait\"") && !has(p, "id=\"err-offline\""), std::string("b3-09: nothing by itself for ") + u);
         }

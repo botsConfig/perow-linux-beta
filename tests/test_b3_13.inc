@@ -120,9 +120,9 @@ static int run_b3_13_tests() {
         for (const char* n : {"reading_open:", "reading_toggle:", "reading_remove:", "reading-open-offline:"})
             CHECK(horeyeus::page_messages::find(n) != nullptr, std::string("b3-13: listed message ") + n);
 #if defined(__linux__)
-        CHECK(rp::leave_url("ab12\"'<") == "horeyeus://act/?t=ab12&back=horeyeus%3A%2F%2Freading%2F", "b3-13: where a removal goes while leaving");
+        CHECK(rp::leave_url("ab12\"'<") == "perow://act/?t=ab12&back=perow%3A%2F%2Freading%2F", "b3-13: where a removal goes while leaving");
         const auto act = horeyeus::page_actions::parse_act(rp::leave_url("b313token") + "&m=reading_remove%3Ahttps%3A%2F%2Fmsg.example%2F&n=1", "b313token");
-        CHECK(act.ok && act.back == "horeyeus://reading/" && act.messages.size() == 1 && act.messages[0] == "reading_remove:https://msg.example/",
+        CHECK(act.ok && act.back == "perow://reading/" && act.messages.size() == 1 && act.messages[0] == "reading_remove:https://msg.example/",
               "b3-13: the browser reads it as a message of the reading list");
 #endif
         CHECK(rp::leave_url("").empty(), "b3-13: no token, no address");

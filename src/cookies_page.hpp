@@ -1,4 +1,4 @@
-// The page "Cookies" (horeyeus://cookies/): which websites remember the user, in plain words. Pure C++, header-only.
+// The page "Cookies" (perow://cookies/): which websites remember the user, in plain words. Pure C++, header-only.
 // Included by tools_pages.hpp at the place of cookies_html, after tools_pages_detail::page, which page_html uses: include
 // that header, not this one.
 //
@@ -269,15 +269,15 @@ inline std::string page_html(const std::string& rows_json, const UserConfig* cfg
             "<button type=\"button\" class=\"btn\" id=\"ck-no\" onclick=\"ckAsk(false)\">Cancel</button></div></div>"
          << "<div class=\"empty\" id=\"ck-empty\"" << (none ? "" : " hidden") << "><p class=\"empty-title\">No cookies right now</p>"
             "<p class=\"muted\">Websites you visit put them here. Cookies are forgotten when you close the browser, unless you "
-            "choose otherwise under <a id=\"ck-privacy\" href=\"horeyeus://settings/?tab=privacy#stay-signed-in\">"
+            "choose otherwise under <a id=\"ck-privacy\" href=\"perow://settings/?tab=privacy#stay-signed-in\">"
             "Privacy and security</a>.</p></div></section>"
          << slash_focus_script("ck-q");
     return tools_pages_detail::page(
         "Cookies",
         "With cookies a website remembers you, for example that you are signed in. Cookies of isolated and Tor tabs are not "
         "listed here.",
-        "<a class=\"btn\" href=\"horeyeus://site-settings/\">Settings for single websites</a>"
-        "<a class=\"btn\" href=\"horeyeus://clear-data/\">Delete browsing data</a>",
+        "<a class=\"btn\" href=\"perow://site-settings/\">Settings for single websites</a>"
+        "<a class=\"btn\" href=\"perow://clear-data/\">Delete browsing data</a>",
         body.str(), script(), "Cookies", cfg);
 }
 

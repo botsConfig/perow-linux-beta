@@ -90,8 +90,8 @@ static int b3_07_test_table() {
         }
 
         if (href.empty()) continue;
-        CHECK(href.rfind("horeyeus://", 0) == 0, "b3-07: only built-in pages: " + href);
-        const std::string host = href.substr(11, href.find('/', 11) - 11);
+        CHECK(href.rfind("perow://", 0) == 0, "b3-07: only built-in pages: " + href);
+        const std::string host = href.substr(8, href.find('/', 8) - 8);
         CHECK(hosts.count(host) == 1, "b3-07: the page is in internal_pages: " + href);
         if (host != "settings") continue;
         const size_t q = href.find("?tab=");
@@ -148,18 +148,18 @@ static int b3_07_test_keys() {
 
 static int b3_07_test_page() {
     namespace hp = horeyeus::help_page;
-    CHECK(hp::is_request("horeyeus://help/") && hp::is_request("horeyeus://help") && hp::is_request("horeyeus://help/?q=1") &&
-              hp::is_request("horeyeus://help?q=1") && hp::is_request("HOREYEUS://HELP/") && !hp::is_request("horeyeus://helpx/") &&
-              !hp::is_request("https://help/") && !hp::is_request("horeyeus://hel/") && !hp::is_request(""),
+    CHECK(hp::is_request("perow://help/") && hp::is_request("perow://help") && hp::is_request("perow://help/?q=1") &&
+              hp::is_request("perow://help?q=1") && hp::is_request("PEROW://HELP/") && !hp::is_request("perow://helpx/") &&
+              !hp::is_request("https://help/") && !hp::is_request("perow://hel/") && !hp::is_request(""),
           "b3-07: is_request");
 
     horeyeus::UserConfig cfg;
     const auto served = [&cfg](const std::string& url) {
-        return horeyeus::build_load_error_page_html(cfg, url, "not known: there is no such Prowseir page");
+        return horeyeus::build_load_error_page_html(cfg, url, "not known: there is no such PEROW page");
     };
-    const std::string page = served("horeyeus://help/");
+    const std::string page = served("perow://help/");
     CHECK(page == hp::page_html(cfg), "b3-07: the error builder serves the page");
-    const std::string marked = served("horeyeus://help/?q=<b>zzmarkup</b>");
+    const std::string marked = served("perow://help/?q=<b>zzmarkup</b>");
     CHECK(marked == page && !b3_07_has(marked, "zzmarkup") && b3_07_has(marked, ".textContent='Nothing found for"),
           "b3-07: the query is never written into the page");
 
@@ -186,7 +186,7 @@ static int b3_07_test_page() {
 #if defined(__linux__)
     bool listed = false;
     for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "help";
-    CHECK(listed, "b3-07: listed on horeyeus://pages/");
+    CHECK(listed, "b3-07: listed on perow://pages/");
 #endif
     return 0;
 }
@@ -195,14 +195,14 @@ static int b3_07_test_ways_in() {
     horeyeus::UserConfig cfg;
     horeyeus::ExtensionsManager exts;
     const std::string settings = horeyeus::build_settings_page_html(cfg, exts);
-    const size_t link = settings.find("<a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://help/\">Where is it?</a>");
+    const size_t link = settings.find("<a class=\"btn btn-ghost btn-sm\" href=\"perow://help/\">Where is it?</a>");
     const size_t docs = settings.find("#docs\">Docs</a>");
     CHECK(link != std::string::npos && docs != std::string::npos && link < docs, "b3-07: the link in Settings, before Docs");
 
     const std::string setup = horeyeus::build_onboarding_page_html(cfg);
     const size_t done = setup.find("<section class=\"step\" data-step=\"done\"");
     const size_t button = setup.find("data-default-browser>", done);
-    const size_t hint = setup.find("Coming from Chrome or Firefox? <a href=\"horeyeus://help/\" target=\"_blank\" rel=\"noopener\">", done);
+    const size_t hint = setup.find("Coming from Chrome or Firefox? <a href=\"perow://help/\" target=\"_blank\" rel=\"noopener\">", done);
     CHECK(done != std::string::npos && button != std::string::npos && hint != std::string::npos && button < hint &&
               hint < setup.find("</section>", done),
           "b3-07: the sentence in the last step of the set-up");

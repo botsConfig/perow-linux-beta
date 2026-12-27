@@ -70,12 +70,12 @@ static int run_b3_03_tests() {
         CHECK(pf::kind_of("https://example.org/", false, cert) == pf::PageKind::Https &&
                   pf::kind_of("https://example.org/", false, broken) == pf::PageKind::HttpsProblem &&
                   pf::kind_of("http://example.org/", false, {}) == pf::PageKind::Http &&
-                  pf::kind_of("horeyeus://settings/", false, {}) == pf::PageKind::BuiltIn &&
+                  pf::kind_of("perow://settings/", false, {}) == pf::PageKind::BuiltIn &&
                   pf::kind_of("file:///a.txt", false, {}) == pf::PageKind::File &&
                   pf::kind_of("https://example.org/", true, cert) == pf::PageKind::Failed &&
                   pf::kind_of("goudp://x/", false, {}) == pf::PageKind::Other && pf::kind_of("about:blank", false, {}) == pf::PageKind::Other,
               "b3-03: every kind of page");
-        CHECK(pf::builtin_name("horeyeus://market/") == "market" && pf::builtin_name("horeyeus://forum/?t=1") == "forum" &&
+        CHECK(pf::builtin_name("perow://market/") == "market" && pf::builtin_name("perow://forum/?t=1") == "forum" &&
                   pf::builtin_name("https://market/").empty(),
               "b3-03: name of a built-in page");
 
@@ -192,7 +192,7 @@ static int run_b3_03_tests() {
               "b3-03: stored choices; an unknown value reads as Ask");
         CHECK(has(html, "<span data-refused=\"camera\">Refused for all sites.</span>") &&
                   has(html, "<span data-refused=\"location\">Refused for all sites, but allowed here.</span>") &&
-                  has(html, "href=\"horeyeus://settings/?tab=privacy#site-asks\"") &&
+                  has(html, "href=\"perow://settings/?tab=privacy#site-asks\"") &&
                   has(html, "aria-label=\"Open the setting for all sites: camera\"") && !has(html, "data-refused=\"microphone\""),
               "b3-03: a refused kind shows its sentence");
         CHECK(has(html, "onchange=\"setReader(this)\" checked"), "b3-03: reader switch on");
@@ -206,7 +206,7 @@ static int run_b3_03_tests() {
                   has(html, "This tab is isolated. Choices for single sites are not used here."),
               "b3-03: an isolated tab has no choices");
         CHECK(has(html, "2 cookies") && has(html, "They are forgotten when the tab closes.") && !has(html, ">Delete data of this site<") &&
-                  !has(html, "horeyeus://site-settings/"),
+                  !has(html, "perow://site-settings/"),
               "b3-03: an isolated tab has no buttons");
         s.is_tor = true;
         html = page_info_html(s);
@@ -214,11 +214,11 @@ static int run_b3_03_tests() {
     }
     {
         PageInfoData s;
-        s.url = "horeyeus://settings/";
+        s.url = "perow://settings/";
         s.kind = pf::PageKind::BuiltIn;
         const std::string html = page_info_html(s);
         CHECK(has(html, "Part of PEROW") && has(html, "This page has no cookies of its own.") && !has(html, "id=\"choices\"") &&
-                  !has(html, ">Delete data of this site<") && !has(html, "Not secure") && !has(html, "horeyeus://site-settings/"),
+                  !has(html, ">Delete data of this site<") && !has(html, "Not secure") && !has(html, "perow://site-settings/"),
               "b3-03: a built-in page is not called insecure");
         s.url = "file:///notes.txt";
         s.kind = pf::PageKind::File;

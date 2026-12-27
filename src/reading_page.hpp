@@ -1,5 +1,5 @@
 #pragma once
-// The reading list page (horeyeus://reading/): two views ("To read", "Read"), one button per page, "Undo" after moving
+// The reading list page (perow://reading/): two views ("To read", "Read"), one button per page, "Undo" after moving
 // or removing. Rows, texts, style and page script; build_reading_page_html puts them together.
 // Included by builtin_extra_pages.hpp after extra_html_escape and shortcut_kbd, which are used here.
 
@@ -128,13 +128,13 @@ inline const char* style_css() {
 
 // ==================== PAGE SCRIPT ====================
 // Where a removal that still waits is sent while the page is being left. Leaving by the address bar or Back has
-// already changed the view's address, so the message bridge refuses it there; the horeyeus://act/ route
+// already changed the view's address, so the message bridge refuses it there; the perow://act/ route
 // (page_actions.hpp) names its page itself and gets through. Linux only: "" means "use the bridge".
 inline std::string leave_url(const std::string& bridge_token) {
 #if defined(__linux__)
     std::string tok;
     for (char c : bridge_token) if (std::isalnum(static_cast<unsigned char>(c))) tok.push_back(c);
-    if (!tok.empty()) return "horeyeus://act/?t=" + tok + "&back=horeyeus%3A%2F%2Freading%2F";
+    if (!tok.empty()) return "perow://act/?t=" + tok + "&back=perow%3A%2F%2Freading%2F";
 #else
     (void)bridge_token;
 #endif

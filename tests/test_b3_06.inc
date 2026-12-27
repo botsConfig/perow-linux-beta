@@ -150,7 +150,7 @@ static int run_b3_06_tests() {
         const std::string page = sp::page_html(cfg, m, "");
         CHECK(!has(page, "secret-address") && !has(page, title) && !has(page, "Secret Session") && !has(page, "a.ini"),
               "b3-06: no address, title or file name of the user on the page");
-        CHECK(has(row(page, "history"), "<span class=\"muted st-n\">3 pages, ") && has(row(page, "history"), "href=\"horeyeus://history/\">Open history</a>"),
+        CHECK(has(row(page, "history"), "<span class=\"muted st-n\">3 pages, ") && has(row(page, "history"), "href=\"perow://history/\">Open history</a>"),
               "b3-06: the history row");
         CHECK(has(row(page, "exports"), "2 files, 2.4 KB") && has(row(page, "exports"), "aria-label=\"Delete exported files\"") &&
                   has(row(page, "exports"), "Delete 2 files?"),
@@ -258,19 +258,19 @@ static int run_b3_06_tests() {
     // ---- ways in ----
     {
 #if defined(__linux__)
-        CHECK(sp::is_request("horeyeus://storage/") && sp::is_request("horeyeus://storage") && sp::is_request("HOREYEUS://STORAGE/#left-over") &&
-                  sp::is_request("horeyeus://storage?x=1") && !sp::is_request("horeyeus://storagex/") && !sp::is_request("https://storage/") &&
+        CHECK(sp::is_request("perow://storage/") && sp::is_request("perow://storage") && sp::is_request("PEROW://STORAGE/#left-over") &&
+                  sp::is_request("perow://storage?x=1") && !sp::is_request("perow://storagex/") && !sp::is_request("https://storage/") &&
                   !sp::is_request(""),
               "b3-06: which address is the page");
-        CHECK(has(horeyeus::build_load_error_page_html(cfg, "horeyeus://storage/", "not known"), "<h1>Stored on this computer</h1>"),
+        CHECK(has(horeyeus::build_load_error_page_html(cfg, "perow://storage/", "not known"), "<h1>Stored on this computer</h1>"),
               "b3-06: the error builder serves the page");
-        CHECK(has(horeyeus::privacy_report_html("{}", &cfg), "href=\"horeyeus://storage/\">Stored on this computer</a>"),
+        CHECK(has(horeyeus::privacy_report_html("{}", &cfg), "href=\"perow://storage/\">Stored on this computer</a>"),
               "b3-06: linked from the privacy report");
         bool listed = false;
         for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "storage";
         CHECK(listed, "b3-06: listed on the page of all pages");
 #else
-        CHECK(!sp::is_request("horeyeus://storage/"), "b3-06: the page is Linux only");
+        CHECK(!sp::is_request("perow://storage/"), "b3-06: the page is Linux only");
 #endif
     }
     return 0;

@@ -1,5 +1,5 @@
 #pragma once
-// horeyeus://help/, "Where is it?": the names people know from Chrome and Firefox, what they are called here, and a way
+// perow://help/, "Where is it?": the names people know from Chrome and Firefox, what they are called here, and a way
 // to get there. The page changes nothing and needs no network.
 
 #include "config.hpp"
@@ -66,7 +66,7 @@ inline const std::vector<Entry>& entries() {
          "Right-click a tab, Pin tab", "pinned"},
         {kTabs, "Mute site, mute tab", "Mute tab", "Turns the sound of one tab off.", "", "mute", "Menu, Tabs, Mute tab", ""},
 #if defined(__linux__)
-        {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "horeyeus://tabs/",
+        {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "perow://tabs/",
          "tab_search", "Menu, Tabs, All open tabs", ""},
 #endif
         {kTabs, "Split view, side by side", "Split screen", "Shows two tabs beside each other.", "", "split", "Menu, Tabs, Split screen",
@@ -81,7 +81,7 @@ inline const std::vector<Entry>& entries() {
          "Menu, Page, Reader mode", ""},
         {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Page, Find in page", ""},
 #if defined(__linux__)
-        {kPages, "Zoom", "Zoom", "PEROW remembers the zoom of each website.", "horeyeus://site-settings/", "zoom_in zoom_out",
+        {kPages, "Zoom", "Zoom", "PEROW remembers the zoom of each website.", "perow://site-settings/", "zoom_in zoom_out",
          "Menu, Page, Zoom in", "per site"},
 #else
         {kPages, "Zoom", "Zoom", "Makes pages larger or smaller.", "", "zoom_in zoom_out", "Menu, Page, Zoom in", ""},
@@ -107,88 +107,88 @@ inline const std::vector<Entry>& entries() {
          "Connection, cookies and permissions of the page. Click the word left of the address.", "", "", "Menu, Page, Page info", ""},
 #endif
         // ==================== BOOKMARKS AND HISTORY ====================
-        {kLibrary, "Bookmark manager, manage bookmarks, library", "Bookmarks", "All saved pages, in folders.", "horeyeus://bookmarks/", "",
+        {kLibrary, "Bookmark manager, manage bookmarks, library", "Bookmarks", "All saved pages, in folders.", "perow://bookmarks/", "",
          "", ""},
 #if defined(__linux__)
         {kLibrary, "Bookmarks bar, bookmarks toolbar", "Bookmarks bar", "Show it always, only on new tabs, or never.",
-         "horeyeus://settings/?tab=browsing", "bookmarks_bar", "Settings, Tabs and browsing, Bookmarks bar", ""},
+         "perow://settings/?tab=browsing", "bookmarks_bar", "Settings, Tabs and browsing, Bookmarks bar", ""},
         {kLibrary, "Reading list, Pocket", "Reading list", "Pages to read later, also without a network if you save a copy.",
-         "horeyeus://reading/", "read_later", "Menu, Page, Save to reading list", ""},
+         "perow://reading/", "read_later", "Menu, Page, Save to reading list", ""},
         {kLibrary, "History", "History", "It is kept until you close PEROW, unless you choose a longer time.",
-         "horeyeus://settings/?tab=general#downloads", "history", "Menu, Library, History", "how long"},
-        {kLibrary, "Recently closed", "Recently closed tabs", "Tabs you closed, ready to open again.", "horeyeus://recently-closed/", "",
+         "perow://settings/?tab=general#downloads", "history", "Menu, Library, History", "how long"},
+        {kLibrary, "Recently closed", "Recently closed tabs", "Tabs you closed, ready to open again.", "perow://recently-closed/", "",
          "", ""},
 #else
-        {kLibrary, "History", "History", "Pages you visited, day by day.", "horeyeus://history/", "history", "Menu, Library, History", ""},
+        {kLibrary, "History", "History", "Pages you visited, day by day.", "perow://history/", "history", "Menu, Library, History", ""},
 #endif
         {kLibrary, "Downloads", "Downloads", "Files you downloaded and their progress.", "", "downloads", "Menu, Library, Downloads", ""},
         // ==================== PRIVACY ====================
 #if defined(__linux__)
         {kPrivacy, "Site permissions, site settings", "Site settings", "Camera, location, pop-ups and zoom for single websites.",
-         "horeyeus://site-settings/", "", "", ""},
+         "perow://site-settings/", "", "", ""},
         {kPrivacy, "Notifications, permission requests", "What sites may ask for", "Refuse questions from all websites at once.",
-         "horeyeus://settings/?tab=privacy#site-asks", "", "", ""},
-        {kPrivacy, "Cookies and site data", "Cookies", "Which websites stored cookies, and how to delete them.", "horeyeus://cookies/", "",
+         "perow://settings/?tab=privacy#site-asks", "", "", ""},
+        {kPrivacy, "Cookies and site data", "Cookies", "Which websites stored cookies, and how to delete them.", "perow://cookies/", "",
          "", ""},
         {kPrivacy, "Clear browsing data, clear recent history", "Delete browsing data",
-         "Removes history, cookies and more for a time you choose.", "horeyeus://clear-data/", "clear_data",
+         "Removes history, cookies and more for a time you choose.", "perow://clear-data/", "clear_data",
          "Menu, Privacy, Delete browsing data", ""},
         {kPrivacy, "Stay signed in, exceptions for cookies", "Privacy and security", "Choose there which sites remember you.",
-         "horeyeus://settings/?tab=privacy#stay-signed-in", "", "", "staying"},
+         "perow://settings/?tab=privacy#stay-signed-in", "", "", "staying"},
         {kPrivacy, "Ad blocker, uBlock, enhanced tracking protection", "Block ads and trackers with a filter list",
-         "Works with a list file that you download yourself.", "horeyeus://settings/?tab=privacy#cfg-filter-list", "", "",
+         "Works with a list file that you download yourself.", "perow://settings/?tab=privacy#cfg-filter-list", "", "",
          "blocking own"},
         {kPrivacy, "Password manager, logins and passwords", "Passwords", "Your saved logins, encrypted on this computer.",
-         "horeyeus://passwords/", "", "", ""},
+         "perow://passwords/", "", "", ""},
 #endif
         // ==================== SETTINGS AND ADD-ONS ====================
         {kSettings, "Search engine", "Search engine", "Used by the address bar and the start page.",
-         "horeyeus://settings/?tab=general#search", "", "", ""},
+         "perow://settings/?tab=general#search", "", "", ""},
         {kSettings, "Home button, homepage, new tab page", "Home page and new tabs", "Choose what new windows and new tabs show.",
-         "horeyeus://settings/?tab=general#search", "", "", ""},
+         "perow://settings/?tab=general#search", "", "", ""},
 #if defined(__linux__)
         {kSettings, "On startup, open previous windows and tabs", "When PEROW starts", "Reopen your tabs or open chosen pages.",
-         "horeyeus://settings/?tab=general#startup", "", "", "pages at start"},
+         "perow://settings/?tab=general#startup", "", "", "pages at start"},
 #else
         {kSettings, "On startup, open previous windows and tabs", "When PEROW starts", "Reopen the tabs you had last time.",
-         "horeyeus://settings/?tab=general#startup", "", "", "pages at start"},
+         "perow://settings/?tab=general#startup", "", "", "pages at start"},
 #endif
         {kSettings, "Default browser", "Make PEROW the default browser", "Links from other programs then open here.",
-         "horeyeus://settings/?tab=general#search", "", "", ""},
+         "perow://settings/?tab=general#search", "", "", ""},
 #if defined(__linux__)
         {kSettings, "Import bookmarks and settings, import data", "Import from another browser", "Brings your bookmarks and history over.",
-         "horeyeus://import/", "", "", ""},
+         "perow://import/", "", "", ""},
 #endif
         {kSettings, "Firefox keyboard shortcuts", "Shortcut set", "Switches to the Firefox set of shortcuts.",
-         "horeyeus://settings/?tab=shortcuts#kb-sets", "", "", "from"},
-        {kSettings, "Themes, appearance", "Theme", "Colours for the whole browser.", "horeyeus://settings/?tab=appearance#themes", "", "",
+         "perow://settings/?tab=shortcuts#kb-sets", "", "", "from"},
+        {kSettings, "Themes, appearance", "Theme", "Colours for the whole browser.", "perow://settings/?tab=appearance#themes", "", "",
          ""},
 #if defined(__linux__)
         {kSettings, "Download location", "Download folder", "Where files are saved, and whether PEROW asks each time.",
-         "horeyeus://settings/?tab=general#downloads", "", "", "downloads folder"},
-        {kSettings, "Update, about Chrome, about Firefox", "About PEROW", "Version and details for a bug report.", "horeyeus://about/", "",
+         "perow://settings/?tab=general#downloads", "", "", "downloads folder"},
+        {kSettings, "Update, about Chrome, about Firefox", "About PEROW", "Version and details for a bug report.", "perow://about/", "",
          "", "version updates"},
-        {kSettings, "Add-ons, extensions, plugins", "Extensions", "Own extensions and those from the market.", "horeyeus://extensions/", "",
+        {kSettings, "Add-ons, extensions, plugins", "Extensions", "Own extensions and those from the market.", "perow://extensions/", "",
          "", ""},
         {kSettings, "Flags, about:config", "Advanced", "Rarely needed settings, and the way back to the defaults.",
-         "horeyeus://settings/?tab=advanced", "", "", "reset"},
+         "perow://settings/?tab=advanced", "", "", "reset"},
 #else
-        {kSettings, "Download location", "Download folder", "Where files are saved.", "horeyeus://settings/?tab=general#downloads", "", "",
+        {kSettings, "Download location", "Download folder", "Where files are saved.", "perow://settings/?tab=general#downloads", "", "",
          "downloads folder"},
-        {kSettings, "Add-ons, extensions, plugins", "Extensions", "Add-ons that change how PEROW works.", "horeyeus://extensions/", "", "",
+        {kSettings, "Add-ons, extensions, plugins", "Extensions", "Add-ons that change how PEROW works.", "perow://extensions/", "", "",
          ""},
-        {kSettings, "Flags, about:config", "Advanced", "Rarely needed settings.", "horeyeus://settings/?tab=advanced", "", "", "reset"},
+        {kSettings, "Flags, about:config", "Advanced", "Rarely needed settings.", "perow://settings/?tab=advanced", "", "", "reset"},
 #endif
         // ==================== NOT IN PEROW ====================
         {kMissing, "Sync, Chrome sync, Firefox account", "Export and import",
          "Bookmarks and history are not copied between your computers. Export your bookmarks on one and import the file on the other.",
-         "horeyeus://bookmarks/", "", "", ""},
+         "perow://bookmarks/", "", "", ""},
 #if defined(__linux__)
         {kMissing, "Chrome Web Store, Firefox add-ons", "Extensions market",
-         "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "horeyeus://market/", "", "", ""},
+         "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "perow://market/", "", "", ""},
 #else
         {kMissing, "Chrome Web Store, Firefox add-ons", "Extensions",
-         "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "horeyeus://extensions/", "", "", ""},
+         "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "perow://extensions/", "", "", ""},
 #endif
         // Nothing here replaces it, so there is no way to show.
         {kMissing, "Translate this page, Google Translate", "Not available", "PEROW does not translate websites.", "", "", "", ""},
@@ -200,8 +200,8 @@ inline const std::vector<Entry>& entries() {
 }
 
 inline bool is_request(const std::string& url) {
-    const std::string low = did_you_mean_detail::lower(url.substr(0, 16));
-    return low.rfind("horeyeus://help", 0) == 0 && (low.size() == 15 || low[15] == '/' || low[15] == '?' || low[15] == '#');
+    const std::string low = did_you_mean_detail::lower(url.substr(0, 13));
+    return low.rfind("perow://help", 0) == 0 && (low.size() == 12 || low[12] == '/' || low[12] == '?' || low[12] == '#');
 }
 
 // What the search looks at: the old names, the new name, the sentence and the extra words, in lower case.
@@ -230,7 +230,7 @@ inline std::string row_html(const Entry& e, const keybinds::Keymap& keymap) {
     std::string way = keys_html(e, keymap);
     if (way.empty() && *e.menu) way = "<span class=\"muted\">" + esc(e.menu) + "</span>";
     if (*e.href) {
-        const bool setting = std::strncmp(e.href, "horeyeus://settings/", std::strlen("horeyeus://settings/")) == 0;
+        const bool setting = std::strncmp(e.href, "perow://settings/", std::strlen("perow://settings/")) == 0;
         const std::string label = setting ? "Open setting" : "Open";
         std::string name = e.ours;  // "Open: reading list"
         name[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(name[0])));
@@ -259,7 +259,7 @@ inline std::string page_html(const UserConfig& cfg, const keybinds::Keymap& keym
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/searching", pal.is_light, 112, 91)
         << "<div><h1>Where is it?</h1>"
         << "<div class=\"muted\">Look for the name you know from Chrome or Firefox.</div></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://pages/\">All PEROW pages</a></div></header>"
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://pages/\">All PEROW pages</a></div></header>"
         << "<section class=\"card\"><div style=\"display:flex;gap:8px;align-items:center;margin-bottom:12px;\">"
         << "<input id=\"hp-q\" type=\"search\" autocomplete=\"off\" placeholder=\"Search, for example incognito\" aria-label=\"Search the help\">"
         << "<span class=\"badge\" id=\"hp-cnt\" role=\"status\" aria-live=\"polite\" style=\"flex:none;white-space:nowrap\">" << all.size()
@@ -272,8 +272,8 @@ inline std::string page_html(const UserConfig& cfg, const keybinds::Keymap& keym
     }
     out << "<div class=\"empty\" id=\"hp-none\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"hp-none-t\"></p>"
-        << "<p class=\"muted\">Try another word, or look through <a href=\"horeyeus://pages/\">all pages</a> or "
-           "<a href=\"horeyeus://settings/\">Settings</a>.</p>"
+        << "<p class=\"muted\">Try another word, or look through <a href=\"perow://pages/\">all pages</a> or "
+           "<a href=\"perow://settings/\">Settings</a>.</p>"
         << "<p class=\"muted\"><a href=\"#\" id=\"hp-clear\">Clear search</a></p></div>"
         << "</section><footer><span>PEROW &middot; Where is it?</span><span>by roman a. s. arco</span></footer></main>"
         << R"HPJS(<script>(function(){

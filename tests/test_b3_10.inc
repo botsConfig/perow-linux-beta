@@ -40,7 +40,7 @@ static int run_b3_10_tests() {
         CHECK(key("https://user:secret@login.example.org/") == "example.org", "b3 10: no user name or password in a site name");
         CHECK(key("http://127.0.0.1:8765/a") == "127.0.0.1" && key("http://localhost:8765/d") == "localhost" && key("http://[::1]:80/") == "[::1]",
               "b3 10: IP addresses and localhost stay as they are");
-        CHECK(ts::site_key(row(1, "horeyeus://notes/", tp::Kind::Page)) == ts::kPagesKey && key("about:blank") == ts::kPagesKey &&
+        CHECK(ts::site_key(row(1, "perow://notes/", tp::Kind::Page)) == ts::kPagesKey && key("about:blank") == ts::kPagesKey &&
                   key("") == ts::kPagesKey && key("file:///x/a.pdf") == ts::kFilesKey && key("data:text/plain,a") == ts::kOtherKey,
               "b3 10: the browser's pages, files and the rest have their own heads");
         for (const tp::Kind k : {tp::Kind::Isolated, tp::Kind::Tor, tp::Kind::Driftline})
@@ -53,7 +53,7 @@ static int run_b3_10_tests() {
         std::vector<tp::TabRow> rows{row(1, "file:///x/a.pdf"),
                                      row(2, "https://zeta.example/"),
                                      row(3, "https://big.example/", tp::Kind::Web, true),
-                                     row(4, "horeyeus://notes/", tp::Kind::Page),
+                                     row(4, "perow://notes/", tp::Kind::Page),
                                      row(5, "https://alpha.example/"),
                                      row(6, "https://a.big.example/"),
                                      row(7, "https://secret.example/", tp::Kind::Tor),
@@ -90,7 +90,7 @@ static int run_b3_10_tests() {
         const std::string single = head({row(1, "https://example.org/")});
         CHECK(has(single, "<span class=\"muted\">1 tab</span>") && has(single, "\" hidden></label>") && has(single, "\" hidden>Close all</button>"),
               "b3 10: one tab: name and number only");
-        const std::string pages = head({row(1, "horeyeus://notes/", tp::Kind::Page), row(2, "horeyeus://about/", tp::Kind::Page)});
+        const std::string pages = head({row(1, "perow://notes/", tp::Kind::Page), row(2, "perow://about/", tp::Kind::Page)});
         CHECK(has(pages, "<h3>PEROW pages</h3>") && has(pages, "aria-label=\"Select all PEROW pages\"") &&
                   has(pages, "aria-label=\"Close all PEROW pages\"") && !has(pages, "data-web"),
               "b3 10: the sentences of the browser's pages");
@@ -98,7 +98,7 @@ static int run_b3_10_tests() {
 
     // ---- the page ----
     {
-        std::vector<tp::TabRow> rows{row(41, "horeyeus://notes/", tp::Kind::Page), row(42, "https://docs.example.org/a"),
+        std::vector<tp::TabRow> rows{row(41, "perow://notes/", tp::Kind::Page), row(42, "https://docs.example.org/a"),
                                      row(43, "https://user:hunter2@example.org/b"), row(44, "https://private-bank.example/x", tp::Kind::Tor),
                                      row(45, "https://<img>x/")};
         rows[1].title = "<b>bold</b>";
@@ -125,7 +125,7 @@ static int run_b3_10_tests() {
                   has(page, "data-by=\"site\" aria-pressed=\"false\">By site</button>") && has(page, ">The tabs of this window</div>") &&
                   !has(page, "in their order"),
               "b3 10: the choice and the subtitle");
-        CHECK(has(page, "get('by')") && has(page, "window.__pageQuery") && has(page, "hy_tabs_by") && has(page, "horeyeus://tabs/?by=site") &&
+        CHECK(has(page, "get('by')") && has(page, "window.__pageQuery") && has(page, "hy_tabs_by") && has(page, "perow://tabs/?by=site") &&
                   has(page, "tbBySite();sync();"),
               "b3 10: the address and the tab keep the choice");
         CHECK(has(tp::tabs_page_html({}), "id=\"tb-heads\" hidden></div>"), "b3 10: no tabs, no heads");

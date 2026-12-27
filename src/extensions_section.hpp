@@ -88,7 +88,7 @@ inline std::string builtin_row_html(bool on) {
     o += on ? "Works on https pages of the same website"
             : "Saved passwords stay on this computer. They are not offered until you switch it on again.";
     o += "</p></div><div class=\"ext-ctl\">" + switch_html("pwm", on, "Password manager");
-    if (on) o += "<a class=\"btn btn-sm\" data-exs=\"passwords\" href=\"horeyeus://passwords/\">Open passwords</a>";
+    if (on) o += "<a class=\"btn btn-sm\" data-exs=\"passwords\" href=\"perow://passwords/\">Open passwords</a>";
     return o + "</div></div></div>";
 }
 
@@ -156,15 +156,15 @@ inline std::string developer_html(const UserConfig& cfg, const ExtensionsManager
       << "<label class=\"field\"><span>Websites (* means every website)</span><input id=\"nx-site\" type=\"text\" value=\"*\"></label></div>"
       << "<label class=\"field\"><span>Description</span><input id=\"nx-desc\" type=\"text\" placeholder=\"What does this extension change?\"></label>"
       << "<label class=\"field\"><span>JavaScript</span>"
-      << "<textarea id=\"nx-js\" spellcheck=\"false\" placeholder=\"// Example: horeyeusExt.appendCSS('body { outline: 2px solid #FFD400; }');\"></textarea></label>"
+      << "<textarea id=\"nx-js\" spellcheck=\"false\" placeholder=\"// Example: perowExt.appendCSS('body { outline: 2px solid #FFD400; }');\"></textarea></label>"
       << "<label class=\"field\"><span>CSS (optional)</span><textarea id=\"nx-css\" spellcheck=\"false\" placeholder=\"/* Optional live CSS */\"></textarea></label>"
       << "<div class=\"btn-row\"><button type=\"button\" class=\"btn btn-primary\" id=\"nx-install\" data-exs=\"install\">Install extension</button>"
       << "<button type=\"button\" class=\"btn\" id=\"nx-draft\" data-exs=\"export-draft\">Export draft</button></div>"
       << head("Reference")
       << "<div class=\"muted\">Every <code>.pext</code> file in <code>" << extra_html_escape(exts.storage_dir())
-      << "</code> auto-loads on startup and receives <code>horeyeusExt</code>: "
-      << "<code>horeyeusExt.appendCSS(css)</code>, <code>horeyeusExt.appendHTML(selector, html)</code>, <code>horeyeusExt.onCleanup(fn)</code>, "
-      << "plus <code>window.horeyeusBridge.installExtension(obj)</code> and <code>window.horeyeusBridge.installTheme(code)</code>. "
+      << "</code> auto-loads on startup and receives <code>perowExt</code>: "
+      << "<code>perowExt.appendCSS(css)</code>, <code>perowExt.appendHTML(selector, html)</code>, <code>perowExt.onCleanup(fn)</code>, "
+      << "plus <code>window.perowBridge.installExtension(obj)</code> and <code>window.perowBridge.installTheme(code)</code>. "
       << "Download the free <strong>Extension Scaffold (.zip)</strong> in the market to start building your own extensions.</div>"
       << head("Help")
       << "<div class=\"btn-row\" style=\"margin:0\"><a class=\"btn\" href=\"https://horeyeus.com/#docs\">Documentation</a>"
@@ -207,7 +207,7 @@ function extById(id){return EXT_LIST.find(e=>e.id===id);}
 function buildPextContent(ext){return ['id='+(ext.id||'custom-ext'),'name='+(ext.name||'Custom Extension'),'version='+(ext.version||'1.0.0'),'author='+(ext.author||'local'),'description='+String(ext.description||'').replace(/\r?\n/g,' '),'site_pattern='+(ext.site_pattern||'*'),'global='+(ext.global?'1':'0'),'enabled='+(ext.enabled===false?'0':'1')].concat(ext.dock_icon?['dock_icon='+ext.dock_icon]:[],ext.dock_subtitle?['dock_subtitle='+String(ext.dock_subtitle).replace(/\r?\n/g,' ')]:[],ext.dock_actions?['dock_actions='+String(ext.dock_actions).replace(/\r?\n/g,' ')]:[],['---CODE---',ext.js_code||'','---CSS---',ext.css_code||'']).join('\n');}
 function extDownload(fn,txt,type){const b=new Blob([txt],{type:type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click();}
 function exportExtPext(id){const ext=extById(id);if(!ext)return;const txt=buildPextContent(ext);const fn=(ext.id||'extension')+'.pext';post('notes_save:utf8:'+fn+'\n'+txt);extDownload(fn,txt,'text/plain;charset=utf-8');}
-function exportAllExtJson(){const txt=JSON.stringify(EXT_LIST,null,2);post('notes_save:utf8:horeyeus-extensions.json\n'+txt);extDownload('horeyeus-extensions.json',txt,'application/json;charset=utf-8');}
+function exportAllExtJson(){const txt=JSON.stringify(EXT_LIST,null,2);post('notes_save:utf8:perow-extensions.json\n'+txt);extDownload('perow-extensions.json',txt,'application/json;charset=utf-8');}
 function nxValue(id){return document.getElementById(id).value;}
 function exportDraftPext(){const nm=nxValue('nx-name').trim()||'Draft Extension';const id=(nxValue('nx-id').trim()||nm).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'')||'draft-ext';const site=nxValue('nx-site').trim()||'*';const txt=buildPextContent({id,name:nm,version:nxValue('nx-ver').trim()||'1.0.0',author:'local',description:nxValue('nx-desc').trim(),site_pattern:site,global:site==='*',enabled:true,js_code:nxValue('nx-js'),css_code:nxValue('nx-css')});post('notes_save:utf8:'+id+'.pext\n'+txt);extDownload(id+'.pext',txt,'text/plain;charset=utf-8');}
 // The extensions a picked file holds, ready for ext_install; an empty list when it is not an extension file.
@@ -456,13 +456,13 @@ inline std::string section_html(const UserConfig& cfg, const ExtensionsManager& 
     if (all.empty()) {
         o << "<div class=\"empty\">" << art::img("empty/extensions", light, 220, 132) << "<p class=\"empty-title\">No extensions yet</p>"
           << "<p class=\"muted\">Extensions add useful tools to websites. Extensions for Chrome and Firefox do not run in PEROW.</p>"
-          << "<a class=\"btn btn-primary\" data-exs=\"market\" href=\"horeyeus://market/\">Open the market</a></div>";
+          << "<a class=\"btn btn-primary\" data-exs=\"market\" href=\"perow://market/\">Open the market</a></div>";
     }
     o << "</div>";
     if (!all.empty()) {
         o << "<div class=\"card\" id=\"ext-more\" data-keywords=\"" << market_words << "\">" << title("cloud", "Get more extensions")
           << "<p class=\"muted\">Extensions and themes made by others. Extensions for Chrome and Firefox do not run in PEROW.</p>"
-          << "<a class=\"btn\" data-exs=\"market\" href=\"horeyeus://market/\">Open the market</a></div>";
+          << "<a class=\"btn\" data-exs=\"market\" href=\"perow://market/\">Open the market</a></div>";
     }
     o << developer_html(cfg, exts) << code_template()
       << "<script>const EXT_LIST=" << exts.export_all_json() << ";const EXT_MAX=" << kMaxPextBytes << ";"

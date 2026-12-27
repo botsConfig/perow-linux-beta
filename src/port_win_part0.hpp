@@ -228,7 +228,7 @@ constexpr size_t kSourceCap = 5u * 1024u * 1024u;
     return url.size() < 2048 && (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 || url.rfind("file://", 0) == 0);
 }
 
-// [keys] A85 / A87 / A95: session-only toggles and the address shown on horeyeus://qr/ (memory only, never written to disk).
+// [keys] A85 / A87 / A95: session-only toggles and the address shown on perow://qr/ (memory only, never written to disk).
 // Caret browsing and "zoom text only" have no WebView2 switch: the flags exist so shared code links, nothing reads them here.
 bool g_caret_browsing = false, g_zoom_text_only = false;
 std::string g_qr_url;

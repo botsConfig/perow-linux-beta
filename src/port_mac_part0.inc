@@ -281,7 +281,7 @@ page_facts::Certificate certificate_for(WKWebView* view) {
 
 // View source: the text of the last page asked for. Memory only, replaced by the next request, 5 MB at most.
 std::string g_source_url, g_source_text;
-// Session-only toggles and the address shown on horeyeus://qr/ (memory only, never written to disk).
+// Session-only toggles and the address shown on perow://qr/ (memory only, never written to disk).
 // WKWebView has no public caret browsing switch: the caret_browsing action says so (port_mac_part2.inc).
 bool g_zoom_text_only = false;
 std::string g_qr_url;
@@ -362,7 +362,7 @@ void filter_list_reload(const UserConfig& cfg, std::shared_ptr<std::atomic<bool>
             WKContentRuleListStore* store = [WKContentRuleListStore storeWithURL:[NSURL fileURLWithPath:[NSString stringWithUTF8String:store_dir.c_str()]]];
             NSString* nsjson = [NSString stringWithUTF8String:json.c_str()];
             if (!store || !nsjson) { if (g_filter_loaded) g_filter_loaded(false, "The filter list was refused: unknown error"); return; }
-            [store compileContentRuleListForIdentifier:@"prowseir-list" encodedContentRuleList:nsjson
+            [store compileContentRuleListForIdentifier:@"perow-list" encodedContentRuleList:nsjson
                                      completionHandler:^(WKContentRuleList* list, NSError* err) {
                 if (!alive || !alive->load() || gen != g_filter_generation) return;
                 if (!list) {
@@ -1091,11 +1091,11 @@ void notice_window_if_unfocused(NSWindow* window) {
     const std::string u = impl->active_url();
     if (u.empty()) return;
     horeyeus::g_qr_url = u;
-    // horeyeus://qr/ is served by the page part's scheme handler; an open qr tab is reused.
-    [self openPageTab:@"horeyeus://qr/" reusing:@[@"horeyeus://qr"]];
+    // perow://qr/ is served by the page part's scheme handler; an open qr tab is reused.
+    [self openPageTab:@"perow://qr/" reusing:@[@"perow://qr"]];
 }
 
-// View page source: the page is fetched again (same cookies) and shown on horeyeus://source/ (served by the pages part).
+// View page source: the page is fetched again (same cookies) and shown on perow://source/ (served by the pages part).
 - (void)p0ViewSource {
     auto* impl = self.impl;
     WKWebView* wv = impl->active_view();
@@ -1118,7 +1118,7 @@ void notice_window_if_unfocused(NSWindow* window) {
         if (cut) { text.resize(horeyeus::kSourceCap); text += "\n... (shown up to 5 MB, the page is larger)\n"; }
         horeyeus::g_source_text = text;
         horeyeus::g_source_url = url;
-        [me openPageTab:@"horeyeus://source/" reusing:@[@"horeyeus://source"]];
+        [me openPageTab:@"perow://source/" reusing:@[@"perow://source"]];
     }];
 }
 
@@ -1178,7 +1178,7 @@ void notice_window_if_unfocused(NSWindow* window) {
 }
 
 // Page info: the address, the certificate summary, the error-page mark and the cookie count of the shown page are taken now
-// (horeyeus://page-info/ re-checks them when it is served by port_mac_part3.inc), then the page-info tab opens.
+// (perow://page-info/ re-checks them when it is served by port_mac_part3.inc), then the page-info tab opens.
 - (void)p0PageInfo {
     auto* impl = self.impl;
     WKWebView* wv = impl->active_view();
@@ -1197,7 +1197,7 @@ void notice_window_if_unfocused(NSWindow* window) {
     horeyeus::g_page_info_cookies = 0;
     const std::string host = horeyeus::SitePrefs::host_of(url);
     __weak HoreyeusBaseMacController* weakSelf = self;
-    if (host.empty() || !horeyeus::is_web_uri(url)) { [self openPageTab:@"horeyeus://page-info/" reusing:@[@"horeyeus://page-info"]]; return; }
+    if (host.empty() || !horeyeus::is_web_uri(url)) { [self openPageTab:@"perow://page-info/" reusing:@[@"perow://page-info"]]; return; }
     auto guard = impl->alive;
     WKHTTPCookieStore* store = wv.configuration.websiteDataStore.httpCookieStore;
     [store getAllCookies:^(NSArray<NSHTTPCookie*>* cookies) {
@@ -1209,7 +1209,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             if (horeyeus::cookie_domain_under(key, host) || horeyeus::cookie_domain_under(host, key)) ++n;
         }
         if (horeyeus::g_page_info_target == url) horeyeus::g_page_info_cookies = n;
-        [me openPageTab:@"horeyeus://page-info/" reusing:@[@"horeyeus://page-info"]];
+        [me openPageTab:@"perow://page-info/" reusing:@[@"perow://page-info"]];
     }];
 }
 
@@ -1242,7 +1242,7 @@ void notice_window_if_unfocused(NSWindow* window) {
 // ==================== SECTION 5: MENU_NEW (inside -onMenu:, after "Reopen closed tab") ====================
     addAction(@"New Window", @"macwindow", @"new_window", -1);
     addAction(@"Reopen closed window", nil, @"reopen_window", -1);
-    addPage(@"Recently closed", @"clock.arrow.circlepath", @"horeyeus://recently-closed/");
+    addPage(@"Recently closed", @"clock.arrow.circlepath", @"perow://recently-closed/");
 
 #elif HY_P0_SECTION == 6
 // ==================== SECTION 6: MENU_PAGE (inside -onMenu:, after "Print or save as PDF") ====================

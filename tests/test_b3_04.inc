@@ -132,10 +132,10 @@ static int b3_04_copy_address_tests() {
     c = ca::clean("https://example.com/a?&&id=7&");
     CHECK(c.text == "https://example.com/a?&&id=7&" && c.message == none, "b3-04: without tags nothing is tidied away");
 
-    c = ca::plain("horeyeus://settings/?tab=shortcuts");
-    CHECK(c.text == "horeyeus://settings/?tab=shortcuts" && c.message == copied, "b3-04: a built-in page is copied");
-    c = ca::clean("horeyeus://settings/?tab=shortcuts");
-    CHECK(c.text == "horeyeus://settings/?tab=shortcuts" && c.message == none, "b3-04: a built-in page, clean");
+    c = ca::plain("perow://settings/?tab=shortcuts");
+    CHECK(c.text == "perow://settings/?tab=shortcuts" && c.message == copied, "b3-04: a built-in page is copied");
+    c = ca::clean("perow://settings/?tab=shortcuts");
+    CHECK(c.text == "perow://settings/?tab=shortcuts" && c.message == none, "b3-04: a built-in page, clean");
 
     for (const char* nothing : {"", "about:blank"}) {
         CHECK(ca::plain(nothing).text.empty() && ca::plain(nothing).message == empty, "b3-04: an empty tab, plain");

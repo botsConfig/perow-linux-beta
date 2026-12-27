@@ -123,7 +123,7 @@
         t->webview->NavigateToString(to_wide(html).c_str());
     }
     static std::string p3_placeholder_html() {
-        return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Prowseir</title></head><body></body></html>";
+        return "<!doctype html><html><head><meta charset=\"utf-8\"><title>PEROW</title></head><body></body></html>";
     }
 
     // The cookies page and the privacy report: the cookie list comes asynchronously, the page is loaded when it is here.
@@ -166,12 +166,12 @@
     // The built-in pages added in 2.7.0. True = handled (`html` is the page, or a placeholder for a page that loads itself).
     bool p3_page(WinTab* t, const std::string& u, std::string& html) {
         namespace d = tools_pages_detail;
-        if (u.find("horeyeus://cookies") == 0) { p3_cookies_page(t, u, false); html = p3_placeholder_html(); return true; }
-        if (u.find("horeyeus://privacy-report") == 0) { p3_cookies_page(t, u, true); html = p3_placeholder_html(); return true; }
-        if (u.find("horeyeus://sessions") == 0) { html = sessions_html(list_sessions(sessions_dir()), &config); return true; }
-        if (u.find("horeyeus://shortcuts") == 0) { html = shortcuts_help_html(p3win::shortcuts_rows_json(keymap), &config); return true; }
-        if (u.find("horeyeus://source") == 0) { html = source_view_html(g_source_url, g_source_text, &config); return true; }
-        if (u.find("horeyeus://qr") == 0) {  // the address is the last "QR code" share choice, kept in memory only
+        if (u.find("perow://cookies") == 0) { p3_cookies_page(t, u, false); html = p3_placeholder_html(); return true; }
+        if (u.find("perow://privacy-report") == 0) { p3_cookies_page(t, u, true); html = p3_placeholder_html(); return true; }
+        if (u.find("perow://sessions") == 0) { html = sessions_html(list_sessions(sessions_dir()), &config); return true; }
+        if (u.find("perow://shortcuts") == 0) { html = shortcuts_help_html(p3win::shortcuts_rows_json(keymap), &config); return true; }
+        if (u.find("perow://source") == 0) { html = source_view_html(g_source_url, g_source_text, &config); return true; }
+        if (u.find("perow://qr") == 0) {  // the address is the last "QR code" share choice, kept in memory only
             const std::string svg = qr_svg(g_qr_url);
             const std::string body = svg.empty()
                 ? "<section class=\"card\"><p>" + std::string(g_qr_url.empty() ? "There is no address to show." : "This address is too long for a QR code (up to 213 bytes).") + "</p></section>"
@@ -179,7 +179,7 @@
             html = d::page("QR code", "Scan it with a phone", "", body, "", "QR code", &config);
             return true;
         }
-        if (u.find("horeyeus://page-info") == 0) {
+        if (u.find("perow://page-info") == 0) {
             PageInfoData info;
             info.url = g_page_info_target;
             info.host = SitePrefs::host_of(info.url);
@@ -204,20 +204,20 @@
             html = page_info_html(info, &config);
             return true;
         }
-        if (u.find("horeyeus://site-settings") == 0) {
+        if (u.find("perow://site-settings") == 0) {
             std::vector<std::array<std::string, 3>> presets;
             for (const auto& up : ua_presets()) presets.push_back({up.id, up.label, up.ua});
             html = ui_gaps::autoplay_without_ask(site_settings_html(g_site_prefs.to_json(), presets, &config));
             return true;
         }
-        if (u.find("horeyeus://clear-data") == 0) { html = clear_data_html(&config); return true; }
-        if (u.find("horeyeus://recently-closed") == 0) { html = recently_closed_html(g_closed_tabs.to_json(), 0, &config); return true; }
-        if (u.find("horeyeus://onboarding") == 0) {
+        if (u.find("perow://clear-data") == 0) { html = clear_data_html(&config); return true; }
+        if (u.find("perow://recently-closed") == 0) { html = recently_closed_html(g_closed_tabs.to_json(), 0, &config); return true; }
+        if (u.find("perow://onboarding") == 0) {
             const std::vector<std::string> names = p3_import_names(true);
             html = build_onboarding_page_html(config, names.empty() ? nullptr : &names);
             return true;
         }
-        if (u.find("horeyeus://history") == 0) {
+        if (u.find("perow://history") == 0) {
             const auto& urls = privacy.history();
             std::vector<HistoryEntry> entries;
             entries.reserve(urls.size());
@@ -373,7 +373,7 @@
         if (!p3win::json_string_members(payload, f)) return;
         const std::string host = f.count("host") ? f["host"] : std::string();
         // Page info may set, not clear, and only for the site it was opened for; Site settings only for a site it lists.
-        const bool from_page_info = tab && tab->url.rfind("horeyeus://page-info", 0) == 0;
+        const bool from_page_info = tab && tab->url.rfind("perow://page-info", 0) == 0;
         if (from_page_info && (clearing || !page_facts::may_choose(host, SitePrefs::host_of(g_page_info_target),
                                                                    g_page_info_private || config.tor_whole_browser, f.count("kind") ? f["kind"] : std::string()))) return;
         const auto known = g_site_prefs.hosts();
@@ -479,7 +479,7 @@
                 if (hit && c.ref) { jar->DeleteCookie(c.ref.Get()); ++removed; }
             }
             update_badges();
-            p3_refresh_pages("horeyeus://cookies");
+            p3_refresh_pages("perow://cookies");
             set_toast(removed ? "Deleted " + std::to_string(removed) + (removed == 1 ? " cookie" : " cookies") + " of " + site
                               : std::string("No matching cookie found."));
         });
@@ -571,7 +571,7 @@
     void p3_history_export(const std::string& kind) {
         if (kind != "csv" && kind != "html") return;
         const std::string data = kind == "csv" ? privacy.export_history_csv() : privacy.export_history_html();
-        const std::string picked = p3_choose_file_path("Export history", true, "prowseir-history." + kind, false);
+        const std::string picked = p3_choose_file_path("Export history", true, "perow-history." + kind, false);
         if (picked.empty()) return;
         set_toast(platform::write_private_file(p3_path(picked), data) ? "History exported." : "The history could not be exported.");
     }
@@ -610,7 +610,7 @@
         if (bookmarks.set_keyword(url, kw)) {
             set_toast(kw.empty() ? "Bookmark keyword removed." : "Bookmark keyword set. Type \"" + kw + "\" in the address bar.");
             bookmarks_changed();
-            p3_refresh_pages("horeyeus://bookmarks");
+            p3_refresh_pages("perow://bookmarks");
         } else {
             set_toast("That keyword cannot be used: it needs 1-" + std::to_string(BookmarkManager::kMaxKeywordChars) +
                       " letters, digits or hyphens, and another bookmark may already have it.");
@@ -641,7 +641,7 @@
         }
         if (ok) {
             bookmarks_changed();
-            p3_refresh_pages("horeyeus://bookmarks");
+            p3_refresh_pages("perow://bookmarks");
         }
     }
     // ----- reading list -----
@@ -699,7 +699,7 @@
         layout();
         for (const auto& t : tabs) {
             if (!t->webview || t->goudp_view) continue;
-            if (t->url.rfind("horeyeus://", 0) == 0) { navigate_tab(t.get(), t->url); continue; }
+            if (t->url.rfind("perow://", 0) == 0) { navigate_tab(t.get(), t->url); continue; }
             p3_apply_zoom(t.get());
         }
         set_toast(tor_was_on ? "Settings reset. Tor for the whole browser stays active until you restart." : "Settings reset to the defaults.");
@@ -736,7 +736,7 @@
         if (js.empty()) return;
         p3_run(sender, js);
         for (const auto& t : tabs)
-            if (t.get() != sender && t->webview && t->internal_doc && t->url.rfind("horeyeus://notes", 0) == 0) p3_run(t.get(), js);
+            if (t.get() != sender && t->webview && t->internal_doc && t->url.rfind("perow://notes", 0) == 0) p3_run(t.get(), js);
     }
 
     // ----- Ctrl+click / middle-click on a link: a background tab with the privacy of the tab the click was in -----

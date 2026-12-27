@@ -1,5 +1,5 @@
 #pragma once
-// horeyeus://storage/ "Stored on this computer": every kind of data in the browser's folder with its size, the way to
+// perow://storage/ "Stored on this computer": every kind of data in the browser's folder with its size, the way to
 // the page that manages it, and "Delete" for what no other page can delete (exported files, crash log, website icons).
 // by roman a. s. arco. No GTK: the walk, the deleting and the page builder are all unit-tested.
 //
@@ -59,32 +59,32 @@ inline const std::vector<Group>& groups() {
 // In the order of the page.
 inline const std::vector<Kind>& kinds() {
     static const std::vector<Kind> list = {
-        {"history", "did", "History", "Addresses of the pages you visited.", "Open history", "horeyeus://history/", "page", "pages"},
-        {"closed-tabs", "did", "Recently closed tabs", "Tabs you can open again.", "Open list", "horeyeus://recently-closed/", "tab", "tabs"},
+        {"history", "did", "History", "Addresses of the pages you visited.", "Open history", "perow://history/", "page", "pages"},
+        {"closed-tabs", "did", "Recently closed tabs", "Tabs you can open again.", "Open list", "perow://recently-closed/", "tab", "tabs"},
         {"next-tabs", "did", "Tabs for the next start", "Your open tabs, so that they can come back after a restart.", "Open setting",
-         "horeyeus://settings/?tab=general#startup", "tab", "tabs"},
-        {"sessions", "did", "Saved sessions", "Groups of tabs you saved under a name.", "Open sessions", "horeyeus://sessions/", "session", "sessions"},
-        {"downloads", "did", "List of downloads", "Names and addresses, not the files themselves.", "Open downloads", "horeyeus://downloads/",
+         "perow://settings/?tab=general#startup", "tab", "tabs"},
+        {"sessions", "did", "Saved sessions", "Groups of tabs you saved under a name.", "Open sessions", "perow://sessions/", "session", "sessions"},
+        {"downloads", "did", "List of downloads", "Names and addresses, not the files themselves.", "Open downloads", "perow://downloads/",
          "download", "downloads"},
         {"session-data", "did", "Saved session data and cookies", "What keeps you signed in after a restart.", "Open setting",
-         "horeyeus://settings/?tab=privacy#stay-signed-in", "", ""},
-        {"bookmarks", "collected", "Bookmarks", "Pages you saved, in folders.", "Open bookmarks", "horeyeus://bookmarks/", "bookmark", "bookmarks"},
-        {"backups", "collected", "Bookmark backups", "Older copies of your bookmarks.", "Open bookmarks", "horeyeus://bookmarks/", "backup", "backups"},
-        {"reading", "collected", "Reading list", "Pages you saved to read later.", "Open reading list", "horeyeus://reading/", "page", "pages"},
-        {"offline", "collected", "Offline copies", "Whole pages from your reading list.", "Open reading list", "horeyeus://reading/", "page", "pages"},
-        {"notes", "collected", "Notes", "Your notes and boards.", "Open notes", "horeyeus://notes/", "", ""},
-        {"passwords", "collected", "Passwords", "Your saved logins, encrypted.", "Open passwords", "horeyeus://passwords/", "", ""},
+         "perow://settings/?tab=privacy#stay-signed-in", "", ""},
+        {"bookmarks", "collected", "Bookmarks", "Pages you saved, in folders.", "Open bookmarks", "perow://bookmarks/", "bookmark", "bookmarks"},
+        {"backups", "collected", "Bookmark backups", "Older copies of your bookmarks.", "Open bookmarks", "perow://bookmarks/", "backup", "backups"},
+        {"reading", "collected", "Reading list", "Pages you saved to read later.", "Open reading list", "perow://reading/", "page", "pages"},
+        {"offline", "collected", "Offline copies", "Whole pages from your reading list.", "Open reading list", "perow://reading/", "page", "pages"},
+        {"notes", "collected", "Notes", "Your notes and boards.", "Open notes", "perow://notes/", "", ""},
+        {"passwords", "collected", "Passwords", "Your saved logins, encrypted.", "Open passwords", "perow://passwords/", "", ""},
         {"passkeys", "collected", "Passkeys", "For signing in without a password. Their private keys are encrypted.", "Open passkeys",
-         "horeyeus://passkeys/", "", ""},
-        {"account", "collected", "Account", "Your sign-in for the forum and the market.", "Open account", "horeyeus://account/", "", ""},
-        {"settings", "set-up", "Settings", "Everything you chose in Settings.", "Open settings", "horeyeus://settings/", "", ""},
-        {"shortcuts", "set-up", "Shortcuts", "Keys you changed.", "Open shortcuts", "horeyeus://settings/?tab=shortcuts", "", ""},
-        {"sites", "set-up", "Settings for single websites", "Zoom, permissions and site modes.", "Open site settings", "horeyeus://site-settings/", "", ""},
-        {"extensions", "set-up", "Extensions", "Extensions you installed.", "Open extensions", "horeyeus://extensions/", "extension", "extensions"},
+         "perow://passkeys/", "", ""},
+        {"account", "collected", "Account", "Your sign-in for the forum and the market.", "Open account", "perow://account/", "", ""},
+        {"settings", "set-up", "Settings", "Everything you chose in Settings.", "Open settings", "perow://settings/", "", ""},
+        {"shortcuts", "set-up", "Shortcuts", "Keys you changed.", "Open shortcuts", "perow://settings/?tab=shortcuts", "", ""},
+        {"sites", "set-up", "Settings for single websites", "Zoom, permissions and site modes.", "Open site settings", "perow://site-settings/", "", ""},
+        {"extensions", "set-up", "Extensions", "Extensions you installed.", "Open extensions", "perow://extensions/", "extension", "extensions"},
         {"picture", "set-up", "Start page picture", "The picture behind your start page.", "Open setting",
-         "horeyeus://settings/?tab=appearance#start-page", "", ""},
+         "perow://settings/?tab=appearance#start-page", "", ""},
         {"filters", "set-up", "Prepared filter list", "Made from your list file, so that pages load faster.", "Open setting",
-         "horeyeus://settings/?tab=privacy#cfg-filter-list", "", ""},
+         "perow://settings/?tab=privacy#cfg-filter-list", "", ""},
         {"exports", "left-over", "Exported files", "Settings, bookmarks and other files you exported. Copies you moved elsewhere stay.", "Delete", "",
          "file", "files"},
         {"crash-log", "left-over", "Crash log", "Notes about crashes, for a bug report.", "Delete", "", "", ""},
@@ -434,9 +434,9 @@ inline Deleted delete_kind(const std::string& data_root, const std::string& id) 
 // ==================== THE PAGE ====================
 inline bool is_request(const std::string& url) {
 #if defined(__linux__)
-    std::string low = url.substr(0, 19);
+    std::string low = url.substr(0, 16);
     for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return low.rfind("horeyeus://storage", 0) == 0 && (low.size() == 18 || low[18] == '/' || low[18] == '?' || low[18] == '#');
+    return low.rfind("perow://storage", 0) == 0 && (low.size() == 15 || low[15] == '/' || low[15] == '?' || low[15] == '#');
 #else
     (void)url;
     return false;
@@ -527,7 +527,7 @@ inline std::string page_html(const UserConfig& cfg, const Measured& m, const std
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/private", pal.is_light, 112, 91)
         << "<div><h1>Stored on this computer</h1>"
         << "<div class=\"muted\">What PEROW keeps in its folder, and where you manage it. Nothing of isolated and Tor tabs is stored.</div>"
-        << "</div></div><div class=\"actions\"><a class=\"btn\" href=\"horeyeus://privacy-report/\">Privacy report</a></div></header>"
+        << "</div></div><div class=\"actions\"><a class=\"btn\" href=\"perow://privacy-report/\">Privacy report</a></div></header>"
         << "<section class=\"card\"><p style=\"margin:0\"><strong style=\"font-size:var(--t-h2)\">";
     if (!m.readable) {
         out << "&mdash;</strong> <span class=\"muted\">The folder could not be read</span></p>";

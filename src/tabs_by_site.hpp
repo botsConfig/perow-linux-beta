@@ -33,7 +33,7 @@ constexpr const char* kPrivateHostKey = "private#site";
 inline std::string site_key(const TabRow& row) {
     namespace se = session_edit;
     if (tabs_page::is_private(row.kind)) return kPrivateKey;
-    if (row.kind == tabs_page::Kind::Page || row.url.empty() || se::detail::starts_with_scheme(row.url, "horeyeus://") ||
+    if (row.kind == tabs_page::Kind::Page || row.url.empty() || se::detail::starts_with_scheme(row.url, "perow://") ||
         se::detail::starts_with_scheme(row.url, "about:"))
         return kPagesKey;
     if (se::detail::starts_with_scheme(row.url, "file:")) return kFilesKey;
@@ -152,7 +152,7 @@ function tbAfterGroup(h){var next=TB_HEADS.slice(TB_HEADS.indexOf(h)+1);return f
 var g=next.filter(function(x){return x.isConnected&&!x.hidden;})[0];
 if(g){var c=g.querySelector('input');if(!c.hidden&&!c.disabled){c.focus();return;}
 var r=tbGroupRows(g).filter(function(x){return !x.hidden;})[0];if(r)r.querySelector('.pick-go').focus();return;}
-if(rows().length)el('tb-q').focus();else document.querySelector('a[href="horeyeus://recently-closed/"]').focus();};}
+if(rows().length)el('tb-q').focus();else document.querySelector('a[href="perow://recently-closed/"]').focus();};}
 function tbEmptied(r){if(TB_BY!=='site')return null;var h=tbHeadOf(r.dataset.site);return h&&tbGroupRows(h).length===1?tbAfterGroup(h):null;}
 function tbSiteName(){var sel=ticked();if(sel.length<2)return '';var h=tbHeadOf(sel[0].dataset.site);if(!h||!h.dataset.web)return '';
 var free=tbGroupRows(h).filter(function(r){return !r.dataset.pinned;});
@@ -161,7 +161,7 @@ function tbShowBy(by){TB_BY=by;Array.prototype.forEach.call(document.querySelect
 b.setAttribute('aria-pressed',b.dataset.by===by?'true':'false');});tbLayout();}
 function tbKeepBy(by){try{sessionStorage.setItem('hy_tabs_by',by);}catch(_){}}
 function tbPickBy(by){if(TB_ASK&&TB_ASK.opener.closest('.tb-gh'))endAsk(false);tbShowBy(by);tbKeepBy(by);
-try{history.replaceState(null,'',by==='site'?'horeyeus://tabs/?by=site':'horeyeus://tabs/');}catch(_){}}
+try{history.replaceState(null,'',by==='site'?'perow://tabs/?by=site':'perow://tabs/');}catch(_){}}
 function tbBySite(){TB_HEADS=Array.prototype.slice.call(document.querySelectorAll('.tb-gh'));
 TB_HEADS.forEach(function(h){var c=h.querySelector('input'),b=h.querySelector('button');
 c.addEventListener('change',function(){tbGroupRows(h).forEach(function(r){if(!r.hidden&&!r.dataset.pinned)box(r).checked=c.checked;});});

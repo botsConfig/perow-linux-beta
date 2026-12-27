@@ -90,7 +90,7 @@ static int run_b3_11_tests() {
         horeyeus::UserConfig cfg;
 
         const std::string empty_page = xs::section_html(cfg, exts, true, "<section id=\"sec-extensions\">");
-        CHECK(has(empty_page, "No extensions yet") && b3_11_count(empty_page, "href=\"horeyeus://market/\">Open the market</a>") == 1 &&
+        CHECK(has(empty_page, "No extensions yet") && b3_11_count(empty_page, "href=\"perow://market/\">Open the market</a>") == 1 &&
                   !has(empty_page, "id=\"ext-more\"") && has(empty_page, "Installed extensions (1)"),
               "b3-11: empty, with one button to the market");
         CHECK(has(xs::section_html(cfg, exts, false, "<section>"), "Installed extensions (0)"), "b3-11: empty without a vault");

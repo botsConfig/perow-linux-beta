@@ -82,11 +82,11 @@ static int b3_12_test_page() {
     CHECK(b3_12_has(two, "id=\"ck-empty\" hidden") && !b3_12_has(two, "id=\"ck-end\" hidden"), "b3-12: list shown");
 
     const std::string none = cookies_html("[]", nullptr, now);
-    CHECK(b3_12_has(none, "No cookies right now") && b3_12_has(none, "href=\"horeyeus://settings/?tab=privacy#stay-signed-in\""),
+    CHECK(b3_12_has(none, "No cookies right now") && b3_12_has(none, "href=\"perow://settings/?tab=privacy#stay-signed-in\""),
           "b3-12: the empty page and its link");
     CHECK(b3_12_has(none, "id=\"ck-end\" hidden") && b3_12_has(none, "id=\"ck-search\" hidden"),
           "b3-12: no search and no Delete all without cookies");
-    CHECK(b3_12_has(none, "href=\"horeyeus://site-settings/\"") && b3_12_has(none, "href=\"horeyeus://clear-data/\""),
+    CHECK(b3_12_has(none, "href=\"perow://site-settings/\"") && b3_12_has(none, "href=\"perow://clear-data/\""),
           "b3-12: the two links");
     CHECK(b3_12_has(none, "Cookies of isolated and Tor tabs are not listed here."), "b3-12: the second sentence");
 

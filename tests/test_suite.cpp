@@ -907,8 +907,8 @@ int main(int argc, char** argv) {
                 CHECK(settings.find("m.length>" + std::to_string(pa::kMaxMessageChars) + ")return") != std::string::npos,
                       "The message length cap stays on the routed post");
                 namespace pm2 = horeyeus::page_actions;
-                CHECK(!pm2::parse_act("perow://act/?t=abc123&m=cfg_x%3A1&back=horeyeus%3A%2F%2Fact%2F", "abc123").back.empty() &&
-                          pm2::parse_act("perow://act/?t=abc123&m=cfg_x%3A1&back=horeyeus%3A%2F%2Fact%2F", "abc123").back == "perow://home/",
+                CHECK(!pm2::parse_act("perow://act/?t=abc123&m=cfg_x%3A1&back=perow%3A%2F%2Fact%2F", "abc123").back.empty() &&
+                          pm2::parse_act("perow://act/?t=abc123&m=cfg_x%3A1&back=perow%3A%2F%2Fact%2F", "abc123").back == "perow://home/",
                       "back can never be the act page itself");
                 horeyeus::UserConfig sc;
                 const std::string page = horeyeus::build_settings_page_html(sc, horeyeus::ExtensionsManager(), "privacy");
