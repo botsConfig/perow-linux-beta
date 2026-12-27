@@ -23,14 +23,16 @@ inline constexpr const char* kOther = "Other";
 
 inline const std::vector<Group>& groups() {
     static const std::vector<Group> k = {
-        {"Tabs", {"new_tab", "close_tab", "reopen_tab", "next_tab", "prev_tab", "move_tab_left", "move_tab_right", "tab_search",
-                  "tab_switcher", "pin_tab", "mute", "split", "new_iso_tab", "new_tor_tab"}},
+        {"Tabs", {"new_tab", "close_tab", "reopen_tab", "duplicate_tab", "close_other_tabs", "close_tabs_right", "next_tab",
+                  "prev_tab", "move_tab_left", "move_tab_right", "tab_search", "tabs_page", "recently_closed", "tab_switcher",
+                  "pin_tab", "mute", "split", "new_iso_tab", "new_tor_tab"}},
         {"Windows", {"new_window", "close_window", "reopen_window", "fullscreen", "quit_app"}},
-        {"Moving around", {"focus_url", "back", "forward", "reload", "hard_reload"}},
-        {"On the page", {"find", "find_next", "find_prev", "zoom_in", "zoom_out", "zoom_reset", "print", "print_selection", "save_page",
-                         "save_pdf", "screenshot", "screenshot_full", "copy_text_link", "copy_markdown", "hide_element",
-                         "caret_browsing", "view_source"}},
-        {"Library", {"bookmark", "bookmarks_bar", "read_later", "history", "downloads", "clear_data"}},
+        {"Moving around", {"focus_url", "back", "forward", "home", "reload", "hard_reload", "open_file"}},
+        {"On the page", {"find", "find_next", "find_prev", "reader", "page_info", "zoom_in", "zoom_out", "zoom_reset", "print",
+                         "print_selection", "save_page", "save_pdf", "screenshot", "screenshot_full", "copy_text_link", "copy_address",
+                         "copy_clean_address", "copy_markdown", "hide_element", "caret_browsing", "view_source"}},
+        {"Library", {"bookmark", "bookmarks_bar", "bookmarks_page", "read_later", "reading_list", "history", "downloads", "notes",
+                     "clear_data"}},
         {"Prowseir", {"palette", "settings", "menu", "ai_panel", "add_search_keyword", "devtools"}},
     };
     return k;
