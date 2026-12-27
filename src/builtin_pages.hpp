@@ -6,6 +6,7 @@
 #include "bookmarks.hpp"
 #include "bookmarks_bulk.hpp"
 #include "builtin_extra_pages.hpp"
+#include "changed_settings.hpp"
 #include "config.hpp"
 #include "corner_style.hpp"
 #include "keybinds.hpp"
@@ -2710,6 +2711,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Community forum URL", "", "forum community url",
                         "<input id=\"cfg-forum-url\" class=\"ctl-wide\" type=\"text\" value=\"" + html_escape(cfg.forum_url) + "\" aria-label=\"Community forum URL\">"
                         "<button class=\"btn\" onclick=\"post('cfg_forum_url:'+document.getElementById('cfg-forum-url').value);flashSaved()\">Save forum URL</button>")
+        ; out << changed_settings::card_in_place(cfg, card_title("history", "Settings you changed"), out.str()); out  // the page so far gives two titles
         << "</div><div class=\"card\" data-keywords=\"reset settings defaults restore factory start over\">" << card_title("sync", "Reset settings") << ""
         << settings_row("Reset settings to defaults", "Puts every Prowseir setting back to how it was when you installed it. Your bookmarks, history, saved passwords, extensions and downloads are kept.",
                         "reset settings defaults restore factory start over",
