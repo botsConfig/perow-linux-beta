@@ -911,7 +911,11 @@ static int run_pkg2_round2_tests() {
         CHECK(b.keeps_cookies_for("example.com") && b.keeps_cookies_for("https://x") == false && b.keeps_cookies_for("shop.example.com") && !b.keeps_cookies_for("notexample.com") && !b.keeps_cookies_for("example.org"),
               "A94: keeps_cookies_for matches the host and its subdomains only");
         const std::string html = horeyeus::build_settings_page_html(a, em, "privacy", &pm);
+#if defined(__linux__)
+        CHECK(pkg2_has(html, "data-post=\"cfg_clear_cookies_exit\" checked") && pkg2_has(html, "data-keep-remove=\"example.com\"") && pkg2_has(html, "data-keep-remove=\"example.org\""), "A94: the toggle and the keep list are in Privacy");
+#else
         CHECK(pkg2_has(html, "data-post=\"cfg_clear_cookies_exit\" checked") && pkg2_has(html, "value=\"example.com, mail.example.org\"") && pkg2_has(html, "post('cfg_cookie_keep:'"), "A94: the toggle and the keep list are in Privacy");
+#endif
         CHECK(!pkg2_has(horeyeus::build_settings_page_html(cfg, em, "privacy", &pm), "data-post=\"cfg_clear_cookies_exit\" checked"), "A94: off by default in the page");
     }
 
@@ -1130,7 +1134,14 @@ static int run_pkg2_round2_tests() {
         horeyeus::UserConfig c;
         const std::string en = "Sites listed below keep their cookies that have an expiry date after a normal close; cookies that end when the browser closes are always removed.";
         const std::string page = horeyeus::build_settings_page_html(c, em, "general", &pm, horeyeus::AccountSession(), true);
+#if defined(__linux__)
+        // Linux keeps the sign-ins of the listed sites, also cookies without an end date: the row says that instead.
+        CHECK(pkg2_has(page, "PEROW always forgets cookies when it closes, except on the websites under Stay signed in. Only Save all session data keeps the others too. Switched on, those are deleted as well.") &&
+                  !pkg2_has(page, en),
+              "Clean2: the cookie row says what is forgotten at closing");
+#else
         CHECK(pkg2_has(page, en), "Clean2: the cookie row says that only cookies with an expiry date are kept");
+#endif
         CHECK(!pkg2_has(page, "Sites in the list below keep theirs"), "Clean2: the old vague wording is gone");
         for (const char* lang : {"fr", "de", "ru", "es", "zh"}) {
             const std::string js = horeyeus::ui_i18n_data::join(horeyeus::ui_i18n_data::dict_parts(lang));

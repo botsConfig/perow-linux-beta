@@ -481,6 +481,15 @@ void soup_cookie_free(SoupCookie* cookie);
 struct GDateTime;
 GDateTime* soup_cookie_get_expires(SoupCookie* cookie);
 gint64 g_date_time_to_unix(GDateTime* datetime);
+GDateTime* g_date_time_new_from_unix_utc(gint64 t);
+void g_date_time_unref(GDateTime* datetime);
+enum SoupSameSitePolicy { SOUP_SAME_SITE_POLICY_NONE = 0, SOUP_SAME_SITE_POLICY_LAX = 1, SOUP_SAME_SITE_POLICY_STRICT = 2 };
+SoupCookie* soup_cookie_new(const char* name, const char* value, const char* domain, const char* path, int max_age);
+void soup_cookie_set_expires(SoupCookie* cookie, GDateTime* expires);
+void soup_cookie_set_secure(SoupCookie* cookie, gboolean secure);
+void soup_cookie_set_http_only(SoupCookie* cookie, gboolean http_only);
+SoupSameSitePolicy soup_cookie_get_same_site_policy(SoupCookie* cookie);
+void soup_cookie_set_same_site_policy(SoupCookie* cookie, SoupSameSitePolicy policy);
 
 // ==================== JAVASCRIPTCORE ====================
 struct JSCValue;
@@ -694,6 +703,9 @@ void webkit_cookie_manager_delete_cookie(WebKitCookieManager* cookie_manager,
                                          gpointer user_data);
 void webkit_cookie_manager_delete_all_cookies(WebKitCookieManager* cookie_manager);
 gboolean webkit_cookie_manager_delete_cookie_finish(WebKitCookieManager* cookie_manager, GAsyncResult* result, GError** error);
+void webkit_cookie_manager_add_cookie(WebKitCookieManager* cookie_manager, SoupCookie* cookie, GCancellable* cancellable,
+                                      GAsyncReadyCallback callback, gpointer user_data);
+gboolean webkit_cookie_manager_add_cookie_finish(WebKitCookieManager* cookie_manager, GAsyncResult* result, GError** error);
 struct GMainContext;
 gboolean g_main_context_iteration(GMainContext* context, gboolean may_block);
 

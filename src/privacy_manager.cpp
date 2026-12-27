@@ -4,6 +4,7 @@
 #include "config.hpp"
 #include "history_keep.hpp"
 #include "js_payloads.hpp"
+#include "kept_cookies.hpp"
 #include "platform.hpp"
 #if defined(__linux__)
   #include "gtk_webkit_abi.hpp"
@@ -135,17 +136,8 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     }
 
     // Restore per-site saved hosts
-    {
-        saved_sites_.clear();
-        std::ifstream in(fs::path(saved_dir_) / "saved_sites.txt");
-        std::string line;
-        while (std::getline(in, line)) {
-            if (!line.empty() && line.back() == '\r') line.pop_back();
-            const bool whole_domain = line.rfind("*.", 0) == 0;
-            std::string h = extract_site_host(whole_domain ? line.substr(2) : line);
-            if (!h.empty()) saved_sites_.insert(whole_domain ? "*." + h : h);
-        }
-    }
+    saved_sites_.clear();
+    refresh_saved_sites();
 
     // Restore history if present; with a time chosen under "Keep history", pages older than that are deleted first.
     {
@@ -693,12 +685,24 @@ bool PrivacyManager::persist_saved_sites_index() const {
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
     if (ec) return false;
-    std::ofstream out(fs::path(saved_dir_) / "saved_sites.txt", std::ios::trunc);
-    if (!out) return false;
-    for (const auto& site : saved_sites_) {
-        out << site << "\n";
+    std::string out;
+    for (const auto& site : saved_sites_) out += site + "\n";
+    return platform::write_private_file(fs::path(saved_dir_) / "saved_sites.txt", out);
+}
+
+void PrivacyManager::refresh_saved_sites() {
+    if (saved_dir_.empty()) return;
+    const auto text = kept_cookies::read_text(fs::path(saved_dir_) / "saved_sites.txt");
+    if (!text) return;  // cannot be read: keep what is known
+    saved_sites_.clear();
+    std::istringstream in(*text);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const bool whole_domain = line.rfind("*.", 0) == 0;
+        std::string h = extract_site_host(whole_domain ? line.substr(2) : line);
+        if (!h.empty()) saved_sites_.insert(whole_domain ? "*." + h : h);
     }
-    return true;
 }
 
 bool PrivacyManager::is_site_saved(const std::string& host_or_url) const {
@@ -721,17 +725,25 @@ bool PrivacyManager::save_site_domain(const std::string& domain_in) {
     if (domain.empty() || domain.find('.') == std::string::npos || saved_dir_.empty()) return false;
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
-    saved_sites_.insert("*." + domain);
-    if (!persist_saved_sites_index()) return false;
+    {
+        const platform::FolderLock lock{fs::path(saved_dir_)};
+        refresh_saved_sites();
+        saved_sites_.insert("*." + domain);
+        if (!persist_saved_sites_index()) return false;
+    }
+#if !defined(__linux__)  // Linux keeps the cookies of the chosen sites only (kept_cookies.hpp)
     if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
         copy_dir_recursive_safe(data_dir_, fs::path(saved_dir_) / "webkit_data");
     }
+#endif
     return true;
 }
 
 bool PrivacyManager::remove_saved_domain(const std::string& domain_in) {
     const std::string domain = extract_site_host(domain_in);
     if (domain.empty()) return false;
+    const platform::FolderLock lock{fs::path(saved_dir_)};
+    refresh_saved_sites();
     const size_t erased = saved_sites_.erase("*." + domain);
     persist_saved_sites_index();
     return erased > 0;
@@ -804,30 +816,39 @@ bool PrivacyManager::save_site_data(const std::string& host_or_url, const std::s
     fs::create_directories(saved_dir_, ec);
     if (ec) return false;
 
-    saved_sites_.insert(host);
-    if (!persist_saved_sites_index()) return false;
+    {
+        const platform::FolderLock lock{fs::path(saved_dir_)};
+        refresh_saved_sites();
+        saved_sites_.insert(host);
+        if (!persist_saved_sites_index()) return false;
+    }
 
     fs::path site_dir = fs::path(saved_dir_) / "sites" / host;
     fs::create_directories(site_dir, ec);
     if (!local_storage_json.empty()) {
         save_site_storage_snapshot(host, local_storage_json);
     }
+#if !defined(__linux__)  // Linux keeps the cookies of the chosen sites only (kept_cookies.hpp)
     if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
         fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
         copy_dir_recursive_safe(data_dir_, dst_webkit);
     }
+#endif
     return true;
 }
 
 bool PrivacyManager::remove_saved_site(const std::string& host_or_url) {
     const std::string host = extract_site_host(host_or_url);
     if (host.empty()) return false;
+    const platform::FolderLock lock{fs::path(saved_dir_)};
+    refresh_saved_sites();
     const size_t erased = saved_sites_.erase(host);
     persist_saved_sites_index();
     std::error_code ec;
     if (!saved_dir_.empty()) {
         fs::remove_all(fs::path(saved_dir_) / "sites" / host, ec);
-        if (saved_sites_.empty() && !stats_.session_saved) {
+        // tabs.txt: a session saved with "Save all session data" (maybe by another window) is never touched
+        if (saved_sites_.empty() && !stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
             fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
         }
     }
@@ -835,6 +856,8 @@ bool PrivacyManager::remove_saved_site(const std::string& host_or_url) {
 }
 
 size_t PrivacyManager::clear_all_saved_sites() {
+    const platform::FolderLock lock{fs::path(saved_dir_)};
+    refresh_saved_sites();
     const size_t count = saved_sites_.size();
     saved_sites_.clear();
     persist_saved_sites_index();
@@ -842,7 +865,7 @@ size_t PrivacyManager::clear_all_saved_sites() {
     if (!saved_dir_.empty()) {
         fs::remove_all(fs::path(saved_dir_) / "sites", ec);
         fs::remove(fs::path(saved_dir_) / "saved_sites.txt", ec);
-        if (!stats_.session_saved) {
+        if (!stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
             fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
         }
     }
@@ -1130,6 +1153,7 @@ void PrivacyManager::remove_all_cookies(const std::vector<WebKitWebView*>& views
     fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite", ec);
     fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite-wal", ec);
     fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite-shm", ec);
+    kept_cookies::remove_file(saved_dir_);  // the sites stay on the list, their stored sign-ins go
 
     size_t prev = stats_.cookie_count;
     stats_.cookie_count = 0;
