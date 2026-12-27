@@ -42,7 +42,7 @@ inline Running running(const std::vector<DownloadItemInfo>& downloads, const std
         ++r.count;
         if (private_ids.count(d.id)) ++r.private_count;
         // Until the place to save is chosen a row holds a stand-in name, which is not the file's name.
-        else name = d.dest_path.empty() && d.filename == "horeyeus-download" ? std::string() : d.filename;
+        else name = d.dest_path.empty() && d.filename == "perow-download" ? std::string() : d.filename;
     }
     if (r.count == 1 && r.private_count == 0) r.only_name = shown_name(name);
     return r;

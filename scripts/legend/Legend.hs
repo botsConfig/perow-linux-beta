@@ -40,7 +40,7 @@ pathNumbers = zip (map (('P' :) . show) [1 :: Int ..])
 
 -- Files whose content is generated data: described as a whole, not scanned.
 generatedFiles :: [FilePath]
-generatedFiles = ["src/go_wasm_exec.hpp", "src/ui_i18n_data.hpp", "src/horeyeus_logo_data.hpp"]
+generatedFiles = ["src/go_wasm_exec.hpp", "src/ui_i18n_data.hpp", "src/perow_logo_data.hpp"]
 
 pathLabel :: FilePath -> String
 pathLabel f = fromMaybe "-" (lookup f [(p, n) | (n, p) <- pathNumbers])

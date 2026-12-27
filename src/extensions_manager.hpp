@@ -372,7 +372,7 @@ public:
            << "      st.textContent = css;\n"
            << "      (document.head || document.documentElement).appendChild(st);\n"
            << "    }\n"
-           << "    var horeyeusExt = {\n"
+           << "    var perowExt = {\n"
            << "      id: id,\n"
            << "      name: " << js_string_literal(ext.name) << ",\n"
            << "      version: " << js_string_literal(ext.version) << ",\n"
@@ -394,11 +394,11 @@ public:
            << "      },\n"
            << "      onCleanup: function(fn) { if (typeof fn === 'function') window.__horeyeusExtCleanup[id] = fn; }\n"
            << "    };\n"
-           << "    window.__horeyeusExtensions[id] = { name: horeyeusExt.name, version: horeyeusExt.version, active: true };\n"
+           << "    window.__horeyeusExtensions[id] = { name: perowExt.name, version: perowExt.version, active: true };\n"
            << "    var code = " << js_string_literal(ext.js_code) << ";\n"
            << "    if (code && code.trim()) {\n"
-           << "      var fn = new Function('horeyeusExt', 'prowseirExt', code);\n"  // legacy name for pre-rename .pext files
-           << "      fn(horeyeusExt, horeyeusExt);\n"
+           << "      var fn = new Function('perowExt', 'horeyeusExt', 'prowseirExt', code);\n"  // older names: .pext files of earlier releases
+           << "      fn(perowExt, perowExt, perowExt);\n"
            << "    }\n"
            << "  } catch(err) {\n"
            << "    try { console.error('[PEROW Ext Error]', err); } catch(_) {}\n"

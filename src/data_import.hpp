@@ -227,7 +227,7 @@ inline bool with_query(const fs::path& db, const std::string& query,
     // pid + process-wide counter: unique across sequential and concurrent calls (a stack address is not).
     static std::atomic<unsigned long long> counter{0};
     const fs::path tmp = platform::temp_root_dir() /
-                         ("horeyeus-import-" + std::to_string(platform::current_pid()) + "-" +
+                         ("perow-import-" + std::to_string(platform::current_pid()) + "-" +
                           std::to_string(counter.fetch_add(1)) + ".sqlite");
     auto with_suffix = [](fs::path p, const char* suf) { p += suf; return p; };
 

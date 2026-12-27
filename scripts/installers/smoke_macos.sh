@@ -52,7 +52,7 @@ alive; check "02-open-app: browser running after a double-click start" $?
 shot 02-open-app; stop_all
 
 for page in home settings extensions passkeys; do
-  "$BIN/horeyeus-base" "perow://$page/" > "$OUT/$page.log" 2>&1 &
+  "$BIN/horeyeus-base" "horeyeus://$page/" > "$OUT/$page.log" 2>&1 &
   sleep 20
   alive; check "built-in $page: browser still running" $?
   shot "03-$page"; stop_all

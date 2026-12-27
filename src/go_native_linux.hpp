@@ -246,7 +246,7 @@ inline void go_udp_start(const GoUdp& s, const std::string& data_dir, bool isola
     std::string state = (std::filesystem::path(data_dir) / "udp").string();
     std::error_code ec;
     if (isolated) {
-        std::string pattern = (platform::temp_root_dir() / "horeyeus-udp-XXXXXX").string();
+        std::string pattern = (platform::temp_root_dir() / "perow-udp-XXXXXX").string();
         if (!mkdtemp(pattern.data())) { go_udp_feed(s, "ERR", "Cannot make a temporary directory."); return; }
         state = s->temp_dir = pattern;
     } else {

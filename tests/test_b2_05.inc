@@ -86,7 +86,7 @@ static int run_b2_05_tests() {
         CHECK(r.only_name.empty() && cg::detail(r) == stop_it, "b2-05: an empty name gives no first line");
     }
     {
-        horeyeus::DownloadItemInfo d = b205_download(1, "downloading", "horeyeus-download");
+        horeyeus::DownloadItemInfo d = b205_download(1, "downloading", "perow-download");
         d.dest_path.clear();  // the save dialog is still open
         CHECK(cg::running({d}, none).only_name.empty(), "b2-05: the stand-in name is not shown");
     }

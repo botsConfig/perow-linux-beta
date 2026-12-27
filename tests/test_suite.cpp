@@ -237,10 +237,10 @@ int main(int argc, char** argv) {
           "url_encode should percent-encode spaces and reserved characters");
 
     // One private scratch folder per test process; the fixed file names below live inside it.
-    const fs::path tmp_root = test_tmp_path("horeyeus-base-test-root");
+    const fs::path tmp_root = test_tmp_path("perow-test-root");
     fs::create_directories(tmp_root, ec);
 
-    std::string tmp_cfg = (tmp_root / "horeyeus-base-test-cfg.ini").string();
+    std::string tmp_cfg = (tmp_root / "perow-test-cfg.ini").string();
     fs::remove(tmp_cfg, ec);
     {
         horeyeus::UserConfig cfg;
@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
 
         // ==================== CONFIG.INI ROUND TRIP ====================
         // config.ini round-trip through UserConfig (file + text), invalid values ignored.
-        const std::string beta_cfg = (tmp_root / "horeyeus-base-test-beta.ini").string();
+        const std::string beta_cfg = (tmp_root / "perow-test-beta.ini").string();
         fs::remove(beta_cfg, ec);
         horeyeus::UserConfig bc;
         bc.beta.set_installed({"classic", "walnut"});
@@ -368,7 +368,7 @@ int main(int argc, char** argv) {
             horeyeus::UserConfig eng_cfg;
             CHECK(eng_cfg.engagement_badges_enabled, "engagement_badges_enabled should default to on");
 
-            const std::string eng_cfg_file = (tmp_root / "horeyeus-base-test-engage.ini").string();
+            const std::string eng_cfg_file = (tmp_root / "perow-test-engage.ini").string();
             fs::remove(eng_cfg_file, ec);
             eng_cfg.engagement_badges_enabled = false;
             eng_cfg.save(eng_cfg_file);
@@ -394,7 +394,7 @@ int main(int argc, char** argv) {
 
             CHECK(horeyeus::engagement_days_between(20261231, 20270101) == 1, "Engagement day gap crosses year end");
 
-            const std::string eng_file = (tmp_root / "horeyeus-base-test-engagement.ini").string();
+            const std::string eng_file = (tmp_root / "perow-test-engagement.ini").string();
             fs::remove(eng_file, ec);
             horeyeus::save_engagement(eng_stats, eng_file);
             const horeyeus::EngagementStats eng_back = horeyeus::load_engagement(eng_file);
@@ -421,7 +421,7 @@ int main(int argc, char** argv) {
                       !horeyeus::engagement_counts_url("goudp://x") && !horeyeus::engagement_counts_url("about:blank"),
                   "Only web pages count toward engagement stats");
 
-            const std::string ep = (tmp_root / "horeyeus-base-test-engage-hook.ini").string();
+            const std::string ep = (tmp_root / "perow-test-engage-hook.ini").string();
             fs::remove(ep, ec);
             horeyeus::UserConfig hook_cfg;
             hook_cfg.engagement_badges_enabled = false;
@@ -1517,7 +1517,7 @@ int main(int argc, char** argv) {
                     to.tab_drag_mode = "other";
                     to.import_config_text(from.export_config_text());
                     CHECK(to.tab_drag_mode == mode, "Tab drag setting survives export and import");
-                    const std::string drag_ini = (test_tmp_path("horeyeus-base-test-tabdrag.ini")).string();
+                    const std::string drag_ini = (test_tmp_path("perow-test-tabdrag.ini")).string();
                     from.save(drag_ini);
                     horeyeus::UserConfig loaded;
                     loaded.tab_drag_mode = "other";
@@ -1531,7 +1531,7 @@ int main(int argc, char** argv) {
                 horeyeus::UserConfig tc2;
                 tc2.import_config_text(tc.export_config_text());
                 CHECK(tc2.tab_min_size == "small" && tc2.tab_close_button == "always", "Tab options survive export and import");
-                const std::string tab_ini = (test_tmp_path("horeyeus-base-test-tabs.ini")).string();
+                const std::string tab_ini = (test_tmp_path("perow-test-tabs.ini")).string();
                 tc.save(tab_ini);
                 horeyeus::UserConfig tc3;
                 tc3.load(tab_ini);
@@ -1695,17 +1695,17 @@ int main(int argc, char** argv) {
         const fs::path root = horeyeus::platform::temp_root_dir() / ("horeyeus-pkg-test-" + horeyeus::UserConfig::new_bridge_token().substr(0, 12));
         const fs::path data = root / "data";
         fs::create_directories(data / "app");
-        std::ofstream(data / "app" / "horeyeus-base") << "old";
-        std::vector<std::string> files = {"horeyeus-base", "horeyeus-launcher"};
+        std::ofstream(data / "app" / "perow") << "old";
+        std::vector<std::string> files = {"perow", "perow-launcher"};
         const char* built = std::getenv("HOREYEUS_TEST_PACKAGE");
         fs::path package = built ? fs::path(built) : root / "stand-in.tar.gz";
         if (built) {
             files.push_back("goruntime.wasm");
             files.push_back("horeyeus-udp");
         } else {
-            fs::create_directories(root / "tree" / "horeyeus-base-linux" / "assets");
-            for (const auto& f : files) std::ofstream(root / "tree" / "horeyeus-base-linux" / f) << "updated";
-            CHECK(up::detail::run_argv({"tar", "-czf", package.string(), "-C", (root / "tree").string(), "horeyeus-base-linux"},
+            fs::create_directories(root / "tree" / "perow-linux" / "assets");
+            for (const auto& f : files) std::ofstream(root / "tree" / "perow-linux" / f) << "updated";
+            CHECK(up::detail::run_argv({"tar", "-czf", package.string(), "-C", (root / "tree").string(), "perow-linux"},
                                        nullptr, nullptr), "build a stand-in package");
         }
         const fs::path downloaded = root / "download.tar.gz";  // apply may delete what it is given
@@ -1714,14 +1714,36 @@ int main(int argc, char** argv) {
         std::string err;
         CHECK(up::apply_update_package(downloaded, man, root / "launcher-dir", data.string(), err), "package applies: " + err);
         for (const auto& f : files) CHECK(fs::is_regular_file(data / "app" / f), "updated app has " + f);
-        CHECK(fs::file_size(data / "app" / "horeyeus-base") != 3, "old binary replaced");
-        CHECK((fs::status(data / "app" / "horeyeus-base").permissions() & fs::perms::owner_exec) != fs::perms::none,
+        if (built)
+            CHECK(fs::is_regular_file(data / "app" / "horeyeus-base") && fs::is_regular_file(data / "app" / "horeyeus-launcher"),
+                  "the package still has the earlier program names, for installed copies");
+        CHECK(fs::file_size(data / "app" / "perow") != 3, "old binary replaced");
+        CHECK((fs::status(data / "app" / "perow").permissions() & fs::perms::owner_exec) != fs::perms::none,
               "updated browser is executable");
-        CHECK(up::resolve_browser_binary(root / "launcher-dir", data.string()) == data / "app" / "horeyeus-base",
+        CHECK(up::resolve_browser_binary(root / "launcher-dir", data.string()) == data / "app" / "perow",
               "the updated binary is the one started");
         CHECK(up::write_installed_version(data.string(), "2.1.0", man.sha256) &&
-              up::resolve_browser_binary(root / "launcher-dir", data.string()) == root / "launcher-dir" / "horeyeus-base",
+              up::resolve_browser_binary(root / "launcher-dir", data.string()) == root / "launcher-dir" / "perow",
               "a download older than the installed browser is not started");
+
+        // The public channel still ships the earlier names: such a package applies and its programs are started.
+        fs::create_directories(root / "old-tree" / "horeyeus-base-linux");
+        for (const char* f : {"horeyeus-base", "horeyeus-launcher"}) std::ofstream(root / "old-tree" / "horeyeus-base-linux" / f) << "older names";
+        const fs::path old_package = root / "old.tar.gz";
+        CHECK(up::detail::run_argv({"tar", "-czf", old_package.string(), "-C", (root / "old-tree").string(), "horeyeus-base-linux"},
+                                   nullptr, nullptr), "build a package with the earlier names");
+        const up::ReleaseManifest old_man{up::kHorEyeUsVersion, "https://horeyeus.com/p", up::sha256_file(old_package), "p.tar.gz"};
+        CHECK(up::apply_update_package(old_package, old_man, root / "launcher-dir", data.string(), err),
+              "a package with the earlier names applies: " + err);
+        CHECK(up::resolve_browser_binary(root / "launcher-dir", data.string()) == data / "app" / "horeyeus-base",
+              "its browser is the one started");
+        fs::create_directories(root / "installed");
+        std::ofstream(root / "installed" / "horeyeus-base") << "x";
+        CHECK(up::resolve_browser_binary(root / "installed", (root / "no-data").string()) == root / "installed" / "horeyeus-base",
+              "an installed copy with the earlier name is found");
+        std::ofstream(root / "installed" / "perow") << "x";
+        CHECK(up::resolve_browser_binary(root / "installed", (root / "no-data").string()) == root / "installed" / "perow",
+              "the new name is looked for first");
         fs::remove_all(root);
     }
 #endif
@@ -2180,7 +2202,7 @@ int main(int argc, char** argv) {
         horeyeus::UserConfig sc;
         horeyeus::BookmarkManager sbm;
         horeyeus::PrivacyManager spm;
-        spm.init_directories((tmp_root / "horeyeus-base-test-suggest").string());
+        spm.init_directories((tmp_root / "perow-test-suggest").string());
         spm.record_history("https://duckduckgo.com/?q=rust+async+book");
         spm.record_history("https://example.org/<script>alert(1)</script>");
         for (const char* layout : {"classic", "desk", "stage", "shelf", "board", "rail"}) {
@@ -2338,14 +2360,14 @@ int main(int argc, char** argv) {
     }
 
     // ==================== PRIVACY MANAGER ====================
-    // 3. Isolated PrivacyManager (uses /tmp/horeyeus-base-session-* & auto-deletes cache on close)
-    std::string tmp_saved = (tmp_root / "horeyeus-base-test-saved").string();
+    // 3. Isolated PrivacyManager (uses /tmp/perow-session-* & auto-deletes cache on close)
+    std::string tmp_saved = (tmp_root / "perow-test-saved").string();
     fs::remove_all(tmp_saved, ec);
     {
         horeyeus::PrivacyManager pm;
         pm.init_directories(tmp_saved);
-        CHECK(pm.session_dir().find("horeyeus-base-session-") != std::string::npos,
-              "PrivacyManager should use isolated horeyeus-base session dir");
+        CHECK(pm.session_dir().find("perow-session-") != std::string::npos,
+              "PrivacyManager should use isolated perow session dir");
         std::string cdir = pm.cache_dir();
         { std::ofstream f(fs::path(cdir) / "c.bin"); f << "x"; }
         // Website icons: the open database survives a cache purge, private tabs get a path that does not exist.
@@ -2384,7 +2406,7 @@ int main(int argc, char** argv) {
 
     // ==================== BOOKMARKS ====================
     // 4. Clean Bookmarks (zero AI claim fields)
-    std::string tmp_bm = (tmp_root / "horeyeus-base-test-bm").string();
+    std::string tmp_bm = (tmp_root / "perow-test-bm").string();
     fs::remove_all(tmp_bm, ec);
     {
         horeyeus::BookmarkManager bm;
@@ -2406,7 +2428,7 @@ int main(int argc, char** argv) {
     // 5. Built-in Home & Bookmarks HTML verify zero AI / Clearview Atlas / Deception Test Lab UI
     {
         horeyeus::BookmarkManager bm;
-        std::string tmp_bm_html = (tmp_root / "horeyeus-base-test-bm-html").string();
+        std::string tmp_bm_html = (tmp_root / "perow-test-bm-html").string();
         bm.init(tmp_bm_html);
         horeyeus::UserConfig cfg;
         std::string home = horeyeus::build_home_page_html(bm, cfg);
@@ -2445,7 +2467,7 @@ int main(int argc, char** argv) {
               "Start page has no extensions dock, no all-caps text, and uses palette variables");
         {
             horeyeus::BookmarkManager many;
-            many.init((tmp_root / "horeyeus-base-test-tiles").string());
+            many.init((tmp_root / "perow-test-tiles").string());
             for (int i = 0; i < 12; ++i) many.add_or_update_page("https://site" + std::to_string(i) + ".example.org/", "Site " + std::to_string(i));
             const std::string tiles_html = horeyeus::build_home_page_html(many, cfg);
             size_t tiles = 0, at = 0;
@@ -2453,7 +2475,7 @@ int main(int argc, char** argv) {
             CHECK(tiles == 8, "Start page shows at most 8 top-site tiles");
             CHECK(horeyeus::build_home_page_html(horeyeus::BookmarkManager(), cfg).find("aria-label=\"Top sites\"") == std::string::npos,
                   "Start page hides the tile row when there is no bookmark or history data");
-            fs::remove_all(tmp_root / "horeyeus-base-test-tiles", ec);
+            fs::remove_all(tmp_root / "perow-test-tiles", ec);
         }
         fs::remove_all(tmp_bm_html, ec);
     }
@@ -2473,7 +2495,7 @@ int main(int argc, char** argv) {
         CHECK(c2.theme_name() == "cyberpunk" && !c2.allow_popups && c2.homepage == "https://example.org",
               "Config import should restore exported toggles and options");
 
-        std::string tmp_ext_dir = (tmp_root / "horeyeus-base-test-exts").string();
+        std::string tmp_ext_dir = (tmp_root / "perow-test-exts").string();
         fs::remove_all(tmp_ext_dir, ec);
         {
             horeyeus::ExtensionsManager em;
@@ -2545,7 +2567,7 @@ int main(int argc, char** argv) {
                   notes_html.find("Connect items") != std::string::npos,
                   "Notes page should include the sparse board format, backgrounds, item search, connections and HTML export");
 
-            auto tmp_dl = tmp_root / "horeyeus-base-notes-dl";
+            auto tmp_dl = tmp_root / "perow-notes-dl";
             fs::remove_all(tmp_dl, ec);
             std::string saved_note = horeyeus::handle_notes_save_file_message("utf8:case-board.html\n<!doctype html><html>ok</html>", tmp_dl);
             CHECK(!saved_note.empty() && fs::exists(saved_note, ec), "Native notes_save bridge should write downloadable HTML note page");
@@ -2716,9 +2738,9 @@ int main(int argc, char** argv) {
                   mark_svg.find("<svg") != std::string::npos,
               "build_horeyeus_mark_svg should emit an accessible, correctly sized SVG mark");
         std::vector<horeyeus::DownloadItemInfo> dls = {
-            {1, "horeyeus-base.tar.gz", "https://example.org/dl", (tmp_hyu / "dl.tar.gz").string(), "completed", 1.0, 2048},
+            {1, "perow.tar.gz", "https://example.org/dl", (tmp_hyu / "dl.tar.gz").string(), "completed", 1.0, 2048},
         };
-        CHECK(horeyeus::build_downloads_page_html(dls, clean_cfg).find("horeyeus-base.tar.gz") != std::string::npos,
+        CHECK(horeyeus::build_downloads_page_html(dls, clean_cfg).find("perow.tar.gz") != std::string::npos,
               "Downloads page should render tracked download items");
         CHECK(horeyeus::build_history_page_html({"https://example.com"}, clean_cfg).find("https://example.com") !=
                   std::string::npos,
@@ -2789,9 +2811,9 @@ int main(int argc, char** argv) {
         const fs::path bin_dir = tmp_hyu / "launcher_bin";
         const fs::path upd_data = tmp_hyu / "launcher_data";
 #ifdef _WIN32
-        const std::string expected_bin_name = "horeyeus-base.exe";
+        const std::string expected_bin_name = "perow.exe";
 #else
-        const std::string expected_bin_name = "horeyeus-base";
+        const std::string expected_bin_name = "perow";
 #endif
         CHECK(horeyeus::updater::resolve_browser_binary(bin_dir, upd_data.string()) == (bin_dir / expected_bin_name),
               "resolve_browser_binary should fall back to sibling binary before an update is staged");
@@ -2873,7 +2895,7 @@ int main(int argc, char** argv) {
         const fs::path root = test_tmp_path("horeyeus_test_legacy_migration");
         fs::remove_all(root, ec);
         const fs::path old_dir = root / "prowseir-base";
-        const fs::path new_dir = root / "horeyeus-base";
+        const fs::path new_dir = root / "perow";
         fs::create_directories(old_dir / "extensions", ec);
         fs::create_directories(old_dir / "app", ec);
         std::ofstream(old_dir / "config.ini") << "theme=emerald\nforum_url=" << old << "/forum\n";
@@ -2912,7 +2934,7 @@ int main(int argc, char** argv) {
         le.name = "Legacy Ext";
         le.js_code = "prowseirExt.onCleanup(function(){});";
         const std::string apply_js = horeyeus::ExtensionsManager::build_live_apply_script(le);
-        CHECK(apply_js.find("new Function('horeyeusExt', 'prowseirExt', code)") != std::string::npos,
+        CHECK(apply_js.find("new Function('perowExt', 'horeyeusExt', 'prowseirExt', code)") != std::string::npos,
               "Extensions written for the old prowseirExt name should still run");
         CHECK(std::string(horeyeus::kBootUserScript).find("window.prowseirBridge = window.prowseirBridge || window.horeyeusBridge") !=
                   std::string::npos,
@@ -2950,6 +2972,111 @@ int main(int argc, char** argv) {
         horeyeus::BookmarkManager marks;
         marks.init(dir.string());
         CHECK(marks.page_bookmarks().size() == 1 && marks.is_bookmarked("perow://notes/"), "stored bookmarks are migrated");
+        fs::remove_all(dir, ec);
+    }
+
+    // The profile folder moves to "perow": fresh profile, older only, both present, oldest only.
+    {
+        std::error_code ec;
+        const fs::path root = test_tmp_path("perow_test_data_chain");
+        fs::remove_all(root, ec);
+        fs::create_directories(root, ec);
+        const fs::path now = root / "perow", prior = root / "horeyeus-base", oldest = root / "prowseir-base";
+        const std::vector<std::string> older = {prior.string(), oldest.string()};
+        const auto put = [](const fs::path& file, const std::string& text) {
+            fs::create_directories(file.parent_path());
+            std::ofstream(file, std::ios::binary) << text;
+        };
+        const auto read = [](const fs::path& file) {
+            std::ifstream in(file, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        };
+        CHECK(std::string(horeyeus::kDataDirName) == "perow" && std::string(horeyeus::kLegacyDataDirNames[0]) == "horeyeus-base" &&
+                  std::string(horeyeus::kLegacyDataDirNames[1]) == "prowseir-base",
+              "data folder names, newest older one first");
+        CHECK(fs::path(horeyeus::UserConfig::data_root_dir()).filename().string().find("perow") != std::string::npos, "the profile folder is perow");
+        CHECK(!horeyeus::migrate_data_dir_chain(now.string(), older) && !fs::exists(now), "fresh profile: nothing to carry, nothing made");
+
+        put(oldest / "bookmarks.tsv", "oldest");
+        CHECK(horeyeus::migrate_data_dir_chain(now.string(), older) && read(now / "bookmarks.tsv") == "oldest", "the oldest name alone moves to perow");
+        fs::remove_all(now, ec);
+
+        put(prior / "bookmarks.tsv", "prior");
+        put(prior / "app" / "horeyeus-base", "binary");
+        put(prior / "updates" / "p.tar.gz", "download");
+        CHECK(horeyeus::migrate_data_dir_chain(now.string(), older) && read(now / "bookmarks.tsv") == "prior", "the newer older folder wins");
+        CHECK(!fs::exists(now / "app") && !fs::exists(now / "updates") && fs::exists(prior / "bookmarks.tsv"),
+              "updater files are left behind and the old folder stays");
+        put(now / "bookmarks.tsv", "mine");
+        CHECK(!horeyeus::migrate_data_dir_chain(now.string(), older) && read(now / "bookmarks.tsv") == "mine", "both present: the new one wins");
+
+        // A folder with only what an install put there is not a profile yet.
+        fs::remove_all(now, ec);
+        put(now / "language.seed", "fr\n");
+        put(now / "goruntime.wasm", "new wasm");
+        put(prior / "goruntime.wasm", "old wasm");
+        CHECK(horeyeus::migrate_data_dir_chain(now.string(), older) && read(now / "bookmarks.tsv") == "prior", "older data joins install files");
+        CHECK(read(now / "language.seed") == "fr\n" && read(now / "goruntime.wasm") == "new wasm", "what the install put there stays");
+        fs::remove_all(now, ec);
+        fs::remove_all(prior, ec);
+        put(prior / "chatd", "helper");
+        CHECK(horeyeus::migrate_data_dir_chain(now.string(), older) && read(now / "bookmarks.tsv") == "oldest",
+              "a folder with only install files does not hide an older profile");
+        int entries = 0;
+        for (const auto& e : fs::directory_iterator(root, ec)) { (void)e; ++entries; }
+        CHECK(entries == 3, "no staging folder is left");
+        fs::remove_all(root, ec);
+    }
+
+    // Names kept from earlier releases: variables, user agent, page bridges, reading copies, the AI board.
+    {
+        const auto set_env = [](const char* name, const char* value) {
+#if defined(_WIN32)
+            _putenv_s(name, value ? value : "");
+#else
+            if (value) setenv(name, value, 1);
+            else unsetenv(name);
+#endif
+        };
+        set_env("HOREYEUS_VOTE_ORIGIN", "old");
+        horeyeus::apply_env_aliases();
+        CHECK(std::string(std::getenv("HOREYEUS_VOTE_ORIGIN")) == "old", "the earlier variable still works alone");
+        set_env("PEROW_VOTE_ORIGIN", "new");
+        horeyeus::apply_env_aliases();
+        CHECK(std::string(std::getenv("HOREYEUS_VOTE_ORIGIN")) == "new", "the PEROW_ variable wins");
+        set_env("PEROW_VOTE_ORIGIN", nullptr);
+        set_env("HOREYEUS_VOTE_ORIGIN", nullptr);
+
+        const std::string token = horeyeus::community::client_token("light");
+        CHECK(token.rfind("PEROW/", 0) == 0 && token.find(" Horeyeus/") != std::string::npos && token.find("Theme/light") != std::string::npos,
+              "user agent: PEROW, and the token the services recognise");
+
+        const std::string boot = horeyeus::kBootUserScript;
+        CHECK(boot.find("window.perowBridge = window.perowBridge || window.horeyeusBridge || {") != std::string::npos &&
+                  boot.find("window.horeyeusBridge = window.horeyeusBridge || window.perowBridge;") != std::string::npos,
+              "perowBridge is the bridge, horeyeusBridge stays an alias");
+
+        std::error_code ec;
+        const fs::path dir = test_tmp_path("perow_test_moved_copies");
+        fs::remove_all(dir, ec);
+        fs::create_directories(dir / "reading_offline", ec);
+        std::ofstream(dir / "reading_offline" / "a.mhtml") << "copy";
+        horeyeus::ReadingList first;
+        first.init(dir.string());
+        first.add("https://a.example/", "A", 100);
+        first.set_offline_path("https://a.example/", (dir / "older" / "reading_offline" / "a.mhtml").string());
+        horeyeus::ReadingList again;
+        again.init(dir.string());
+        CHECK(again.offline_path_of("https://a.example/") == (dir / "reading_offline" / "a.mhtml").string(),
+              "an offline copy recorded in the older folder is found in this one");
+
+        const fs::path notes = dir / "notes_boards.json";
+        std::ofstream(notes) << R"({"activeBoardId":"brd-prowseir-ai","boards":[{"id":"brd-prowseir-ai","name":"Research","elements":[],"links":[]}]})";
+        CHECK(horeyeus::ai::add_note_to_board(notes, "t", "body", "").empty(), "a card goes onto the board of an earlier release");
+        const std::string stored = horeyeus::load_notes_store_json(notes);
+        CHECK(stored.find("brd-prowseir-ai") == std::string::npos && stored.find("brd-perow-ai") != std::string::npos &&
+                  stored.find("brd-perow-ai\",\"name\":\"PEROW AI research") == std::string::npos,
+              "the board keeps its cards under the new id and no second board appears");
         fs::remove_all(dir, ec);
     }
 
@@ -4768,7 +4895,7 @@ static int run_ai_browse_notes_tests() {
               merged.find("boards")->items[1].find("elements")->items[0].get_string("id") == ai_id,
           "user edits and the companion's board both survive a page save");
     // a page that has the AI board with a user-moved card and a user-added card
-    const std::string page2 = R"({"activeBoardId":"u1","boards":[{"id":"u1","name":"Mine","elements":[],"links":[]},{"id":"brd-prowseir-ai","name":"PEROW AI research","elements":[{"id":")" + ai_id + R"(","type":"note","title":"HACKED"},{"id":"mine1","type":"note","title":"user card"}],"links":[]}]})";
+    const std::string page2 = R"({"activeBoardId":"u1","boards":[{"id":"u1","name":"Mine","elements":[],"links":[]},{"id":"brd-perow-ai","name":"PEROW AI research","elements":[{"id":")" + ai_id + R"(","type":"note","title":"HACKED"},{"id":"mine1","type":"note","title":"user card"}],"links":[]}]})";
     CHECK(ai::save_notes_store_keep_ai(page2, store), "second merged save");
     pk::Json m2;
     pk::json_parse(horeyeus::load_notes_store_json(store), m2);

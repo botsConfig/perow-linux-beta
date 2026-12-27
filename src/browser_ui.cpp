@@ -1236,7 +1236,7 @@ void filter_list_reload(const UserConfig& cfg) {
             WebKitUserContentFilterStore* store = webkit_user_content_filter_store_new(dn->store_dir.c_str());
             GBytes* bytes = g_bytes_new(dn->json.data(), dn->json.size());
             struct Save { WebKitUserContentFilterStore* store; size_t rules, skipped; uint64_t gen; std::shared_ptr<std::atomic<bool>> alive; };
-            webkit_user_content_filter_store_save(store, "prowseir-list", bytes, nullptr, +[](GObject*, GAsyncResult* res, gpointer sd) {
+            webkit_user_content_filter_store_save(store, "perow-list", bytes, nullptr, +[](GObject*, GAsyncResult* res, gpointer sd) {
                 std::unique_ptr<Save> sv(static_cast<Save*>(sd));
                 GError* err = nullptr;
                 WebKitUserContentFilter* f = webkit_user_content_filter_store_save_finish(sv->store, res, &err);
@@ -1504,7 +1504,7 @@ std::string installed_desktop_id() {
     const std::string self = n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
     std::vector<std::string> dirs = {"/usr/local/share/applications", "/usr/share/applications"};
     if (const char* home = std::getenv("HOME"); home && *home) dirs.insert(dirs.begin(), std::string(home) + "/.local/share/applications");
-    for (const char* id : {"prowseir-experimental.desktop", "horeyeus-base.desktop"}) {
+    for (const char* id : {"perow-experimental.desktop", "perow.desktop", "horeyeus-base.desktop"}) {
         for (const auto& d : dirs) {
             std::ifstream in(d + "/" + id);
             if (!in) continue;
@@ -1512,7 +1512,9 @@ std::string installed_desktop_id() {
             for (int i = 0; i < 80 && std::getline(in, line); ++i)
                 if (line.rfind("Exec=", 0) == 0) { exec = line.substr(5); break; }
             const std::string first = exec.substr(0, exec.find(' '));
-            if (std::string(id) == "horeyeus-base.desktop" ? first == "horeyeus-launcher" : (!self.empty() && first == self)) return id;
+            const std::string name = id;
+            if (name == "perow.desktop" ? first == "perow-launcher"
+                : name == "horeyeus-base.desktop" ? first == "horeyeus-launcher" : (!self.empty() && first == self)) return id;
         }
     }
     return "";
@@ -2380,8 +2382,8 @@ void hidden_start(const std::shared_ptr<HiddenJob>& job, uintptr_t id) {
 
 // ==================== USER AGENT, THEME SYNC AND MEDIA SETTINGS ====================
 std::string BrowserApp::build_user_agent() const {
-    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Horeyeus/" +
-           std::string(updater::kHorEyeUsVersion) + " (Theme/" + config_.theme_name() + ")";
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
+           user_agent_product(updater::kHorEyeUsVersion) + " (Theme/" + config_.theme_name() + ")";
 }
 
 void BrowserApp::sync_theme_to_webviews() {
@@ -3087,10 +3089,10 @@ static void desktop_notify(const NoticeText& text, std::function<void()> on_clic
         for (const auto& a : c->actions) { action_strv.push_back(a.key.c_str()); action_strv.push_back(a.label.c_str()); }
         action_strv.push_back(nullptr);
         GVariantBuilder* hints = g_variant_builder_new(reinterpret_cast<const GVariantType*>("a{sv}"));
-        g_variant_builder_add(hints, "{sv}", "desktop-entry", g_variant_new_string("horeyeus-base"));
+        g_variant_builder_add(hints, "{sv}", "desktop-entry", g_variant_new_string("perow"));
         GVariant* hints_v = g_variant_builder_end(hints);
         g_variant_builder_unref(hints);
-        GVariant* args = g_variant_new("(susss@as@a{sv}i)", "PEROW", 0u, "horeyeus-base", c->text.summary.c_str(), c->text.body.c_str(),
+        GVariant* args = g_variant_new("(susss@as@a{sv}i)", "PEROW", 0u, "perow", c->text.summary.c_str(), c->text.body.c_str(),
                                        g_variant_new_strv(action_strv.data(), static_cast<gssize>(action_strv.size() - 1)), hints_v, -1);
         auto* keep = c.release();
         g_dbus_connection_call(conn, "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
@@ -3335,14 +3337,8 @@ void BrowserApp::sync_account_to_project_origins(WebKitWebView* view) {
 }
 
 void BrowserApp::check_for_updates_now() {
-    fs::path launcher = platform::executable_dir() /
-#if defined(_WIN32)
-        "horeyeus-launcher.exe";
-#else
-        "horeyeus-launcher";
-#endif
-    std::error_code ec;
-    if (!fs::exists(launcher, ec)) {
+    const fs::path launcher = find_program(platform::executable_dir(), kLauncherNames);
+    if (launcher.empty()) {
         debuglog::log("update", "launcher binary not found");
         show_status_toast("Check for updates on https://horeyeus.com (launcher binary not colocated).", 6000);
         return;
@@ -4815,15 +4811,15 @@ void BrowserApp::build_window() {
             return 0;
         }, new Fit{app, app_alive_flag()});
     }), this);
-    gtk_window_set_icon_name(reinterpret_cast<GtkWindow*>(window_), "horeyeus-base");
+    gtk_window_set_icon_name(reinterpret_cast<GtkWindow*>(window_), "perow");
 
     fs::path exe = platform::executable_dir();
     for (const fs::path& p : {
-             exe / "assets/horeyeus-mark.svg",
-             fs::path("assets/horeyeus-mark.svg"),
-             exe / "assets/horeyeus.png",
-             fs::path("assets/horeyeus.png"),
-             fs::path("assets/horeyeus.svg")}) {
+             exe / "assets/perow-mark.svg",
+             fs::path("assets/perow-mark.svg"),
+             exe / "assets/perow.png",
+             fs::path("assets/perow.png"),
+             fs::path("assets/perow.svg")}) {
         std::error_code ec;
         if (fs::exists(p, ec)) {
             GError* e = nullptr;
@@ -5580,7 +5576,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
         // [fix2] 1: WebKit resolves a GAction menu item by its NAME, so every entry needs its own name
         // (one shared name made every entry run the last one registered).
         static unsigned life_menu_seq = 0;
-        const std::string action_name = "prowseir-life-" + std::to_string(++life_menu_seq);
+        const std::string action_name = "perow-life-" + std::to_string(++life_menu_seq);
         GSimpleAction* action = g_simple_action_new(action_name.c_str(), nullptr);
         auto* act = new LifeMenuAct{app, view, app_alive_flag(), kind, text, std::move(pre)};
         g_signal_connect_data(action, "activate", reinterpret_cast<GCallback>(+[](GSimpleAction*, GVariant*, gpointer d) {
@@ -10043,7 +10039,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
         const gchar* u = webkit_uri_request_get_uri(req);
         if (u) item.url = u;
     }
-    item.filename = "horeyeus-download";
+    item.filename = "perow-download";
     item.status = "downloading";
     item.progress = 0.0;
     app->downloads_.push_back(item);
@@ -11925,7 +11921,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                                                                     1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, "_Save", "_Cancel");
             auto* chooser = reinterpret_cast<GtkFileChooser*>(dlg);
             gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
-            gtk_file_chooser_set_current_name(chooser, "prowseir-passwords.csv");
+            gtk_file_chooser_set_current_name(chooser, "perow-passwords.csv");
             std::string picked;
             if (gtk_native_dialog_run(reinterpret_cast<GtkNativeDialog*>(dlg)) == -3 /* GTK_RESPONSE_ACCEPT */) {
                 if (gchar* n = gtk_file_chooser_get_filename(chooser)) { picked = n; g_free(n); }
@@ -12121,7 +12117,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::string kind = msg.substr(15);
         if (kind != "csv" && kind != "html") return;
         const std::string data = kind == "csv" ? app->privacy_.export_history_csv() : app->privacy_.export_history_html();
-        const std::string picked = choose_file_path(app->window_, "Export history", true, "prowseir-history." + kind, false);
+        const std::string picked = choose_file_path(app->window_, "Export history", true, "perow-history." + kind, false);
         if (picked.empty()) return;
         app->show_status_toast(write_private_file(picked, data) ? "History exported." : "The history could not be exported.", 5000);
     } else if (trusted && msg.rfind("import-bookmarks-html", 0) == 0 && source_uri.rfind("perow://import", 0) == 0) {
@@ -13447,10 +13443,10 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
     if (host == "logo") {
         fs::path exe = platform::executable_dir();
         for (const fs::path& p : {
-                 exe / "assets/horeyeus-mark.svg",
-                 fs::path("assets/horeyeus-mark.svg"),
-                 exe / "assets/horeyeus.svg",
-                 fs::path("assets/horeyeus.svg")}) {
+                 exe / "assets/perow-mark.svg",
+                 fs::path("assets/perow-mark.svg"),
+                 exe / "assets/perow.svg",
+                 fs::path("assets/perow.svg")}) {
             std::error_code ec;
             if (fs::exists(p, ec)) {
                 std::ifstream in(p, std::ios::binary);

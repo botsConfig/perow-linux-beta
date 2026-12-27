@@ -156,7 +156,7 @@ bool BookmarkManager::init(const std::string& custom_dir) {
     if (!custom_dir.empty()) {
         storage_dir_ = custom_dir;
     } else {
-        storage_dir_ = platform::user_data_dir("horeyeus-base");
+        storage_dir_ = platform::user_data_dir("perow");
     }
 
     std::error_code ec;

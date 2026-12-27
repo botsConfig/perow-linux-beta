@@ -35,6 +35,9 @@ namespace horeyeus {
 inline constexpr const char* kDefaultOrigin = "https://horeyeus.com";
 inline constexpr const char* kLegacyOrigin = "https://prowseir.prowseir.workers.dev";
 inline constexpr const char* kLegacyDataDirName = "prowseir-base";
+// The profile folder under the user's data directory, and the older ones, newest first.
+inline constexpr const char* kDataDirName = "perow";
+inline constexpr const char* kLegacyDataDirNames[] = {"horeyeus-base", kLegacyDataDirName};
 
 // Linux window buttons (close / minimize / maximize) colours, macOS traffic-light palette.
 inline constexpr const char* kTrafficClose = "#FF5F57";
@@ -648,7 +651,7 @@ struct UserConfig {
     }
 
     static std::string data_root_dir() {
-        return platform::user_data_dir("horeyeus-base");
+        return platform::user_data_dir(kDataDirName);
     }
 
     // ==================== THEME LIST AND SANITIZERS ====================
@@ -1541,7 +1544,7 @@ public:
             ? (std::filesystem::path(data_root_dir()) / "exports")
             : std::filesystem::path(override_dir);
         std::filesystem::create_directories(dir, ec);
-        std::filesystem::path out_path = dir / ("horeyeus-base-config-" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".ini");
+        std::filesystem::path out_path = dir / ("perow-config-" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".ini");
         std::ofstream out(out_path, std::ios::trunc);
         out << export_config_text();
         return out_path.string();
@@ -1660,19 +1663,34 @@ inline AccountSession load_account_session(const std::string& data_dir = UserCon
 }
 
 // ==================== LEGACY DATA DIR MIGRATION ====================
-// One-time copy of a legacy "prowseir-base" data directory into the current one, so users of
-// pre-rename builds keep bookmarks, settings, notes, saved sites, extensions and their account.
-// Only runs when the current directory does not exist yet. The legacy directory is left intact.
-// The old auto-updater payload (app/, staging, backup, installed version) is skipped so the new
-// launcher fetches a fresh build. Returns true when a migration happened.
-inline bool migrate_legacy_data_dir(const std::string& new_dir = UserConfig::data_root_dir(),
-                                    const std::string& old_dir = platform::user_data_dir(kLegacyDataDirName)) {
+// True when `dir` holds only what an install puts there (helpers that `make install` copies, the installer's first
+// choices): not a profile yet, so older data still moves in beside those files.
+inline bool holds_only_install_files(const std::filesystem::path& dir) {
+    namespace fs = std::filesystem;
+    static const char* const kInstalled[] = {"goruntime.wasm", "horeyeus-udp", "chatd", "app.wasm", "icons",
+                                             "language.seed", "reskins.seed"};
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return false;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (std::find(std::begin(kInstalled), std::end(kInstalled), name) == std::end(kInstalled)) return false;
+    }
+    return !ec;
+}
+
+// One-time copy of an older data directory into the current one, so users of earlier builds keep bookmarks, settings,
+// notes, saved sites, extensions and their account. Only runs when the current directory holds no profile yet. The
+// older directory is left intact. The old auto-updater payload (app/, staging, backup, downloads, installed version)
+// is skipped so the new launcher fetches a fresh build. Returns true when a migration happened.
+inline bool migrate_legacy_data_dir(const std::string& new_dir, const std::string& old_dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (new_dir.empty() || old_dir.empty() || fs::path(new_dir) == fs::path(old_dir)) return false;
-    if (fs::exists(new_dir, ec) || !fs::is_directory(old_dir, ec)) return false;
+    if (!fs::is_directory(old_dir, ec)) return false;
+    const bool install_files = holds_only_install_files(new_dir);
+    if (fs::exists(new_dir, ec) && !install_files) return false;
 
-    static const char* const kSkip[] = {"app", "app.staging", "app.backup", "installed_version.ini"};
+    static const char* const kSkip[] = {"app", "app.staging", "app.backup", "updates", "installed_version.ini"};
     const fs::path staging = fs::path(new_dir + ".migrating-" + std::to_string(platform::current_pid()));
     fs::remove_all(staging, ec);
     ec.clear();
@@ -1688,6 +1706,12 @@ inline bool migrate_legacy_data_dir(const std::string& new_dir = UserConfig::dat
         if (cec) ok = false;
     }
     if (ec) ok = false;
+    if (ok && install_files) {  // what the install put there stays, over the older copies
+        std::error_code cec;
+        fs::copy(new_dir, staging, fs::copy_options::recursive | fs::copy_options::copy_symlinks | fs::copy_options::overwrite_existing, cec);
+        if (!cec) fs::remove_all(new_dir, cec);
+        if (cec) ok = false;
+    }
     if (ok) {
         fs::rename(staging, new_dir, ec);  // atomic; loses cleanly if another process won the race
         ok = !ec;
@@ -1702,6 +1726,26 @@ inline bool migrate_legacy_data_dir(const std::string& new_dir = UserConfig::dat
                     fs::perm_options::replace, ec);
 #endif
     return true;
+}
+
+// Only the newest older folder that holds a profile is carried over: an older one must never take the place of a newer
+// one, so a copy that failed is left for the next start. A folder with only install files does not hide an older profile.
+inline bool migrate_data_dir_chain(const std::string& new_dir, const std::vector<std::string>& old_dirs) {
+    std::error_code ec;
+    std::string pick;
+    for (const auto& old_dir : old_dirs) {
+        if (!std::filesystem::is_directory(old_dir, ec)) continue;
+        if (!holds_only_install_files(old_dir)) { pick = old_dir; break; }
+        if (pick.empty()) pick = old_dir;  // carried only when no older folder holds a profile
+    }
+    return !pick.empty() && migrate_legacy_data_dir(new_dir, pick);
+}
+
+// Run at start by the browser and the launcher, before anything reads the profile.
+inline bool migrate_legacy_data_dir() {
+    std::vector<std::string> old_dirs;
+    for (const char* name : kLegacyDataDirNames) old_dirs.push_back(platform::user_data_dir(name));
+    return migrate_data_dir_chain(UserConfig::data_root_dir(), old_dirs);
 }
 
 inline bool save_account_session(const AccountSession& acc, const std::string& data_dir = UserConfig::data_root_dir()) {

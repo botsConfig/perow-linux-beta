@@ -128,12 +128,12 @@ std::string safe_page_query(const std::string& url) {
 std::string load_logo_svg() {
     fs::path exe = platform::executable_dir();
     for (const fs::path& p : {
-             exe / "assets/horeyeus-mark.svg",
-             exe.parent_path() / "Resources/assets/horeyeus-mark.svg",
-             fs::path("assets/horeyeus-mark.svg"),
-             exe / "assets/horeyeus.svg",
-             exe.parent_path() / "Resources/assets/horeyeus.svg",
-             fs::path("assets/horeyeus.svg")}) {
+             exe / "assets/perow-mark.svg",
+             exe.parent_path() / "Resources/assets/perow-mark.svg",
+             fs::path("assets/perow-mark.svg"),
+             exe / "assets/perow.svg",
+             exe.parent_path() / "Resources/assets/perow.svg",
+             fs::path("assets/perow.svg")}) {
         std::error_code ec;
         if (fs::exists(p, ec)) {
             std::ifstream in(p, std::ios::binary);
@@ -1152,7 +1152,7 @@ struct BrowserApp::Impl {
     std::vector<Suggestion> suggest_local;   // local rows of the text now typed (web rows are merged into these)
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);  // async UI guard
     std::unique_ptr<passkeys::mac::MacPasskeyBridge> passkey_bridge;  // PEROW Passkeys
-    // Password vault (vault.hpp): the same vault.bin as on Linux (data root of horeyeus-base). The backend does the
+    // Password vault (vault.hpp): the same vault.bin as on Linux (data root of perow). The backend does the
     // AES-GCM through gcm_portable; the vault is destroyed (and so locked) before it. Locked from the start.
     passkeys::mac::MacCryptoBackend vault_crypto{true};
     std::unique_ptr<Vault> vault;
@@ -1349,7 +1349,7 @@ struct BrowserApp::Impl {
         Vault::wipe(all);
         NSSavePanel* panel = [NSSavePanel savePanel];
         panel.message = @"Export passwords (plain text, keep the file safe)";
-        panel.nameFieldStringValue = @"prowseir-passwords.csv";
+        panel.nameFieldStringValue = @"perow-passwords.csv";
         panel.canCreateDirectories = YES;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -1559,8 +1559,8 @@ struct BrowserApp::Impl {
 
     // ==================== USER AGENT, FULLSCREEN, CLIPBOARD ====================
     std::string build_user_agent() const {
-        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Horeyeus/" +
-               std::string(updater::kHorEyeUsVersion) + " (Theme/" + config.theme_name() + ")";
+        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
+               horeyeus::user_agent_product(updater::kHorEyeUsVersion) + " (Theme/" + config.theme_name() + ")";
     }
 
     void set_media_fullscreen(bool enter) {
@@ -3735,7 +3735,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     WKWebView* wv = impl->tabs[idx];
     std::string url = wv.URL.absoluteString.UTF8String ?: "";
     if (!horeyeus::tabdrag::transferable_url(url)) url = "perow://home/";
-    const std::string exe = (horeyeus::platform::executable_dir() / "horeyeus-base").string();
+    const std::string exe = (horeyeus::platform::executable_dir() / "perow").string();
     NSString* exePath = [NSString stringWithUTF8String:exe.c_str()];
     NSString* arg = [NSString stringWithUTF8String:url.c_str()];
     BOOL started = NO;
@@ -4031,7 +4031,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     horeyeus::DownloadItemInfo item;
     item.id = impl->next_download_id++;
     item.url = download.originalRequest.URL.absoluteString.UTF8String ?: "";
-    item.filename = "horeyeus-download";
+    item.filename = "perow-download";
     impl->downloads.push_back(item);
     impl->active_downloads.emplace_back(item.id, download);
     download.delegate = self;

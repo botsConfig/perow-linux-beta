@@ -24,7 +24,7 @@
 
 namespace horeyeus::ai {
 
-inline constexpr const char* kAiBoardId = "brd-prowseir-ai";
+inline constexpr const char* kAiBoardId = "brd-perow-ai";  // older files: migrate_legacy_board_ids
 inline constexpr std::size_t kAiBoardMaxCards = 200;
 
 inline std::mutex& notes_board_mutex() { static std::mutex m; return m; }

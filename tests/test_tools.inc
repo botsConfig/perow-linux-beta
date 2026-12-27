@@ -642,7 +642,7 @@ static int tools_test_sugg_download_name() {
     CHECK(name_of("CON.txt") == "_CON.txt" && name_of("nul") == "_nul" && name_of("com1.log") == "_com1.log", "device names are made safe");
     CHECK(name_of(std::string("a\x01" "b\x7f" "c.txt")) == "abc.txt", "control characters are removed");
     CHECK(name_of("a<b>:c|d.txt") == "a_b__c_d.txt", "characters Windows forbids become underscores");
-    CHECK(name_of("") == "horeyeus-download.bin" && name_of("...") == "download", "empty and dot-only names get a fallback");
+    CHECK(name_of("") == "perow-download.bin" && name_of("...") == "download", "empty and dot-only names get a fallback");
     CHECK(name_of(std::string(300, 'z') + ".pdf").size() <= 200 && name_of(std::string(300, 'z') + ".pdf").find(".pdf") != std::string::npos, "long names are cut but keep the extension");
     std::filesystem::create_directories(dir, ec);
     { std::ofstream(dir / "a.txt") << "x"; }

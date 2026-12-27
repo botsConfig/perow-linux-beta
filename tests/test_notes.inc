@@ -331,7 +331,7 @@ static int run_notes_tests() {
         fs::remove_all(root, ec);
 
         // The data root helper: creates it 0700, tightens an existing 0755 one, leaves the parent alone.
-        const fs::path profile = root / "share" / "horeyeus-base";
+        const fs::path profile = root / "share" / "perow";
         fs::create_directories(root / "share", ec);
         ::chmod((root / "share").c_str(), 0755);
         CHECK(horeyeus::platform::ensure_private_dir(profile), "private: the data root is created");

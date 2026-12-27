@@ -227,7 +227,7 @@ public:
     Vault& operator=(const Vault&) = delete;
 
     static std::filesystem::path default_path() {
-        return std::filesystem::path(platform::user_data_dir("horeyeus-base")) / "vault.bin";
+        return std::filesystem::path(platform::user_data_dir("perow")) / "vault.bin";
     }
 
     static void wipe(std::string& s) {

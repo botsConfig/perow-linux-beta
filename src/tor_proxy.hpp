@@ -128,7 +128,7 @@ public:
         }
         if (tor_bin && managed_pid_ <= 0) {
             managed_port_ = 9055 + static_cast<int>(platform::current_pid() % 40);
-            managed_data_dir_ = (platform::temp_root_dir() / ("horeyeus-tor-" + std::to_string(platform::current_pid()))).string();
+            managed_data_dir_ = (platform::temp_root_dir() / ("perow-tor-" + std::to_string(platform::current_pid()))).string();
             std::error_code ec;
             std::filesystem::create_directories(managed_data_dir_, ec);
             std::filesystem::permissions(managed_data_dir_,

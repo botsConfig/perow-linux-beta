@@ -7,9 +7,9 @@
 ## Features
 
 - **100% No AI**: Completely stripped of all local AI engines, fact-checkers, DOM scrapers, and external HTTP API clients (does not even link `libcurl`).
-- **7 High-Contrast Themes**: Live switching between `obsidian`, `oled`, `light`, `cyberpunk`, `solarized`, `emerald`, and `crimson` via `:theme`, the `THEME` toolbar button, the `SHIELD` sidebar, or the Home page — persisted in `~/.local/share/horeyeus-base/config.ini`.
+- **7 High-Contrast Themes**: Live switching between `obsidian`, `oled`, `light`, `cyberpunk`, `solarized`, `emerald`, and `crimson` via `:theme`, the `THEME` toolbar button, the `SHIELD` sidebar, or the Home page — persisted in `~/.local/share/perow/config.ini`.
 - **Ephemeral Privacy Shield & Auto-Delete Cache**:
-  - Every session runs in an isolated runtime directory (`/tmp/horeyeus-base-session-<pid>`).
+  - Every session runs in an isolated runtime directory (`/tmp/perow-session-<pid>`).
   - **Cache ALWAYS auto-deletes on close/exit/signal** (and on demand via `:c`).
   - Live `SHIELD T:x C:y` toolbar button + toggleable Privacy & Theme sidebar.
 - **Vim-Style `:` Bottom Command Prompt**:
@@ -33,7 +33,7 @@
 ```bash
 make -j4
 make test
-./horeyeus-base
+./perow
 ```
 
 To build a portable release tarball:

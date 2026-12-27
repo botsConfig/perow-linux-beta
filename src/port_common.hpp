@@ -436,14 +436,8 @@ inline std::string reader_mode_script(const ThemePalette& pal, bool on) {
 // ==================== UPDATE CHECK, BOOKMARK EXPORT, DOWNLOAD NAMES ====================
 // Runs the launcher next to the browser with --update-only. Blocking: run it on a worker thread.
 inline std::string run_update_check(const std::string& manifest_url) {
-    const std::filesystem::path launcher = platform::executable_dir() /
-#if defined(_WIN32)
-        "horeyeus-launcher.exe";
-#else
-        "horeyeus-launcher";
-#endif
-    std::error_code ec;
-    if (!std::filesystem::exists(launcher, ec)) return "Check for updates on https://horeyeus.com (the launcher is not next to the browser).";
+    const std::filesystem::path launcher = find_program(platform::executable_dir(), kLauncherNames);
+    if (launcher.empty()) return "Check for updates on https://horeyeus.com (the launcher is not next to the browser).";
     std::string out;
     int code = -1;
     updater::detail::run_argv({launcher.string(), "--update-only", "--manifest-url", manifest_url}, &out, &code);
@@ -491,7 +485,7 @@ inline std::filesystem::path unique_download_path(const std::filesystem::path& d
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     // Names are UTF-8 text; built as such so non-ASCII names survive on Windows.
-    const std::string name = platform::sanitize_filename(suggested.empty() ? "horeyeus-download.bin" : suggested, "horeyeus-download.bin");
+    const std::string name = platform::sanitize_filename(suggested.empty() ? "perow-download.bin" : suggested, "perow-download.bin");
     const size_t dot = name.find_last_of('.');
     const bool has_ext = dot != std::string::npos && dot > 0;
     const std::string stem = has_ext ? name.substr(0, dot) : name, ext = has_ext ? name.substr(dot) : "";

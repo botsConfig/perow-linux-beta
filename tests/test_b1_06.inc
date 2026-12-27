@@ -11,7 +11,7 @@ static int run_b1_06_tests() {
     using horeyeus::os_release_name;
     auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
 
-    CHECK(mask_home("/home/anna/.local/share/horeyeus-base", "/home/anna") == "~/.local/share/horeyeus-base", "b1-06: a path inside home starts with ~");
+    CHECK(mask_home("/home/anna/.local/share/perow", "/home/anna") == "~/.local/share/perow", "b1-06: a path inside home starts with ~");
     CHECK(mask_home("/home/anna", "/home/anna") == "~" && mask_home("/home/anna", "/home/anna/") == "~", "b1-06: home itself is ~");
     CHECK(mask_home("/srv/data", "/home/anna") == "/srv/data", "b1-06: a path outside home stays");
     CHECK(mask_home("/home/anna2/data", "/home/anna") == "/home/anna2/data", "b1-06: a longer user name is not inside home");

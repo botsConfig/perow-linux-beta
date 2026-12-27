@@ -744,7 +744,7 @@ fs::path pick_passwords_export_file(HWND owner) {
     dlg->SetFileTypes(2, types);
     dlg->SetFileTypeIndex(1);
     dlg->SetDefaultExtension(L"csv");
-    dlg->SetFileName(L"prowseir-passwords.csv");
+    dlg->SetFileName(L"perow-passwords.csv");
     dlg->SetTitle(L"Export passwords");
     if (FAILED(dlg->Show(owner))) return {};  // cancelled
     ComPtr<IShellItem> item;
@@ -1231,8 +1231,8 @@ struct BrowserApp::Impl {
     }
 
     std::string build_user_agent() const {
-        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Horeyeus/" +
-               std::string(updater::kHorEyeUsVersion) + " (Theme/" + config.theme_name() + ")";
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+               user_agent_product(updater::kHorEyeUsVersion) + " (Theme/" + config.theme_name() + ")";
     }
 
     std::string build_boot_flags_js() const {
@@ -5239,7 +5239,7 @@ struct BrowserApp::Impl {
         HWND under = WindowFromPoint(at);
         HWND top = under ? GetAncestor(under, GA_ROOT) : nullptr;
         wchar_t cls[64] = {};
-        if (under && top && top != hwnd && GetClassNameW(under, cls, 63) && std::wstring(cls) == L"HoreyeusTabBar") {
+        if (under && top && top != hwnd && GetClassNameW(under, cls, 63) && std::wstring(cls) == L"PerowTabBar") {
             COPYDATASTRUCT cds{};
             cds.dwData = kTabCopyData;
             cds.cbData = static_cast<DWORD>(payload.size());
@@ -6555,12 +6555,12 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = horeyeus_priv_wnd_proc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"HoreyeusBaseWindowClass";
+    wc.lpszClassName = L"PerowWindowClass";
     wc.hbrBackground = nullptr;  // painted in WM_ERASEBKGND with the theme colour
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     wchar_t exe[MAX_PATH] = {};
     if (GetModuleFileNameW(nullptr, exe, MAX_PATH)) {
-        const fs::path ico = fs::path(exe).parent_path() / L"assets" / L"horeyeus.ico";
+        const fs::path ico = fs::path(exe).parent_path() / L"assets" / L"perow.ico";
         wc.hIcon = static_cast<HICON>(LoadImageW(nullptr, ico.c_str(), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE));
     }
     RegisterClassW(&wc);
@@ -6568,37 +6568,37 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     tc.lpfnWndProc = horeyeus_tabbar_proc;
     tc.hInstance = wc.hInstance;
     tc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-    tc.lpszClassName = L"HoreyeusTabBar";
+    tc.lpszClassName = L"PerowTabBar";
     RegisterClassW(&tc);
     WNDCLASSW sc{};
     sc.lpfnWndProc = horeyeus_suggest_proc;
     sc.hInstance = wc.hInstance;
     sc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32649));  // hand
-    sc.lpszClassName = L"HoreyeusSuggest";
+    sc.lpszClassName = L"PerowSuggest";
     RegisterClassW(&sc);
     WNDCLASSW mc{};
     mc.lpfnWndProc = horeyeus_menu_proc;
     mc.hInstance = wc.hInstance;
     mc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32649));  // hand
-    mc.lpszClassName = L"HoreyeusMenu";
+    mc.lpszClassName = L"PerowMenu";
     RegisterClassW(&mc);
     WNDCLASSW bc{};
     bc.lpfnWndProc = horeyeus_bmbar_proc;
     bc.hInstance = wc.hInstance;
     bc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-    bc.lpszClassName = L"HoreyeusBmBar";
+    bc.lpszClassName = L"PerowBmBar";
     RegisterClassW(&bc);
     WNDCLASSW ac{};
     ac.lpfnWndProc = horeyeus_aipanel_proc;
     ac.hInstance = wc.hInstance;
     ac.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-    ac.lpszClassName = L"HoreyeusAiPanel";
+    ac.lpszClassName = L"PerowAiPanel";
     RegisterClassW(&ac);
     WNDCLASSW pc{};
     pc.lpfnWndProc = horeyeus_palette_proc;
     pc.hInstance = wc.hInstance;
     pc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
-    pc.lpszClassName = L"HoreyeusPalette";
+    pc.lpszClassName = L"PerowPalette";
     RegisterClassW(&pc);
     // 1340 x 860 design pixels, scaled by the DPI of the monitor the window opens on (the primary one) and kept
     // inside its work area, so a small or highly scaled screen still shows the whole window.

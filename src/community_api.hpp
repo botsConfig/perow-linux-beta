@@ -34,7 +34,7 @@ inline std::string client_token(const std::string& theme) {
     static const char* kThemes[] = {"obsidian", "oled", "light", "cyberpunk", "solarized", "emerald", "crimson"};
     std::string t = "obsidian";
     for (const char* k : kThemes) if (theme == k) t = theme;
-    return std::string("Horeyeus/") + updater::kHorEyeUsVersion + " (Base; Theme/" + t + ")";
+    return user_agent_product(updater::kHorEyeUsVersion) + " (Base; Theme/" + t + ")";
 }
 
 // ==================== NATIVE REQUEST ====================

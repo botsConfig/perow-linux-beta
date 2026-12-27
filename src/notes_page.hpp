@@ -4,6 +4,7 @@
 #include "config.hpp"
 #include "page_art.hpp"
 #include "page_style.hpp"
+#include "legacy_names.hpp"
 #include "platform.hpp"
 
 #include <filesystem>
@@ -41,7 +42,7 @@ inline std::string load_notes_store_json(const std::filesystem::path& override_p
     ss << in.rdbuf();
     std::string s = ss.str();
     if (s.size() < 2 || s.front() != '{') return {};
-    return s;
+    return migrate_legacy_board_ids(std::move(s));
 }
 
 inline bool save_notes_store_json(const std::string& json_str, const std::filesystem::path& override_path = {}) {

@@ -1941,7 +1941,7 @@ def main(argv=None):
         setup_compiler(repo)
         return 0
     if not (repo / "src" / "keybinds.hpp").exists():
-        print("not a horeyeus-base checkout: %s" % repo, file=sys.stderr)
+        print("not a perow checkout: %s" % repo, file=sys.stderr)
         return 2
     which = ["windows", "macos"] if args.port == "all" else [args.port]
     for spec in args.file:
