@@ -84,6 +84,17 @@ inline std::string name_part(const std::string& dn, const std::string& key) {
     return std::string();
 }
 
+// A plain name ("Example, Inc.") as the CN of a distinguished name, for engines that give only the name; "" stays "".
+inline std::string as_common_name(const std::string& name) {
+    if (name.empty()) return std::string();
+    std::string out = "CN=\"";
+    for (char c : name) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+
 enum class PageKind { Https, HttpsProblem, Http, BuiltIn, File, Failed, Other };
 
 inline PageKind kind_of(const std::string& url, bool failed, const Certificate& certificate) {

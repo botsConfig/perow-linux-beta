@@ -350,8 +350,10 @@ bool serve_page(HoreyeusBaseSchemeHandler* h, id<WKURLSchemeTask> task, const st
         PageInfoData d;
         d.url = g_page_info_target;
         d.host = SitePrefs::host_of(d.url);
-        d.secure = !g_page_info_failed && addrbar::security_state(d.url, false) == addrbar::Security::Secure;
-        d.tls_summary = g_page_info_tls;
+        d.certificate = g_page_info_certificate;
+        d.kind = page_facts::kind_of(d.url, g_page_info_failed, d.certificate);
+        d.is_tor = g_page_info_tor || impl->config.tor_whole_browser;
+        d.is_private = g_page_info_private || d.is_tor;
         d.cookie_count = g_page_info_cookies;
         d.tracker_count = static_cast<int>(impl->privacy.stats().observed_trackers);
         if (!d.host.empty()) {
@@ -362,6 +364,8 @@ bool serve_page(HoreyeusBaseSchemeHandler* h, id<WKURLSchemeTask> task, const st
                 d.perms_json += std::string(i ? "," : "") + "\"" + kKinds[i] + "\":\"" + (p == Perm::Allow ? "allow" : p == Perm::Block ? "block" : i == 5 ? "allow" : "ask") + "\"";  // [gaps] A86
             }
             d.perms_json += "}";
+            if (const std::optional<double> z = g_site_prefs.zoom(d.host)) d.zoom = site_cards::zoom_percent(*z);
+            d.reader = g_site_prefs.reader_default(d.host);
         }
         send_html(impl, task, page_info_html(d, &cfg));
         return true;
@@ -750,13 +754,17 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
     }
 
     // ---- site settings, sessions, cookies, clear data ----
-    if ((is("site-pref-set:") || is("site-pref-clear:")) && from_page("horeyeus://site-settings")) {
+    const bool pref_from_page_info = is("site-pref-set:") && from_page("horeyeus://page-info");
+    if (pref_from_page_info || ((is("site-pref-set:") || is("site-pref-clear:")) && from_page("horeyeus://site-settings"))) {
         const bool clearing = is("site-pref-clear:");
         std::map<std::string, std::string> f;
         if (!json_members(msg.substr(clearing ? 16 : 14), f)) return true;
         const std::string host = f.count("host") ? f["host"] : std::string();
+        // Page info may set, not clear, and only for the site it was opened for; Site settings only for a site it lists.
+        if (pref_from_page_info && !page_facts::may_choose(host, SitePrefs::host_of(g_page_info_target),
+                                                           g_page_info_private || impl->config.tor_whole_browser, f.count("kind") ? f["kind"] : std::string())) return true;
         const auto known = g_site_prefs.hosts();
-        if (host.empty() || host.size() > 253 || std::find(known.begin(), known.end(), host) == known.end()) return true;
+        if (host.empty() || host.size() > 253 || (!pref_from_page_info && std::find(known.begin(), known.end(), host) == known.end())) return true;
         std::string what_changed;
         if (clearing) {
             g_site_prefs.clear(host);

@@ -6,7 +6,7 @@
 // Shared state this part READS and that part 0 DEFINES (port_win_part0.hpp, included before Impl):
 //   g_site_prefs, site_prefs_save()           part 0 (loads the file at start-up)
 //   g_closed_tabs, closed_tabs_save()         part 0 (closed-tab store)
-//   g_page_info_target / _tls / _cookies / _failed, g_source_url, g_source_text, g_qr_url   the menu actions that open those pages
+//   g_page_info_target / _certificate / _cookies / _failed, g_source_url, g_source_text, g_qr_url   the menu actions that open those pages
 
     // Page-info and error-page state kept per tab id (not part of TabExtra because it holds no history).
     std::set<int> p3_error_tabs;            // tabs now showing the built-in error page ("Not secure" badge)
@@ -183,8 +183,10 @@
             PageInfoData info;
             info.url = g_page_info_target;
             info.host = SitePrefs::host_of(info.url);
-            info.secure = !g_page_info_failed && addrbar::security_state(info.url, false) == addrbar::Security::Secure;
-            info.tls_summary = g_page_info_tls;
+            info.certificate = g_page_info_certificate;
+            info.kind = page_facts::kind_of(info.url, g_page_info_failed, info.certificate);
+            info.is_tor = g_page_info_tor || config.tor_whole_browser;
+            info.is_private = g_page_info_private || info.is_tor;
             info.cookie_count = g_page_info_cookies;
             info.tracker_count = static_cast<int>(privacy.stats().observed_trackers);
             if (!info.host.empty()) {
@@ -196,6 +198,8 @@
                                        (p == Perm::Allow ? "allow" : p == Perm::Block ? "block" : i == 5 ? "allow" : "ask") + "\"";  // autoplay is allowed unless blocked
                 }
                 info.perms_json += "}";
+                if (const std::optional<double> z = g_site_prefs.zoom(info.host)) info.zoom = site_cards::zoom_percent(*z);
+                info.reader = g_site_prefs.reader_default(info.host);
             }
             html = page_info_html(info, &config);
             return true;
@@ -368,8 +372,12 @@
         std::map<std::string, std::string> f;
         if (!p3win::json_string_members(payload, f)) return;
         const std::string host = f.count("host") ? f["host"] : std::string();
+        // Page info may set, not clear, and only for the site it was opened for; Site settings only for a site it lists.
+        const bool from_page_info = tab && tab->url.rfind("horeyeus://page-info", 0) == 0;
+        if (from_page_info && (clearing || !page_facts::may_choose(host, SitePrefs::host_of(g_page_info_target),
+                                                                   g_page_info_private || config.tor_whole_browser, f.count("kind") ? f["kind"] : std::string()))) return;
         const auto known = g_site_prefs.hosts();
-        if (host.empty() || host.size() > 253 || std::find(known.begin(), known.end(), host) == known.end()) return;
+        if (host.empty() || host.size() > 253 || (!from_page_info && std::find(known.begin(), known.end(), host) == known.end())) return;
         std::string what_changed;
         if (clearing) {
             g_site_prefs.clear(host);
@@ -409,7 +417,6 @@
             p3_apply_zoom(t.get());
             apply_site_view_settings(t.get(), t->url);  // part 0: user agent, autoplay
         }
-        (void)tab;
         set_toast("Site settings for " + host + ": " + what_changed + (what_changed == "user_agent" ? " (reload the site to use it)" : ""));
     }
 

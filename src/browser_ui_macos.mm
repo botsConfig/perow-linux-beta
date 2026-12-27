@@ -1916,7 +1916,7 @@ struct BrowserApp::Impl {
             g_reader_auto = false;
             auto guard = alive;
             Impl* me = this;
-            [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js().c_str()] completionHandler:^(id value, NSError* err) {
+            [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js("Back to page", {}, false).c_str()] completionHandler:^(id value, NSError* err) {
                 if (!guard->load()) return;
                 const bool opened = !err && [value isKindOfClass:[NSNumber class]] && [(NSNumber*)value boolValue];
                 if (opened) { me->show_toast("READER MODE ON (press Esc or the button to close)"); return; }

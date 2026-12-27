@@ -4996,7 +4996,7 @@ struct BrowserApp::Impl {
             return true;
         }
         if (starts("download-retry:")) { p3_download_retry(arg("download-retry:")); return true; }
-        if (starts("site-pref-set:") && on("horeyeus://site-settings")) { p3_site_pref(tab, false, arg("site-pref-set:")); return true; }
+        if (starts("site-pref-set:") && (on("horeyeus://site-settings") || on("horeyeus://page-info"))) { p3_site_pref(tab, false, arg("site-pref-set:")); return true; }
         if (starts("site-pref-clear:") && on("horeyeus://site-settings")) { p3_site_pref(tab, true, arg("site-pref-clear:")); return true; }
         if (on("horeyeus://sessions") && (starts("session-save:") || starts("session-open:") || starts("session-delete:"))) {
             const std::string verb = msg.substr(0, msg.find(':') + 1);

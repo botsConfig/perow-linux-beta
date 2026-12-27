@@ -41,6 +41,9 @@ static int run_b3_03_tests() {
                   pf::name_part("O=Z\\C3\\BC,CN=c", "O") == "Z\xC3\xBC",
               "b3-03: escaped comma and escaped bytes");
         CHECK(pf::name_part("O=CN\\=fake,CN=real", "CN") == "real", "b3-03: a key inside a value is not a key");
+        for (const char* plain : {"example.org", "Example, Inc.", "A \"B\" C\\D", "R3;x+y=z"})
+            CHECK(pf::name_part(pf::as_common_name(plain), "CN") == plain, std::string("b3-03: a plain name as a common name: ") + plain);
+        CHECK(pf::as_common_name("").empty(), "b3-03: no name stays unknown");
         CHECK(pf::name_part("O=Only", "CN").empty() && pf::name_part("", "CN").empty() && pf::name_part("CN=", "CN").empty() &&
                   pf::name_part("nonsense", "CN").empty(),
               "b3-03: a missing part and empty text");

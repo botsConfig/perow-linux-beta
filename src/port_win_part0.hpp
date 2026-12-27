@@ -118,7 +118,7 @@ struct TabExtra {
     bool lazy = false;            // [life] A76: restored from a session and never loaded yet; WinTab::url is its pending address
     bool grouped = false;         // [tabs] A55: the tab belongs to a group; the strip draws an accent top border
     std::wstring autoplay_script;  // id of the document-created script that blocks autoplay for the page being loaded
-    std::string tls_summary;       // subject / issuer of the page certificate (from DevTools Security events), "" when unknown
+    page_facts::Certificate certificate;  // of the shown page (from DevTools Security events), empty when unknown
 };
 int64_t memory_saver_now() {
     return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -215,9 +215,10 @@ std::string json_unquote(const std::string& j) {
 
 // ==================== PAGE INFO, VIEW SOURCE, SESSION-ONLY TOGGLES ====================
 // Page info target, picked at the click and checked again when the page is served.
-std::string g_page_info_target, g_page_info_tls;
+std::string g_page_info_target;
+page_facts::Certificate g_page_info_certificate;
 int g_page_info_cookies = 0;
-bool g_page_info_failed = false;
+bool g_page_info_failed = false, g_page_info_private = false, g_page_info_tor = false;
 
 // View source: the text of the last page asked for. Memory only, replaced by the next request, 5 MB at most.
 std::string g_source_url, g_source_text;
