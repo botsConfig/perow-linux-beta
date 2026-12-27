@@ -97,6 +97,8 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     }
 
     std::error_code ec;
+    // Older versions wrote every cookie with its value here. Nothing reads the file, so it goes at every start.
+    fs::remove(fs::path(saved_dir_) / "cookies_export.tsv", ec);
     fs::remove_all(session_dir_, ec);
     fs::create_directories(session_dir_, ec);
     if (ec) return false;
@@ -878,24 +880,8 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
 
-    // 1. Copy WebKit persistent data directory (cookies.sqlite, localStorage, IndexedDB, etc.)
-    //    NEVER copies cache_dir_ — cache is always auto-deleted on close!
-    fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
-    fs::remove_all(dst_webkit, ec);
-    copy_dir_recursive_safe(data_dir_, dst_webkit);
-
-    // 2. Save trackers list
-    {
-        std::ofstream out(fs::path(saved_dir_) / "trackers.txt", std::ios::trunc);
-        for (const auto& t : observed_trackers_) out << t << "\n";
-    }
-
-    // 3. Save history
-    {
-        persist_history();
-    }
-
-    // 4. Save open tabs
+    // 1. Save open tabs, before the data is copied: a copy without tabs.txt is taken for an old one and its cookies are
+    //    deleted, so a window starting meanwhile must already find the file.
     size_t saved_tabs = 0;
     {
         std::ofstream out(fs::path(saved_dir_) / "tabs.txt", std::ios::trunc);
@@ -905,6 +891,26 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
                 ++saved_tabs;
             }
         }
+    }
+
+    // 2. Copy WebKit persistent data directory (cookies.sqlite, localStorage, IndexedDB, etc.)
+    //    NEVER copies cache_dir_ — cache is always auto-deleted on close!
+    fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
+    fs::remove_all(dst_webkit, ec);
+    copy_dir_recursive_safe(data_dir_, dst_webkit);
+#if !defined(_WIN32)
+    fs::permissions(dst_webkit, fs::perms::owner_all, fs::perm_options::replace, ec);
+#endif
+
+    // 3. Save trackers list
+    {
+        std::ofstream out(fs::path(saved_dir_) / "trackers.txt", std::ios::trunc);
+        for (const auto& t : observed_trackers_) out << t << "\n";
+    }
+
+    // 4. Save history
+    {
+        persist_history();
     }
 
     stats_.session_saved = true;
@@ -946,24 +952,12 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
             size_t count = 0;
             size_t trk_cookies = 0;
             if (!err) {
-                std::ofstream cout(fs::path(c->self->saved_dir_) / "cookies_export.tsv", std::ios::trunc);
-                cout << "domain\tname\tpath\tsecure\thttp_only\tis_tracker\tvalue\n";
                 for (GList* it = cookies; it != nullptr; it = it->next) {
                     auto* ck = static_cast<SoupCookie*>(it->data);
                     if (!ck) continue;
                     const char* dom = soup_cookie_get_domain(ck);
                     const char* name = soup_cookie_get_name(ck);
-                    const char* path = soup_cookie_get_path(ck);
-                    const char* val = soup_cookie_get_value(ck);
-                    bool is_trk = PrivacyManager::is_tracker_cookie(dom ? dom : "", name ? name : "");
-                    if (is_trk) ++trk_cookies;
-                    cout << (dom ? dom : "") << '\t'
-                         << (name ? name : "") << '\t'
-                         << (path ? path : "/") << '\t'
-                         << (soup_cookie_get_secure(ck) ? "1" : "0") << '\t'
-                         << (soup_cookie_get_http_only(ck) ? "1" : "0") << '\t'
-                         << (is_trk ? "1" : "0") << '\t'
-                         << (val ? val : "") << '\n';
+                    if (PrivacyManager::is_tracker_cookie(dom ? dom : "", name ? name : "")) ++trk_cookies;
                     soup_cookie_free(ck);
                     ++count;
                 }
