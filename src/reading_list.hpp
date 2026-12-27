@@ -1,7 +1,7 @@
 #pragma once
 // Reading list ("read later"): a small saved-pages list kept next to the bookmarks file. Plain tab-separated
 // text so a damaged line costs one entry, never the list. No UI calls here; the browser and the
-// horeyeus://reading/ page both use this class. Every browser window is its own process, so saving reads the files
+// perow://reading/ page both use this class. Every browser window is its own process, so saving reads the files
 // again under a folder lock and combines them with what this window changed: no window drops or restores another's work.
 
 #include "platform.hpp"
@@ -294,9 +294,16 @@ private:
             if (t == std::string::npos || t + 1 >= line.size()) continue;
             by_url[line.substr(0, t)] = line.substr(t + 1);
         }
+        std::error_code ec;
         for (auto& i : out) {
             auto it = by_url.find(i.url);
-            if (it != by_url.end()) i.offline_path = it->second;
+            if (it == by_url.end()) continue;
+            // The data folder was renamed: a copy recorded in the older folder is taken from this one when it is here.
+            const std::filesystem::path recorded(it->second);
+            const std::filesystem::path here = std::filesystem::path(dir_) / "reading_offline" / recorded.filename();
+            const bool moved = recorded.parent_path().filename() == "reading_offline" && recorded != here &&
+                               std::filesystem::is_regular_file(here, ec);
+            i.offline_path = moved ? here.string() : it->second;
         }
     }
 

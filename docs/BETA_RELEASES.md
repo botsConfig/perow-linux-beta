@@ -1,15 +1,15 @@
-# Prowseir Linux beta releases
+# PEROW Linux beta releases
 
 ## beta-2.6.4-2 (2026-12-26)
 
 New
 - Several pages at start-up: mail, calendar and news open by themselves, each in its own tab. The list is kept on your computer and needs no account.
-- Email and phone links open the right program: a click on an email address starts a message instead of an error page. Prowseir asks before another program opens; email links can also open in Gmail or another web mail.
+- Email and phone links open the right program: a click on an email address starts a message instead of an error page. PEROW asks before another program opens; email links can also open in Gmail or another web mail.
 - Find what you selected: Ctrl+F searches for the selected words, and F3 or Ctrl+G jumps to the next match while you read.
 - Name and folder right when you bookmark: the star opens a small window with both. Pressing it again no longer deletes the bookmark.
 - A question before closing while files are downloading: a large download is not lost by closing the window.
 - See and tidy up saved sessions: tabs, number and age of each session. Rename or replace a session, remove one tab or open just one.
-- Keep your history for as long as you say: 7, 30 or 90 days, 1 year, or up to 5000 pages. The pages you visit are forgotten when you close Prowseir, unless you choose a time.
+- Keep your history for as long as you say: 7, 30 or 90 days, 1 year, or up to 5000 pages. The pages you visit are forgotten when you close PEROW, unless you choose a time.
 - What is new: the About page and the start page tell you what an update brought, and bug reports name the beta release.
 - Bookmarks that do not get lost: two windows no longer overwrite each other, and daily backups can be restored from the bookmarks page.
 - The sites you really use on the start page: visited sites are ordered by how often you use them, and you choose which sites are shown and how many.
@@ -25,7 +25,7 @@ New
 - Your own sites on the start page: add, edit, order and keep your own tiles.
 - Answers while you type: sums, percentages and unit conversions in the address bar and on the start page, worked out on your computer.
 - More search engines in one click: Google, Bing, Ecosia, Qwant and Mojeek without typing an address. DuckDuckGo stays the default.
-- "Did you mean" for mistyped addresses: the error page offers the right website or Prowseir page, and `horeyeus://pages/` lists every built-in page.
+- "Did you mean" for mistyped addresses: the error page offers the right website or PEROW page, and `perow://pages/` lists every built-in page.
 - Privacy check-up: one card in Settings > Privacy says what is on, what is off and what each choice costs, with a button per line.
 - About page: version and details on a real page, with one button that copies safe details for a bug report.
 - All open tabs on one page: search, close many, close duplicates, copy addresses and save tabs as bookmarks.
@@ -42,10 +42,10 @@ Easier to use
 
 - Sharper rendering on Windows scaled displays and macOS Retina screens.
 - Import of bookmarks, history and passwords (CSV) from Chrome, Firefox and other browsers; more browsers and their real profile names are found.
-- "Switching from another browser?" and "Set up Prowseir" cards on the start page.
+- "Switching from another browser?" and "Set up PEROW" cards on the start page.
 - An 8-step setup walkthrough.
 - Keyboard shortcut presets.
-- Prowseir can be registered as the default browser on Windows and macOS.
+- PEROW can be registered as the default browser on Windows and macOS.
 - The window reopens at its last size and place.
 - The password vault on Windows and macOS.
 - Shortcut labels that match your system.

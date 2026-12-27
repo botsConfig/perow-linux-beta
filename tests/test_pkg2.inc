@@ -179,7 +179,7 @@ static int run_pkg2_tests() {
     // ---- B3 history wording, B18/A21 toggles, B16 links, B4 search, A9 rows ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
-        CHECK(pkg2_has(html, "Pages you visit are forgotten when you close Prowseir.") && !pkg2_has(html, "Browsing history is saved on this device"),
+        CHECK(pkg2_has(html, "Pages you visit are forgotten when you close PEROW.") && !pkg2_has(html, "Browsing history is saved on this device"),
               "B3: the history text says what happens");
         CHECK(!pkg2_has(html, "this session&rsquo;s history") && !pkg2_has(html, "this session's history"), "B3: the old session-history text is gone");
         CHECK(pkg2_has(html, "Ask before closing a window with several tabs") && pkg2_has(html, "data-post=\"cfg_confirm_close\" checked"),
@@ -192,8 +192,8 @@ static int run_pkg2_tests() {
         const std::string html2 = horeyeus::build_settings_page_html(on, em, "general", &pm);
         CHECK(pkg2_has(html2, "data-post=\"cfg_confirm_close\" onchange") && pkg2_has(html2, "data-post=\"cfg_force_dark\" checked"),
               "B18/A21: the toggles follow the saved values");
-        CHECK(pkg2_has(html, "href=\"horeyeus://site-settings\"") && pkg2_has(html, "href=\"horeyeus://clear-data\"") &&
-                  pkg2_has(html, "href=\"horeyeus://recently-closed\""),
+        CHECK(pkg2_has(html, "href=\"perow://site-settings\"") && pkg2_has(html, "href=\"perow://clear-data\"") &&
+                  pkg2_has(html, "href=\"perow://recently-closed\""),
               "B16: the privacy section links to the new tools");
         CHECK(pkg2_has(html, "id=\"s-q\"") && pkg2_has(html, "No settings match") && pkg2_has(html, "function filterSettings") &&
                   pkg2_has(html, "e.key!=='/'") && pkg2_has(html, "e.key==='Escape'"),
@@ -217,7 +217,7 @@ static int run_pkg2_tests() {
     // ---- B6 restore checkbox and B19 shortcuts in onboarding ----
     {
         const std::string html = horeyeus::build_onboarding_page_html(cfg);
-        CHECK(pkg2_has(html, "Reopen my tabs when Prowseir starts") && pkg2_has(html, "name=\"restore\"") && pkg2_has(html, "cfg_restore_tabs:"),
+        CHECK(pkg2_has(html, "Reopen my tabs when PEROW starts") && pkg2_has(html, "name=\"restore\"") && pkg2_has(html, "cfg_restore_tabs:"),
               "B6: onboarding has the restore checkbox bound to restore_tabs");
         CHECK(!pkg2_has(html, "name=\"restore\" value=\"1\" checked") && pkg2_has(html, "START_RESTORE=false"), "B6: the box is unticked by default");
         horeyeus::UserConfig on = cfg;
@@ -229,7 +229,7 @@ static int run_pkg2_tests() {
                                                             {"Ctrl+Shift+T", "Reopen closed tab"}, {"Ctrl+D", "Bookmark"}};
         for (const auto& k : keys)  // spelled as this platform writes shortcuts
             CHECK(pkg2_has(html, "<b>" + horeyeus::shortcut_kbd(k.first) + "</b><span>" + k.second), std::string("B19: onboarding lists the shortcut ") + k.first);
-        CHECK(pkg2_has(html, "href=\"horeyeus://settings/?tab=shortcuts\"") && pkg2_has(html, "See all shortcuts"), "B19: the link to all shortcuts is there");
+        CHECK(pkg2_has(html, "href=\"perow://settings/?tab=shortcuts\"") && pkg2_has(html, "See all shortcuts"), "B19: the link to all shortcuts is there");
     }
 
     // ---- B17 start page tiles ----
@@ -253,7 +253,7 @@ static int run_pkg2_tests() {
         for (const char* lang : {"fr", "de", "ru", "es", "zh"}) {
             const std::string js = horeyeus::ui_i18n_data::join(horeyeus::ui_i18n_data::dict_parts(lang));
             CHECK(pkg2_has(js, "\"Browsing history is saved on this device (up to 5000 pages). Clear it any time from History.\":\"") &&
-                      pkg2_has(js, "\"Reopen my tabs when Prowseir starts\":\"") && pkg2_has(js, "\"See all shortcuts\":\"") &&
+                      pkg2_has(js, "\"Reopen my tabs when PEROW starts\":\"") && pkg2_has(js, "\"See all shortcuts\":\"") &&
                       pkg2_has(js, "\"Search keywords\":\"") && pkg2_has(js, "\"Undo\":\""),
                   std::string("i18n: the new texts are translated into ") + lang);
         }
@@ -336,8 +336,8 @@ static int run_pkg2_round2_tests() {
     // ---- B32: Run setup again ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
-        CHECK(pkg2_has(html, "href=\"horeyeus://onboarding/\">Set up Prowseir</a>"), "B32: General has a Set up Prowseir link to horeyeus://onboarding/");
-        CHECK(pkg2_has(horeyeus::build_onboarding_page_html(cfg), "Welcome to Prowseir"), "B32: the page behind it is the onboarding page");
+        CHECK(pkg2_has(html, "href=\"perow://onboarding/\">Set up PEROW</a>"), "B32: General has a Set up PEROW link to perow://onboarding/");
+        CHECK(pkg2_has(horeyeus::build_onboarding_page_html(cfg), "Welcome to PEROW"), "B32: the page behind it is the onboarding page");
     }
 
     // ---- B66: default zoom as a select of percentages ----
@@ -377,8 +377,8 @@ static int run_pkg2_round2_tests() {
         using horeyeus::UserConfig;
         CHECK(UserConfig().startup_url.empty(), "B39: startup_url defaults to empty");
         CHECK(UserConfig::valid_startup_url("https://example.com/a?b=1") && UserConfig::valid_startup_url("http://localhost:8080/") &&
-                  UserConfig::valid_startup_url("horeyeus://bookmarks/"),
-              "B39: http, https and horeyeus:// addresses are accepted");
+                  UserConfig::valid_startup_url("perow://bookmarks/"),
+              "B39: http, https and perow:// addresses are accepted");
         for (const char* bad : {"", "javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi", "ftp://example.com/", "about:blank", "https://", "https://a b.com/",
                                 "https://example.com/\"x", "example.com", "HTTPS://example.com", "https://example.com/\r\nx=1"})
             CHECK(!UserConfig::valid_startup_url(bad), std::string("B39: rejected: ") + bad);
@@ -472,7 +472,7 @@ static int run_pkg2_round2_tests() {
         c.import_config_text("filter_list_path=not/absolute\nadblock_enabled=1\n");
         CHECK(c.adblock_enabled && c.filter_list_path.empty(), "A40: a bad path in the file is dropped");
         const std::string html = horeyeus::build_settings_page_html(a, em, "privacy", &pm);
-        CHECK(pkg2_has(html, "Block ads and trackers with a filter list") && pkg2_has(html, "Prowseir never downloads a list by itself.") &&
+        CHECK(pkg2_has(html, "Block ads and trackers with a filter list") && pkg2_has(html, "PEROW never downloads a list by itself.") &&
                   pkg2_has(html, "data-post=\"cfg_adblock\" checked") && pkg2_has(html, "id=\"cfg-filter-list\"") && pkg2_has(html, "post('cfg_filter_list:'"),
               "A40: the toggle, the path field and the note are in Privacy");
         UserConfig gone = a;
@@ -643,7 +643,7 @@ static int run_pkg2_round2_tests() {
         CHECK(c.autofill_enabled && c.autofill_profile.empty(), "A53: a bad profile in the file is dropped");
         const std::string html = horeyeus::build_settings_page_html(a, em, "browsing", &pm);
         { UserConfig r = a; r.reset_to_defaults(); CHECK(!r.autofill_enabled && r.autofill_profile == a.autofill_profile, "A53: Reset settings turns autofill off but keeps the saved address"); }
-        CHECK(pkg2_has(html, "Offer to fill address forms") && pkg2_has(html, "data-post=\"cfg_autofill\" checked") && pkg2_has(html, "horeyeus://passwords/"), "A53: the toggle is in the settings");
+        CHECK(pkg2_has(html, "Offer to fill address forms") && pkg2_has(html, "data-post=\"cfg_autofill\" checked") && pkg2_has(html, "perow://passwords/"), "A53: the toggle is in the settings");
     }
 
     // ---- B57: language names are written in their own language (already so; this keeps it so) ----
@@ -680,7 +680,7 @@ static int run_pkg2_round2_tests() {
         const std::vector<std::string> found = {"Google Chrome", "Firefox", "Firefox", "<b>Evil</b>"};
         const std::string html = horeyeus::build_onboarding_page_html(cfg, &found);
         CHECK(pkg2_has(html, "data-step=\"import\"") && pkg2_has(html, "Bring your bookmarks and history from Google Chrome") && pkg2_has(html, "Bring your bookmarks and history from Firefox") &&
-                  pkg2_has(html, "href=\"horeyeus://import/?from=setup\"") && pkg2_has(html, "Prowseir found Google Chrome, Firefox and &lt;b&gt;Evil&lt;/b&gt; on this computer."),
+                  pkg2_has(html, "href=\"perow://import/?from=setup\"") && pkg2_has(html, "PEROW found Google Chrome, Firefox and &lt;b&gt;Evil&lt;/b&gt; on this computer."),
               "B59: an import step names each browser found, once, escaped");
         size_t dots = 0, pos = html.find("<ol class=\"dots\"");
         const size_t dots_end = html.find("</ol>", pos);
@@ -756,7 +756,7 @@ static int run_pkg2_round2_tests() {
     // ---- B68: zoom settings link ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "browsing", &pm);
-        CHECK(pkg2_has(html, "Sites with their own zoom") && pkg2_has(html, "href=\"horeyeus://site-settings\">Manage&hellip;</a>"), "B68: Default zoom has a link to the sites with their own zoom");
+        CHECK(pkg2_has(html, "Sites with their own zoom") && pkg2_has(html, "href=\"perow://site-settings\">Manage&hellip;</a>"), "B68: Default zoom has a link to the sites with their own zoom");
     }
 
     // ---- B69: deep links into settings ----
@@ -884,7 +884,7 @@ static int run_pkg2_round2_tests() {
     // ---- B89: shortcuts from settings ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "shortcuts", &pm);
-        CHECK(pkg2_has(html, "href=\"horeyeus://shortcuts/\">Show all on one page to read or print</a>") && pkg2_has(html, "id=\"kb-q\"") && pkg2_has(html, "id=\"kb-edit\""), "B89: the page with all shortcuts and the search are in the Shortcuts section");
+        CHECK(pkg2_has(html, "href=\"perow://shortcuts/\">Show all on one page to read or print</a>") && pkg2_has(html, "id=\"kb-q\"") && pkg2_has(html, "id=\"kb-edit\""), "B89: the page with all shortcuts and the search are in the Shortcuts section");
     }
 
     // ---- B90: restore wording ----
@@ -922,7 +922,7 @@ static int run_pkg2_round2_tests() {
     // ---- B98: default browser ----
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
-        CHECK(pkg2_has(html, "Make Prowseir the default browser") && pkg2_has(html, "onclick=\"setDefaultBrowser()\">Make default</button>") && pkg2_has(html, "const DEFAULT_BROWSER_MSG='set-default-browser'") &&
+        CHECK(pkg2_has(html, "Make PEROW the default browser") && pkg2_has(html, "onclick=\"setDefaultBrowser()\">Make default</button>") && pkg2_has(html, "const DEFAULT_BROWSER_MSG='set-default-browser'") &&
                   pkg2_has(html, "post(DEFAULT_BROWSER_MSG)"),
               "B98: the settings row posts set-default-browser");
         CHECK(!pkg2_has(html, "post('set-default-browser"), "B98: the dashed name is built in the script (the whitelist scan reads only [a-z_])");
@@ -975,10 +975,10 @@ static int run_pkg2_round2_tests() {
         off_cfg.password_manager_enabled = false;
         const std::string on_page = horeyeus::build_settings_page_html(on_cfg, none, "general", nullptr, horeyeus::AccountSession(), true);
         const std::string off_page = horeyeus::build_settings_page_html(off_cfg, none, "general", nullptr, horeyeus::AccountSession(), true);
-        CHECK(pkg2_has(on_page, "data-post=\"cfg_autofill\"") && pkg2_has(on_page, "Edit address&hellip;") && pkg2_has(on_page, "href=\"horeyeus://passwords/\""),
+        CHECK(pkg2_has(on_page, "data-post=\"cfg_autofill\"") && pkg2_has(on_page, "Edit address&hellip;") && pkg2_has(on_page, "href=\"perow://passwords/\""),
               "address autofill: manager on shows the switch and the Edit address link");
         CHECK(pkg2_has(off_page, "Offer to fill address forms") && !pkg2_has(off_page, "data-post=\"cfg_autofill\"") && !pkg2_has(off_page, "Edit address") &&
-                  !pkg2_has(off_page, "href=\"horeyeus://passwords/\"") && pkg2_has(off_page, "role=\"switch\" disabled") &&
+                  !pkg2_has(off_page, "href=\"perow://passwords/\"") && pkg2_has(off_page, "role=\"switch\" disabled") &&
                   pkg2_has(off_page, "Password manager, which is turned off"),
               "address autofill: manager off shows a disabled switch, no link and says why");
     }

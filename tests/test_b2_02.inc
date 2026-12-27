@@ -27,7 +27,7 @@ static int run_b2_02_tests() {
                           "spotify", "steam", "TEL", "Magnet"})
         CHECK(el::kind_of(std::string(s) + ":x") == el::Kind::Known, std::string("b2-02: known kind ") + s);
     for (const char* u : {"http://a", "HTTPS://a", "file:///x", "about:blank", "data:text/plain,x", "blob:https://a/1",
-                          "javascript:void(0)", "horeyeus://home/", "prowseir://home/", "go://a", "goudp://a", "view-source:https://a",
+                          "javascript:void(0)", "perow://home/", "horeyeus://home/", "prowseir://home/", "go://a", "goudp://a", "view-source:https://a",
                           "ws://a", "wss://a", "webkit-pdfjs-viewer://pdfjs/web/viewer.html?file=", "webkit://gpu", "mailto", "",
                           "C:/x", "/a:b", "1abc:x", "a b:c"})
         CHECK(el::kind_of(u) == el::Kind::NotExternal, std::string("b2-02: stays on today's path: ") + u);
@@ -122,7 +122,7 @@ static int run_b2_02_tests() {
         CHECK(el::plan("tel:1", "gmail", "", false).what == el::Step::Ask, "b2-02: the choice is for email only");
         const el::Step unknown = el::plan("abcdefghijklmnopqrstuvwxyz:x", "program", "", false);
         CHECK(unknown.what == el::Step::Tell && unknown.url.empty() &&
-                  unknown.text == "This link needs a program Prowseir does not know (abcdefghijklmnopqrst:). Nothing was opened.",
+                  unknown.text == "This link needs a program PEROW does not know (abcdefghijklmnopqrst:). Nothing was opened.",
               "b2-02: unknown kinds are not opened");
         std::string many = "mailto:a0@x.de";
         for (int i = 1; i < 20; ++i) many += ",a" + std::to_string(i) + "@x.de";

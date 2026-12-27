@@ -8,7 +8,7 @@
 ;        scripts\installers\horeyeus.iss
 
 #ifndef AppName
-  #define AppName "Prowseir"
+  #define AppName "PEROW"
 #endif
 #ifndef AppVersion
   #define AppVersion "2.7.0"
@@ -64,21 +64,21 @@ Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; Tasks: startme
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Registry]
-; Default-browser registration (Windows Settings -> Default apps lists Prowseir; links and .htm/.html files open in it).
+; Default-browser registration (Windows Settings -> Default apps lists PEROW; links and .htm/.html files open in it).
 ; HKA is HKLM for an all-users install and HKCU for the default per-user install (PrivilegesRequired=lowest).
 ; The launcher passes the URL or file argument on to the browser. uninsdeletekey removes everything on uninstall.
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir"; ValueType: string; ValueName: ""; ValueData: "{#AppName}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"""
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppName}"
-Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "Prowseir - a fast, private, lightweight web browser"
+Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "PEROW - a fast, private, lightweight web browser"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExe},0"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities\URLAssociations"; ValueType: string; ValueName: "http"; ValueData: "ProwseirHTML"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities\URLAssociations"; ValueType: string; ValueName: "https"; ValueData: "ProwseirHTML"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities\FileAssociations"; ValueType: string; ValueName: ".htm"; ValueData: "ProwseirHTML"
 Root: HKA; Subkey: "Software\Clients\StartMenuInternet\Prowseir\Capabilities\FileAssociations"; ValueType: string; ValueName: ".html"; ValueData: "ProwseirHTML"
 Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Prowseir"; ValueData: "Software\Clients\StartMenuInternet\Prowseir\Capabilities"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\ProwseirHTML"; ValueType: string; ValueName: ""; ValueData: "Prowseir HTML Document"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\ProwseirHTML"; ValueType: string; ValueName: ""; ValueData: "PEROW HTML Document"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\ProwseirHTML\Application"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppName}"
 Root: HKA; Subkey: "Software\Classes\ProwseirHTML\Application"; ValueType: string; ValueName: "ApplicationIcon"; ValueData: "{app}\{#AppExe},0"
 Root: HKA; Subkey: "Software\Classes\ProwseirHTML\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"
@@ -215,7 +215,7 @@ var
 begin
   CmdLang := Lowercase(ReskinParam('LANG'));
   LangPage := CreateInputOptionPage(wpWelcome, 'Language',
-    'Which language should Prowseir use for its own pages?',
+    'Which language should PEROW use for its own pages?',
     'This sets the language of the start page, Settings and the other built-in pages. Websites are not translated. You can change it any time in Settings.',
     True, False);
   for I := 0 to 5 do

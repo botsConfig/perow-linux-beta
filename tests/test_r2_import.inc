@@ -402,7 +402,7 @@ static int r2_import_tests() {
         const std::string wbody = with.substr(with.find("</style>")), nbody = without.substr(without.find("</style>"));
         CHECK(wbody.find("assword") != std::string::npos && nbody.find("assword") == std::string::npos && nbody.find("CSV") == std::string::npos,
               "import page: no password wording when there is no vault");
-        CHECK(with.find("from=setup") != std::string::npos && with.find("horeyeus://onboarding/?step=look") != std::string::npos,
+        CHECK(with.find("from=setup") != std::string::npos && with.find("perow://onboarding/?step=look") != std::string::npos,
               "import page: a Continue setup link for ?from=setup");
         const std::string st = horeyeus::build_import_page_html({}, cfg, true, true, "Imported 3 <b>bookmarks</b>");
         CHECK(st.find("Imported 3 &lt;b&gt;bookmarks&lt;/b&gt;") != std::string::npos && st.find("Imported 3 <b>") == std::string::npos,
@@ -410,14 +410,14 @@ static int r2_import_tests() {
     }
 
     // ---- a query string on the import and setup pages (Linux routing: the scheme handler cuts at ? and #, the
-    // source check is a prefix check, and horeyeus://act/ gives the page back its full URL) ----
+    // source check is a prefix check, and perow://act/ gives the page back its full URL) ----
     {
         const auto act = horeyeus::page_actions::parse_act(
-            "horeyeus://act/?t=tok&m=import_run%3A0%26bh&n=x&back=horeyeus%3A%2F%2Fimport%2F%3Ffrom%3Dsetup", "tok");
-        CHECK(act.ok && act.back == "horeyeus://import/?from=setup" && act.back.rfind("horeyeus://import", 0) == 0,
+            "perow://act/?t=tok&m=import_run%3A0%26bh&n=x&back=perow%3A%2F%2Fimport%2F%3Ffrom%3Dsetup", "tok");
+        CHECK(act.ok && act.back == "perow://import/?from=setup" && act.back.rfind("perow://import", 0) == 0,
               "import act: the page URL with ?from=setup comes back whole and still passes the import source check");
-        const auto act2 = horeyeus::page_actions::parse_act("horeyeus://act/?t=tok&m=x&back=horeyeus%3A%2F%2Fonboarding%2F%3Fstep%3Dlook", "tok");
-        CHECK(act2.ok && act2.back == "horeyeus://onboarding/?step=look", "onboarding act: ?step=look is kept");
+        const auto act2 = horeyeus::page_actions::parse_act("perow://act/?t=tok&m=x&back=perow%3A%2F%2Fonboarding%2F%3Fstep%3Dlook", "tok");
+        CHECK(act2.ok && act2.back == "perow://onboarding/?step=look", "onboarding act: ?step=look is kept");
         horeyeus::UserConfig cfg;
         const std::string imp = horeyeus::build_import_page_html({}, cfg, true, true);
         CHECK(imp.find("new URLSearchParams") == std::string::npos && imp.find("location.search") != std::string::npos,

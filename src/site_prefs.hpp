@@ -690,7 +690,7 @@ struct UaPreset {
 
 inline std::vector<UaPreset> ua_presets() {
     return {
-        {"default", "Default (Prowseir)", ""},
+        {"default", "Default (PEROW)", ""},
         {"firefox-linux", "Firefox on Linux",
          "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0"},
         {"chrome-linux", "Chrome on Linux",

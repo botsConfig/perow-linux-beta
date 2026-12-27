@@ -1,6 +1,6 @@
 #pragma once
 // Extra built-in pages: downloads, history, account, passkeys and passwords, plus the saved-sites settings
-// section and the Prowseir eye logo SVG. Same HTML on all ports.
+// section and the PEROW eye logo SVG. Same HTML on all ports.
 
 #include "ai_tiers.hpp"
 #include "config.hpp"
@@ -8,8 +8,8 @@
 #include "did_you_mean.hpp"
 #include "storage_page.hpp"
 #include "retry_page.hpp"
-#include "horeyeus_logo_data.hpp"
-#include "horeyeus_mark_data.hpp"
+#include "perow_logo_data.hpp"
+#include "perow_mark_data.hpp"
 #include "page_art.hpp"
 #include "extensions_manager.hpp"
 #include "kept_cookies.hpp"
@@ -109,7 +109,7 @@ inline std::string build_horeyeus_mark_svg(int size_px = 72, const std::string& 
     std::ostringstream s;
     if (eye || art) {
         s << "<svg class=\"hyu-mark\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\" "
-          << "width=\"" << size_px << "\" height=\"" << size_px << "\" role=\"img\" aria-label=\"Prowseir eye mark\">";
+          << "width=\"" << size_px << "\" height=\"" << size_px << "\" role=\"img\" aria-label=\"PEROW eye mark\">";
         if (eye) {
             s << "<defs><clipPath id=\"hym-eye-clip\"><rect width=\"128\" height=\"128\" rx=\"28\"/></clipPath></defs>"
               << "<rect width=\"128\" height=\"128\" rx=\"28\" fill=\"#ffffff\"/>"
@@ -122,7 +122,7 @@ inline std::string build_horeyeus_mark_svg(int size_px = 72, const std::string& 
     }
     s << "<svg class=\"hyu-mark\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 128 128\" "
       << "width=\"" << size_px << "\" height=\"" << size_px << "\" "
-      << "role=\"img\" aria-label=\"Prowseir eye mark\">"
+      << "role=\"img\" aria-label=\"PEROW eye mark\">"
       << "<defs>"
       << "<linearGradient id=\"hym-bg\" x1=\"12\" y1=\"8\" x2=\"116\" y2=\"120\" gradientUnits=\"userSpaceOnUse\">"
       << "<stop offset=\"0%\" stop-color=\"#3b2069\"/><stop offset=\"55%\" stop-color=\"#271647\"/><stop offset=\"100%\" stop-color=\"#190e2f\"/></linearGradient>"
@@ -151,12 +151,12 @@ inline std::string build_unavailable_page_html(const UserConfig& cfg, const std:
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>" << extra_html_escape(feature) << " // Prowseir</title><style>" << build_extra_page_css(cfg.palette()) << "</style></head><body>"
+        << "<title>" << extra_html_escape(feature) << " // PEROW</title><style>" << build_extra_page_css(cfg.palette()) << "</style></head><body>"
         << "<main class=\"page\"><header class=\"page-head\"><div><h1>" << extra_html_escape(feature) << "</h1>"
         << "<p>Not available on this system yet.</p></div></header>"
         << "<div class=\"card\"><p>" << extra_html_escape(why) << "</p>"
-        << "<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://settings/\">Settings</a></div></div></main></body></html>";
+        << "<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://settings/\">Settings</a></div></div></main></body></html>";
     return out.str();
 }
 
@@ -183,7 +183,7 @@ inline LoadErrorInfo classify_load_error(const std::string& reason) {
     e.hint = "Try again in a moment. If it keeps failing, check the address and your internet connection.";
     // A name lookup that fails for now (no network) says nothing about the address: it counts as offline.
     const bool lookup_down = has("temporary failure in name resolution");
-    if (has("no such prowseir page")) {
+    if (has("no such perow page")) {
         e.cause = "missing-page";
         e.art = "error/not-found";
         e.heading = "There is no such page";
@@ -211,7 +211,7 @@ inline LoadErrorInfo classify_load_error(const std::string& reason) {
         e.cause = "offline";
         e.art = "error/offline";
         e.heading = "You appear to be offline";
-        e.text = "Prowseir could not reach the internet.";
+        e.text = "PEROW could not reach the internet.";
         e.hint = "Check your internet connection or Wi-Fi, then try again.";
     } else if (has("refused") || has("reset") || has("could not connect")) {
         e.cause = "refused";
@@ -237,9 +237,9 @@ inline std::string load_error_page_css() {
 inline std::string build_load_error_page_html(const UserConfig& cfg, const std::string& url, const std::string& reason,
                                               const std::string& typed_text = "", const std::string& engine_name = "",
                                               const std::string& search_url = "") {
-    if (is_pages_request(url)) return pages_html(cfg);  // horeyeus://pages/ reaches this builder like any unknown page
+    if (is_pages_request(url)) return pages_html(cfg);  // perow://pages/ reaches this builder like any unknown page
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
-    if (help_page::is_request(url)) return help_page::page_html(cfg);  // horeyeus://help/, "Where is it?"
+    if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
     const auto pal = cfg.palette();
     const LoadErrorInfo err = classify_load_error(reason);
     const bool no_retry = err.cause == "missing-page";
@@ -247,7 +247,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
 
     // Only real navigable schemes get a retry link; javascript: and data: never do. Missing pages never get one.
     const bool retry_ok = !no_retry && (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ||
-                          url.rfind("file://", 0) == 0 || url.rfind("horeyeus://", 0) == 0);
+                          url.rfind("file://", 0) == 0 || url.rfind("perow://", 0) == 0);
     const std::string esc_url = extra_html_escape(url);
     // http(s) only: the page tries again by itself and notices a lost network (retry_page.hpp).
     const bool live = retry_ok && !retry_page::probe_url(url).empty();
@@ -255,7 +255,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Page did not load // Prowseir</title><style>" << build_extra_page_css(pal) << load_error_page_css()
+        << "<title>Page did not load // PEROW</title><style>" << build_extra_page_css(pal) << load_error_page_css()
         << "</style></head><body>"
         << "<main class=\"err\" data-cause=\"" << err.cause << "\">" << offline << art::img(err.art, pal.is_light, 280, 168)
         << "<h1>" << err.heading << "</h1><p>" << err.text << "</p><p class=\"hint\">" << err.hint << "</p>"
@@ -264,10 +264,10 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     // Certificate problems: leaving is the safe action, so "Go back" comes first and is the highlighted one.
     if (cert)
         out << "<button type=\"button\" class=\"btn btn-primary\" id=\"err-back\" "
-            << "onclick=\"if(history.length>1)history.back();else location.href='horeyeus://home/'\">Go back</button>";
+            << "onclick=\"if(history.length>1)history.back();else location.href='perow://home/'\">Go back</button>";
     if (retry_ok) out << "<a class=\"" << (cert ? "btn" : "btn btn-primary") << "\" id=\"err-retry\" href=\"" << esc_url << "\">Try again</a>";
-    out << "<a class=\"" << (no_retry ? "btn btn-primary" : "btn") << "\" href=\"horeyeus://home/\">Start page</a>";
-    if (no_retry) out << "<a class=\"btn\" id=\"err-pages\" href=\"horeyeus://pages/\">All Prowseir pages</a>";
+    out << "<a class=\"" << (no_retry ? "btn btn-primary" : "btn") << "\" href=\"perow://home/\">Start page</a>";
+    if (no_retry) out << "<a class=\"btn\" id=\"err-pages\" href=\"perow://pages/\">All PEROW pages</a>";
     out << "</div>";
     if (live) out << retry_page::line_html();
     if (err.cause == "not-found" && !typed_text.empty() && (search_url.rfind("https://", 0) == 0 || search_url.rfind("http://", 0) == 0))
@@ -290,16 +290,16 @@ inline std::string build_http_fallback_page_html(const UserConfig& cfg, const st
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>No secure connection // Prowseir</title><style>" << build_extra_page_css(pal) << load_error_page_css()
+        << "<title>No secure connection // PEROW</title><style>" << build_extra_page_css(pal) << load_error_page_css()
         << "</style></head><body>"
         << "<main class=\"err\" data-cause=\"insecure\">" << art::img("error/certificate", pal.is_light, 280, 168)
         << "<h1>This site doesn't offer a secure connection</h1>"
-        << "<p>Prowseir tried the secure address first, and the site did not answer on it.</p>"
+        << "<p>PEROW tried the secure address first, and the site did not answer on it.</p>"
         << "<p class=\"hint\">If you continue, anything you send or receive on this site can be read or changed by others on the network. "
         << "Do not enter passwords or personal details there.</p>"
         << "<p class=\"url\">" << extra_html_escape(https_url) << "</p>"
         << "<div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" id=\"err-back\" "
-        << "onclick=\"if(history.length>1)history.back();else location.href='horeyeus://home/'\">Go back</button>";
+        << "onclick=\"if(history.length>1)history.back();else location.href='perow://home/'\">Go back</button>";
     if (http_ok)
         out << "<a class=\"btn\" id=\"err-insecure\" href=\"" << extra_html_escape(http_url) << "\">Continue to the insecure site</a>";
     out << "</div>";
@@ -551,7 +551,7 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
                                               const DownloadLiveMap* live = nullptr) {
     const auto pal = cfg.palette();
     const std::string where = folder.empty() ? std::string("your Downloads folder") : folder;
-    std::string note = "This list clears when Prowseir closes. Your files stay in ";
+    std::string note = "This list clears when PEROW closes. Your files stay in ";
     std::string keep;  // the "Remember downloads" switch under the note
 #if defined(__linux__) && !defined(__APPLE__)
     if (cfg.remember_downloads)
@@ -568,7 +568,7 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Downloads // Prowseir</title><style>"
+        << "<title>Downloads // PEROW</title><style>"
         << build_extra_page_css(pal)
         << R"DLCSS(
 .dl-row{align-items:flex-start}
@@ -658,8 +658,8 @@ document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.targe
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/delighted", pal.is_light, 112, 91)
         << "<div><h1>Downloads</h1>"
         << "<div class=\"muted\" id=\"dl-note\">" << note << extra_html_escape(where) << ".</div>" << keep << "</div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://settings/?tab=general#downloads\">Settings</a>"
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://settings/?tab=general#downloads\">Settings</a>"
         << "<button type=\"button\" class=\"btn\" id=\"dl-clear\" title=\"Your files stay on the computer.\" onclick=\"dlClear()\""
         << (finished ? "" : " disabled") << ">Clear list</button></div></header>"
         << "<section class=\"card\"><h2>Downloads (<span id=\"dl-count\">" << downloads.size() << "</span>)</h2>"
@@ -683,7 +683,7 @@ document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.targe
         << "<p class=\"empty-title\">No downloads yet</p><p class=\"muted\">Files you download appear here (" << shortcut_text("Ctrl+J") << ").</p></div>"
         << "<div class=\"empty\" id=\"dl-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"dl-nomatch-t\"></p><p class=\"muted\"><a href=\"#\" onclick=\"dlClearSearch();return false\">Clear search</a></p></div>"
-        << "</section><footer><span>Prowseir &middot; Downloads</span><span>by roman a. s. arco</span></footer>"
+        << "</section><footer><span>PEROW &middot; Downloads</span><span>by roman a. s. arco</span></footer>"
         << "</main><div class=\"toast\" id=\"dl-toast\" role=\"status\" aria-live=\"polite\" hidden></div>" << slash_focus_script("dl-q") << "</body></html>";
     return out.str();
 }
@@ -769,7 +769,7 @@ inline std::string build_history_page_dated_html(const std::vector<HistoryEntry>
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>History // Prowseir</title><style>"
+        << "<title>History // PEROW</title><style>"
         << build_extra_page_css(pal)
         << R"HCSS(
 .hist-row{gap:12px;padding:8px 0}.hist-t{flex:none;width:40px;font-variant-numeric:tabular-nums}
@@ -840,11 +840,11 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<div class=\"muted\">Isolated and Tor tabs are never recorded. <span>"
         << history_keep::keep_text(history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path())).header << "</span>"
 #if defined(__linux__) && !defined(__APPLE__)
-        << " <a href=\"horeyeus://settings/?tab=general#downloads\" style=\"color:var(--accent)\" aria-label=\"Change how long history is kept\">Change</a>"
+        << " <a href=\"perow://settings/?tab=general#downloads\" style=\"color:var(--accent)\" aria-label=\"Change how long history is kept\">Change</a>"
 #endif
         << "</div></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://settings/?tab=privacy\">Saved sites</a>"
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://settings/?tab=privacy\">Saved sites</a>"
         // The menu stays outside any .card: "Angled" corners clip cards.
         << "<details class=\"hist-menu\" id=\"hist-exp\"" << (none ? " hidden" : "") << "><summary class=\"btn\">Export</summary><div class=\"hist-list\">"
         << "<button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"post('history-export:csv')\">Export as CSV</button>"
@@ -855,7 +855,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<section class=\"card\" id=\"hist-ask\" role=\"group\" aria-labelledby=\"hist-ask-h\" hidden>"
         << "<h2 id=\"hist-ask-h\">Delete all history? This cannot be undone.</h2><div class=\"actions\">"
         << "<button type=\"button\" class=\"btn btn-del\" onclick=\"post('history_clear:');histAskSent()\">Delete all history</button>"
-        << "<a class=\"btn\" href=\"horeyeus://clear-data/?items=history\">Choose a time range</a>"
+        << "<a class=\"btn\" href=\"perow://clear-data/?items=history\">Choose a time range</a>"
         << "<button type=\"button\" class=\"btn\" id=\"hist-no\" onclick=\"histAsk(false)\">Cancel</button></div></section>"
         << "<section class=\"card\"><div style=\"display:flex;gap:8px;align-items:center;margin-bottom:12px;\">"
         << "<input id=\"hist-q\" type=\"search\" autocomplete=\"off\" placeholder=\"Search history\" aria-label=\"Search history\" oninput=\"filterHist()\">"
@@ -906,7 +906,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<p class=\"empty-title\">No history yet</p><p class=\"muted\">Pages you visit show up here. Isolated and Tor tabs are never recorded.</p></div>"
         << "<div class=\"empty\" id=\"hist-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"hist-nomatch-t\"></p><p class=\"muted\"><a href=\"#\" onclick=\"clearHistSearch();return false\">Clear search</a></p></div>"
-        << "</section><footer><span>Prowseir &middot; History</span><span>by roman a. s. arco</span></footer>"
+        << "</section><footer><span>PEROW &middot; History</span><span>by roman a. s. arco</span></footer>"
         << "</main>" << slash_focus_script("hist-q") << "</body></html>";
     return out.str();
 }
@@ -930,7 +930,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Unified project account // Prowseir</title><style>"
+        << "<title>Unified project account // PEROW</title><style>"
         << build_extra_page_css(pal)
         << "</style><script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
@@ -943,7 +943,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
         << "const u=(document.getElementById('acc-user').value||'').trim();"
         << "const p=(document.getElementById('acc-pass').value||'');"
         << "if(!u||!p){setStatus('Enter username and password.',false);return;}"
-        << "setStatus('Connecting to Prowseir server...',true);"
+        << "setStatus('Connecting to PEROW server...',true);"
         << "try{const res=await fetch(AUTH_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,username:u,password:p})});"
         << "const data=await res.json();if(!res.ok||!data.token){setStatus((data&&data.error)||'Authentication failed.',false);return;}"
         << "post('account_sync:'+JSON.stringify({username:data.user.username,token:data.token,karma:Number(data.user.karma||0),api_origin:" << ExtensionsManager::js_string_literal(origin) << "}));"
@@ -954,8 +954,8 @@ inline std::string build_account_page_html(const AccountSession& acc,
         << "<header class=\"top\"><div class=\"brand\">" << art::img(acc.is_signed_in() ? "mascot/connected" : "mascot/welcome", pal.is_light, 112, 91)
         << "<div><h1>Forum &amp; project account</h1>"
         << "<div class=\"muted\">One account signs you into this browser, the website, the extensions market &amp; the community forum (no email or phone required)</div></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://settings/\">Settings</a></div></header>";
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://settings/\">Settings</a></div></header>";
 
     if (acc.is_signed_in()) {
         out << "<section class=\"card\"><h2>Active session</h2>"
@@ -972,7 +972,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
             << "<div id=\"acc-msg\" class=\"muted\" style=\"margin-top:8px;\"></div></section>";
     } else {
         out << "<section class=\"card\"><h2>Sign in or create account</h2>"
-            << "<div class=\"muted\" style=\"margin-bottom:12px;\">Uses the official Prowseir Community / Forum account (username + password only). Never exported to config.ini.</div>"
+            << "<div class=\"muted\" style=\"margin-bottom:12px;\">Uses the official PEROW Community / Forum account (username + password only). Never exported to config.ini.</div>"
             << "<div class=\"grid-2\" style=\"margin-bottom:12px;\">"
             << "<div><div class=\"muted\" style=\"margin-bottom:4px;\">Username (3&ndash;24 chars: letters, numbers, _ -)</div><input id=\"acc-user\" type=\"text\" autocomplete=\"username\" placeholder=\"your_handle\"></div>"
             << "<div><div class=\"muted\" style=\"margin-bottom:4px;\">Password (6+ characters)</div><input id=\"acc-pass\" type=\"password\" autocomplete=\"current-password\" placeholder=\"********\"></div></div>"
@@ -984,7 +984,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
 
     out << "<section class=\"card\"><h2>Why one unified account?</h2>"
         << "<div class=\"muted\">Publish custom AI-scaffolded <code>.pext</code> extensions and <code>PTHEME1:</code> themes, vote and comment on the Community Forum, and keep your identity synced seamlessly inside the native browser.</div></section>"
-        << "<footer><span>Prowseir &middot; Unified Account</span><span>by roman a. s. arco</span></footer>"
+        << "<footer><span>PEROW &middot; Unified Account</span><span>by roman a. s. arco</span></footer>"
         << "</main></body></html>";
     return out.str();
 }
@@ -1126,7 +1126,7 @@ inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, 
 namespace horeyeus {
 
 // ==================== READING LIST PAGE ====================
-// horeyeus://reading — pages saved to read later (shortcut "read_later"). Two views, "To read" and "Read"; the buttons
+// perow://reading — pages saved to read later (shortcut "read_later"). Two views, "To read" and "Read"; the buttons
 // talk to the browser through the privileged bridge (reading_toggle / reading_remove / reading_open). Rows, texts and
 // the page script are in reading_page.hpp. Looks like the bookmarks page in every theme.
 inline std::string build_reading_page_html(const ReadingList& list, const UserConfig& cfg,
@@ -1138,7 +1138,7 @@ inline std::string build_reading_page_html(const ReadingList& list, const UserCo
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Reading list // Prowseir</title><style>" << page_base_css(pal) << reading_page::style_css()
+        << "<title>Reading list // PEROW</title><style>" << page_base_css(pal) << reading_page::style_css()
         << "</style><script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
         << "const RD_LEAVE=" << ExtensionsManager::js_string_literal(reading_page::leave_url(cfg.bridge_token)) << ";"
@@ -1147,8 +1147,8 @@ inline std::string build_reading_page_html(const ReadingList& list, const UserCo
         << "<div><h1>Reading list</h1><p id=\"reading-sum\">"
         << (empty ? std::string("Pages you saved to read later") : reading_page::summary_text(unread.size(), words))
         << "</p></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://bookmarks/\">Bookmarks</a></div></header>";
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://bookmarks/\">Bookmarks</a></div></header>";
     if (!empty) {
         out << "<section aria-label=\"Find saved pages\"><div class=\"tools\"><label class=\"sr-only\" for=\"reading-search\">Search the reading list</label>"
             << "<input id=\"reading-search\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search titles and addresses\">"
@@ -1177,13 +1177,13 @@ inline std::string build_reading_page_html(const ReadingList& list, const UserCo
             << "<div class=\"empty\" id=\"reading-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
             << "<p class=\"empty-title\">No matches</p><p class=\"muted\">No saved page matches your search.</p><a href=\"#\" data-act=\"clear\">Clear search</a></div>";
     }
-    out << "<footer>" << "<span>Prowseir &middot; Reading list</span><span>by roman a. s. arco</span></footer></main>" << slash_focus_script("reading-search")
+    out << "<footer>" << "<span>PEROW &middot; Reading list</span><span>by roman a. s. arco</span></footer></main>" << slash_focus_script("reading-search")
         << "<script>" << reading_page::body_script() << "</script></body></html>";
     return out.str();
 }
 
 // ==================== PASSKEYS PAGE ====================
-// horeyeus://passkeys — list / delete Prowseir Passkeys (deletes go through the privileged bridge).
+// perow://passkeys — list / delete PEROW Passkeys (deletes go through the privileged bridge).
 inline std::string build_passkeys_page_html(const std::vector<passkeys::PasskeyEntry>& entries,
                                             const UserConfig& cfg,
                                             const std::string& load_error = "") {
@@ -1203,12 +1203,12 @@ inline std::string build_passkeys_page_html(const std::vector<passkeys::PasskeyE
         "someone who copies passkeys.json (and, if one is used, your unlocked keyring) can try to guess the PIN offline, so "
         "use a long one. Without a keyring the PIN must be at least 8 characters and not only digits. "
         "Forgetting the passkey PIN means these passkeys cannot be used again; delete them and create new ones. "
-        "Five wrong PINs lock Prowseir Passkeys for 60 seconds.";
+        "Five wrong PINs lock PEROW Passkeys for 60 seconds.";
 #endif
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Passkeys // Prowseir</title><style>"
+        << "<title>Passkeys // PEROW</title><style>"
         << build_extra_page_css(pal)
         << "</style><script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
@@ -1218,16 +1218,16 @@ inline std::string build_passkeys_page_html(const std::vector<passkeys::PasskeyE
         << "if(confirm('Delete this passkey for '+site+'? You will not be able to sign in with it again.'))post('passkey_delete:'+id);}"
         << "</script></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/wink", pal.is_light, 112, 91)
-        << "<div><h1>Prowseir Passkeys</h1>"
+        << "<div><h1>PEROW Passkeys</h1>"
         << "<div class=\"muted\">" << tagline << "</div></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://settings/\">Settings</a></div></header>"
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://settings/\">Settings</a></div></header>"
         << "<section class=\"card\"><h2>Saved passkeys (" << entries.size() << ")</h2>";
     if (!load_error.empty()) {
         out << "<p class=\"muted\">Could not read the passkey store: " << extra_html_escape(load_error) << "</p>";
     } else if (entries.empty()) {
         out << "<div class=\"empty\">" << art::img("privacy/identity", pal.is_light, 220, 132) << "<p class=\"empty-title\">No passkeys yet</p><p class=\"muted\">Sites that support passkeys will offer to create one when you sign in. "
-            << "Prowseir Passkeys then creates it here " << empty_hint << ".</p></div>";
+            << "PEROW Passkeys then creates it here " << empty_hint << ".</p></div>";
     } else {
         for (const auto& e : entries) {
             char when[32] = "unknown";
@@ -1251,16 +1251,16 @@ inline std::string build_passkeys_page_html(const std::vector<passkeys::PasskeyE
     out << "</section><section class=\"card\"><h2>About</h2><p class=\"muted\">"
         << "Passkeys are bound to the site they were made for and work in normal, Isolation and Tor tabs. "
         << about << "</p></section>"
-        << "<footer><span>Prowseir &middot; Passkeys</span><span>by roman a. s. arco</span></footer>"
+        << "<footer><span>PEROW &middot; Passkeys</span><span>by roman a. s. arco</span></footer>"
         << "</main></body></html>";
     return out.str();
 }
 
 // ==================== PASSWORDS PAGE ====================
-// horeyeus://passwords — password vault (all actions go through the privileged bridge). Stored
+// perow://passwords — password vault (all actions go through the privileged bridge). Stored
 // passwords are never written into the page; they only leave the vault through "Fill password".
 // Which saved passwords are worth a look. Entry ids only: a password is never put into the page for this.
-// Script the browser runs on horeyeus://passwords to answer totp-refresh:{"id":..}: shows `code` (exactly 6 digits)
+// Script the browser runs on perow://passwords to answer totp-refresh:{"id":..}: shows `code` (exactly 6 digits)
 // for `seconds_left` seconds (1..30) on the entry with that id. "" when the code is not 6 digits, so nothing odd
 // is ever pushed into the page.
 inline std::string build_totp_code_js(const std::string& id, const std::string& code, int seconds_left) {
@@ -1296,7 +1296,7 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Passwords // Prowseir</title><style>"
+        << "<title>Passwords // PEROW</title><style>"
         << build_extra_page_css(pal)
         << "form.vf{display:flex;gap:8px;flex-wrap:wrap;align-items:center;width:100%;}"
         << "form.vf input{flex:1;min-width:180px;width:auto!important;}form.vf[hidden]{display:none;}"
@@ -1363,15 +1363,15 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
         << "function addrDelete(){ADDR_FIELDS.forEach(function(k){var i=document.getElementById('addr-'+k);if(i)i.value='';});post('autofill-delete');}"
         << "</script></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/private", pal.is_light, 112, 91)
-        << "<div><h1>Prowseir Passwords</h1>"
+        << "<div><h1>PEROW Passwords</h1>"
         << "<div class=\"muted\">Encrypted on this computer &middot; locked by your master password</div></div></div>"
-        << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a>";
+        << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>";
     if (unlocked && !off) out << "<button type=\"button\" class=\"btn\" onclick=\"post('vault_lock:')\">Lock</button>";
     out << "</div></header>";
     if (off) {
         out << "<section class=\"card art-split\">" << art::img("privacy/hidden", pal.is_light, 180, 108)
             << "<div><h2 class=\"card-title\">Password manager is turned off</h2><p class=\"muted\">Your saved passwords "
-            << "are kept, encrypted, on this computer. <a href=\"horeyeus://extensions/\">Turn it on in Extensions</a> "
+            << "are kept, encrypted, on this computer. <a href=\"perow://extensions/\">Turn it on in Extensions</a> "
             << "to use them.</p></div></section></main></body></html>";
         return out.str();
     }
@@ -1410,8 +1410,8 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
         if (!entries.empty() && load_error.empty()) out << "</div>";
         if (!load_error.empty()) out << "<p class=\"muted\">" << extra_html_escape(load_error) << "</p>";
         else if (entries.empty()) out << "<div class=\"empty\">" << art::img("empty/passwords", pal.is_light, 220, 132) << "<p class=\"empty-title\">No saved passwords yet</p><p class=\"muted\">Add a site above and it is kept here, encrypted.</p>"
-                                       << "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://import/#csv-import\">Import from a CSV file</a>"
-                                       << "<a class=\"btn\" href=\"horeyeus://import/\">Import from another browser</a></div></div>";
+                                       << "<div class=\"actions\"><a class=\"btn\" href=\"perow://import/#csv-import\">Import from a CSV file</a>"
+                                       << "<a class=\"btn\" href=\"perow://import/\">Import from another browser</a></div></div>";
         for (const auto& e : entries) {
             const std::string id = extra_html_escape(e.id), host = extra_html_escape(e.host), user = extra_html_escape(e.username);
             const bool is_reused = health && in_list(health->reused, e.id), is_weak = health && in_list(health->weak, e.id);
@@ -1455,7 +1455,7 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
     out << "<section class=\"card\"><h2>About</h2><p class=\"muted\">"
         << "Nothing is filled or saved automatically. On an https page use the menu: Page &rarr; Fill password on this page "
         << "(exact site name only). The vault stays unlocked until you press Lock or close the browser.</p></section>"
-        << "<footer><span>Prowseir &middot; Passwords</span><span>by roman a. s. arco</span></footer>"
+        << "<footer><span>PEROW &middot; Passwords</span><span>by roman a. s. arco</span></footer>"
         << "</main>" << slash_focus_script("pw-q") << "</body></html>";
     return out.str();
 }
@@ -1480,7 +1480,7 @@ inline const std::vector<std::string>& import_known_browsers() {
 }
 
 // ==================== IMPORT PAGE ====================
-// horeyeus://import — import bookmarks, history and saved passwords from other installed browsers.
+// perow://import — import bookmarks, history and saved passwords from other installed browsers.
 // Profile detection happens in native code; the list is passed in. All actions go through the privileged
 // bridge. Passwords are only importable with the vault unlocked.
 inline std::string build_import_page_html(const std::vector<data_import::SourceProfile>& profiles,
@@ -1490,7 +1490,7 @@ inline std::string build_import_page_html(const std::vector<data_import::SourceP
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Import data // Prowseir</title><style>"
+        << "<title>Import data // PEROW</title><style>"
         << build_extra_page_css(pal)
         << ".src{display:flex;align-items:flex-start;gap:10px;padding:10px;border-radius:10px;}"
         << ".src:hover{background:rgba(127,127,127,.08);}.src .meta{flex:1;}"
@@ -1542,16 +1542,16 @@ inline std::string build_import_page_html(const std::vector<data_import::SourceP
         << "<div><h1>Import your data</h1>"
         << "<div class=\"muted\">Bring bookmarks and history" << (vault_available ? ", and saved passwords," : "")
         << " over from another browser</div></div></div>"
-        << "<div class=\"actions\"><a id=\"setup-next\" class=\"btn btn-primary\" href=\"horeyeus://onboarding/?step=look\" hidden>Continue setup</a>"
-        << "<a class=\"btn\" href=\"horeyeus://home/\">Start page</a>"
-        << "<a class=\"btn\" href=\"horeyeus://settings/\">Settings</a></div></header>";
+        << "<div class=\"actions\"><a id=\"setup-next\" class=\"btn btn-primary\" href=\"perow://onboarding/?step=look\" hidden>Continue setup</a>"
+        << "<a class=\"btn\" href=\"perow://home/\">Start page</a>"
+        << "<a class=\"btn\" href=\"perow://settings/\">Settings</a></div></header>";
 
     // One status line for everything: the result of the last run (`status`), "Importing", and the answer to an HTML import.
     out << "<section class=\"card\"" << (status.empty() ? " hidden" : "") << "><p id=\"import-done\" role=\"status\" aria-live=\"polite\""
         << (status.empty() ? " hidden" : "") << ">" << extra_html_escape(status) << "</p></section>";
 
     out << "<section class=\"card\" id=\"bookmarks-html\"><h2>Bookmarks from an HTML file</h2>"
-        << "<p class=\"muted\">Every browser can export its bookmarks as an HTML file. Choose that file to add them to Prowseir.</p>"
+        << "<p class=\"muted\">Every browser can export its bookmarks as an HTML file. Choose that file to add them to PEROW.</p>"
         << "<div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" onclick=\"post('import-bookmarks-html')\">Import bookmarks from an HTML file&hellip;</button></div></section>";
     out << "<section class=\"card\"><h2>Browsers found on this computer</h2>";
     // Browsers with no profile get a muted "Not installed" row, so every supported browser shows a state.
@@ -1607,7 +1607,7 @@ inline std::string build_import_page_html(const std::vector<data_import::SourceP
             << "<p class=\"muted\">Works for any browser. In the other browser, export its saved passwords to a CSV "
             << "file, then paste it here or load the file. ";
         if (!vault_unlocked)
-            out << "<strong>Unlock your <a href=\"horeyeus://passwords/\">Prowseir vault</a> first.</strong>";
+            out << "<strong>Unlock your <a href=\"perow://passwords/\">PEROW vault</a> first.</strong>";
         out << "</p>"
             << "<textarea id=\"csv-box\" class=\"csv\" placeholder=\"name,url,username,password&#10;...\""
             << (vault_unlocked ? "" : " disabled") << "></textarea>"
@@ -1621,23 +1621,23 @@ inline std::string build_import_page_html(const std::vector<data_import::SourceP
     out << "<section class=\"card\"><h2>About</h2><p class=\"muted\">"
         << "Bookmarks and history are read from the other browser's own files on this computer; nothing is sent "
         << "anywhere. Bookmarks go into a folder named after the browser, and links you already have are skipped."
-        << (vault_available ? " Imported passwords are stored in your encrypted Prowseir vault." : "") << "</p></section>"
-        << "<footer><span>Prowseir &middot; Import</span><span>by roman a. s. arco</span></footer>"
+        << (vault_available ? " Imported passwords are stored in your encrypted PEROW vault." : "") << "</p></section>"
+        << "<footer><span>PEROW &middot; Import</span><span>by roman a. s. arco</span></footer>"
         << "</main></body></html>";
     return out.str();
 }
 
 
-// horeyeus://ai/ : the AI companion (chat, onboarding, settings). All state arrives from native code through
+// perow://ai/ : the AI companion (chat, onboarding, settings). All state arrives from native code through
 // window.__aiUpdate(status); every model or web string is shown with textContent, never as HTML. Secrets are typed
 // into one password field, posted once to native code and never come back.
-// panel=true (horeyeus://ai/?panel=1) is the compact layout of the drop-down under the toolbar's AI button (ai_panel.hpp).
+// panel=true (perow://ai/?panel=1) is the compact layout of the drop-down under the toolbar's AI button (ai_panel.hpp).
 inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false) {
     const auto pal = cfg.palette();
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>AI // Prowseir</title><style>"
+        << "<title>AI // PEROW</title><style>"
         << build_extra_page_css(pal)
         << "#chat{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding:4px 2px;}"
         << ".m{padding:8px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word;max-width:92%;}"
@@ -1682,7 +1682,7 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
         << "$('opt-local').disabled=!localOk;$('local-why').textContent=hw&&!hw.ok?('Free option unavailable: '+hw.reason):(hw?('Free: '+hw.model+' (about '+hw.size_text+' GB download, needs about '+hw.need_text+' GB of free RAM)'):'');"
         << "document.querySelectorAll('input[name=mode]').forEach(r=>{r.checked=r.value===S.mode;});"
         << "$('keystate').textContent=S.has_key?'A key is saved (not shown).':'No key saved.';"
-        << "$('storage').textContent=S.keyring?'Secrets are kept in the system keyring.':'Secrets are kept in an encrypted file in your Prowseir data folder.';"
+        << "$('storage').textContent=S.keyring?'Secrets are kept in the system keyring.':'Secrets are kept in an encrypted file in your PEROW data folder.';"
         << "$('sandbox').textContent=S.sandbox;$('idle').value=S.idle_min;$('dbg').checked=!!S.debug;"
         << "if(S.local_model!==undefined)$('lmodel').value=S.local_model;"
         << "if(hw){$('hwinfo').textContent='RAM free '+hw.free_text+' GB of '+hw.total_text+' GB, '+hw.cores+' cores. Ollama '+(hw.ollama?'is running':(hw.ollama_installed?'is installed but not running (Set up starts it)':'is not installed'))+(hw.ollama&&hw.ok?(hw.downloaded?'; model downloaded.':'; model not downloaded yet.'):'.');}"
@@ -1710,10 +1710,10 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
         << "$('settings').addEventListener('toggle',()=>{detailed=$('settings').open;poll();});post('ai_status:d');setInterval(poll,900);});"
         << "</script></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/listening", pal.is_light, 112, 91)
-        << "<div><h1>Prowseir AI</h1>"
+        << "<div><h1>PEROW AI</h1>"
         << "<div class=\"muted\"><span id=\"mode\"></span> &middot; <span id=\"state\"></span></div></div></div>"
         << (panel ? "<div class=\"actions\"><button type=\"button\" class=\"btn btn-sm\" id=\"opentab\" onclick=\"post('ai_open_tab')\">Open in a tab</button></div></header>"
-                  : "<div class=\"actions\"><a class=\"btn\" href=\"horeyeus://home/\">Start page</a></div></header>")
+                  : "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a></div></header>")
         // onboarding
         << "<section class=\"card\" id=\"onboard\" hidden><h2>Choose how the AI runs</h2>"
         << "<p class=\"muted\">It can research the web, save notes and write Markdown files, only inside its own sandbox folder. "
@@ -1770,7 +1770,7 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
         << "<button class=\"btn btn-sm btn-danger\" onclick=\"clearSandbox()\">Clear sandbox</button></div>"
         << "<h3>Debug</h3><label class=\"row2\"><input type=\"checkbox\" id=\"dbg\" onchange=\"post('ai_debug:'+(this.checked?1:0))\"> "
         << "Send debug logs and install debug triggers</label>"
-        << "<p class=\"muted\">Off by default. When on, Prowseir keeps a short redacted log (error codes, app version, system, AI mode; never page "
+        << "<p class=\"muted\">Off by default. When on, PEROW keeps a short redacted log (error codes, app version, system, AI mode; never page "
         << "addresses, page content, your chats, files or keys) and sends it to horeyeus.com after a crash or an AI error.</p>"
         << "<div class=\"row2\"><button class=\"btn btn-sm\" onclick=\"post('ai_debug_send')\">Send debug log now</button></div>"
         << "</details>"

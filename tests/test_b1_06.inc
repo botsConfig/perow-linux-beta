@@ -11,7 +11,7 @@ static int run_b1_06_tests() {
     using horeyeus::os_release_name;
     auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
 
-    CHECK(mask_home("/home/anna/.local/share/horeyeus-base", "/home/anna") == "~/.local/share/horeyeus-base", "b1-06: a path inside home starts with ~");
+    CHECK(mask_home("/home/anna/.local/share/perow", "/home/anna") == "~/.local/share/perow", "b1-06: a path inside home starts with ~");
     CHECK(mask_home("/home/anna", "/home/anna") == "~" && mask_home("/home/anna", "/home/anna/") == "~", "b1-06: home itself is ~");
     CHECK(mask_home("/srv/data", "/home/anna") == "/srv/data", "b1-06: a path outside home stays");
     CHECK(mask_home("/home/anna2/data", "/home/anna") == "/home/anna2/data", "b1-06: a longer user name is not inside home");
@@ -26,7 +26,7 @@ static int run_b1_06_tests() {
     bare.version = "1.2.3";
     bare.data_dir = "~/data";
     const std::string small = horeyeus::report_text(bare);
-    CHECK(small.rfind("Prowseir 1.2.3\nData folder: ~/data\n\nSettings\nHardware acceleration: Off\n", 0) == 0 &&
+    CHECK(small.rfind("PEROW 1.2.3\nData folder: ~/data\n\nSettings\nHardware acceleration: Off\n", 0) == 0 &&
           has(small, "Extensions switched on: 0\n"), "b1-06: the copied text leaves out unknown details");
     CHECK(!has(small, "Web engine") && !has(small, "Toolkit") && !has(small, "System:") && !has(small, "Processor") && !has(small, "Display"),
           "b1-06: no empty detail lines");
@@ -59,7 +59,7 @@ static int run_b1_06_tests() {
     cfg.release_seen = horeyeus::kBetaRelease;  // no unseen release: the page posts nothing of its own
     const std::string page = horeyeus::about_page_html(evil, cfg);
     CHECK(!has(page, "</textarea><b>") && has(page, "&lt;/textarea&gt;&lt;b&gt;&amp;"), "b1-06: the page escapes every field");
-    CHECK(has(page, "id=\"ab-copy\"") && has(page, "id=\"ab-manual\" hidden") && has(page, "horeyeus://shortcuts/") &&
+    CHECK(has(page, "id=\"ab-copy\"") && has(page, "id=\"ab-manual\" hidden") && has(page, "perow://shortcuts/") &&
           has(page, "https://horeyeus.com/contact.html") && has(page, "https://horeyeus.com/legal.html"), "b1-06: the page has its buttons and the manual box");
 
     size_t posted = 0;

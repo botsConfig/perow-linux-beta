@@ -65,12 +65,12 @@ inline std::string visible_url(const std::string& url) {
     return url.substr(0, b) + url.substr(at + 1);
 }
 
-// True for web and Prowseir addresses: only those become links.
-inline bool linkable(const std::string& url) { return detail::is_web(url) || detail::starts_with_scheme(url, "horeyeus://"); }
+// True for web and PEROW addresses: only those become links.
+inline bool linkable(const std::string& url) { return detail::is_web(url) || detail::starts_with_scheme(url, "perow://"); }
 
-// The site of an address: the host name without "www.", "Prowseir pages" for internal pages, "" for anything else.
+// The site of an address: the host name without "www.", "PEROW pages" for internal pages, "" for anything else.
 inline std::string site_of(const std::string& url) {
-    if (detail::starts_with_scheme(url, "horeyeus://")) return "Prowseir pages";
+    if (detail::starts_with_scheme(url, "perow://")) return "PEROW pages";
     size_t b = 0, e = 0;
     if (!detail::is_web(url) || !detail::authority(url, b, e)) return "";
     std::string host = url.substr(b, e - b);

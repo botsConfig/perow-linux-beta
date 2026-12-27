@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir start page: the user's own sites (by roman a. s. arco).
+// PEROW start page: the user's own sites (by roman a. s. arco).
 // Tiles the user added, in the user's order, kept in config.ini (home_pins) as one tile per line: address TAB name.
 // Pure, no file access. build_home_page_html draws the tiles; the page posts cfg_home_pin: messages that apply() handles.
 

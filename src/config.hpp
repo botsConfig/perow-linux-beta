@@ -4,6 +4,7 @@
 #include "platform.hpp"
 #include "beta_layouts.hpp"
 #include "history_keep.hpp"
+#include "legacy_names.hpp"
 #include "permission_defaults.hpp"
 #include "reader_look.hpp"
 #include "release_info.hpp"
@@ -31,12 +32,14 @@
 namespace horeyeus {
 
 // ==================== LEGACY COMPATIBILITY (PRE-RENAME) ====================
-// Builds released before the 2026-11 rename stored user data under "prowseir-base", used the
-// internal "prowseir://" scheme and pointed at the old Worker origin. Carry that state forward.
+// Builds released before the 2026-11 rename stored user data under "prowseir-base" and pointed at the old Worker
+// origin; the internal address schemes of older builds are listed in legacy_names.hpp. Carry that state forward.
 inline constexpr const char* kDefaultOrigin = "https://horeyeus.com";
 inline constexpr const char* kLegacyOrigin = "https://prowseir.prowseir.workers.dev";
 inline constexpr const char* kLegacyDataDirName = "prowseir-base";
-inline constexpr const char* kLegacyScheme = "prowseir://";
+// The profile folder under the user's data directory, and the older ones, newest first.
+inline constexpr const char* kDataDirName = "perow";
+inline constexpr const char* kLegacyDataDirNames[] = {"horeyeus-base", kLegacyDataDirName};
 
 // Linux window buttons (close / minimize / maximize) colours, macOS traffic-light palette.
 inline constexpr const char* kTrafficClose = "#FF5F57";
@@ -50,13 +53,7 @@ inline std::string migrate_legacy_url(std::string v) {
         const char next = v.size() > legacy_origin.size() ? v[legacy_origin.size()] : '/';
         if (next == '/' || next == '?' || next == '#') v = std::string(kDefaultOrigin) + v.substr(legacy_origin.size());
     }
-    const std::string legacy_scheme(kLegacyScheme);
-    if (v.size() >= legacy_scheme.size()) {
-        std::string head = v.substr(0, legacy_scheme.size());
-        std::transform(head.begin(), head.end(), head.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        if (head == legacy_scheme) v = "horeyeus://" + v.substr(legacy_scheme.size());
-    }
-    return v;
+    return migrate_legacy_scheme(v);
 }
 
 // ==================== URL ENCODING ====================
@@ -243,7 +240,7 @@ struct UserConfig {
     std::string download_dir;           // "" = the system Downloads folder
     std::string corner_style = "round"; // square | round | angle-s | angle-l (Appearance -> Corners)
     std::string ui_language = "en"; // en | fr | de | ru | es | zh (built-in pages only)
-    std::string homepage = "horeyeus://home/";
+    std::string homepage = "perow://home/";
     std::string extensions_store_url = std::string(kDefaultOrigin) + "/extensions";
     std::string forum_url = std::string(kDefaultOrigin) + "/forum";
     std::string update_manifest_url = std::string(kDefaultOrigin) + "/api/releases";
@@ -268,7 +265,7 @@ struct UserConfig {
     std::string hidden_home_cards;    // start page cards the user hid with "Hide this card": ids tools, driftline, progress, extensions; comma list
     std::string release_seen;         // the beta release whose news the user has seen (whats_new.hpp); "" = none
     std::string search_keywords;      // address-bar search keywords; "" = built-in defaults. Opaque, single-line-safe text
-    bool clear_cookies_on_exit = false;   // delete cookies when Prowseir closes, except for cookie_keep_sites (off by default)
+    bool clear_cookies_on_exit = false;   // delete cookies when PEROW closes, except for cookie_keep_sites (off by default)
     std::string cookie_keep_sites;        // hosts whose cookies stay (and their subdomains): lower-case, comma separated, "" = none
     std::string email_links = "program";  // where email links open: program | gmail | custom (external_links.hpp)
     std::string email_links_url;          // the web mail address for "custom" (rule of the custom search address)
@@ -286,7 +283,7 @@ struct UserConfig {
     std::string filter_list_path;     // "" or the absolute path of an EasyList-format file the user downloaded
     bool spell_check = true;                  // check spelling in text fields with dictionaries installed on this computer
     std::string spell_check_languages;        // "" = the interface language; else a comma list like "en_US,de_DE" (see sanitize_spell_languages)
-    std::string startup_url;          // "" = the usual start; else an http, https or horeyeus:// address opened at start-up
+    std::string startup_url;          // "" = the usual start; else an http, https or perow:// address opened at start-up
     std::string startup_pages;        // pages opened at start-up, one address per line (startup_pages.hpp); "" = startup_url
     bool ask_download_location = false; // ask where to save each download (Settings -> General)
     bool remember_downloads = false;    // keep the downloads list after closing (download_log.hpp)
@@ -306,10 +303,10 @@ struct UserConfig {
         ui_scale = std::clamp(ui_scale, 0.75, 2.0);
     }
 
-    // Address allowed for startup_url: http, https or horeyeus:// only, one line, no spaces or quote characters.
+    // Address allowed for startup_url: http, https or perow:// only, one line, no spaces or quote characters.
     static bool valid_startup_url(const std::string& u) {
         if (u.empty() || u.size() > 2000) return false;
-        const bool ok = u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("horeyeus://", 0) == 0;
+        const bool ok = u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("perow://", 0) == 0;
         if (!ok) return false;
         const size_t scheme_end = u.find("://") + 3;
         if (scheme_end >= u.size()) return false;  // no host or page after the scheme
@@ -661,7 +658,7 @@ struct UserConfig {
     }
 
     static std::string data_root_dir() {
-        return platform::user_data_dir("horeyeus-base");
+        return platform::user_data_dir(kDataDirName);
     }
 
     // ==================== THEME LIST AND SANITIZERS ====================
@@ -1093,7 +1090,7 @@ struct UserConfig {
     std::string new_tab_url() const {
         if (new_tab_page == "blank") return "about:blank";
         if (new_tab_page == "homepage" && !homepage.empty()) return homepage;
-        return "horeyeus://home/";
+        return "perow://home/";
     }
     // The start page picture, saved as a data: address by Settings -> Start page.
     static std::string home_background_path() {
@@ -1316,7 +1313,8 @@ struct UserConfig {
             } else if (k == "history_keep") {
                 history_keep = history_keep::valid(v) ? v : "session";
             } else if (k == "startup_url") {
-                startup_url = valid_startup_url(v) ? v : "";
+                const std::string address = migrate_legacy_scheme(v);
+                startup_url = valid_startup_url(address) ? address : "";
             } else if (k == "startup_pages") {
                 const std::string text = unescape_config_line(v);
                 startup_pages = text.size() <= 32768 ? text : "";  // each line is checked when it is read
@@ -1383,7 +1381,7 @@ struct UserConfig {
     }
 
     std::string export_config_text() const {
-        return "# HorEYEuS BASE Config Export (by roman a. s. arco)\n" + settings_text();
+        return "# PEROW Config Export (by roman a. s. arco)\n" + settings_text();
     }
 
 private:
@@ -1571,7 +1569,7 @@ public:
             ? (std::filesystem::path(data_root_dir()) / "exports")
             : std::filesystem::path(override_dir);
         std::filesystem::create_directories(dir, ec);
-        std::filesystem::path out_path = dir / ("horeyeus-base-config-" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".ini");
+        std::filesystem::path out_path = dir / ("perow-config-" + std::to_string(static_cast<long long>(std::time(nullptr))) + ".ini");
         std::ofstream out(out_path, std::ios::trunc);
         out << export_config_text();
         return out_path.string();
@@ -1690,19 +1688,34 @@ inline AccountSession load_account_session(const std::string& data_dir = UserCon
 }
 
 // ==================== LEGACY DATA DIR MIGRATION ====================
-// One-time copy of a legacy "prowseir-base" data directory into the current one, so users of
-// pre-rename builds keep bookmarks, settings, notes, saved sites, extensions and their account.
-// Only runs when the current directory does not exist yet. The legacy directory is left intact.
-// The old auto-updater payload (app/, staging, backup, installed version) is skipped so the new
-// launcher fetches a fresh build. Returns true when a migration happened.
-inline bool migrate_legacy_data_dir(const std::string& new_dir = UserConfig::data_root_dir(),
-                                    const std::string& old_dir = platform::user_data_dir(kLegacyDataDirName)) {
+// True when `dir` holds only what an install puts there (helpers that `make install` copies, the installer's first
+// choices): not a profile yet, so older data still moves in beside those files.
+inline bool holds_only_install_files(const std::filesystem::path& dir) {
+    namespace fs = std::filesystem;
+    static const char* const kInstalled[] = {"goruntime.wasm", "horeyeus-udp", "chatd", "app.wasm", "icons",
+                                             "language.seed", "reskins.seed"};
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec)) return false;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (std::find(std::begin(kInstalled), std::end(kInstalled), name) == std::end(kInstalled)) return false;
+    }
+    return !ec;
+}
+
+// One-time copy of an older data directory into the current one, so users of earlier builds keep bookmarks, settings,
+// notes, saved sites, extensions and their account. Only runs when the current directory holds no profile yet. The
+// older directory is left intact. The old auto-updater payload (app/, staging, backup, downloads, installed version)
+// is skipped so the new launcher fetches a fresh build. Returns true when a migration happened.
+inline bool migrate_legacy_data_dir(const std::string& new_dir, const std::string& old_dir) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (new_dir.empty() || old_dir.empty() || fs::path(new_dir) == fs::path(old_dir)) return false;
-    if (fs::exists(new_dir, ec) || !fs::is_directory(old_dir, ec)) return false;
+    if (!fs::is_directory(old_dir, ec)) return false;
+    const bool install_files = holds_only_install_files(new_dir);
+    if (fs::exists(new_dir, ec) && !install_files) return false;
 
-    static const char* const kSkip[] = {"app", "app.staging", "app.backup", "installed_version.ini"};
+    static const char* const kSkip[] = {"app", "app.staging", "app.backup", "updates", "installed_version.ini"};
     const fs::path staging = fs::path(new_dir + ".migrating-" + std::to_string(platform::current_pid()));
     fs::remove_all(staging, ec);
     ec.clear();
@@ -1718,6 +1731,12 @@ inline bool migrate_legacy_data_dir(const std::string& new_dir = UserConfig::dat
         if (cec) ok = false;
     }
     if (ec) ok = false;
+    if (ok && install_files) {  // what the install put there stays, over the older copies
+        std::error_code cec;
+        fs::copy(new_dir, staging, fs::copy_options::recursive | fs::copy_options::copy_symlinks | fs::copy_options::overwrite_existing, cec);
+        if (!cec) fs::remove_all(new_dir, cec);
+        if (cec) ok = false;
+    }
     if (ok) {
         fs::rename(staging, new_dir, ec);  // atomic; loses cleanly if another process won the race
         ok = !ec;
@@ -1732,6 +1751,26 @@ inline bool migrate_legacy_data_dir(const std::string& new_dir = UserConfig::dat
                     fs::perm_options::replace, ec);
 #endif
     return true;
+}
+
+// Only the newest older folder that holds a profile is carried over: an older one must never take the place of a newer
+// one, so a copy that failed is left for the next start. A folder with only install files does not hide an older profile.
+inline bool migrate_data_dir_chain(const std::string& new_dir, const std::vector<std::string>& old_dirs) {
+    std::error_code ec;
+    std::string pick;
+    for (const auto& old_dir : old_dirs) {
+        if (!std::filesystem::is_directory(old_dir, ec)) continue;
+        if (!holds_only_install_files(old_dir)) { pick = old_dir; break; }
+        if (pick.empty()) pick = old_dir;  // carried only when no older folder holds a profile
+    }
+    return !pick.empty() && migrate_legacy_data_dir(new_dir, pick);
+}
+
+// Run at start by the browser and the launcher, before anything reads the profile.
+inline bool migrate_legacy_data_dir() {
+    std::vector<std::string> old_dirs;
+    for (const char* name : kLegacyDataDirNames) old_dirs.push_back(platform::user_data_dir(name));
+    return migrate_data_dir_chain(UserConfig::data_root_dir(), old_dirs);
 }
 
 inline bool save_account_session(const AccountSession& acc, const std::string& data_dir = UserConfig::data_root_dir()) {

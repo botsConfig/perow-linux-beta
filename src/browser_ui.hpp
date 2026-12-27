@@ -158,7 +158,7 @@ public:
     void open_file_dialog();
     void handle_vault_message(const std::string& msg);
     void handle_import_message(const std::string& msg);
-    // AI companion (ai_service.hpp): the horeyeus://ai page talks to these through the token-checked bridge.
+    // AI companion (ai_service.hpp): the perow://ai page talks to these through the token-checked bridge.
     static void on_ai_btn_clicked(GtkButton* btn, gpointer data);
     void open_ai_page();   // the AI in a normal tab (onboarding, "Open in a tab")
     // The AI as a drop-down under the toolbar's AI button (ai_panel.hpp). One long-lived web view sits in a popover; it is
@@ -410,7 +410,7 @@ private:
     static void on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer data);
 
     // ==================== SITE MODES, MANAGERS AND TOOLBAR WIDGETS ====================
-    std::deque<std::string> recent_act_nonces_;  // horeyeus://act/ replay guard
+    std::deque<std::string> recent_act_nonces_;  // perow://act/ replay guard
     // Per-site tab modes (site_modes.hpp) and the bar that asks for unknown sites.
     site_modes::Rules site_rules_;
     keybinds::Keymap keymap_;
@@ -698,7 +698,7 @@ private:
     bool fs_restore_notebook_ = false;
 
     // ==================== PASSKEYS AND PASSWORD VAULT ====================
-    // Prowseir Passkeys ("horeyeusPasskey" handler + top-frame shim); see passkeys_gtk.hpp.
+    // PEROW Passkeys ("horeyeusPasskey" handler + top-frame shim); see passkeys_gtk.hpp.
     std::unique_ptr<passkeys::GtkPasskeyBridge> passkeys_;
     // Password vault (vault.hpp); vault_ refers to vault_crypto_, so keep this order.
     std::unique_ptr<passkeys::OpenSslCryptoBackend> vault_crypto_;

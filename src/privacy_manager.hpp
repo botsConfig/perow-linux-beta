@@ -53,7 +53,7 @@ public:
     PrivacyManager();
     ~PrivacyManager();
 
-    // Initializes ephemeral runtime session directories (horeyeus-base-session-*)
+    // Initializes ephemeral runtime session directories (perow-session-*)
     // and restores saved browsing data (cookies, storage, trackers, tabs) if `:s` was previously used.
     // Cache is NEVER restored and is ALWAYS auto-deleted on close.
     bool init_directories(const std::string& custom_saved_dir = "");

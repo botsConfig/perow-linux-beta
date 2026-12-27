@@ -22,7 +22,7 @@ static int run_b1_01_tests() {
     CHECK(st::clean_url("https://x.example/O'Brien") == "https://x.example/O%27Brien", "b1-01: a quote is percent-encoded");
     CHECK(st::clean_url("localhost:8080") == "http://localhost:8080", "b1-01: a local address gets http://");
     for (const char* bad : {"javascript:alert(1)", "data:text/html,x", "ftp://files.example/", "https://user:pw@x.example/", "user@x.example",
-                            "two words", "https://a.example/a b", "horeyeus://settings/", "file:///etc/passwd", "word", "", "   ",
+                            "two words", "https://a.example/a b", "perow://settings/", "file:///etc/passwd", "word", "", "   ",
                             "https://a.example/<b>", "https://"})
         CHECK(st::clean_url(bad).empty(), std::string("b1-01: address refused: ") + bad);
     CHECK(st::clean_url("https://a.example/" + std::string(2000 - 18, 'a')).size() == 2000, "b1-01: 2000 characters are accepted");

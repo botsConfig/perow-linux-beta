@@ -25,7 +25,7 @@ static int run_logic_b_site_prefs_tests() {
         {"http://192.168.0.1:3000/", "192.168.0.1"},
         {"ftp://example.com/", ""},
         {"file:///etc/passwd", ""},
-        {"horeyeus://settings", ""},
+        {"perow://settings", ""},
         {"about:blank", ""},
         {"example.com", ""},
         {"", ""},
@@ -822,8 +822,8 @@ static int run_logic_b_gaps_tests() {
     CHECK(gp::tab_address_line("https://user:secret@example.com/x") == "https://example.com/x", "B51: user and password dropped");
     CHECK(gp::tab_address_line("https://user@example.com") == "https://example.com", "B51: user dropped");
     CHECK(gp::tab_address_line("https://example.com/a@b") == "https://example.com/a@b", "B51: an @ in the path stays");
-    CHECK(gp::tab_address_line("horeyeus://passwords/?token=abc#x") == "horeyeus://passwords", "B51: built-in page only by its name");
-    CHECK(gp::tab_address_line("HOREYEUS://home/") == "horeyeus://home", "B51: built-in name, any case");
+    CHECK(gp::tab_address_line("perow://passwords/?token=abc#x") == "perow://passwords", "B51: built-in page only by its name");
+    CHECK(gp::tab_address_line("PEROW://home/") == "perow://home", "B51: built-in name, any case");
     CHECK(gp::tab_address_line("data:text/html;base64,AAAA") == "data:", "B51: data: only the scheme");
     CHECK(gp::tab_address_line("javascript:alert(1)") == "javascript:", "B51: javascript: only the scheme");
     CHECK(gp::tab_address_line("").empty(), "B51: empty address");
@@ -840,7 +840,7 @@ static int run_logic_b_gaps_tests() {
     CHECK(gp::tab_tooltip_dash("Example", "https://example.com/") == "Example \xE2\x80\x94 https://example.com/", "B51: tooltip is 'title - address'");
     CHECK(gp::tab_tooltip_dash("", "https://example.com/") == "https://example.com/", "B51: tooltip without a title is the address");
     CHECK(gp::tab_tooltip_dash("https://example.com/", "https://example.com/") == "https://example.com/", "B51: title equal to the address once");
-    CHECK(gp::tab_tooltip_dash("Passwords", "horeyeus://passwords/?x=1") == "Passwords \xE2\x80\x94 horeyeus://passwords", "B51: built-in page tooltip by name");
+    CHECK(gp::tab_tooltip_dash("Passwords", "perow://passwords/?x=1") == "Passwords \xE2\x80\x94 perow://passwords", "B51: built-in page tooltip by name");
     CHECK(gp::tab_tooltip_dash("", "").empty(), "B51: nothing at all");
     // A86: the Ask choice of the autoplay select goes away; other selects keep theirs
     {

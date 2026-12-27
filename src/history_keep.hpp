@@ -4,6 +4,7 @@
 // only. Page titles are never written. Every window is its own process: a write takes the folder lock and reads the
 // setting and the file again. An address without a known time stays until it is removed.
 
+#include "legacy_names.hpp"
 #include "platform.hpp"
 
 #include <algorithm>
@@ -28,7 +29,7 @@ namespace horeyeus::history_keep {
 inline constexpr size_t kMaxEntries = 5000;
 
 // ==================== THE SETTING ====================
-// session (until Prowseir closes), a number of days, or max (as long as there is room).
+// session (until PEROW closes), a number of days, or max (as long as there is room).
 inline bool valid(const std::string& v) {
     return v == "session" || v == "7" || v == "30" || v == "90" || v == "365" || v == "max";
 }
@@ -49,7 +50,7 @@ inline Text keep_text(const std::string& v) {
     if (v == "max")
         return {"Pages you visit are saved on this computer, up to 5000 pages.", "Kept as long as there is room (5000 pages)."};
     const int d = days(v);
-    if (d == 0) return {"Pages you visit are forgotten when you close Prowseir.", "Forgotten when you close Prowseir."};
+    if (d == 0) return {"Pages you visit are forgotten when you close PEROW.", "Forgotten when you close PEROW."};
     const std::string span = d == 365 ? std::string("1 year") : std::to_string(d) + " days";
     return {"Pages you visit are saved on this computer for " + span + ".", "Kept for " + span + "."};
 }
@@ -139,7 +140,7 @@ inline std::vector<Entry> read(const std::filesystem::path& dir) {
     std::ifstream in(dir / "history.txt", std::ios::binary);
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (writable(line)) out.push_back({line, 0});
+        if (writable(line)) out.push_back({migrate_legacy_scheme(line), 0});
     }
     std::map<std::string, std::deque<int64_t>> times;
     std::ifstream tin(dir / "history_times.txt", std::ios::binary);
@@ -150,7 +151,7 @@ inline std::vector<Entry> read(const std::filesystem::path& dir) {
         int64_t t = 0;
         size_t i = 0;
         for (; i < tab && line[i] >= '0' && line[i] <= '9'; ++i) t = t * 10 + (line[i] - '0');
-        if (i == tab) times[line.substr(tab + 1)].push_back(t);
+        if (i == tab) times[migrate_legacy_scheme(line.substr(tab + 1))].push_back(t);
     }
     for (auto it = out.rbegin(); it != out.rend(); ++it) {
         const auto found = times.find(it->url);

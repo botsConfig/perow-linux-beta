@@ -1,4 +1,4 @@
-// Tests for item 04: "Did you mean" on the load error page and the list of built-in pages (horeyeus://pages/).
+// Tests for item 04: "Did you mean" on the load error page and the list of built-in pages (perow://pages/).
 // Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/builtin_extra_pages.hpp"
 #include "../src/did_you_mean.hpp"
@@ -12,7 +12,7 @@ static int run_b1_04_tests() {
     const auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
     hy::UserConfig cfg;
     const std::string nf = "Error resolving 'x': Name or service not known";
-    const std::string missing = "not known: there is no such Prowseir page";
+    const std::string missing = "not known: there is no such PEROW page";
     // The offer paragraph of a page, "" without one.
     const auto offer = [](const std::string& page) {
         const size_t a = page.find("<p id=\"err-guess\"");
@@ -60,7 +60,7 @@ static int run_b1_04_tests() {
         for (const char* u : {"https://example.org/", "https://192.168.0.1/", "https://10.0.0.300/", "https://[::1]/", "http://localhost/",
                               "https://github.con:8080/", "https://user@github.con/", "http://printer.local/", "http://nas.lan/",
                               "https://github.com/", "https://www.github.com/x", "https://example.com/", "https://www.com/",
-                              "https://ww.com/", "file:///home/x.con", "horeyeus://github.con/", "javascript:alert(1)", "https://", "",
+                              "https://ww.com/", "file:///home/x.con", "perow://github.con/", "javascript:alert(1)", "https://", "",
                               "https://<b>.con/", "https://a b.con/"})
             CHECK(hy::suggest_website(u).empty(), std::string("b1-04: no website offer for ") + u + ", got " + hy::suggest_website(u));
 
@@ -81,37 +81,37 @@ static int run_b1_04_tests() {
               "b1-04: the page without an offer is as before");
     }
 
-    // ---- Prowseir pages ----
+    // ---- PEROW pages ----
     {
         const auto names = [](const std::string& url) {
             std::string s;
             for (const auto* p : hy::suggest_internal(url)) s += std::string(p->host) + " ";
             return s;
         };
-        CHECK(names("horeyeus://histroy/") == "history ", "b1-04: histroy is history, got " + names("horeyeus://histroy/"));
-        CHECK(!names("horeyeus://setings/?tab=privacy").empty() && hy::suggest_internal("horeyeus://setings/?tab=privacy")[0]->host == std::string("settings"),
+        CHECK(names("perow://histroy/") == "history ", "b1-04: histroy is history, got " + names("perow://histroy/"));
+        CHECK(!names("perow://setings/?tab=privacy").empty() && hy::suggest_internal("perow://setings/?tab=privacy")[0]->host == std::string("settings"),
               "b1-04: setings is settings, query ignored");
-        CHECK(names("HOREYEUS://HISTORY/") == "history " && names("horeyeus://Histroy") == "history ", "b1-04: upper case");
-        CHECK(names("horeyeus://").empty() && names("horeyeus:///x").empty() && names("horeyeus://zzzzzz/").empty() && names("horeyeus://zz/").empty() &&
+        CHECK(names("PEROW://HISTORY/") == "history " && names("perow://Histroy") == "history ", "b1-04: upper case");
+        CHECK(names("perow://").empty() && names("perow:///x").empty() && names("perow://zzzzzz/").empty() && names("perow://zz/").empty() &&
                   names("https://histroy/").empty(),
-              "b1-04: empty host, nothing close, not a Prowseir address");
-        for (const char* u : {"horeyeus://ho/", "horeyeus://forun/", "horeyeus://nots/", "horeyeus://market/x"}) {
+              "b1-04: empty host, nothing close, not a PEROW address");
+        for (const char* u : {"perow://ho/", "perow://forun/", "perow://nots/", "perow://market/x"}) {
             const auto got = hy::suggest_internal(u);
             CHECK(got.size() <= 3, std::string("b1-04: at most three offers for ") + u);
         }
 
-        const std::string page = page_for("horeyeus://histroy/", missing);
-        CHECK(has(page, "There is no such page") && offer(page) == "<p id=\"err-guess\" style=\"font-size:var(--t-lead)\">Did you mean <a href=\"horeyeus://history/\">History</a>?</p>",
+        const std::string page = page_for("perow://histroy/", missing);
+        CHECK(has(page, "There is no such page") && offer(page) == "<p id=\"err-guess\" style=\"font-size:var(--t-lead)\">Did you mean <a href=\"perow://history/\">History</a>?</p>",
               "b1-04: missing page offer: " + offer(page));
-        CHECK(has(page, "<a class=\"btn btn-primary\" href=\"horeyeus://home/\">Start page</a><a class=\"btn\" id=\"err-pages\" href=\"horeyeus://pages/\">All Prowseir pages</a></div>"),
+        CHECK(has(page, "<a class=\"btn btn-primary\" href=\"perow://home/\">Start page</a><a class=\"btn\" id=\"err-pages\" href=\"perow://pages/\">All PEROW pages</a></div>"),
               "b1-04: both buttons on the missing page");
         CHECK(!has(page, "Try again"), "b1-04: still no retry");
-        const std::string none = page_for("horeyeus://zzzzzz/", missing);
+        const std::string none = page_for("perow://zzzzzz/", missing);
         CHECK(!has(none, "err-guess") && has(none, "id=\"err-pages\""), "b1-04: no offer, the button stays");
-        const std::string evil = page_for("horeyeus://<b>x/", missing);
-        CHECK(!has(evil, "<b>") && has(evil, "horeyeus://&lt;b&gt;x/"), "b1-04: the address is escaped");
+        const std::string evil = page_for("perow://<b>x/", missing);
+        CHECK(!has(evil, "<b>") && has(evil, "perow://&lt;b&gt;x/"), "b1-04: the address is escaped");
 
-        for (const char* u : {"horeyeus://histroy/", "horeyeus://setings/", "horeyeus://cokies/", "horeyeus://nots/", "horeyeus://ho/"}) {
+        for (const char* u : {"perow://histroy/", "perow://setings/", "perow://cokies/", "perow://nots/", "perow://ho/"}) {
             const std::string o = offer(page_for(u, missing));
             const size_t n = hy::suggest_internal(u).size();
             size_t links = 0;
@@ -139,19 +139,19 @@ static int run_b1_04_tests() {
         CHECK(hosts.count("ai") == (hy::kAiCompanionAvailable ? 1u : 0u), "b1-04: ai only with the companion");
 #endif
 
-        CHECK(hy::is_pages_request("horeyeus://pages/") && hy::is_pages_request("horeyeus://pages") && hy::is_pages_request("horeyeus://pages/?q=1") &&
-                  hy::is_pages_request("HOREYEUS://PAGES/") && !hy::is_pages_request("horeyeus://pagesx/") && !hy::is_pages_request("https://pages/") &&
-                  !hy::is_pages_request("horeyeus://page/") && !hy::is_pages_request(""),
+        CHECK(hy::is_pages_request("perow://pages/") && hy::is_pages_request("perow://pages") && hy::is_pages_request("perow://pages/?q=1") &&
+                  hy::is_pages_request("PEROW://PAGES/") && !hy::is_pages_request("perow://pagesx/") && !hy::is_pages_request("https://pages/") &&
+                  !hy::is_pages_request("perow://page/") && !hy::is_pages_request(""),
               "b1-04: which address is the list");
-        const std::string list = page_for("horeyeus://pages/", missing);
+        const std::string list = page_for("perow://pages/", missing);
         CHECK(list == hy::pages_html(cfg), "b1-04: the error builder serves the list");
-        CHECK(has(list, "<title>All Prowseir pages // Prowseir</title>") && has(list, "<h1>All Prowseir pages</h1>") && has(list, "id=\"pg-q\"") &&
+        CHECK(has(list, "<title>All PEROW pages // PEROW</title>") && has(list, "<h1>All PEROW pages</h1>") && has(list, "id=\"pg-q\"") &&
                   has(list, ">" + std::to_string(hy::internal_pages().size()) + " pages</span>") && has(list, "id=\"pg-none\" hidden"),
               "b1-04: heading, search field and count");
-        CHECK(has(list, "<a class=\"row pg-row\" href=\"horeyeus://history/\" data-page><div><span class=\"row-title\">History</span>"
-                        "<span class=\"row-desc\">Pages you visited, day by day.</span></div><code class=\"muted\">horeyeus://history/</code></a>"),
+        CHECK(has(list, "<a class=\"row pg-row\" href=\"perow://history/\" data-page><div><span class=\"row-title\">History</span>"
+                        "<span class=\"row-desc\">Pages you visited, day by day.</span></div><code class=\"muted\">perow://history/</code></a>"),
               "b1-04: one row per page");
-        CHECK(!has(list, "autofocus") && !has(list, "horeyeus://act/") && !has(list, "horeyeus://tor-blocked/"), "b1-04: no focus on load, no left-out page");
+        CHECK(!has(list, "autofocus") && !has(list, "perow://act/") && !has(list, "perow://tor-blocked/"), "b1-04: no focus on load, no left-out page");
     }
     return 0;
 }

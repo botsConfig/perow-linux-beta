@@ -69,7 +69,7 @@ static int tools_test_page_info() {
     CHECK(html.find("7 tracker addresses seen in this window since it was opened, on all pages together") != std::string::npos, "page info: tracker count");
     CHECK(html.find("Trackers blocked") == std::string::npos, "page info: trackers are not called blocked");
     CHECK(html.find("<i>x</i>") == std::string::npos, "page info: an unknown permission value is not written into the page");
-    CHECK(html.find("href=\"horeyeus://site-settings/?site=evil.example&quot;") != std::string::npos && html.find("Site settings</a>") != std::string::npos, "page info: site settings link");
+    CHECK(html.find("href=\"perow://site-settings/?site=evil.example&quot;") != std::string::npos && html.find("Site settings</a>") != std::string::npos, "page info: site settings link");
     CHECK(html.find(">Delete data of this site</button>") != std::string::npos && html.find("post('clear-site-data:'+JSON.stringify({host:") != std::string::npos, "page info: delete data button posts the host");
     d.kind = page_facts::PageKind::Http;
     d.certificate = page_facts::Certificate();
@@ -175,7 +175,7 @@ static int tools_test_shortcuts_help() {
     CHECK(html.find(shortcut_kbd("Ctrl+F")) != std::string::npos, "shortcuts: single string keys");
     CHECK(html.find("No shortcut</span>") != std::string::npos, "shortcuts: unbound action says so");
     CHECK(html.find("id=\"sc-q\"") != std::string::npos && html.find("filterShortcuts") != std::string::npos, "shortcuts: search box");
-    CHECK(html.find("href=\"horeyeus://settings/?tab=shortcuts\">Edit shortcuts</a>") != std::string::npos, "shortcuts: edit link");
+    CHECK(html.find("href=\"perow://settings/?tab=shortcuts\">Edit shortcuts</a>") != std::string::npos, "shortcuts: edit link");
     CHECK(html.find("3 shortcuts") != std::string::npos, "shortcuts: count");
     CHECK(shortcuts_help_html("[]").find("No shortcuts to show") != std::string::npos, "shortcuts: empty state");
     return 0;
@@ -557,8 +557,8 @@ static int tools_test_privacy_report() {
     CHECK(html.find("obj.example</td><td>2</td>") != std::string::npos, "privacy report: object entries accepted");
     CHECK(tools_count(html, "<tr><td") == 3, "privacy report: invalid entries skipped");
     CHECK(html.find("17 cookies from 4 sites") != std::string::npos, "privacy report: cookie summary");
-    CHECK(html.find("href=\"horeyeus://site-settings\"") != std::string::npos && html.find("href=\"horeyeus://cookies\"") != std::string::npos &&
-          html.find("href=\"horeyeus://clear-data\"") != std::string::npos, "privacy report: links");
+    CHECK(html.find("href=\"perow://site-settings\"") != std::string::npos && html.find("href=\"perow://cookies\"") != std::string::npos &&
+          html.find("href=\"perow://clear-data\"") != std::string::npos, "privacy report: links");
     return 0;
 }
 
@@ -645,7 +645,7 @@ static int tools_test_sugg_download_name() {
     CHECK(name_of("CON.txt") == "_CON.txt" && name_of("nul") == "_nul" && name_of("com1.log") == "_com1.log", "device names are made safe");
     CHECK(name_of(std::string("a\x01" "b\x7f" "c.txt")) == "abc.txt", "control characters are removed");
     CHECK(name_of("a<b>:c|d.txt") == "a_b__c_d.txt", "characters Windows forbids become underscores");
-    CHECK(name_of("") == "horeyeus-download.bin" && name_of("...") == "download", "empty and dot-only names get a fallback");
+    CHECK(name_of("") == "perow-download.bin" && name_of("...") == "download", "empty and dot-only names get a fallback");
     CHECK(name_of(std::string(300, 'z') + ".pdf").size() <= 200 && name_of(std::string(300, 'z') + ".pdf").find(".pdf") != std::string::npos, "long names are cut but keep the extension");
     std::filesystem::create_directories(dir, ec);
     { std::ofstream(dir / "a.txt") << "x"; }

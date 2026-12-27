@@ -235,7 +235,7 @@ inline std::string section_html(const std::filesystem::path& dir, size_t current
     if (all.empty()) {
         s += "<p class=\"muted\">The first backup is made with your next change.</p>";
     } else {
-        s += "<p class=\"muted\">Prowseir copies your bookmarks before the first change of each day and keeps the newest 10 copies. "
+        s += "<p class=\"muted\">PEROW copies your bookmarks before the first change of each day and keeps the newest 10 copies. "
              "Bookmarks you delete stay in these backups until newer ones replace them.</p>";
         for (const Entry& e : all) {
             const std::string when = when_text(e.name);

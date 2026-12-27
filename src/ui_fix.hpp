@@ -79,7 +79,7 @@ inline bool gesture_press_wanted(bool setting_on, bool is_web_page, bool is_goud
 inline bool gesture_rate_ok(long long now_ms, long long last_ms) { return last_ms == 0 || now_ms - last_ms >= 300; }
 
 // ==================== MINIMUM FONT SIZE ====================
-// Settings -> smallest text size applies to web pages only; the browser's own horeyeus:// pages and goudp:// apps keep
+// Settings -> smallest text size applies to web pages only; the browser's own perow:// pages and goudp:// apps keep
 // WebKit's default (0).
 inline unsigned min_font_for_page(bool is_web_page, int configured) {
     if (!is_web_page) return 0;

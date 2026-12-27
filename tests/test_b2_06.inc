@@ -32,8 +32,8 @@ static int run_b2_06_tests() {
     // ==================== SUMMARY AND ADDRESSES ====================
     CHECK(se::summary({}).empty(), "b2-06: no tabs, no sites");
     CHECK(se::summary({tab("https://www.Example.org:8080/a")}) == "example.org", "b2-06: one site, lower case, no www and no port");
-    CHECK(se::summary({tab("https://a.example/"), tab("http://b.example/"), tab("horeyeus://home/")}) ==
-          "a.example, b.example, Prowseir pages", "b2-06: up to three sites have no 'and'");
+    CHECK(se::summary({tab("https://a.example/"), tab("http://b.example/"), tab("perow://home/")}) ==
+          "a.example, b.example, PEROW pages", "b2-06: up to three sites have no 'and'");
     std::vector<SessionTab> eight;
     for (int i = 0; i < 8; ++i) eight.push_back(tab("https://s" + std::to_string(i) + ".example/"));
     CHECK(se::summary(eight) == "s0.example, s1.example, s2.example and 5 more", "b2-06: further sites are counted");
@@ -136,7 +136,7 @@ static int run_b2_06_tests() {
     for (int i = 0; i < 201; ++i) many.push_back(tab("https://m.example/" + std::to_string(i), "T" + std::to_string(i)));
     CHECK(save_named_session(pdir, "Work", {tab("https://mail.example.org/", "Mail", true), tab("https://news.example/today", "<script>x</script>"),
                                             tab("https://user:secret@files.example/x", "Files"), tab("https://example.com/"),
-                                            tab("javascript:alert(1)", "Bad"), tab("horeyeus://home/", "Start")}) &&
+                                            tab("javascript:alert(1)", "Bad"), tab("perow://home/", "Start")}) &&
           save_named_session(pdir, "One", {tab("https://one.example/", "Only")}) && save_named_session(pdir, "Many", many),
           "b2-06: sessions written");
     { std::ofstream(se::file_of(pdir, "Broken"), std::ios::binary) << "hello"; }
@@ -147,7 +147,7 @@ static int run_b2_06_tests() {
     CHECK(!has(work, "<script>x") && has(work, "&lt;script&gt;x&lt;/script&gt;"), "b2-06: titles are escaped");
     CHECK(!has(work, "secret") && has(work, "href=\"https://files.example/x\""), "b2-06: no user name and password in the page");
     CHECK(!has(work, "href=\"javascript:") && has(work, "<span class=\"row-title\">Bad</span>"), "b2-06: a javascript address is no link");
-    CHECK(has(work, "rel=\"noopener\" href=\"horeyeus://home/\">Start</a>") &&
+    CHECK(has(work, "rel=\"noopener\" href=\"perow://home/\">Start</a>") &&
           has(work, "href=\"https://example.com/\">https://example.com/</a></div>"), "b2-06: internal pages link, no title shows the address");
     CHECK(has(work, "Replace the 6 tabs in Work with the tabs of this window?") && has(work, "Isolated, Tor and Driftline tabs are never saved."),
           "b2-06: the question and the note");

@@ -610,7 +610,7 @@ static int logic_a_ui_tabs_tests() {
         CHECK(a.kind == K::Search && a.value == "javascript:alert(1)", "tabs: drop javascript: is searched, never opened");
         a = ut::classify_drop("data:text/html,<script>x</script>");
         CHECK(a.kind == K::Search, "tabs: drop data: is searched");
-        a = ut::classify_drop("horeyeus://settings/");
+        a = ut::classify_drop("perow://settings/");
         CHECK(a.kind == K::Search, "tabs: drop internal page is searched");
         a = ut::classify_drop("ftp://a.test/f");
         CHECK(a.kind == K::Search, "tabs: drop ftp is searched");
@@ -643,7 +643,7 @@ static int logic_a_ui_tabs_tests() {
         std::vector<ut::TabEntry> t = {
             {"Inbox - Mail", "https://mail.example.com/"},
             {"Rust Programming Language", "https://www.rust-lang.org/"},
-            {"New Tab", "horeyeus://home/"},
+            {"New Tab", "perow://home/"},
             {"Docs", "https://docs.rs/"},
         };
         auto all = ut::rank_tabs("", t);
@@ -701,7 +701,7 @@ static int logic_a_ui_tabs_tests() {
     CHECK(ut::hover_snapshot_allowed("file:///x.html", false, false), "tabs: snapshot of a local file");
     CHECK(!ut::hover_snapshot_allowed("https://a.test/", true, false), "tabs: no snapshot for an isolated tab");
     CHECK(!ut::hover_snapshot_allowed("https://a.test/", false, true), "tabs: no snapshot for a Tor tab");
-    for (const char* u : {"horeyeus://passwords/", "horeyeus://passkeys/", "horeyeus://account/", "horeyeus://ai/", "horeyeus://home/",
+    for (const char* u : {"perow://passwords/", "perow://passkeys/", "perow://account/", "perow://ai/", "perow://home/",
                           "about:blank", "data:text/html,x", "javascript:1", ""})
         CHECK(!ut::hover_snapshot_allowed(u, false, false), "tabs: no snapshot for an internal or odd address");
     CHECK(ut::hover_host("https://user:pw@www.example.com:8080/a/b?c#d") == "www.example.com", "tabs: hover host without user and port");
@@ -756,8 +756,8 @@ static int logic_a_fix5_tests() {
     }
     {
         const keybinds::Action* a = keybinds::find_action("quit_app");
-        CHECK(a != nullptr && a->defaults.size() == 1 && a->defaults[0] == "ctrl+q" && std::string(a->label) == "Quit Prowseir",
-              "fix5: quit_app is 'Quit Prowseir' on Ctrl+Q");
+        CHECK(a != nullptr && a->defaults.size() == 1 && a->defaults[0] == "ctrl+q" && std::string(a->label) == "Quit PEROW",
+              "fix5: quit_app is 'Quit PEROW' on Ctrl+Q");
         int uses = 0;
         for (const auto& act : keybinds::actions())
             for (const auto& c : act.defaults) if (keybinds::canonical(c) == "ctrl+q") ++uses;

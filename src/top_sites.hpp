@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir start page: the sites that fill the tiles after the user's own ones (by roman a. s. arco).
+// PEROW start page: the sites that fill the tiles after the user's own ones (by roman a. s. arco).
 // Pure: it works only on the history and bookmarks handed in; nothing is read from or written to disk. Isolated and
 // Tor tabs are not in the history, so they are never counted here.
 

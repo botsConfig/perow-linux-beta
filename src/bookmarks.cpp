@@ -2,6 +2,7 @@
 #include "bookmarks.hpp"
 #include "bookmark_backups.hpp"
 #include "bookmark_merge.hpp"
+#include "legacy_names.hpp"
 #include "platform.hpp"
 
 #if !defined(_WIN32)
@@ -92,7 +93,7 @@ std::vector<PageBookmark> parse_tsv(const std::string& text) {
         auto cols = split_tsv(line);
         if (cols.size() < 3) continue;
         PageBookmark b;
-        b.url = cols[0];
+        b.url = migrate_legacy_scheme(cols[0]);
         b.title = cols[1];
         b.added_at = cols[2];
         if (cols.size() >= 4) b.folder = clean_folder_name(cols[3]);
@@ -155,7 +156,7 @@ bool BookmarkManager::init(const std::string& custom_dir) {
     if (!custom_dir.empty()) {
         storage_dir_ = custom_dir;
     } else {
-        storage_dir_ = platform::user_data_dir("horeyeus-base");
+        storage_dir_ = platform::user_data_dir("perow");
     }
 
     std::error_code ec;
@@ -552,7 +553,7 @@ bool BookmarkManager::update(const std::string& old_url, const std::string& titl
 std::string BookmarkManager::export_all_text() const {
     std::ostringstream out;
     out << "================================================================\n";
-    out << "Prowseir — BOOKMARKS (by roman a. s. arco)\n";
+    out << "PEROW — BOOKMARKS (by roman a. s. arco)\n";
     out << "================================================================\n\n";
     out << "--- SAVED BOOKMARKS (" << pages_.size() << ") ---\n";
     for (const auto& p : pages_) {

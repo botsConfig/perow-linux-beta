@@ -31,7 +31,7 @@ namespace horeyeus::download_log {
 inline constexpr size_t kMaxEntries = 200;
 inline constexpr size_t kMaxFileBytes = 4u * 1024 * 1024;  // a larger file is not one this browser wrote
 inline constexpr size_t kMaxAddress = 8192;
-inline constexpr const char* kInterrupted = "failed: Prowseir was closed before it finished";
+inline constexpr const char* kInterrupted = "failed: PEROW was closed before it finished";
 
 struct Entry {
     std::string key;    // "<process id>-<download id>" of the window that made it; set once

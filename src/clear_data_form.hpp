@@ -1,5 +1,5 @@
 #pragma once
-// Delete browsing data page (horeyeus://clear-data/): the things and time ranges as data, the sentence shown after a
+// Delete browsing data page (perow://clear-data/): the things and time ranges as data, the sentence shown after a
 // deletion, and the page's script. Pure and unit-tested; clear_data_html (tools_pages.hpp) draws the page from this.
 
 #include <algorithm>

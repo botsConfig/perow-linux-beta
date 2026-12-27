@@ -1,5 +1,5 @@
 #pragma once
-// The one form for editing a saved bookmark on horeyeus://bookmarks: name, address, folder and keyword, one field
+// The one form for editing a saved bookmark on perow://bookmarks: name, address, folder and keyword, one field
 // under the other. The page holds it once as a <template>; the script copies it into the row that is edited and takes
 // it away again. Save posts bookmark-edit, bookmark-keyword and bookmark-move, only for what changed.
 // The C++ functions below are twins of the checks in the script, for the tests.

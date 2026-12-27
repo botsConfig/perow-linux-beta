@@ -157,7 +157,7 @@ inline std::string home_card_for(const std::string& id, const std::string& notes
     if (id.empty()) return "";
     const std::string safe = detail::esc(id);
     std::ostringstream out;
-    out << "<details class=\"card\" id=\"home-news\" open><summary>Prowseir was updated</summary>"
+    out << "<details class=\"card\" id=\"home-news\" open><summary>PEROW was updated</summary>"
         << "<div class=\"row\" style=\"flex-wrap:wrap\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("wand")
         << "</span><div class=\"grow\"><span class=\"row-title\">You now have beta " << safe << ".</span>";
     size_t named = 0;
@@ -167,7 +167,7 @@ inline std::string home_card_for(const std::string& id, const std::string& notes
                 out << "<span class=\"row-desc\">" << detail::esc(n.title) << "</span>";
                 ++named;
             }
-    out << "</div><div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"horeyeus://about/#whats-new\">See what is new</a>"
+    out << "</div><div class=\"row-ctl\"><a class=\"btn btn-primary\" href=\"perow://about/#whats-new\">See what is new</a>"
            "</div></div><div class=\"row\"><span class=\"row-desc\">You can read it again on the About page.</span>"
            "<button type=\"button\" class=\"btn btn-ghost btn-sm\" id=\"news-hide\" onclick=\"post('cfg_release_seen:"
         << safe

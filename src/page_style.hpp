@@ -1,5 +1,5 @@
 #pragma once
-// Prowseir shared stylesheet for the built-in horeyeus:// pages (by roman a. s. arco).
+// PEROW shared stylesheet for the built-in perow:// pages (by roman a. s. arco).
 //
 // page_vars_css(pal)  - only the CSS variables (for pages with their own dense layout, e.g. Notes)
 // page_base_css(pal)  - variables + shared components: .page .page-head .section .card .row .switch

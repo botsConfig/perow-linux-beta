@@ -155,7 +155,7 @@ static int run_b1_09_tests() {
             CHECK(has(html, ask + never), "b1-09: options and selection for " + k);
         }
         CHECK(has(html, "data-post=\"cfg_perm_default\" aria-label=\"Camera\""), "b1-09: the drop-down is named after its row");
-        CHECK(has(html, "href=\"horeyeus://site-settings/\">Open site settings</a>"), "b1-09: link to the exceptions");
+        CHECK(has(html, "href=\"perow://site-settings/\">Open site settings</a>"), "b1-09: link to the exceptions");
         const std::vector<std::string> posted = pmsg::posted_by(html);
         CHECK(std::find(posted.begin(), posted.end(), "cfg_perm_default:") != posted.end(), "b1-09: the card posts cfg_perm_default:");
 #else

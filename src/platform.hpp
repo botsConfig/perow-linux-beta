@@ -270,7 +270,7 @@ inline std::filesystem::path downloads_dir() {
 #endif
 }
 
-inline std::string sanitize_filename(const std::string& raw, const std::string& fallback = "horeyeus-note.html") {
+inline std::string sanitize_filename(const std::string& raw, const std::string& fallback = "perow-note.html") {
     size_t slash = raw.find_last_of("/\\");
     std::string base = (slash == std::string::npos) ? raw : raw.substr(slash + 1);
     std::string out;

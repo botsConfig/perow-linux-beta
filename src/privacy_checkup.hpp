@@ -46,7 +46,7 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
     auto on_off = [](bool on) { return on ? State::On : State::Off; };
 
     add("cookies", "Block cookies from other sites",
-        "Stops many trackers, every time Prowseir starts. Some embedded logins and payment boxes may stop working.",
+        "Stops many trackers, every time PEROW starts. Some embedded logins and payment boxes may stop working.",
         on_off(cfg.strict_tracker_block_on_start), "Turn on", "cfg_strict_trk:1", "");
     add("links", "Remove tracking tags from links",
         "Takes tags such as utm_source out of addresses you open. A few links may land on a different page.",
@@ -82,8 +82,8 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
             on_off(quiet), "Open setting", "", "[data-post=cfg_websug]");
     }
     add("tabs", "Forget tabs after closing",
-        !cfg.restore_tabs ? "Nobody who opens Prowseir later sees your tabs. You start without them."
-                          : "Prowseir reopens your last tabs. Anyone who opens it sees them.",
+        !cfg.restore_tabs ? "Nobody who opens PEROW later sees your tabs. You start without them."
+                          : "PEROW reopens your last tabs. Anyone who opens it sees them.",
         on_off(!cfg.restore_tabs), "Stop reopening tabs", "cfg_restore_tabs:0", "");
     if (kAiCompanionAvailable) {  // Settings has no debug-log row without it
         add("logs", "Send no debug logs",

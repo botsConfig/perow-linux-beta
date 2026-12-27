@@ -54,8 +54,8 @@ struct SettingResult {
 // Addresses worth reopening: websites and built-in pages, nothing that runs code or holds secrets in the address.
 inline bool reopenable_url(const std::string& u) {
     if (u.size() > 4096 || u.find_first_of("\r\n") != std::string::npos) return false;
-    if (u.rfind("horeyeus://act/", 0) == 0) return false;
-    return u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("horeyeus://", 0) == 0;
+    if (u.rfind("perow://act/", 0) == 0) return false;
+    return u.rfind("https://", 0) == 0 || u.rfind("http://", 0) == 0 || u.rfind("perow://", 0) == 0;
 }
 inline std::string open_tabs_path(const std::string& data_root) {
     return (std::filesystem::path(data_root) / "open-tabs.txt").string();
@@ -108,7 +108,7 @@ inline std::vector<std::string> load_open_tabs(const UserConfig& cfg, const std:
     return out;
 }
 
-// True when one of the tabs opened at start-up is already the given built-in page (for example horeyeus://ai), so
+// True when one of the tabs opened at start-up is already the given built-in page (for example perow://ai), so
 // start-up does not open it a second time.
 inline bool opens_page(const std::vector<std::string>& urls, const std::string& page) {
     for (const auto& u : urls) if (u.rfind(page, 0) == 0) return true;
@@ -484,14 +484,8 @@ inline std::string reader_mode_script(const ThemePalette& pal, bool on, const re
 // ==================== UPDATE CHECK, BOOKMARK EXPORT, DOWNLOAD NAMES ====================
 // Runs the launcher next to the browser with --update-only. Blocking: run it on a worker thread.
 inline std::string run_update_check(const std::string& manifest_url) {
-    const std::filesystem::path launcher = platform::executable_dir() /
-#if defined(_WIN32)
-        "horeyeus-launcher.exe";
-#else
-        "horeyeus-launcher";
-#endif
-    std::error_code ec;
-    if (!std::filesystem::exists(launcher, ec)) return "Check for updates on https://horeyeus.com (the launcher is not next to the browser).";
+    const std::filesystem::path launcher = find_program(platform::executable_dir(), kLauncherNames);
+    if (launcher.empty()) return "Check for updates on https://horeyeus.com (the launcher is not next to the browser).";
     std::string out;
     int code = -1;
     updater::detail::run_argv({launcher.string(), "--update-only", "--manifest-url", manifest_url}, &out, &code);
@@ -499,7 +493,7 @@ inline std::string run_update_check(const std::string& manifest_url) {
     out = trimmed(out);
     if (out.size() > 1024) out.resize(1024);
     if (!out.empty()) return out;
-    return code == 0 ? "Prowseir is up to date." : "The update check failed.";
+    return code == 0 ? "PEROW is up to date." : "The update check failed.";
 }
 
 inline std::string export_bookmarks_file(const BookmarkManager& bm) {
@@ -539,7 +533,7 @@ inline std::filesystem::path unique_download_path(const std::filesystem::path& d
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     // Names are UTF-8 text; built as such so non-ASCII names survive on Windows.
-    const std::string name = platform::sanitize_filename(suggested.empty() ? "horeyeus-download.bin" : suggested, "horeyeus-download.bin");
+    const std::string name = platform::sanitize_filename(suggested.empty() ? "perow-download.bin" : suggested, "perow-download.bin");
     const size_t dot = name.find_last_of('.');
     const bool has_ext = dot != std::string::npos && dot > 0;
     const std::string stem = has_ext ? name.substr(0, dot) : name, ext = has_ext ? name.substr(dot) : "";
@@ -548,7 +542,7 @@ inline std::filesystem::path unique_download_path(const std::filesystem::path& d
     return dest;
 }
 
-// File name of a page screenshot: Prowseir-<host>-YYYYMMDD-HHMMSS.png. The host is cut down to [a-z0-9.-] so
+// File name of a page screenshot: PEROW-<host>-YYYYMMDD-HHMMSS.png. The host is cut down to [a-z0-9.-] so
 // nothing odd (slashes, brackets, "..") can reach the file system; pages without a web host become "page".
 inline std::string screenshot_file_name(const std::string& page_url, const std::tm& when) {
     std::string host;
@@ -563,13 +557,13 @@ inline std::string screenshot_file_name(const std::string& page_url, const std::
     if (host.empty()) host = "page";
     char stamp[32] = "00000000-000000";
     std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &when);
-    return "Prowseir-" + host + "-" + stamp + ".png";
+    return "PEROW-" + host + "-" + stamp + ".png";
 }
 
 // Pages that show secrets or private data must never be written to a picture file.
 inline bool screenshot_blocked_for(const std::string& page_url) {
-    return page_url.rfind("horeyeus://passwords", 0) == 0 || page_url.rfind("horeyeus://passkeys", 0) == 0 ||
-           page_url.rfind("horeyeus://act", 0) == 0;
+    return page_url.rfind("perow://passwords", 0) == 0 || page_url.rfind("perow://passkeys", 0) == 0 ||
+           page_url.rfind("perow://act", 0) == 0;
 }
 
 // ==================== DOWNLOAD TEXT ====================

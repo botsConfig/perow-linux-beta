@@ -53,7 +53,7 @@ static int run_b2_10_tests() {
     }
     {
         const auto r = ts::rank({"https://duckduckgo.com/?q=test", "https://www.google.com/search?q=cats", "https://duckduckgo.com/?q=more",
-                                 "javascript:alert(1)", "data:text/html,x", "horeyeus://home/", "file:///etc/hosts", "plain words",
+                                 "javascript:alert(1)", "data:text/html,x", "perow://home/", "file:///etc/hosts", "plain words",
                                  "https://once.example/"},
                                 {}, now, 10);
         CHECK(hosts(r) == "once.example", "b2-10: search pages and addresses that are not http or https do not count");
@@ -196,7 +196,7 @@ static int run_b2_10_tests() {
               "b2-10: both are usable and show the values");
         c.home_sites = "own";
         const std::string own = horeyeus::home_sites_rows_html(c);
-        CHECK(count(own, "<select disabled") == 1 && has(own, "<span class=\"row-desc\">Only used when Prowseir fills up the tiles.</span>"),
+        CHECK(count(own, "<select disabled") == 1 && has(own, "<span class=\"row-desc\">Only used when PEROW fills up the tiles.</span>"),
               "b2-10: with own sites only the number has no effect");
         c.home_show_sites = false;
         const std::string off = horeyeus::home_sites_rows_html(c);

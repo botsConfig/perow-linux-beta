@@ -89,7 +89,7 @@ jobs:
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-            <key>CFBundleName</key><string>Prowseir</string>
+            <key>CFBundleName</key><string>PEROW</string>
             <key>CFBundleIdentifier</key><string>org.horeyeus.base</string>
             <key>CFBundleExecutable</key><string>horeyeus-launcher</string>
             <key>LSMinimumSystemVersion</key><string>12.0</string>
@@ -114,7 +114,7 @@ jobs:
           </dict></plist>
           PLIST
           ./scripts/installers/build_macos_pkg.sh \
-            "Prowseir" "$APP" "org.horeyeus.base" "2.7.0" \
+            "PEROW" "$APP" "org.horeyeus.base" "2.7.0" \
             "LICENSE" \
             "release-assets/Horeyeus-Base-macOS-${{ matrix.arch }}.pkg"
           # The launcher's update package: it unpacks a folder with `horeyeus-base` at its root into
@@ -174,7 +174,7 @@ jobs:
           Pop-Location
           Copy-Item assets\* "$stage\assets\" -Recurse
           Copy-Item LICENSE, README.md "$stage\"
-          & $iscc /O"$PWD\dist\installers" /DAppName="Prowseir" /DAppVersion="2.7.0" /DAppExe="horeyeus-launcher.exe" `
+          & $iscc /O"$PWD\dist\installers" /DAppName="PEROW" /DAppVersion="2.7.0" /DAppExe="horeyeus-launcher.exe" `
                '/DAppId={{A1B2C3D4-1001-4B5C-8D9E-000000000001}}' `
                "/DSourceDir=$stage" /DOutputName="Horeyeus-Base-Setup-x64" `
                scripts\installers\horeyeus.iss

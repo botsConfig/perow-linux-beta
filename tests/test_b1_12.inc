@@ -51,7 +51,7 @@ static int run_b1_12_tests() {
     horeyeus::UserConfig cfg;
     cfg.bridge_token = horeyeus::UserConfig::new_bridge_token();
     const std::string page = horeyeus::clear_data_html(&cfg);
-    CHECK(has(page, "<title>Delete browsing data</title>") && has(page, "<h1>Delete browsing data</h1>") && has(page, "Prowseir &middot; Delete browsing data"),
+    CHECK(has(page, "<title>Delete browsing data</title>") && has(page, "<h1>Delete browsing data</h1>") && has(page, "PEROW &middot; Delete browsing data"),
           "b1-12: one name for title, heading and footer");
     for (const auto& id : thing_ids) {
         const bool on = std::find(f::default_items().begin(), f::default_items().end(), id) != f::default_items().end();
@@ -92,7 +92,7 @@ static int run_b1_12_tests() {
     // The Shortcuts section lists the command under the same name; the privacy section must not have two such rows.
     CHECK(has(settings, "clear trackers session\"><div><span class=\"row-title\">Data from this session</span>"),
           "b1-12: the saved-data card's row has its own name");
-    CHECK(has(report, "href=\"horeyeus://clear-data\">Delete browsing data</a>"), "b1-12: the privacy report button");
+    CHECK(has(report, "href=\"perow://clear-data\">Delete browsing data</a>"), "b1-12: the privacy report button");
     std::error_code ec;
     fs::remove_all(dir, ec);
     return 0;

@@ -55,14 +55,14 @@ static int run_b2_08_tests() {
 
     {
         const auto groups = wn::parse_notes(
-            "New\r\n- First: one `code` thing.\r\n- Only a title\r\n- Pages at horeyeus://pages/: all of them: listed.\r\n\r\n"
+            "New\r\n- First: one `code` thing.\r\n- Only a title\r\n- Pages at perow://pages/: all of them: listed.\r\n\r\n"
             "Easier to use\r\n- <b> & co: <i>.\r\nEmpty group\r\n");
         CHECK(groups.size() == 2 && groups[0].name == "New" && groups[1].name == "Easier to use",
               "b2-08: two groups, a group without entries is left out");
         CHECK(groups[0].entries.size() == 3 && groups[0].entries[0].title == "First" && groups[0].entries[0].sentence == "one code thing.",
               "b2-08: title and sentence, backquotes removed");
         CHECK(groups[0].entries[1].title == "Only a title" && groups[0].entries[1].sentence.empty(), "b2-08: a line without a colon is all title");
-        CHECK(groups[0].entries[2].title == "Pages at horeyeus://pages/" && groups[0].entries[2].sentence == "all of them: listed.",
+        CHECK(groups[0].entries[2].title == "Pages at perow://pages/" && groups[0].entries[2].sentence == "all of them: listed.",
               "b2-08: the first colon followed by a space separates");
         CHECK(groups[1].entries.size() == 1 && groups[1].entries[0].title == "<b> & co" && groups[1].entries[0].sentence == "<i>.",
               "b2-08: markup stays text");
@@ -91,10 +91,10 @@ static int run_b2_08_tests() {
               "b2-08: a group that is wholly behind the button is hidden with its heading");
 
         const std::string home = wn::home_card_for("9.9.9-1", notes);
-        CHECK(has(home, "id=\"home-news\" open><summary>Prowseir was updated</summary>") && has(home, "You now have beta 9.9.9-1.") &&
+        CHECK(has(home, "id=\"home-news\" open><summary>PEROW was updated</summary>") && has(home, "You now have beta 9.9.9-1.") &&
               has(home, ">Entry 1</span>") && has(home, ">Entry 3</span>") && !has(home, "Entry 4") && !has(home, "text."),
               "b2-08: the start page card names three titles");
-        CHECK(has(home, "href=\"horeyeus://about/#whats-new\">See what is new</a>") && has(home, "id=\"news-hide\"") &&
+        CHECK(has(home, "href=\"perow://about/#whats-new\">See what is new</a>") && has(home, "id=\"news-hide\"") &&
               has(home, "post('cfg_release_seen:9.9.9-1')") && !has(home, "data-hide-card"),
               "b2-08: the start page card has its two buttons and its own message");
     }
@@ -178,10 +178,10 @@ static int run_b2_08_tests() {
         CHECK(!has(page, "Beta release") && !has(page, "id=\"whats-new\""), "b2-08: the About page of a stable build shows the version only");
         info.release = "9.9.9-1";
         info.release_date = "2026-12-27";
-        CHECK(horeyeus::report_text(info).rfind("Prowseir 1.2.3\nBeta release: 9.9.9-1\n", 0) == 0,
+        CHECK(horeyeus::report_text(info).rfind("PEROW 1.2.3\nBeta release: 9.9.9-1\n", 0) == 0,
               "b2-08: the report names the release after the version");
         page = horeyeus::about_page_html(info, cfg);
-        CHECK(has(page, "Prowseir 1.2.3</h2><p class=\"muted\">Beta release 9.9.9-1, 27 December 2026</p>"),
+        CHECK(has(page, "PEROW 1.2.3</h2><p class=\"muted\">Beta release 9.9.9-1, 27 December 2026</p>"),
               "b2-08: the version card names the release");
         CHECK(!id.empty() == has(page, "post('cfg_release_seen:"), "b2-08: an unseen release is reported by the About page");
         const horeyeus::AboutInfo built = horeyeus::collect(cfg, 0, "", "", "");

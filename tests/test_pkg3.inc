@@ -62,7 +62,7 @@ static int run_pkg3_tests() {
     // ---- B37 honest heading, folder note ----
     {
         const std::string page = hy::build_downloads_page_html({}, cfg, "/home/u/My <Files>");
-        CHECK(has(page, "This list clears when Prowseir closes. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
+        CHECK(has(page, "This list clears when PEROW closes. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
         CHECK(!has(page, "Session downloads") && has(page, "<h2>Downloads ("), "downloads heading no longer says Session");
         CHECK(has(hy::build_downloads_page_html({}, cfg), "Your files stay in your Downloads folder."), "downloads note without a folder");
     }
@@ -131,7 +131,7 @@ static int run_pkg3_tests() {
 
     // ---- B26 more from this site ----
     {
-        const std::string page = hy::build_history_page_dated_html({{"https://www.example.org/a?b=1", 50}, {"horeyeus://home/", 40}}, cfg, 100, 0);
+        const std::string page = hy::build_history_page_dated_html({{"https://www.example.org/a?b=1", 50}, {"perow://home/", 40}}, cfg, 100, 0);
         CHECK(has(page, "data-host=\"") && has(page, "onclick=\"histSite(this);return false\"") && has(page, "title=\"More from this site\""), "history row has the site filter link");
         CHECK(has(page, "function histSite(a){var i=document.getElementById('hist-q');i.value='site:'+a.dataset.host;filterHist();"), "the link fills the search box with site:<host> and applies the filter");
         const std::string host = hy::site_modes::host_of_url("https://www.example.org/a?b=1");
@@ -293,8 +293,8 @@ static int run_pkg3_tests() {
                 CHECK(!has(page, ">Go back</button>"), std::string("only certificate errors offer Go back (") + c.cause + ")");
             }
         }
-        const std::string missing = hy::build_load_error_page_html(cfg, "https://a.example/m", "no such prowseir page");
-        CHECK(has(missing, "There is no such page") && !has(missing, "Try again") && has(missing, "data-cause=\"missing-page\""), "missing Prowseir page keeps no retry");
+        const std::string missing = hy::build_load_error_page_html(cfg, "https://a.example/m", "no such perow page");
+        CHECK(has(missing, "There is no such page") && !has(missing, "Try again") && has(missing, "data-cause=\"missing-page\""), "missing PEROW page keeps no retry");
     }
 
     // ---- A71 history export ----
@@ -340,8 +340,8 @@ static int run_pkg3_tests() {
         hy::UserConfig on = cfg;
         on.password_manager_enabled = true;
         const std::string pw0 = hy::build_passwords_page_html(true, true, {}, on, "");
-        CHECK(has(pw0, "No saved passwords yet") && has(pw0, ">Import from a CSV file</a>") && has(pw0, ">Import from another browser</a>") && has(pw0, "href=\"horeyeus://import/#csv-import\"") &&
-                  has(pw0, "href=\"horeyeus://import/\""),
+        CHECK(has(pw0, "No saved passwords yet") && has(pw0, ">Import from a CSV file</a>") && has(pw0, ">Import from another browser</a>") && has(pw0, "href=\"perow://import/#csv-import\"") &&
+                  has(pw0, "href=\"perow://import/\""),
               "empty passwords page text and import buttons");
         const std::string pw1 = hy::build_passwords_page_html(true, true, {hy::VaultEntry{}}, on, "");
         CHECK(!has(pw1, "No saved passwords yet") && !has(pw1, "Import from a CSV file"), "no empty text when passwords exist");

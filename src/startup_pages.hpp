@@ -1,5 +1,5 @@
 // Several pages at start-up: the saved list (config.ini key startup_pages, one address per line), what may stand in it,
-// and the card "When Prowseir starts" on Settings > General. Pure C++, header-only, no files and no windows.
+// and the card "When PEROW starts" on Settings > General. Pure C++, header-only, no files and no windows.
 #pragma once
 
 #include "config.hpp"
@@ -65,11 +65,11 @@ inline std::string escape(const std::string& s) {
 }  // namespace detail
 
 // The address as it is saved, from what was typed; "" when it cannot be used. http and https by the rules of a start
-// page tile ("example.org" becomes "https://example.org"), horeyeus:// by the rules of the old start-up address. No
+// page tile ("example.org" becomes "https://example.org"), perow:// by the rules of the old start-up address. No
 // user name or password, no spaces, nothing of any other kind. The page script below repeats these rules.
 inline std::string clean(const std::string& typed) {
-    const std::string t = detail::trim(typed);
-    if (t.rfind("horeyeus://", 0) != 0) return start_tiles::clean_url(t);
+    const std::string t = migrate_legacy_scheme(detail::trim(typed));
+    if (t.rfind("perow://", 0) != 0) return start_tiles::clean_url(t);
     if (!UserConfig::valid_startup_url(t)) return {};
     const std::size_t host = t.find("://") + 3;
     if (t.substr(host, t.find_first_of("/?#", host) - host).find('@') != std::string::npos) return {};
@@ -138,7 +138,7 @@ struct FromTabs {
 inline FromTabs from_open_tabs(const std::vector<OpenTab>& tabs, bool tor_whole_browser) {
     std::vector<std::string> all;
     for (const auto& tab : tabs) {
-        if (tor_whole_browser || tab.is_private || tab.is_self || tab.url.rfind("horeyeus://act/", 0) == 0) continue;
+        if (tor_whole_browser || tab.is_private || tab.is_self || tab.url.rfind("perow://act/", 0) == 0) continue;
         const std::string url = clean(tab.url);
         if (!url.empty()) detail::add_once(all, url);
     }
@@ -206,7 +206,8 @@ function suSchemeless(t){if(t[0]==='?'||t[0]==='/')return '';const fixed=suTypo(
 function suClean(v){let t=v.replace(/^[ \t\r\n\f\v]+|[ \t\r\n\f\v]+$/g,'');if(!t)return '';
  const size=s=>new TextEncoder().encode(s).length;
  if(size(t)>2000||/[\x00-\x20\x7f<>"\\]/.test(t))return null;
- if(t.startsWith('horeyeus://')){const rest=t.slice(11);
+ t=t.replace(/^(horeyeus|prowseir):\/\//i,'perow://');
+ if(t.startsWith('perow://')){const rest=t.slice(8);
   return rest&&/^[\x21-\x7e]+$/.test(rest)&&rest.indexOf("'")<0&&rest.split(/[\/?#]/)[0].indexOf('@')<0?t:null;}
  t=t.replace(/'/g,'%27');
  const s=t.indexOf('://'),d=t.search(/[\/?#]/),u=s>=0&&d>=s?t:suSchemeless(t);
@@ -224,7 +225,7 @@ function save(){const seen=new Set(),out=[];let bad=null;
   if(u&&!seen.has(suKey(u))){seen.add(suKey(u));out.push(u);}}
  if(bad){msg.textContent='';bad.focus();return;}
  post('cfg_startup_pages:'+out.join('\n'));
- msg.textContent=out.length?'Saved '+out.length+(out.length===1?' page':' pages'):'Saved. Prowseir starts with your home page.';}
+ msg.textContent=out.length?'Saved '+out.length+(out.length===1?' page':' pages'):'Saved. PEROW starts with your home page.';}
 add.addEventListener('click',()=>{if(lines().length>=MAX)return;list.insertBefore(tpl.content.cloneNode(true),empty);renumber();
  const all=lines();all[all.length-1].querySelector('input').focus();msg.textContent=all.length>=MAX?FULL:'';});
 document.getElementById('su-now').addEventListener('click',()=>post(SU_TABS_MSG));
@@ -244,11 +245,11 @@ card.addEventListener('change',e=>{if(e.target.matches('input[data-post=cfg_rest
 template <class Config, class Row, class Switch>
 std::string card_html(const Config& cfg, const std::string& heading, Row row, Switch toggle, bool several = kSeveral) {
     std::string o = "<div class=\"card\" id=\"startup\" data-keywords=\"startup start up launch open pages reopen restore tabs\">" + heading;
-    o += row("Reopen tabs from last time", "Opens the tabs you had when you closed Prowseir. Isolated and Tor tabs are never reopened.",
+    o += row("Reopen tabs from last time", "Opens the tabs you had when you closed PEROW. Isolated and Tor tabs are never reopened.",
              "restore reopen session tabs startup continue last time",
              toggle("cfg_restore_tabs", cfg.restore_tabs, "Reopen tabs from last time"));
     if (!several) {
-        o += row("Open a specific page at start-up", "Leave empty for the usual start. Only http, https and horeyeus:// addresses work.",
+        o += row("Open a specific page at start-up", "Leave empty for the usual start. Only http, https and perow:// addresses work.",
                  "startup start up launch open page specific address url",
                  "<input id=\"cfg-startup\" class=\"ctl-wide\" type=\"url\" spellcheck=\"false\" placeholder=\"https://example.com/\" value=\"" +
                      detail::escape(UserConfig::valid_startup_url(cfg.startup_url) ? cfg.startup_url : std::string()) +
@@ -265,7 +266,7 @@ std::string card_html(const Config& cfg, const std::string& heading, Row row, Sw
          "<div id=\"su-list\" style=\"flex:1 1 100%\">";
     for (std::size_t i = 0; i < pages.size(); ++i) o += detail::address_line(pages[i], i + 1);
     o += "<p class=\"muted\" id=\"su-empty\" style=\"margin:0 0 8px\"" + std::string(pages.empty() ? "" : " hidden") +
-         ">Prowseir starts with your home page.</p>"
+         ">PEROW starts with your home page.</p>"
          "<template id=\"su-new\">" + detail::address_line(std::string(), 1) + "</template>"
          "<div class=\"btn-row\"><button type=\"button\" class=\"btn\" id=\"su-add\"" + std::string(full ? " disabled" : "") + ">Add a page</button>"
          "<button type=\"button\" class=\"btn\" id=\"su-now\">Use the pages open now</button>"
