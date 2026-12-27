@@ -119,6 +119,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "cookie-delete:",  // the handler loads the page again itself; the page keeps search, place and its line
         "reading_",  // a reload after a click on a title would stop the page from opening
         "cfg_reader:",  // the sample follows each choice; a reload would move the page
+        "cfg_tab_links:", "cfg_tab_after_close:",  // the choice stays and the focus stays in its list
         "kb_record:"};  // the row says "press the keys now"; a reload would take that away
     return k;
 }

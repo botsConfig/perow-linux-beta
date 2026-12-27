@@ -8,6 +8,7 @@
 #include "extensions_manager.hpp"
 #include "history_suggest.hpp"
 #include "tab_groups.hpp"
+#include "tab_order.hpp"
 #include "privacy_manager.hpp"
 #include "tor_proxy.hpp"
 
@@ -69,6 +70,8 @@ struct BrowserTab {
     bool reader_mode = false;
     std::string custom_title;       // set from the tab's right-click menu ("" = page title)
     uint64_t tab_id = 0;            // [tabs] A55: unique in this window, never reused; tab groups are kept by it
+    uint64_t opener_id = 0;         // [tabs] tab_order.hpp: the page this tab was opened from; memory only, never saved
+    int64_t shown_order = 0;        // [tabs] tab_order.hpp: grows each time a tab is shown; 0 = never shown
     GtkWidget* group_chip = nullptr;  // [tabs] A55: the group name button, packed at the start of tab_row (first tab of a group)
     GdkPixbuf* thumb = nullptr;     // last preview for the tab switcher
     std::chrono::steady_clock::time_point last_thumb{};  // when a preview was last requested (throttle)
@@ -93,6 +96,8 @@ public:
                          bool switch_to = true,
                          bool force_isolated = false,
                          bool force_tor = false);
+    // [tabs] A tab opened from the page of `from` (tab_order.hpp): placed by the setting "Links open", remembers that page.
+    BrowserTab* open_link_tab(BrowserTab* from, const std::string& url, bool switch_to, bool isolated, bool tor);
     void close_tab(BrowserTab* tab);
     bool may_stop_downloads();  // asks while downloads run; false = keep the window
     void reopen_closed_tab();
@@ -547,6 +552,13 @@ private:
     // [tabs] A55 tab groups: the model is tab_groups.hpp; the strip shows a chip on the first tab of a group.
     TabGroups tab_groups_;
     uint64_t next_tab_id_ = 1;
+    // [tabs] tab_order.hpp
+    uint64_t link_from_id_ = 0;  // from open_link_tab to open_tab: the page the next tab comes from
+    uint64_t shown_id_ = 0;      // the tab shown last, by id
+    int64_t shown_count_ = 0;
+    std::vector<tab_order::Ref> tab_order_refs() const;
+    size_t link_tab_place(const BrowserTab& tab);  // strip position of a tab opened from a page; it joins the page's group
+    void tab_order_shown(BrowserTab* tab);
     void tab_groups_refresh();                       // chips, group marker and collapsed tabs follow the model
     void tab_group_new(BrowserTab* tab);             // asks for a name, then puts the tab in a new group
     void tab_group_assign(BrowserTab* tab, int group);

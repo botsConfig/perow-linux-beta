@@ -7,6 +7,7 @@
 #include "permission_defaults.hpp"
 #include "reader_look.hpp"
 #include "release_info.hpp"
+#include "tab_order.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -222,6 +223,8 @@ struct UserConfig {
         tab_drag_mode = v;
         return true;
     }
+    std::string tab_links_open = "beside";   // beside | end: where a tab opened from a page stands (tab_order.hpp)
+    std::string tab_after_close = "opener";  // opener | recent | next: which tab comes up after closing the shown one
     bool set_tab_min_size(const std::string& v) {
         if (v != "tiny" && v != "small" && v != "readable") return false;
         tab_min_size = v;
@@ -1257,6 +1260,10 @@ struct UserConfig {
                 set_tab_close_button(v);
             } else if (k == "tab_drag_mode") {
                 set_tab_drag_mode(v);
+            } else if (k == "tab_links_open") {
+                tab_links_open = tab_order::valid_links(v) ? v : "beside";
+            } else if (k == "tab_after_close") {
+                tab_after_close = tab_order::valid_after_close(v) ? v : "opener";
             } else if (k == "auto_update_enabled") {
                 auto_update_enabled = (v == "1" || v == "true" || v == "on");
             } else if (k == "update_manifest_url" && !v.empty()) {
@@ -1428,6 +1435,8 @@ private:
             << "tab_min_size=" << tab_min_size << "\n"
             << "tab_close_button=" << tab_close_button << "\n"
             << "tab_drag_mode=" << tab_drag_mode << "\n"
+            << "tab_links_open=" << tab_links_open << "\n"
+            << "tab_after_close=" << tab_after_close << "\n"
             << "update_manifest_url=" << update_manifest_url << "\n"
             << "homepage=" << homepage << "\n"
             << "extensions_store_url=" << extensions_store_url << "\n"
