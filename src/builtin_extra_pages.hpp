@@ -29,6 +29,8 @@
 #include <string>
 #include <vector>
 
+#include "help_page.hpp"
+
 namespace horeyeus {
 
 // ==================== SHARED HELPERS AND LOGO ====================
@@ -233,6 +235,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
                                               const std::string& search_url = "") {
     if (is_pages_request(url)) return pages_html(cfg);  // horeyeus://pages/ reaches this builder like any unknown page
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
+    if (help_page::is_request(url)) return help_page::page_html(cfg);  // horeyeus://help/, "Where is it?"
     const auto pal = cfg.palette();
     const LoadErrorInfo err = classify_load_error(reason);
     const bool no_retry = err.cause == "missing-page";

@@ -577,6 +577,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
       << "<ul class=\"facts\" id=\"summary\" aria-label=\"Your choices\"></ul>"
       << "<p class=\"hint\"><button type=\"button\" class=\"btn\" data-default-browser>Make Prowseir my default browser</button> "
       << "<span class=\"muted\" id=\"defbrowser-msg\" role=\"status\" aria-live=\"polite\"></span></p>"
+      << "<p class=\"hint\">Coming from Chrome or Firefox? <a href=\"horeyeus://help/\" target=\"_blank\" rel=\"noopener\">See where everything is</a></p>"
       << actions(true, "data-finish", "Start browsing", false, false)
       << "</div><div class=\"onb-foot\">Prowseir // by roman a. s. arco</div></main><script>"
       << "const PAL_LIGHT=" << pal_json(light_cfg.palette()) << ",PAL_DARK=" << pal_json(dark_cfg.palette()) << ";"
@@ -2348,6 +2349,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     out << "</nav><div class=\"side-links\"><a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://home/\">Home</a>"
         << "<a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://downloads/\">Downloads</a><a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://history/\">History</a>"
+        << "<a class=\"btn btn-ghost btn-sm\" href=\"horeyeus://help/\">Where is it?</a>"
         << "<a class=\"btn btn-ghost btn-sm\" href=\"https://horeyeus.com/#docs\">Docs</a></div>"
         << build_creator_arch_svg(pal.fg) << "</aside><main class=\"main\">"
         << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p>Make Prowseir feel right for you.</p></div></div></header>"
