@@ -49,6 +49,7 @@ using ::horeyeus::g_closed_tabs;
 using ::horeyeus::closed_tab_storable;
 using ::horeyeus::closed_tabs_save;
 using ::horeyeus::g_site_prefs;
+using ::horeyeus::g_site_prefs_path;
 using ::horeyeus::site_prefs_save;
 using ::horeyeus::memory_saver_unsaved_js;
 using ::horeyeus::memory_saver_now;
@@ -300,6 +301,7 @@ static NSColor* p1_group_color(int idx) {
     using namespace horeyeus::hyp1;
     const size_t history_removed = impl->privacy.remove_history_for_host(site);
     horeyeus::p3::history_cleared(impl);  // [fix4] 3: the history titles follow
+    if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // also subdomains only another window stored
     for (const auto& h : horeyeus::ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
     site_prefs_save();
     g_closed_tabs = horeyeus::ui_data::closed_tabs_without_host(g_closed_tabs, site);

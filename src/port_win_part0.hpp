@@ -76,17 +76,13 @@ SitePrefs g_site_prefs;
 std::string g_site_prefs_path;
 
 void site_prefs_save() {
-    if (g_site_prefs_path.empty()) return;
-    std::error_code ec;
-    fs::create_directories(UserConfig::path_from_utf8(g_site_prefs_path).parent_path(), ec);
-    platform::write_private_file(UserConfig::path_from_utf8(g_site_prefs_path), g_site_prefs.serialize());
+    // Keeps what other windows changed.
+    if (!g_site_prefs_path.empty()) g_site_prefs.save_file(UserConfig::path_from_utf8(g_site_prefs_path));
 }
 
 void site_prefs_load(const std::string& root) {
     g_site_prefs_path = UserConfig::path_to_utf8(UserConfig::path_from_utf8(root) / "site_prefs.ini");
-    std::ifstream in(UserConfig::path_from_utf8(g_site_prefs_path), std::ios::binary);
-    if (!in) return;
-    g_site_prefs = SitePrefs::parse(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    g_site_prefs.load_file(UserConfig::path_from_utf8(g_site_prefs_path));
 }
 
 // The user agent a site has of its own ("" = the browser's). Private tabs never have one.

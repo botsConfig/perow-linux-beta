@@ -185,6 +185,8 @@
         if (!tab) return;
         const size_t history_removed = privacy.remove_history_for_host(site);
         p3win::g_history_titles.keep_only(privacy.history());  // [fix4] 3
+        // Also subdomains only another window stored.
+        if (!g_site_prefs_path.empty()) g_site_prefs.refresh(UserConfig::path_from_utf8(g_site_prefs_path));
         for (const auto& h : ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
         site_prefs_save();
         g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);

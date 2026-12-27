@@ -155,20 +155,12 @@ SitePrefs g_site_prefs;
 std::string g_site_prefs_path;
 
 void site_prefs_save() {
-    if (g_site_prefs_path.empty()) return;
-    std::error_code ec;
-    fs::create_directories(fs::path(g_site_prefs_path).parent_path(), ec);
-    { std::ofstream create(g_site_prefs_path, std::ios::binary | std::ios::trunc); }
-    fs::permissions(g_site_prefs_path, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
-    std::ofstream out(g_site_prefs_path, std::ios::binary | std::ios::trunc);
-    out << g_site_prefs.serialize();
+    if (!g_site_prefs_path.empty()) g_site_prefs.save_file(g_site_prefs_path);  // keeps what other windows changed
 }
 
 void site_prefs_load(const std::string& root) {
     g_site_prefs_path = (fs::path(root) / "site_prefs.ini").string();
-    std::ifstream in(g_site_prefs_path, std::ios::binary);
-    if (!in) return;
-    g_site_prefs = SitePrefs::parse(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+    g_site_prefs.load_file(g_site_prefs_path);
 }
 
 // ---- per-view extras ----

@@ -203,7 +203,8 @@ static void read_cookies(Impl* impl, bool with_names, std::function<void(std::ve
     }];
 }
 
-static void delete_cookies(Impl* impl, const std::string& site_arg, const std::string& name_arg) {
+// one = the message had a name member (also an empty one): only cookies of exactly that name go.
+static void delete_cookies(Impl* impl, const std::string& site_arg, bool one, const std::string& name_arg) {
     const std::string site = site_arg, name = name_arg;  // the block keeps its own copies
     WKHTTPCookieStore* store = impl->shared_store.httpCookieStore;
     auto alive = impl->alive;
@@ -211,14 +212,14 @@ static void delete_cookies(Impl* impl, const std::string& site_arg, const std::s
         if (!alive || !alive->load()) return;
         // One cookie: prefer the one on exactly that domain, else any on the site. A whole site: every cookie under it.
         bool exact = false;
-        if (!name.empty())
+        if (one)
             for (NSHTTPCookie* ck in cookies)
                 if (cookie_key(ck.domain) == site && stdstr(ck.name) == name) exact = true;
         int removed = 0;
         for (NSHTTPCookie* ck in cookies) {
             const std::string key = cookie_key(ck.domain);
-            const bool hit = name.empty() ? under_site(key, site)
-                                          : (exact ? key == site : under_site(key, site)) && stdstr(ck.name) == name;
+            const bool hit = !one ? under_site(key, site)
+                                  : (exact ? key == site : under_site(key, site)) && stdstr(ck.name) == name;
             if (!hit) continue;
             [store deleteCookie:ck completionHandler:^{}];
             ++removed;
@@ -857,12 +858,20 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
     }
     if (is("cookie-delete:") && from_page("perow://cookies")) {
         // Cookie manager: the site and name only select among the cookies the manager itself lists.
+        // Parsed here: json_members stops at 4096 bytes, and an escaped cookie name can be longer.
+        passkeys::Json j;
+        if (msg.size() > 16 * 1024 || !passkeys::json_parse(msg.substr(14), j, 4) || !j.is_object()) return true;
         std::map<std::string, std::string> f;
-        if (msg.size() > 1024 || !json_members(msg.substr(14), f) || !f.count("domain")) return true;
+        for (const auto& m : j.members) {
+            if (!m.second.is_string()) return true;
+            f[m.first] = m.second.string;
+        }
+        if (!f.count("domain")) return true;
         const std::string site = cookie_key(nss(f["domain"]));
-        const std::string name = f.count("name") ? f["name"] : std::string();
+        const bool one = f.count("name") != 0;
+        const std::string name = one ? f["name"] : std::string();
         if (site.empty() || site.size() > 253) return true;
-        delete_cookies(impl, site, name);
+        delete_cookies(impl, site, one, name);
         return true;
     }
     if (is("clear-site-data:") && from_page("perow://page-info")) {
@@ -872,8 +881,11 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
         const std::string host = SitePrefs::host_of(g_page_info_target);
         if (host.empty() || f["host"] != host) return true;
         WKWebView* hit = nil;
-        for (size_t i = 0; i < impl->tabs.size(); ++i)
-            if (!tab_is_goudp(impl, i) && SitePrefs::host_of(url_of(impl->tabs[i])) == host) { hit = impl->tabs[i]; break; }
+        for (size_t i = 0; i < impl->tabs.size(); ++i) {  // a private tab has its own data store: taken only when no other tab shows the host
+            if (tab_is_goudp(impl, i) || SitePrefs::host_of(url_of(impl->tabs[i])) != host) continue;
+            if (!tab_private(impl, i)) { hit = impl->tabs[i]; break; }
+            if (!hit) hit = impl->tabs[i];
+        }
         if (!hit) { toast("Open " + host + " in a tab first, then delete its data."); return true; }
         clear_site_data(impl, hit, host);
         return true;
