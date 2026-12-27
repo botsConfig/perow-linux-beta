@@ -74,6 +74,7 @@ inline const std::vector<Message>& all() {
         {"bookmarks-bulk:", kLinux},
         {"session-save:", kLinux}, {"session-open:", kLinux}, {"session-delete:", kLinux},
         {"session-rename:", kLinux}, {"session-drop-tab:", kLinux},
+        {"storage-delete:", kLinux},
         {"tabs-select:", kLinux}, {"tabs-close:", kLinux}, {"tabs-bookmark:", kLinux},
         {"download-open:", kLinux}, {"download-show:", kLinux}, {"download-copy-link:", kLinux},
         {"cookie-delete:", kLinux},
