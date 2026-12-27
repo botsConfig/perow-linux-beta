@@ -69,7 +69,7 @@ inline const std::vector<Known>& all_known() {
         add("startup_pages", "Open these pages", kGeneral, "", "#startup", Kind::Pages);
         add("search_keywords", "Search keywords", kGeneral, "", "#search-keywords", Kind::Keywords);
         add("download_dir", "Download folder", kGeneral, "cfg_download_dir:", "#cfg-dl-dir", Kind::Folder);
-        row("ask_download_location", "Ask where to save each file", kGeneral, "cfg_ask_download", Kind::Switch, "", kLinuxOnly);
+        row("ask_download_location", "Ask where to save each file", kGeneral, "cfg_ask_download");
         add("remember_downloads", "Remember downloads after closing", kGeneral, "", post("cfg_remember_downloads"), Kind::Switch, "", kLinuxOnly);
         add("history_keep", "Keep history", kGeneral, "", "#hk-keep", Kind::Choice,
             "session=Until I close PEROW|7=7 days|30=30 days|90=90 days|365=1 year|max=As long as there is room (5000 pages)", kLinuxOnly);
@@ -110,7 +110,7 @@ inline const std::vector<Known>& all_known() {
         row("page_text_size", "Text size", kLooks, "cfg_text_size", Kind::Percent);
         std::string font_sizes = "0=Off|";
         for (int px = 9; px <= 24; ++px) font_sizes += std::to_string(px) + "=" + std::to_string(px) + " px|";
-        row("min_font_size", "Smallest text on websites", kLooks, "cfg_min_font", Kind::Choice, font_sizes, kLinuxOnly);
+        row("min_font_size", "Smallest text on websites", kLooks, "cfg_min_font", Kind::Choice, font_sizes);
         row("page_animations", "Animations", kLooks, "cfg_motion");
         add("ui_scale", "Window scale", kLooks, "priv_scale:", "[aria-label=\"Window scale\"]", Kind::Percent);
         row("suggestion_animation_enabled", "Animate suggestions", kLooks, "cfg_suganim");
@@ -121,8 +121,8 @@ inline const std::vector<Known>& all_known() {
         const char* kPrivacy = "Privacy and security";
         row("strict_tracker_block_on_start", "Strict third-party tracker blocking", kPrivacy, "cfg_strict_trk");
         row("strip_tracking_params", "Strip tracking parameters from links", kPrivacy, "cfg_cleantrack");
-        row("adblock_enabled", "Block ads and trackers with a filter list", kPrivacy, "cfg_adblock", Kind::Switch, "", kLinuxOnly);
-        add("filter_list_path", "Filter list file", kPrivacy, "cfg_filter_list:", "#cfg-filter-list", Kind::Text, "", kLinuxOnly);
+        row("adblock_enabled", "Block ads and trackers with a filter list", kPrivacy, "cfg_adblock");
+        add("filter_list_path", "Filter list file", kPrivacy, "cfg_filter_list:", "#cfg-filter-list", Kind::Text);
         row("engagement_badges_enabled", "Progress and badges on the home page", kPrivacy, "cfg_engage");
         if (kAiCompanionAvailable) row("debug_logs_enabled", "Send debug logs and install debug triggers", kPrivacy, "cfg_debuglogs");
         add("isolate_tabs", "Isolate tabs", kPrivacy, "", msg("priv_isolate_toggle"));
@@ -131,33 +131,33 @@ inline const std::vector<Known>& all_known() {
         add("tor_socks_port", "Tor SOCKS5 port", kPrivacy, "cfg_tor_port:", "#cfg-tor-port", Kind::Text);
         add("permission_defaults", "What sites may ask for", kPrivacy, "cfg_perm_default:", "#site-asks select", Kind::Refused, "", kLinuxOnly);
         // The title of this one is taken from the page being built (see changed_from).
-        row("clear_cookies_on_exit", "Delete the cookies of a saved session when I close PEROW", kPrivacy, "cfg_clear_cookies_exit", Kind::Switch, "", kLinuxOnly);
+        row("clear_cookies_on_exit", "Delete the cookies of a saved session when I close PEROW", kPrivacy, "cfg_clear_cookies_exit");
         add("cookie_keep_sites", "Stay signed in", kPrivacy, "", "#cfg-cookie-keep", Kind::Sites, "", kLinuxOnly);
 
         const char* kTabs = "Tabs and browsing";
         add("allow_popups", "Block pop-up windows", kTabs, "cfg_popups:", "#cfg-block-popups", Kind::Inverted);
         row("unload_idle_tabs_minutes", "Free memory from tabs you haven't used", kTabs, "cfg_unload_minutes", Kind::Choice,
-            "0=Off|15=After 15 minutes|30=After 30 minutes|60=After 1 hour", kLinuxOnly);
-        row("confirm_close_tabs", "Ask before closing a window with several tabs", kTabs, "cfg_confirm_close", Kind::Switch, "", kLinuxOnly);
+            "0=Off|15=After 15 minutes|30=After 30 minutes|60=After 1 hour");
+        row("confirm_close_tabs", "Ask before closing a window with several tabs", kTabs, "cfg_confirm_close");
         row("tab_links_open", "Links open", kTabs, "cfg_tab_links", Kind::Choice, "beside=Beside the page|end=At the end", kLinuxOnly);
         row("tab_after_close", "After closing a tab, show", kTabs, "cfg_tab_after_close", Kind::Choice,
             "opener=The page it came from|recent=The tab I used before|next=The next tab", kLinuxOnly);
-        row("force_dark_web", "Make websites dark (experimental)", kTabs, "cfg_force_dark", Kind::Switch, "", kLinuxOnly);
+        row("force_dark_web", "Make websites dark (experimental)", kTabs, "cfg_force_dark");
         row("default_zoom", "Default page zoom", kTabs, "cfg_zoom", Kind::Percent);
         row("tab_min_size", "Smallest tab size", kTabs, "cfg_tab_min", Kind::Choice, "tiny=Tiny|small=A few letters|readable=Readable title");
         row("tab_close_button", "Close button on tabs", kTabs, "cfg_tab_close", Kind::Choice,
             "hover=When pointing at a tab|always=On every tab|active=Only on the active tab");
         row("tab_drag_mode", "Rearrange tabs by dragging", kTabs, "cfg_tab_drag", Kind::Choice, "animated=Animated|instant=No animation|off=Off");
         row("bookmarks_bar_mode", "Bookmarks bar", kTabs, "cfg_bmbar_mode", Kind::Choice,
-            "always=Always|new_tab_only=Only on the new tab page|never=Never", kLinuxOnly);
+            "always=Always|new_tab_only=Only on the new tab page|never=Never");
         add("email_links", "Open email links in", kTabs, "cfg_email_links:", "#el-choice", Kind::Choice,
             "program=My email program|gmail=Gmail|custom=Another web mail", kLinuxOnly);
-        row("spell_check", "Check spelling while I type", kTabs, "cfg_spell", Kind::Switch, "", kLinuxOnly);
+        row("spell_check", "Check spelling while I type", kTabs, "cfg_spell");
         row("autofill_enabled", "Offer to fill address forms", kTabs, "cfg_autofill");
-        add("spell_check_languages", "Spelling languages", kTabs, "cfg_spell_langs:", "#cfg-spell-langs", Kind::Languages, "", kLinuxOnly);
+        add("spell_check_languages", "Spelling languages", kTabs, "cfg_spell_langs:", "#cfg-spell-langs", Kind::Languages);
         row("smooth_media_playback", "Smooth media playback", kTabs, "cfg_smooth_media");
-        row("mouse_gestures", "Mouse gestures", kTabs, "cfg_gestures", Kind::Switch, "", kLinuxOnly);
-        row("smooth_scrolling", "Smooth scrolling", kTabs, "cfg_smooth_scroll", Kind::Switch, "", kLinuxOnly);
+        row("mouse_gestures", "Mouse gestures", kTabs, "cfg_gestures");
+        row("smooth_scrolling", "Smooth scrolling", kTabs, "cfg_smooth_scroll");
         row("auto_fullscreen_videos", "Full-screen videos automatically", kTabs, "cfg_autofs");
         // Reader mode: one message "cfg_reader:<name>=<value>", told apart by the name of the drop-down.
         auto reader = [&](const char* name, const char* title, const char* label, const char* words) {
