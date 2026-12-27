@@ -117,6 +117,20 @@ inline bool is_known_site(const std::string& host) {
     return std::find(k.begin(), k.end(), host) != k.end();
 }
 
+// The built-in page another name stands for, "" for none. The names are too far off for the edit distance; the page
+// may be missing from this build, so the caller looks it up in internal_pages().
+inline std::string page_for_other_name(const std::string& name) {
+    static const std::pair<const char*, const char*> kOther[] = {
+        {"reading-list", "reading"},  {"readinglist", "reading"},  {"read-later", "reading"},
+        {"preferences", "settings"},  {"options", "settings"},     {"addons", "extensions"},
+        {"add-ons", "extensions"},    {"plugins", "extensions"},   {"bookmark", "bookmarks"},
+        {"favorites", "bookmarks"},   {"closed-tabs", "recently-closed"},
+    };
+    for (const auto& [other, host] : kOther)
+        if (name == other) return host;
+    return "";
+}
+
 // "www.name.tld" -> "name.tld" ("www.com" stays).
 inline std::string strip_www(const std::string& host) {
     if (host.rfind("www.", 0) == 0 && host.find('.', 4) != std::string::npos) return host.substr(4);
@@ -191,7 +205,8 @@ inline int edit_distance(const std::string& a, const std::string& b, int limit) 
     return (std::min)(one[m], limit + 1);
 }
 
-// Up to three built-in pages whose name is at most two letters off the one in a perow:// address, best first.
+// Up to three built-in pages whose name is at most two letters off the one in a perow:// address, best first. A known
+// other name of a page offers that page alone.
 inline std::vector<const InternalPage*> suggest_internal(const std::string& url) {
     std::vector<const InternalPage*> out;
     const std::string low = did_you_mean_detail::lower(url);
@@ -199,6 +214,9 @@ inline std::vector<const InternalPage*> suggest_internal(const std::string& url)
     const size_t end = low.find_first_of("/?#", 8);
     const std::string host = low.substr(8, end == std::string::npos ? std::string::npos : end - 8);
     if (host.empty()) return out;
+    const std::string meant = did_you_mean_detail::page_for_other_name(host);
+    for (const auto& p : internal_pages())
+        if (meant == p.host) return {&p};
     std::vector<std::pair<int, const InternalPage*>> hits;
     for (const auto& p : internal_pages()) {
         const std::string name = p.host;

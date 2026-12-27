@@ -2181,9 +2181,11 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
     }
 
     // ==================== SETTINGS PAGE HEAD AND SCRIPT ====================
+    // Extensions has its own head line and page title (setHead() in the script keeps them when the section changes).
+    const bool ext_head = active_sec == "extensions";
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>Settings // PEROW</title><style>"
+        << "<title>" << (ext_head ? "Extensions" : "Settings") << " // PEROW</title><style>"
         << page_base_css(pal) << reskin_preview_css() << settings_page_css()
         << ".rp{height:150px}"
         << "</style><script>"
@@ -2237,19 +2239,21 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "  post('cfg_import:'+txt);"
         << "}"
         << R"JS(
+function setHead(id){const e=id==='extensions',p=document.getElementById('head-line');if(p)p.textContent=e?'Add-ons that change how PEROW works.':'Make PEROW feel right for you.';document.title=(e?'Extensions':'Settings')+' // PEROW';}
 function setSection(id){
  CUR_SEC=id;
  document.querySelectorAll('#sec-art>[data-art]').forEach(a=>{a.hidden=a.dataset.art!==id;});
  document.querySelectorAll('.sec').forEach(s=>{s.classList.toggle('active',s.id==='sec-'+id);s.hidden=false;});
  document.querySelectorAll('.navlink').forEach(b=>{if(b.dataset.sec===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const t=document.getElementById('sec-title'),s=document.getElementById('sec-'+id);if(t&&s)t.textContent=s.dataset.title;
+ setHead(id);
  const q=document.getElementById('s-q');if(q&&q.value){q.value='';filterSettings('');}
  window.scrollTo(0,0);
 }
 function filterSettings(raw){
  const q=raw.trim().toLowerCase();const secs=Array.from(document.querySelectorAll('.sec'));const nr=document.getElementById('no-results');
  if(!q){secs.forEach(s=>{s.hidden=false;s.classList.toggle('active',s.id==='sec-'+CUR_SEC);s.querySelectorAll('.row,.card').forEach(x=>x.hidden=false);});nr.hidden=true;
-  const t=document.getElementById('sec-title'),c=document.getElementById('sec-'+CUR_SEC);if(t&&c)t.textContent=c.dataset.title;return;}
+  const t=document.getElementById('sec-title'),c=document.getElementById('sec-'+CUR_SEC);if(t&&c)t.textContent=c.dataset.title;setHead(CUR_SEC);return;}
  let total=0;
  secs.forEach(s=>{
   let any=0;
@@ -2262,6 +2266,7 @@ function filterSettings(raw){
   s.hidden=!any;s.classList.toggle('active',any>0);total+=any;});
  nr.hidden=total>0;
  const t=document.getElementById('sec-title');if(t)t.textContent='Search results';
+ setHead('');
 }
 function csProblem(u){if(!u)return'';if(u.indexOf('https://')!==0)return'Must start with https://';const i=u.indexOf('%s');if(i<0)return'Must contain %s';if(u.indexOf('%s',i+2)>=0)return'Use %s only once';
  const h=u.slice(8).search(/[\/?#]/);if(h===0||(h>0&&h+8>i)||i<9)return'%s cannot be in the website name';if(u.length>300)return'Address is too long';if(u.length<12||/[^\x21-\x7e]/.test(u)||/["'<>\\]/.test(u))return'Remove spaces and special characters';return'';}
@@ -2343,7 +2348,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<a class=\"btn btn-ghost btn-sm\" href=\"perow://help/\">Where is it?</a>"
         << "<a class=\"btn btn-ghost btn-sm\" href=\"https://horeyeus.com/#docs\">Docs</a></div>"
         << build_creator_arch_svg(pal.fg) << "</aside><main class=\"main\">"
-        << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p>Make PEROW feel right for you.</p></div></div></header>"
+        << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p id=\"head-line\">"
+        << (ext_head ? "Add-ons that change how PEROW works." : "Make PEROW feel right for you.") << "</p></div></div></header>"
         << "<p class=\"nores\" id=\"no-results\" hidden>No settings match your search.</p>"
         << "<div id=\"hy-saved\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span class=\"tick\" aria-hidden=\"true\">&#10003;</span><span>Saved</span></div>";
 
@@ -2647,7 +2653,8 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         settings_choice("cfg_tab_min", cfg.tab_min_size, {{"tiny", "Tiny"}, {"small", "A few letters"}, {"readable", "Readable title"}}, "Smallest tab size"))
         << settings_row("Close button on tabs", "Small tabs show it only on the active tab. A middle click closes any tab.",
                         "tab close button x hover middle click",
-                        settings_choice("cfg_tab_close", cfg.tab_close_button, {{"hover", "When pointing at a tab"}, {"always", "On every tab"}, {"active", "Only on the active tab"}}, "Close button on tabs"))
+                        settings_choice("cfg_tab_close", cfg.tab_close_button, {{"hover", "When pointing at a tab"}, {"always", "On every tab"}, {"active", "Only on the active tab"}}, "Close button on tabs")
+                            .insert(7, " style=\"width:240px;max-width:100%\""))  // 7: after "<select"
         << settings_row("Rearrange tabs by dragging", "Drag a tab left or right and the other tabs make room as you go. Off keeps every tab in its place; you can still pull a tab out into its own window.",
                         "tab drag move reorder rearrange order animation slide",
                         settings_choice("cfg_tab_drag", cfg.tab_drag_mode, {{"animated", "Animated"}, {"instant", "No animation"}, {"off", "Off"}}, "Rearrange tabs by dragging"));
