@@ -90,6 +90,12 @@ static int b3_12_test_page() {
           "b3-12: the two links");
     CHECK(b3_12_has(none, "Cookies of isolated and Tor tabs are not listed here."), "b3-12: the second sentence");
 
+    CHECK(b3_12_has(one, "function ckSame(x,name,host){return x.dataset.name===name&&ckHost(x.dataset.domain)===host;}"),
+          "b3-12: a row goes only with the same name on the same host");
+    CHECK(!b3_12_has(one, "if(!name)") && !b3_12_has(one, "endsWith('.'+host)"), "b3-12: an empty name is not the whole host");
+    CHECK(b3_12_has(one, "const text='Deleted the cookie '+(name||'without a name')+' of '+site+'.';"),
+          "b3-12: the line after a nameless cookie");
+
     size_t posts = 0;
     for (const auto& name : horeyeus::page_messages::posted_by(two)) {
         ++posts;

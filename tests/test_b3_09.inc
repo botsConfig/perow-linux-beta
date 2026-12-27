@@ -34,6 +34,36 @@ static int run_b3_09_tests() {
               "b3-09: an unknown name keeps Did you mean and the search offer");
     }
 
+    // ---- messages in the system's language ----
+    {
+        const struct { const char* domain; int code; const char* message; const char* cause; } rows[] = {
+            {"g-io-error-quark", 24, "Zeit\xC3\xBC" "berschreitung der Verbindung", "timeout"},
+            {"g-io-error-quark", 28, "Rechner nicht gefunden", "not-found"},
+            {"g-io-error-quark", 37, "Der Rechner ist nicht erreichbar", "offline"},
+            {"g-io-error-quark", 38, "Das Netzwerk ist nicht erreichbar", "offline"},
+            {"g-io-error-quark", 39, "Verbindungsaufbau abgelehnt", "refused"},
+            {"g-resolver-error-quark", 0, "Name oder Dienst nicht bekannt", "not-found"},
+            {"g-resolver-error-quark", 1, "Tempor\xC3\xA4rer Fehler bei der Namensaufl\xC3\xB6sung", "offline"},
+            {"g-tls-error-quark", 0, "Unannehmbares Zertifikat", "certificate"},
+            {"g-tls-error-quark", 3, "Unannehmbares Zertifikat", "certificate"},
+            {"G-IO-Error-Quark", 39, "Verbindungsaufbau abgelehnt", "refused"}};
+        for (const auto& r : rows) {
+            const std::string out = hy::load_error_reason(r.domain, r.code, r.message);
+            const std::string what = std::string(r.domain) + " " + std::to_string(r.code);
+            CHECK(hy::classify_load_error(r.message).cause == "other", "b3-09: translated text alone says nothing, " + what);
+            CHECK(hy::classify_load_error(out).cause == r.cause, "b3-09: translated error " + what + " is " + r.cause);
+            CHECK(has(out, std::string(" (") + r.message + ")"), "b3-09: the system's message stays, " + what);
+        }
+        CHECK(hy::load_error_reason("g-io-error-quark", 39, "Connection refused") == "Connection refused" &&
+                  hy::load_error_reason("g-io-error-quark", 38, unknown_name) == unknown_name,
+              "b3-09: a message that names its cause stays as it is");
+        CHECK(hy::load_error_reason("WebKitNetworkError", 39, "Etwas ging schief") == "Etwas ging schief" &&
+                  hy::load_error_reason("", 0, "Etwas ging schief") == "Etwas ging schief" &&
+                  hy::load_error_reason("g-io-error-quark", 1, "Etwas ging schief") == "Etwas ging schief" &&
+                  hy::load_error_reason("g-resolver-error-quark", 2, "Etwas ging schief") == "Etwas ging schief",
+              "b3-09: an unknown domain or code changes nothing");
+    }
+
     // ---- the seconds ----
     {
         const std::vector<int> w = rp::waits();
