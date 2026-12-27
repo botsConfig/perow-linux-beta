@@ -1,20 +1,9 @@
 #pragma once
 
-// Password generator and strength meter. Pure logic over the operating system's random source:
-// OpenSSL RAND_bytes on Linux (libcrypto is already linked, see passkeys_openssl.hpp), BCryptGenRandom on
-// Windows, arc4random_buf on macOS. No GTK.
+// Password generator and strength meter. Pure logic over the operating system's secure random source
+// (platform::secure_random_bytes, so it builds on Linux, macOS and Windows). No GTK.
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#include <bcrypt.h>
-#elif defined(__APPLE__)
-#include <stdlib.h>
-#else
-#include <openssl/rand.h>
-#endif
+#include "platform.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -32,18 +21,6 @@ inline const char* digit_set() { return "0123456789"; }
 // No quotes, backslash, space or angle brackets: safe to paste in forms, shells and HTML.
 inline const char* symbol_set() { return "!@#$%^&*()-_=+[]{};:,.?"; }
 
-// n random bytes from the system source. False if it fails.
-inline bool random_bytes(unsigned char* out, size_t n) {
-#if defined(_WIN32)
-    return BCryptGenRandom(nullptr, out, static_cast<ULONG>(n), BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0;
-#elif defined(__APPLE__)
-    arc4random_buf(out, n);
-    return true;
-#else
-    return RAND_bytes(out, static_cast<int>(n)) == 1;
-#endif
-}
-
 // Uniform value in [0, n) by rejection sampling on random bytes (no modulo bias).
 // Returns false if the random source fails.
 inline bool uniform(size_t n, size_t& out) {
@@ -51,7 +28,7 @@ inline bool uniform(size_t n, size_t& out) {
     const unsigned limit = static_cast<unsigned>(256 - (256 % n));
     for (int tries = 0; tries < 10000; ++tries) {
         unsigned char b = 0;
-        if (!random_bytes(&b, 1)) return false;
+        if (!platform::secure_random_bytes(&b, 1)) return false;
         if (b < limit) {
             out = b % n;
             return true;
