@@ -16,6 +16,7 @@
 #include "builtin_extra_pages.hpp"
 #include "clear_data_form.hpp"
 #include "passkeys.hpp"
+#include "platform.hpp"
 #include "session_edit.hpp"
 #include "shortcut_groups.hpp"
 #include "site_settings_cards.hpp"
@@ -114,11 +115,7 @@ inline std::string utc_text(long long t) {
     if (t <= 0) return "";
     std::time_t tt = static_cast<std::time_t>(t);
     std::tm tmv{};
-#if defined(_WIN32)
-    if (gmtime_s(&tmv, &tt) != 0) return "";
-#else
-    if (!gmtime_r(&tt, &tmv)) return "";
-#endif
+    if (!platform::utc_time_safe(tt, tmv)) return "";
     char buf[40];
     if (std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M UTC", &tmv) == 0) return "";
     return buf;

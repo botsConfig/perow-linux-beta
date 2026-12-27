@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <locale>
 #include <sstream>
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <map>
 #include <optional>
 #include <set>
@@ -146,36 +148,41 @@ inline std::string json_escape(const std::string& s) {
     return out;
 }
 
-inline std::string num_to_string(double v) {
-    // Shortest text that round-trips, locale independent (floating-point
-    // std::to_chars is missing on macOS 12 and old libc++).
+// Floating point text conversion. std::to_chars / std::from_chars for double need macOS 13.3 or newer, and the
+// browser supports macOS 12, so every port uses these locale-independent stream versions: the shortest text that
+// reads back as the same value.
+inline std::string num_to_string_portable(double v) {
     if (!std::isfinite(v)) return "1";
     for (int prec = 1; prec <= 17; ++prec) {
-        std::ostringstream os;
-        os.imbue(std::locale::classic());
-        os.precision(prec);
-        os << v;
-        const std::string t = os.str();
-        std::istringstream is(t);
-        is.imbue(std::locale::classic());
+        std::ostringstream o;
+        o.imbue(std::locale::classic());
+        o << std::setprecision(prec) << v;
+        const std::string text = o.str();
         double back = 0;
-        is >> back;
-        if (!is.fail() && back == v) return t;
+        std::istringstream in(text);
+        in.imbue(std::locale::classic());
+        if ((in >> back) && back == v) return text;
     }
     return "1";
 }
 
-inline bool parse_double(const std::string& s, double& out) {
+inline bool parse_double_portable(const std::string& s, double& out) {
     if (s.empty()) return false;
-    if (s[0] == ' ' || s[0] == '\t' || s[0] == '+') return false;
-    std::istringstream is(s);
-    is.imbue(std::locale::classic());
+    const unsigned char c0 = static_cast<unsigned char>(s[0]);
+    if (!(std::isdigit(c0) || c0 == '-' || c0 == '.')) return false;  // no spaces, no '+', like from_chars
+    std::istringstream in(s);
+    in.imbue(std::locale::classic());
     double v = 0;
-    is >> v;
-    if (is.fail() || is.peek() != std::char_traits<char>::eof() || !std::isfinite(v)) return false;
+    if (!(in >> v)) return false;
+    if (in.peek() != std::char_traits<char>::eof()) return false;
+    if (!std::isfinite(v)) return false;
     out = v;
     return true;
 }
+
+inline std::string num_to_string(double v) { return num_to_string_portable(v); }
+
+inline bool parse_double(const std::string& s, double& out) { return parse_double_portable(s, out); }
 
 inline const char* perm_name(Perm p) {
     switch (p) {
