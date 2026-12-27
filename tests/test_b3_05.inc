@@ -111,7 +111,9 @@ static int run_b3_05_tests() {
         CHECK(b3_05_has(js, "var si=load(KEY_S,4),wi=load(KEY_W,1);"), "b3-05: the script holds size and width");
         CHECK(b3_05_has(js, "var fi=loadWord(KEY_F,FONTS,1);") && b3_05_has(js, "var ci=loadWord(KEY_C,COLORS,2);"),
               "b3-05: the script holds font and paper");
-        for (unsigned char ch : js) CHECK(ch < 0x80, "b3-05: the script is ASCII");
+        bool ascii = true;
+        for (unsigned char ch : js) ascii = ascii && ch < 0x80;
+        CHECK(ascii, "b3-05: the script is ASCII");
         CHECK(!b3_05_has(js, "postMessage") && !b3_05_has(js, "fetch("), "b3-05: the reader sends nothing");
         for (const char* x : {"'Font: '", "'Colours: '", "'Serif','Sans serif','Monospace'", "'System','Light','Sepia','Dark'",
                               "Press for the next font.", "Press for the next colours.", "minWidth='11em'", "focus-visible{outline:2px solid"})
