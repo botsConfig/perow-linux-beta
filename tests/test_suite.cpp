@@ -158,6 +158,7 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_b3_07.inc"
 #include "test_b3_09.inc"
 #include "test_b3_10.inc"
+#include "test_b3_11.inc"
 #include "test_f01.inc"
 #include "test_f02.inc"
 #include "test_f03.inc"
@@ -3125,6 +3126,7 @@ int main(int argc, char** argv) {
     if (run_b3_07_tests() != 0) return 1;
     if (run_b3_09_tests() != 0) return 1;
     if (run_b3_10_tests() != 0) return 1;
+    if (run_b3_11_tests() != 0) return 1;
     if (run_f01_tests() != 0) return 1;
     if (run_f02_tests() != 0) return 1;
     if (run_f03_tests() != 0) return 1;
@@ -3289,9 +3291,10 @@ static int run_vault_tests() {
         const std::string on_page = hy::build_settings_page_html(hy::UserConfig(), none, "extensions", nullptr,
                                                                  hy::AccountSession(), true);
         const std::string off_page = hy::build_settings_page_html(off, none, "extensions", nullptr, hy::AccountSession(), true);
-        CHECK(on_page.find("id=\"builtin-passwords\"") != std::string::npos && on_page.find(">Disable</button>") != std::string::npos,
+        const std::string pwm_switch = "<input type=\"checkbox\" role=\"switch\" data-exs=\"pwm\" autocomplete=\"off\"";
+        CHECK(on_page.find("id=\"builtin-passwords\"") != std::string::npos && on_page.find(pwm_switch + " checked>") != std::string::npos,
               "extensions page lists the built-in password manager");
-        CHECK(off_page.find(">Enable</button>") != std::string::npos &&
+        CHECK(off_page.find(pwm_switch + ">") != std::string::npos &&
                   off_page.find("href=\"horeyeus://passwords/\"") == std::string::npos,
               "extensions page shows the password manager switched off");
         CHECK(on_page.find("ext_delete:builtin") == std::string::npos && !none.remove("builtin-passwords"),

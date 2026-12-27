@@ -11,6 +11,7 @@
 #include "keybinds.hpp"
 #include "site_modes.hpp"
 #include "extensions_manager.hpp"
+#include "extensions_section.hpp"
 #include "external_links.hpp"
 #include "favicon_cache.hpp"
 #include "history_suggest.hpp"
@@ -1936,11 +1937,6 @@ inline const char* settings_page_css() {
 .studio{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-bottom:12px}.studio label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.field>span{font-size:12px;color:var(--muted)}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.ext-item{border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg);padding:12px;margin-bottom:12px}
-.ext-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.ext-head h2{font-size:16px;line-height:1.3}
-.ext-edit{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
-.ext-edit .row-ctl{justify-content:flex-start;margin-bottom:8px}
 .kb-list{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
 .kb-chip{display:inline-flex;gap:4px;align-items:center}.kb-chip .btn{min-height:24px;padding:0 8px;font-size:12px}
 .file-btn input{display:none}
@@ -2193,7 +2189,6 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
            "const r=new FileReader();r.onerror=bad;r.onload=()=>{const u=String(r.result||'');"
            "if(u.length<=PICTURE_MAX&&/^data:image\\/(png|jpeg|webp|gif);base64,./.test(u)){post('cfg_home_bg_image:'+u);return;}"
            "const img=new Image();img.onerror=bad;img.onload=()=>{const s=shrinkPicture(img);if(s)post('cfg_home_bg_image:'+s);else bad();};img.src=u;};r.readAsDataURL(f);}"
-        << "const EXT_LIST = " << exts.export_all_json() << ";"
         << "const ACTIVE_THEME_SHARE = " << ExtensionsManager::js_string_literal(cfg.export_theme_share_code()) << ";"
         << "const ACTIVE_PTHEME_TEXT = " << ExtensionsManager::js_string_literal(cfg.export_ptheme_text()) << ";"
         << "const STORE_URL = " << ExtensionsManager::js_string_literal(cfg.extensions_store_url) << ";"
@@ -2201,11 +2196,6 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "function exportPthemeFile(){post('notes_save:utf8:horeyeus-theme.ptheme\\n'+ACTIVE_PTHEME_TEXT);const b=new Blob([ACTIVE_PTHEME_TEXT],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='horeyeus-theme.ptheme';a.click();}"
         << "function exportThemeJsonFile(){const j=JSON.stringify({name:" << ExtensionsManager::js_string_literal(cfg.theme_display_label()) << ",share_code:ACTIVE_THEME_SHARE,bg:" << ExtensionsManager::js_string_literal(pal.bg) << ",bar:" << ExtensionsManager::js_string_literal(pal.bar) << ",fg:" << ExtensionsManager::js_string_literal(pal.fg) << ",accent:" << ExtensionsManager::js_string_literal(pal.accent) << ",ok:" << ExtensionsManager::js_string_literal(pal.ok) << ",danger:" << ExtensionsManager::js_string_literal(pal.danger) << ",border:" << ExtensionsManager::js_string_literal(pal.border) << "},null,2);post('notes_save:utf8:horeyeus-theme.json\\n'+j);const b=new Blob([j],{type:'application/json;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='horeyeus-theme.json';a.click();}"
         << "function loadConfigIniFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('cfg-export-box').value=String(r.result||'');importConfigIni();};r.readAsText(f);}"
-        << "function buildPextContent(ext){return ['id='+(ext.id||'custom-ext'),'name='+(ext.name||'Custom Extension'),'version='+(ext.version||'1.0.0'),'author='+(ext.author||'local'),'description='+String(ext.description||'').replace(/\\r?\\n/g,' '),'site_pattern='+(ext.site_pattern||'*'),'global='+(ext.global?'1':'0'),'enabled='+(ext.enabled===false?'0':'1')].concat(ext.dock_icon?['dock_icon='+ext.dock_icon]:[],ext.dock_subtitle?['dock_subtitle='+String(ext.dock_subtitle).replace(/\\r?\\n/g,' ')]:[],ext.dock_actions?['dock_actions='+String(ext.dock_actions).replace(/\\r?\\n/g,' ')]:[],['---CODE---',ext.js_code||'','---CSS---',ext.css_code||'']).join('\\n');}"
-        << "function exportExtPext(id){const ext=EXT_LIST.find(e=>e.id===id);if(!ext)return;const txt=buildPextContent(ext);const fn=(ext.id||'extension')+'.pext';post('notes_save:utf8:'+fn+'\\n'+txt);const b=new Blob([txt],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click();}"
-        << "function exportAllExtJson(){const txt=JSON.stringify(EXT_LIST,null,2);post('notes_save:utf8:horeyeus-extensions.json\\n'+txt);const b=new Blob([txt],{type:'application/json;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='horeyeus-extensions.json';a.click();}"
-        << "function exportDraftPext(){const nm=document.getElementById('nx-name').value.trim()||'Draft Extension';const id=(document.getElementById('nx-id').value.trim()||nm).toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'')||'draft-ext';const site=document.getElementById('nx-site').value.trim()||'*';const txt=buildPextContent({id,name:nm,version:document.getElementById('nx-ver').value.trim()||'1.0.0',author:'local',description:document.getElementById('nx-desc').value.trim(),site_pattern:site,global:site==='*',enabled:true,js_code:document.getElementById('nx-js').value,css_code:document.getElementById('nx-css').value});post('notes_save:utf8:'+id+'.pext\\n'+txt);const b=new Blob([txt],{type:'text/plain;charset=utf-8'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=id+'.pext';a.click();}"
-        << "function importExtPextFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const raw=String(r.result||'');if(raw.trim().startsWith('{')||raw.trim().startsWith('[')){try{const p=JSON.parse(raw);const arr=Array.isArray(p)?p:[p];arr.forEach(x=>post('ext_install:'+JSON.stringify(x)));return;}catch(_){}}const cm='\\n---CODE---\\n',sm='\\n---CSS---\\n',ci=raw.indexOf(cm);const hdr=ci<0?raw:raw.slice(0,ci),rest=ci<0?'':raw.slice(ci+cm.length),si=rest.indexOf(sm);const kv={};hdr.split(/\\r?\\n/).forEach(l=>{const eq=l.indexOf('=');if(eq>0)kv[l.slice(0,eq).trim()]=l.slice(eq+1).trim();});document.getElementById('nx-id').value=kv.id||'';document.getElementById('nx-name').value=kv.name||f.name.replace(/\\.pext$/i,'');document.getElementById('nx-ver').value=kv.version||'1.0.0';document.getElementById('nx-site').value=kv.site_pattern||'*';document.getElementById('nx-desc').value=kv.description||'';document.getElementById('nx-js').value=si<0?rest:rest.slice(0,si);document.getElementById('nx-css').value=si<0?'':rest.slice(si+sm.length);installLocalExt();};r.readAsText(f);}"
         << "function applySharedThemeInput(){const v=document.getElementById('theme-share-in').value.trim();if(v)post('theme_import:'+v);}"
         << "function loadPthemeFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('theme-share-in').value=String(r.result||'');applySharedThemeInput();};r.readAsText(f);}"
         << "function saveCustomTheme(){const nm=(document.getElementById('ct-name').value.trim()||'Custom Shared').replace(/[|]/g,' ');const code=['PTHEME1:'+encodeURIComponent(nm),document.getElementById('ct-bg').value.slice(1),document.getElementById('ct-bar').value.slice(1),document.getElementById('ct-fg').value.slice(1),document.getElementById('ct-acc').value.slice(1),document.getElementById('ct-ok').value.slice(1),document.getElementById('ct-danger').value.slice(1),document.getElementById('ct-border').value.slice(1)].join('|');post('theme_import:'+code);}"
@@ -2221,30 +2211,6 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "function importConfigIni(){"
         << "  const txt=document.getElementById('cfg-export-box').value;"
         << "  post('cfg_import:'+txt);"
-        << "}"
-        << "function installLocalExt(){"
-        << "  const obj={"
-        << "    id:document.getElementById('nx-id').value.trim(),"
-        << "    name:document.getElementById('nx-name').value.trim(),"
-        << "    version:document.getElementById('nx-ver').value.trim()||'1.0.0',"
-        << "    author:'local',"
-        << "    description:document.getElementById('nx-desc').value.trim(),"
-        << "    site_pattern:document.getElementById('nx-site').value.trim()||'*',"
-        << "    js_code:document.getElementById('nx-js').value,"
-        << "    css_code:document.getElementById('nx-css').value"
-        << "  };"
-        << "  if(!obj.name){alert('Enter an extension name.');return;}"
-        << "  post('ext_install:'+JSON.stringify(obj));"
-        << "}"
-        << "function saveEditedExt(id){"
-        << "  const ext=EXT_LIST.find(e=>e.id===id); if(!ext) return;"
-        << "  const updated={...ext,"
-        << "    site_pattern:document.getElementById('ed-site-'+id).value.trim()||'*',"
-        << "    global:document.getElementById('ed-global-'+id).checked,"
-        << "    js_code:document.getElementById('ed-js-'+id).value,"
-        << "    css_code:document.getElementById('ed-css-'+id).value"
-        << "  };"
-        << "  post('ext_save:'+JSON.stringify(updated));"
         << "}"
         << R"JS(
 function setSection(id){
@@ -2716,73 +2682,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
     out << "</div></section>";
 
     // ==================== EXTENSIONS ====================
-    out << sec_open("extensions", "Extensions")
-        << "<div class=\"card\" data-keywords=\"extensions themes market store forum docs\">" << card_title("cloud", "Extensions and themes") << ""
-        << "<p class=\"muted\">Add useful tools and choose where they can run. You can change your choices whenever you like.</p>"
-        << "<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"horeyeus://market/\">Open extensions and themes market</a>"
-        << "<a class=\"btn\" href=\"https://horeyeus.com/#docs\">Docs</a>"
-        << "<a class=\"btn btn-ghost\" href=\"" << html_escape(cfg.forum_url) << "\">Open Prowseir forum</a></div></div>"
-        << "<details class=\"card\" data-keywords=\"docs extension reference pext api\"><summary>Docs: extension reference</summary>"
-        << "<div class=\"muted\">Every <code>.pext</code> file in <code>" << html_escape(exts.storage_dir()) << "</code> auto-loads on startup and receives <code>horeyeusExt</code>: "
-        << "<code>horeyeusExt.appendCSS(css)</code>, <code>horeyeusExt.appendHTML(selector, html)</code>, <code>horeyeusExt.onCleanup(fn)</code>, "
-        << "plus <code>window.horeyeusBridge.installExtension(obj)</code> and <code>window.horeyeusBridge.installTheme(code)</code>. "
-        << "Download the free <strong>Extension Scaffold (.zip)</strong> on the Extensions Store to start building your own extensions.</div></details>"
-        << "<div class=\"card\" data-keywords=\"installed extensions import export\"><div class=\"ext-head\">" << card_title("power", "Installed extensions (" + std::to_string(exts.all().size() + (builtin_passwords ? 1 : 0)) + ")") << ""
-        << "<div class=\"btn-row\" style=\"margin:0\"><label class=\"btn file-btn\">Import .pext / .json<input type=\"file\" accept=\".pext,.json,.txt\" onchange=\"importExtPextFile(this)\"></label>"
-        << "<button type=\"button\" class=\"btn\" onclick=\"exportAllExtJson()\">Export all (.json)</button></div></div>";
-
-    if (builtin_passwords) {
-        const bool on = cfg.password_manager_enabled;
-        out << "<div class=\"ext-item\" id=\"builtin-passwords\"><div class=\"ext-head\">"
-            << "<div><strong>Password manager</strong> <span class=\"pill accent\">Built in</span> "
-            << "<span class=\"pill" << (on ? " ok" : "") << "\">" << (on ? "Live" : "Disabled") << "</span></div>"
-            << "<div class=\"btn-row\" style=\"margin:0\"><button class=\"btn\" onclick=\"post('pwm_toggle')\">"
-            << (on ? "Disable" : "Enable") << "</button>";
-        if (on) out << "<a class=\"btn\" href=\"horeyeus://passwords/\">Open passwords</a>";
-        out << "</div></div><div class=\"muted\">Saved passwords, encrypted on this computer and filled only when you ask, on https pages of the same site.</div></div>";
-    }
-
-    if (exts.all().empty()) {
-        out << "<div class=\"empty\">" << art::img("empty/extensions", pal.is_light, 220, 132) << "<p class=\"empty-title\">No extensions installed yet</p><p class=\"muted\">Visit the <strong>Extensions Store</strong> or create a live extension below.</p></div>";
-    } else {
-        for (const auto& e : exts.all()) {
-            out << "<div class=\"ext-item\"><div class=\"ext-head\">"
-                << "<div><strong>" << html_escape(e.name) << "</strong> <span class=\"muted\">v" << html_escape(e.version) << " by " << html_escape(e.author) << "</span> "
-                << "<span class=\"pill" << (e.enabled ? " ok" : "") << "\">" << (e.enabled ? "Live" : "Disabled") << "</span> "
-                << "<span class=\"pill accent\">" << (e.global ? "Global (all sites)" : ("Site: " + html_escape(e.site_pattern))) << "</span></div>"
-                << "<div class=\"btn-row\" style=\"margin:0\">"
-                << "<button class=\"btn\" onclick=\"post('ext_toggle:" << html_escape(e.id) << "')\">" << (e.enabled ? "Disable" : "Enable") << "</button>"
-                << "<button class=\"btn\" onclick=\"const box=document.getElementById('ed-box-" << html_escape(e.id)
-                << "');box.style.display=box.style.display==='none'?'block':'none';\">Edit live code</button>"
-                << "<button type=\"button\" class=\"btn\" onclick=\"exportExtPext('" << html_escape(e.id) << "')\">Export .pext</button>"
-                << "<button class=\"btn btn-del\" onclick=\"post('ext_delete:" << html_escape(e.id) << "')\">Remove</button>"
-                << "</div></div>"
-                << "<div class=\"muted\">" << html_escape(e.description) << "</div>"
-                << "<div id=\"ed-box-" << html_escape(e.id) << "\" class=\"ext-edit\" style=\"display:none\">"
-                << "<div class=\"row-ctl\"><label><input id=\"ed-global-" << html_escape(e.id) << "\" type=\"checkbox\"" << (e.global ? " checked" : "") << "> Use globally (all websites)</label>"
-                << "<input id=\"ed-site-" << html_escape(e.id) << "\" class=\"ctl-wide\" type=\"text\" value=\"" << html_escape(e.site_pattern)
-                << "\" placeholder=\"Specific domain(s), e.g. wikipedia.org\" aria-label=\"Site pattern\"></div>"
-                << "<div class=\"field\"><span>JavaScript (updates live on save)</span><textarea id=\"ed-js-" << html_escape(e.id) << "\">" << html_escape(e.js_code) << "</textarea></div>"
-                << "<div class=\"field\"><span>CSS (updates live on save)</span><textarea id=\"ed-css-" << html_escape(e.id) << "\">" << html_escape(e.css_code) << "</textarea></div>"
-                << "<button class=\"btn btn-primary\" onclick=\"saveEditedExt('" << html_escape(e.id) << "')\">Save and update live</button>"
-                << "</div></div>";
-        }
-    }
-
-    out << "</div>"
-        << "<details class=\"card\" data-keywords=\"create extension new pext code\"><summary>Create an extension</summary>"
-        << "<div class=\"grid-2\"><div class=\"field\"><span>Name</span><input id=\"nx-name\" type=\"text\" placeholder=\"My Live Tweaker\"></div>"
-        << "<div class=\"field\"><span>Version</span><input id=\"nx-ver\" type=\"text\" value=\"1.0.0\"></div>"
-        << "<div class=\"field\"><span>Extension ID (optional)</span><input id=\"nx-id\" type=\"text\" placeholder=\"auto-generated\"></div>"
-        << "<div class=\"field\"><span>Site pattern (* or domain.com)</span><input id=\"nx-site\" type=\"text\" value=\"*\"></div></div>"
-        << "<div class=\"field\"><span>Description</span><input id=\"nx-desc\" type=\"text\" placeholder=\"What does this extension change?\"></div>"
-        << "<div class=\"field\"><span>JavaScript code (added to the site through the live bridge)</span>"
-        << "<textarea id=\"nx-js\" placeholder=\"// Example: horeyeusExt.appendCSS('body { outline: 2px solid #FFD400; }');\"></textarea></div>"
-        << "<div class=\"field\"><span>CSS code (optional)</span><textarea id=\"nx-css\" placeholder=\"/* Optional live CSS */\"></textarea></div>"
-        << "<div class=\"btn-row\"><button class=\"btn btn-primary\" onclick=\"installLocalExt()\">Install extension</button>"
-        << "<button type=\"button\" class=\"btn\" onclick=\"exportDraftPext()\">Export draft .pext</button>"
-        << "<label class=\"btn file-btn\">Import .pext file<input type=\"file\" accept=\".pext,.json,.txt\" onchange=\"importExtPextFile(this)\"></label></div>"
-        << "</details></section>";
+    out << extensions_section::section_html(cfg, exts, builtin_passwords, sec_open("extensions", "Extensions"));
 
     // ==================== SHORTCUTS ====================
     {
