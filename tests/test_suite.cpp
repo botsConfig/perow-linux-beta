@@ -154,6 +154,7 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_b2_11.inc"
 #include "test_b2_12.inc"
 #include "test_b2_13.inc"
+#include "test_b3_03.inc"
 #include "test_b3_06.inc"
 #include "test_b3_07.inc"
 #include "test_b3_08.inc"
@@ -3125,6 +3126,7 @@ int main(int argc, char** argv) {
     if (run_b2_11_tests() != 0) return 1;
     if (run_b2_12_tests() != 0) return 1;
     if (run_b2_13_tests() != 0) return 1;
+    if (run_b3_03_tests() != 0) return 1;
     if (run_b3_06_tests() != 0) return 1;
     if (run_b3_07_tests() != 0) return 1;
     if (run_b3_08_tests() != 0) return 1;

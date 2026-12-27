@@ -21,6 +21,7 @@
 #include "permission_defaults.hpp"
 #include "startup_pages.hpp"
 #include "tools_pages.hpp"
+#include "page_facts.hpp"  // Page info: certificate parts and the words about a page
 #include "about_page.hpp"
 #include "tabs_page.hpp"
 #include "ui_data.hpp"  // [data] pure helpers of the data-page wiring
@@ -1043,24 +1044,34 @@ GtkWidget* g_sec_box = nullptr;
 GtkWidget* sec_w(GtkWidget* badge) { return g_sec_box ? g_sec_box : badge; }
 
 // Page info target, picked at the click and checked again when the page is served.
-std::string g_page_info_target, g_page_info_tls;
+std::string g_page_info_target;
+page_facts::Certificate g_page_info_certificate;
 int g_page_info_cookies = 0;
-bool g_page_info_failed = false;
+bool g_page_info_failed = false, g_page_info_private = false, g_page_info_tor = false;
 
-// Subject and issuer of the certificate of a loaded https page ("" when unknown). GLib names are looked up at run time.
-std::string tls_summary_for(WebKitWebView* view) {
-    if (!view) return std::string();
+// Subject, issuer and end date of the certificate of a loaded https page (empty when unknown). GLib names are looked up
+// at run time.
+page_facts::Certificate certificate_for(WebKitWebView* view) {
+    page_facts::Certificate out;
+    if (!view) return out;
     GTlsCertificate* cert = nullptr;
     guint errors = 0;
-    if (!webkit_web_view_get_tls_info(view, &cert, &errors) || !cert) return std::string();
+    if (!webkit_web_view_get_tls_info(view, &cert, &errors) || !cert) return out;
     using NameFn = char* (*)(GTlsCertificate*);
+    using DateFn = void* (*)(GTlsCertificate*);  // returns a GDateTime the caller owns
+    using UnixFn = gint64 (*)(void*);
+    using UnrefFn = void (*)(void*);
     const auto subj = reinterpret_cast<NameFn>(dlsym(RTLD_DEFAULT, "g_tls_certificate_get_subject_name"));
     const auto iss = reinterpret_cast<NameFn>(dlsym(RTLD_DEFAULT, "g_tls_certificate_get_issuer_name"));
-    std::string out;
-    if (subj) if (char* c = subj(cert)) { out = std::string("Issued to ") + c; g_free(c); }
-    if (iss) if (char* c = iss(cert)) { out += std::string(out.empty() ? "" : ", ") + "issued by " + c; g_free(c); }
-    if (errors != 0) out += std::string(out.empty() ? "" : ". ") + "The certificate has problems.";
-    if (out.size() > 400) out.resize(400);
+    const auto until = reinterpret_cast<DateFn>(dlsym(RTLD_DEFAULT, "g_tls_certificate_get_not_valid_after"));
+    const auto to_unix = reinterpret_cast<UnixFn>(dlsym(RTLD_DEFAULT, "g_date_time_to_unix"));
+    const auto unref = reinterpret_cast<UnrefFn>(dlsym(RTLD_DEFAULT, "g_date_time_unref"));
+    if (subj) if (char* c = subj(cert)) { out.subject = c; g_free(c); }
+    if (iss) if (char* c = iss(cert)) { out.issuer = c; g_free(c); }
+    if (until && to_unix && unref) if (void* when = until(cert)) { out.valid_until = to_unix(when); unref(when); }
+    if (out.subject.size() > 1000) out.subject.resize(1000);
+    if (out.issuer.size() > 1000) out.issuer.resize(1000);
+    out.problems = errors != 0;
     return out;
 }
 
@@ -9607,7 +9618,9 @@ void BrowserApp::run_action(const std::string& id) {
         const std::string url = is_go_url(tab->uri) ? go_target_url(tab->uri) : tab->uri;
         g_page_info_target = url.size() > 2048 ? std::string() : url;
         g_page_info_failed = reinterpret_cast<intptr_t>(g_object_get_data(tab->web_view, "pw-error-page")) == 2;
-        g_page_info_tls = (is_web_uri(url) && url.rfind("https://", 0) == 0 && !g_page_info_failed) ? tls_summary_for(tab->web_view) : std::string();
+        g_page_info_certificate = (is_web_uri(url) && url.rfind("https://", 0) == 0 && !g_page_info_failed) ? certificate_for(tab->web_view) : page_facts::Certificate{};
+        g_page_info_tor = tab->tor_enabled || config_.tor_whole_browser;
+        g_page_info_private = tab->isolated || g_page_info_tor;
         g_page_info_cookies = 0;
         const std::string host = SitePrefs::host_of(url);
         auto open_it = [this]() {
@@ -11630,14 +11643,23 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (g_downloads_push) g_downloads_push(true);
         webkit_web_context_download_uri(app->web_ctx_, old.url.c_str());
     } else if (trusted && (msg.rfind("site-pref-set:", 0) == 0 || msg.rfind("site-pref-clear:", 0) == 0) &&
-               source_uri.rfind("horeyeus://site-settings", 0) == 0) {
+               (source_uri.rfind("horeyeus://site-settings", 0) == 0 ||
+                (msg.rfind("site-pref-set:", 0) == 0 && source_uri.rfind("horeyeus://page-info", 0) == 0))) {
         // Site settings page. The host must be one the page lists (one we store); the kind and value are checked per kind.
+        // Page info may set, not clear, and only for the site it was opened for (page_facts::may_choose).
+        const bool from_page_info = source_uri.rfind("horeyeus://page-info", 0) == 0;
         const bool clearing = msg.rfind("site-pref-clear:", 0) == 0;
         std::map<std::string, std::string> f;
         if (!json_string_members(msg.substr(clearing ? 16 : 14), f)) return;
         const std::string host = f.count("host") ? f["host"] : std::string();
+        if (from_page_info) {
+            if (!page_facts::may_choose(host, SitePrefs::host_of(g_page_info_target),
+                                        g_page_info_private || app->config_.tor_whole_browser, f.count("kind") ? f["kind"] : std::string())) return;
+            // What other windows stored comes first, so that "Ask" chosen here also undoes an "Allow" stored there.
+            if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);
+        }
         const auto known = g_site_prefs.hosts();
-        if (host.empty() || host.size() > 253 || std::find(known.begin(), known.end(), host) == known.end()) return;
+        if (host.empty() || host.size() > 253 || (!from_page_info && std::find(known.begin(), known.end(), host) == known.end())) return;
         std::string what_changed;
         if (clearing) {
             g_site_prefs.clear(host);
@@ -13317,11 +13339,14 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         PageInfoData d;
         d.url = g_page_info_target;
         d.host = SitePrefs::host_of(d.url);
-        d.secure = !g_page_info_failed && addrbar::security_state(d.url, false) == addrbar::Security::Secure;
-        d.tls_summary = g_page_info_tls;
+        d.certificate = g_page_info_certificate;
+        d.kind = page_facts::kind_of(d.url, g_page_info_failed, d.certificate);
+        d.is_tor = g_page_info_tor || app->config_.tor_whole_browser;
+        d.is_private = g_page_info_private || d.is_tor;
         d.cookie_count = g_page_info_cookies;
         d.tracker_count = static_cast<int>(app->privacy_.stats().observed_trackers);
-        if (!d.host.empty()) {
+        if (!d.host.empty() && !d.is_private) {
+            if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // choices made in other windows
             static const char* const kKinds[] = {"camera", "microphone", "location", "notifications", "popups", "autoplay"};
             d.perms_json = "{";
             for (size_t i = 0; i < 6; ++i) {
@@ -13329,6 +13354,10 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 d.perms_json += std::string(i ? "," : "") + "\"" + kKinds[i] + "\":\"" + (p == Perm::Allow ? "allow" : p == Perm::Block ? "block" : i == 5 ? "allow" : "ask") + "\"";  // [gaps] A86: autoplay is allowed unless blocked
             }
             d.perms_json += "}";
+            if (const std::optional<double> z = g_site_prefs.zoom(d.host)) d.zoom = site_cards::zoom_percent(*z);
+            d.reader = g_site_prefs.reader_default(d.host);
+            for (const char* kind : permission_defaults::kKinds)
+                if (permission_defaults::blocked(app->config_.permission_defaults, kind)) d.refused.push_back(kind);
         }
         send_html(page_info_html(d, &app->config_));
         return;

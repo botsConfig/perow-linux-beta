@@ -15,6 +15,7 @@
 
 #include "builtin_extra_pages.hpp"
 #include "clear_data_form.hpp"
+#include "page_facts.hpp"
 #include "passkeys.hpp"
 #include "session_edit.hpp"
 #include "shortcut_groups.hpp"
@@ -217,76 +218,171 @@ inline std::string recently_closed_html(const std::string& items_json, long long
 
 // ==================== A16: PAGE INFO ====================
 struct PageInfoData {
-    std::string url, host, tls_summary;
+    std::string url, host;  // the described address, and its site ("" when it is not a website)
+    page_facts::PageKind kind = page_facts::PageKind::Other;
+    page_facts::Certificate certificate;
     int cookie_count = 0;
     int tracker_count = 0;
-    std::string perms_json;  // object {"camera":"allow",...} or array [{"kind":"camera","value":"allow"},...]
-    bool secure = false;
+    std::string perms_json;  // object {"camera":"allow",...}; a missing or unknown value reads as "Ask"
+    int zoom = 0;            // percent; 0 = no zoom of its own
+    bool reader = false;
+    std::vector<std::string> refused;  // kinds refused for all sites
+    bool is_private = false, is_tor = false;  // an isolated or Tor tab
 };
 
 namespace tools_pages_detail {
-// "camera" -> "Camera", "user_agent" -> "User agent".
-inline std::string kind_label(std::string k) {
-    for (char& c : k) if (c == '_' || c == '-') c = ' ';
-    if (!k.empty() && k[0] >= 'a' && k[0] <= 'z') k[0] = static_cast<char>(k[0] - 'a' + 'A');
-    return k;
+
+// The card "What this site may do", with the controls of the Site settings page. A choice is posted at once and the
+// page is not drawn again, so nothing is marked "Changed".
+inline std::string page_info_choices(const PageInfoData& info, int default_zoom) {
+    namespace sc = site_cards;
+    std::ostringstream out;
+    out << "<section class=\"card\" id=\"choices\"><h2>What this site may do</h2>";
+    if (info.is_private || info.is_tor) {
+        out << "<p class=\"muted\">" << (info.is_tor ? "This tab uses Tor." : "This tab is isolated.")
+            << " Choices for single sites are not used here.</p></section>";
+        return out.str();
+    }
+    passkeys::Json stored;
+    if (!parse(info.perms_json, stored)) stored = passkeys::Json();
+    const sc::SiteView v = sc::site_view(info.host, stored);  // an unknown value is "ask", never "allow"
+    out << sc::style_html() << "<p class=\"muted\">For all pages of " << esc(info.host)
+        << ". Camera, microphone, location and notifications count the next time the site asks.</p><div class=\"pi-g\">";
+
+    static const char* const kLabels[sc::kPerms] = {"Camera",        "Microphone",     "Location",
+                                                    "Notifications", "Pop-up windows", "Sound and video start by themselves"};
+    for (size_t i = 0; i < sc::kPerms; ++i) {
+        const std::string kind = sc::perm_kind(i);
+        const std::string& now = v.perms[i];
+        out << "<div>" << sc::detail::field("label", kLabels[i], false) << sc::detail::select_open(info.host, kind, kLabels[i], false);
+        if (kind == "autoplay") {  // playing is the normal behaviour: there is nothing to ask
+            out << sc::detail::option("allow", "Allow", now != "block") << sc::detail::option("block", "Block", now == "block");
+        } else {
+            out << sc::detail::option("ask", kind == "popups" ? "As in Settings" : "Ask", now == "ask")
+                << sc::detail::option("allow", "Allow", now == "allow") << sc::detail::option("block", "Block", now == "block");
+        }
+        out << "</select></label>";
+        if (std::find(info.refused.begin(), info.refused.end(), kind) != info.refused.end()) {
+            out << "<p class=\"muted\" style=\"margin:0 0 8px\"><span data-refused=\"" << kind << "\">"
+                << (now == "allow" ? "Refused for all sites, but allowed here." : "Refused for all sites.")
+                << "</span> <a href=\"horeyeus://settings/?tab=privacy#site-asks\" aria-label=\"Open the setting for all sites: "
+                << kind << "\">Open the setting</a></p>";
+        }
+        out << "</div>";
+    }
+
+    sc::SiteView zoom;
+    zoom.host = info.host;
+    zoom.zoom = zoom.default_zoom = info.zoom ? info.zoom : default_zoom;
+    out << "<div>" << sc::detail::zoom_control(zoom) << "</div>";
+
+    out << "<div>" << sc::detail::field("label", "Always open in reader mode", false)
+        << "<span class=\"switch\"><input type=\"checkbox\" role=\"switch\" data-host=\"" << esc(info.host) << "\""
+        << sc::detail::aria("Always open in reader mode", info.host, false) << " onchange=\"setReader(this)\""
+        << (info.reader ? " checked" : "") << "><span class=\"track\"></span></span></label></div>";
+
+    out << "</div><p class=\"muted\" id=\"pi-say\" role=\"status\" aria-live=\"polite\" style=\"min-height:20px;margin:8px 0 0\">"
+           "</p></section>";
+    return out.str();
 }
-inline std::string state_label(const std::string& v) {
-    if (v == "allow") return "Allowed";
-    if (v == "block") return "Blocked";
-    if (v == "ask" || v.empty()) return "Ask";
-    return v;
+
+// The card "Cookies and trackers".
+inline std::string page_info_data(const PageInfoData& info) {
+    const std::string host = esc(info.host);
+    std::ostringstream out;
+    out << "<section class=\"card\" id=\"data\"><h2>Cookies and trackers</h2><div class=\"row\">";
+    if (!page_facts::is_website(info.kind) || info.host.empty()) {
+        out << "<div><strong>This page has no cookies of its own.</strong></div>";
+    } else if (info.is_private || info.is_tor) {
+        out << "<div><strong>" << page_facts::cookies_text(info.cookie_count) << "</strong>"
+            << "<p class=\"muted\" style=\"margin:4px 0 0\">They are forgotten when the tab closes.</p></div>";
+    } else {
+        const std::string question = esc("Delete the cookies and stored data of " + info.host + "? You are signed out there.");
+        out << "<div><strong>" << page_facts::cookies_text(info.cookie_count) << "</strong>"
+            << "<p class=\"muted\" style=\"margin:4px 0 0\">Deleting the data of this site signs you out there.</p></div>"
+            << "<div><button type=\"button\" class=\"btn btn-sm btn-del pi-del\" data-host=\"" << host
+            << "\" onclick=\"askDelete(this)\">Delete data of this site</button>"
+            << "<div class=\"confirm\" role=\"group\" aria-label=\"" << question << "\" onkeydown=\"deleteKey(event,this)\"><span>"
+            << question << "</span><button type=\"button\" class=\"btn btn-sm btn-del\" data-host=\"" << host
+            << "\" onclick=\"clearSiteData(this)\">Delete</button>"
+            << "<button type=\"button\" class=\"btn btn-sm\" onclick=\"cancelDelete(this)\">Cancel</button></div></div>";
+    }
+    out << "</div><div class=\"row\"><div><strong>" << page_facts::trackers_text(info.tracker_count) << "</strong></div>"
+        << "<a class=\"btn btn-sm\" href=\"horeyeus://privacy-report/\">Privacy report</a></div></section>";
+    return out.str();
 }
+
+// "livepost" is the message bridge as the page got it: the built-in pages' post() is later rerouted through a reload,
+// which would take away the "Deleting..." state.
+inline const char* page_info_script() {
+    return R"JS(
+var livepost=post;
+function saved(kind,host){var t='Saved. It counts the next time the site asks.';
+if(kind==='popups'||kind==='zoom')t='Saved. Open tabs of '+host+' follow now.';
+else if(kind==='autoplay')t='Saved. It counts when the page is loaded again.';
+else if(kind==='reader')t='Saved. It counts the next time a page of '+host+' is opened.';
+document.getElementById('pi-say').textContent=t;}
+function setPref(s){post('site-pref-set:'+JSON.stringify({host:s.dataset.host,kind:s.dataset.kind,value:s.value}));saved(s.dataset.kind,s.dataset.host);
+var n=document.querySelector('[data-refused="'+s.dataset.kind+'"]');
+if(n)n.textContent=s.value==='allow'?'Refused for all sites, but allowed here.':'Refused for all sites.';}
+function setReader(c){post('site-pref-set:'+JSON.stringify({host:c.dataset.host,kind:'reader',value:c.checked?'1':'0'}));saved('reader',c.dataset.host);}
+function askDelete(b){b.hidden=true;var c=b.parentNode.querySelector('.confirm');c.classList.add('show');c.querySelector('button:last-child').focus();}
+function cancelDelete(b){var row=b.closest('.row'),a=row.querySelector('.pi-del');row.querySelector('.confirm').classList.remove('show');a.hidden=false;a.focus();}
+function deleteKey(e,el){if(e.key!=='Escape')return;e.preventDefault();cancelDelete(el);}
+function clearSiteData(b){var row=b.closest('.row'),a=row.querySelector('.pi-del');row.querySelector('.confirm').classList.remove('show');
+a.hidden=false;a.disabled=true;a.textContent='Deleting\u2026';
+livepost('clear-site-data:'+JSON.stringify({host:b.dataset.host}));
+setTimeout(function(){a.disabled=false;a.textContent='Delete data of this site';},3000);}
+)JS";
+}
+
 }  // namespace tools_pages_detail
 
-// Sends: clear-site-data:{host}. "Site settings" is a plain link to horeyeus://site-settings.
+// Sends: site-pref-set:{host,kind,value} (kind camera, microphone, location, notifications, popups, autoplay, zoom or
+// reader) and clear-site-data:{host}. "Site settings" and "Privacy report" are plain links.
 inline std::string page_info_html(const PageInfoData& info, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
+    namespace pf = page_facts;
     std::ostringstream body;
-    body << "<section class=\"card\"><dl class=\"kv\">"
-         << "<dt>Address</dt><dd>" << d::esc(info.url) << "</dd>"
-         << "<dt>Connection</dt><dd>";
-    if (info.secure) {
-        body << "<span class=\"badge badge-ok\">Secure</span>";
-        if (!info.tls_summary.empty()) body << " " << d::esc(info.tls_summary);
-    } else {
-        body << "<strong style=\"color:var(--danger)\">Not secure - information you send can be read by others</strong>";
+    body << "<style>.top h1,.top .muted{overflow-wrap:anywhere}#connection p{overflow-wrap:anywhere}"
+            ".pi-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s5)}"
+            "#data .row{flex-wrap:wrap}#data .confirm span{overflow-wrap:anywhere}"
+            "@media(max-width:640px){.pi-g{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:minmax(0,1fr);gap:4px}}</style>";
+    if (info.url.empty()) {
+        body << "<section class=\"card\"><div class=\"empty\"><p class=\"empty-title\">There is no page to describe yet.</p>"
+                "<p class=\"muted\">Open a website and choose Page info in the menu.</p></div></section>";
+        return d::page("Page info", "", "", body.str(), "", "Page info", cfg);
     }
-    body << "</dd><dt>Cookies</dt><dd>" << info.cookie_count << (info.cookie_count == 1 ? " cookie" : " cookies") << "</dd>"
-         << "<dt>Trackers blocked</dt><dd>" << info.tracker_count << "</dd>"
-         << "<dt>Permissions</dt><dd>";
-    std::vector<std::pair<std::string, std::string>> perms;
-    passkeys::Json pj;
-    if (!info.perms_json.empty() && d::parse(info.perms_json, pj)) {
-        if (pj.is_object()) {
-            for (const auto& m : pj.members) {
-                if (m.second.is_string()) perms.emplace_back(m.first, m.second.string);
-            }
-        } else if (pj.is_array()) {
-            for (const auto& it : pj.items) {
-                if (!it.is_object()) continue;
-                std::string k = it.get_string("kind", it.get_string("name"));
-                if (!k.empty()) perms.emplace_back(k, it.get_string("value", it.get_string("state")));
-            }
-        }
+    const std::string address = pf::shown_address(info.url);
+
+    const pf::Connection c = pf::connection_text(info.kind, info.kind == pf::PageKind::BuiltIn ? pf::builtin_name(info.url) : info.host,
+                                                 info.certificate);
+    body << "<section class=\"card\" id=\"connection\"><h2>Connection</h2>";
+    if (!c.pill.empty()) body << "<p style=\"margin:0 0 8px\"><span class=\"" << c.pill_class << "\">" << c.pill << "</span></p>";
+    body << "<p style=\"margin:0\">" << d::esc(c.text) << "</p>";
+    if (!c.certificate.empty()) body << "<p class=\"muted\" style=\"margin:8px 0 0\">" << d::esc(c.certificate) << "</p>";
+    body << "</section>";
+
+    if (pf::is_website(info.kind) && !info.host.empty()) {
+        const int default_zoom = cfg ? site_cards::zoom_percent(cfg->default_zoom) : 0;
+        body << d::page_info_choices(info, default_zoom ? default_zoom : 100);
     }
-    if (perms.empty()) {
-        body << "<span class=\"muted\">No special permissions set for this site</span>";
-    } else {
-        for (const auto& p : perms) {
-            body << "<div>" << d::esc(d::kind_label(p.first)) << ": <strong>" << d::esc(d::state_label(p.second))
-                 << "</strong></div>";
-        }
+    body << d::page_info_data(info);
+
+    body << "<details class=\"card\"><summary>Technical details</summary><dl class=\"kv\"><dt>Address</dt><dd>" << d::esc(address) << "</dd>";
+    if (info.kind == pf::PageKind::Https || info.kind == pf::PageKind::HttpsProblem) {
+        const std::string until = pf::date_words(info.certificate.valid_until);
+        if (!info.certificate.subject.empty()) body << "<dt>Certificate for</dt><dd>" << d::esc(info.certificate.subject) << "</dd>";
+        if (!info.certificate.issuer.empty()) body << "<dt>Issued by</dt><dd>" << d::esc(info.certificate.issuer) << "</dd>";
+        if (!until.empty()) body << "<dt>Valid until</dt><dd>" << until << "</dd>";
     }
-    body << "</dd></dl></section>"
-         << "<section class=\"card\"><div class=\"actions\">"
-         << "<a class=\"btn\" href=\"horeyeus://site-settings\">Site settings</a>"
-         << "<button type=\"button\" class=\"btn btn-del\" data-host=\"" << d::esc(info.host) << "\" onclick=\"clearSiteData(this)\""
-         << (info.host.empty() ? " disabled" : "") << ">Clear data for this site</button></div></section>";
-    const std::string script =
-        "function clearSiteData(b){post('clear-site-data:'+JSON.stringify({host:b.dataset.host}));"
-        "b.disabled=true;b.textContent='Clearing\\u2026';}";
-    return d::page(info.host.empty() ? "Page info" : "Page info: " + info.host, "", "", body.str(), script, "Page info", cfg);
+    body << "</dl></details>";
+
+    std::string actions;
+    if (!info.host.empty() && !info.is_private && !info.is_tor)
+        actions = "<a class=\"btn\" href=\"horeyeus://site-settings/?site=" + d::esc(info.host) + "\">Site settings</a>";
+    return d::page(info.host.empty() ? "Page info" : "Page info: " + info.host, pf::cut_text(address, 200), actions, body.str(),
+                   d::page_info_script(), "Page info", cfg);
 }
 
 // ==================== A17: SITE SETTINGS ====================
