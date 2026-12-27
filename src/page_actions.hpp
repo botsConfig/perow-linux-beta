@@ -117,6 +117,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "cfg_home_sites",  // both start page tile rows: the settings page keeps the chosen value
         "cfg_history_keep:",
         "cookie-delete:",  // the handler loads the page again itself; the page keeps search, place and its line
+        "reading_",  // a reload after a click on a title would stop the page from opening
         "kb_record:"};  // the row says "press the keys now"; a reload would take that away
     return k;
 }
