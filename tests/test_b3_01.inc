@@ -153,11 +153,30 @@ static int run_b3_01_tests() {
         const kc::StartPlan c = kc::plan_start(kc::Store{}, live, list, old_copy);
         CHECK(c.add.empty() && c.remove.size() == 1 && c.remove[0].name == "t", "b3-01: a site the file does not know keeps the copy's cookies");
         const kc::StartPlan d = kc::plan_start(file, live, {}, old_copy);
-        CHECK(!d.old_copy && d.add.empty() && d.remove.empty(), "b3-01: no list, nothing to do");
+        CHECK(d.old_copy && d.add.empty() && d.remove.size() == live.size(), "b3-01: no list, an old copy: every cookie is dropped");
+        const kc::StartPlan f = kc::plan_start(kc::Store{}, live, {}, session);
+        CHECK(!f.old_copy && f.add.empty() && f.remove.empty(), "b3-01: no list, a saved session: nothing to do");
+        const kc::StartPlan g = kc::plan_start(kc::Store{}, live, {}, kc::StartFacts{});
+        CHECK(!g.old_copy && g.add.empty() && g.remove.empty(), "b3-01: no list, no copy: nothing to do");
         kc::StartFacts tor = old_copy;
         tor.tor_whole_browser = true;
         const kc::StartPlan e = kc::plan_start(file, live, list, tor);
         CHECK(!e.old_copy && e.add.empty() && e.remove.empty(), "b3-01: Tor for the whole browser: nothing is read or deleted");
+        const kc::StartPlan h = kc::plan_start(file, live, {}, tor);
+        CHECK(!h.old_copy && h.add.empty() && h.remove.empty(), "b3-01: no list, Tor for the whole browser: nothing");
+    }
+
+    // ---- no plain-text copy of the cookies ----
+    {
+        const pfs::path saved = dir / "export";
+        pfs::create_directories(saved, ec);
+        std::ofstream(saved / "cookies_export.tsv") << "made up";
+        horeyeus::PrivacyManager pm;
+        pm.init_directories(saved.string());
+        CHECK(!pfs::exists(saved / "cookies_export.tsv", ec), "b3-01: a leftover cookie export is deleted at the start");
+        pm.save_all_browsing_data({"https://example.org/"}, [](const std::string&) {});
+        CHECK(has(slurp(saved / "tabs.txt"), "https://example.org/") && !pfs::exists(saved / "cookies_export.tsv", ec),
+              "b3-01: saving all data writes the tabs and no cookie export");
     }
 
     // ---- two windows store into one folder ----

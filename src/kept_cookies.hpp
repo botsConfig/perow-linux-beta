@@ -256,7 +256,8 @@ struct StartPlan {
 inline StartPlan plan_start(const Store& file, const std::vector<Cookie>& live, const std::vector<std::string>& list,
                             const StartFacts& facts) {
     StartPlan plan;
-    if (facts.tor_whole_browser || list.empty()) return plan;
+    if (facts.tor_whole_browser) return plan;
+    // With no site chosen only an old copy matters: every cookie it brought back is removed.
     plan.old_copy = facts.cookie_copy && !facts.tabs_file;
     for (const Cookie& c : live) {
         const std::string s = site_for(c.domain, list);

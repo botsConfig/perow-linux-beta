@@ -134,20 +134,21 @@ inline void store(WebKitCookieManager* cm, const UserConfig& cfg, const std::str
 }
 
 // At the start, before the first page: the kept cookies go into the live store, and what must not sign the user in
-// (kept_cookies::plan_start) leaves it. Waits at most 2 seconds.
+// (kept_cookies::plan_start) leaves it. With no site chosen this only drops an old cookie copy. Waits at most 2 seconds.
 inline void load(WebKitCookieManager* cm, const UserConfig& cfg, const std::string& saved_dir) {
     if (!cm || saved_dir.empty() || cfg.tor_whole_browser) return;
     const auto list = kept_cookies::list_on_disk(saved_dir, cfg.config_path(), cfg.cookie_keep_sites);
-    if (!list || list->empty()) return;
+    if (!list) return;
+    std::error_code ec;
+    kept_cookies::StartFacts facts;
+    facts.cookie_copy = std::filesystem::exists(std::filesystem::path(saved_dir) / "webkit_data" / "cookies.sqlite", ec);
+    facts.tabs_file = std::filesystem::exists(std::filesystem::path(saved_dir) / "tabs.txt", ec);
+    if (list->empty() && (!facts.cookie_copy || facts.tabs_file)) return;
     const auto text = kept_cookies::read_text(kept_cookies::file_in(saved_dir));
     if (!text) return;
     const std::vector<std::string> sites = *list;
     const kept_cookies::Store file =
         kept_cookies::without_expired(kept_cookies::parse(*text), static_cast<int64_t>(std::time(nullptr)));
-    std::error_code ec;
-    kept_cookies::StartFacts facts;
-    facts.cookie_copy = std::filesystem::exists(std::filesystem::path(saved_dir) / "webkit_data" / "cookies.sqlite", ec);
-    facts.tabs_file = std::filesystem::exists(std::filesystem::path(saved_dir) / "tabs.txt", ec);
     session().loading = true;
     auto done = std::make_shared<bool>(false);
     const UserConfig settings = cfg;
@@ -159,6 +160,12 @@ inline void load(WebKitCookieManager* cm, const UserConfig& cfg, const std::stri
         // Once every change is in: remember what the store holds now for the sites the file knows.
         const std::function<void()> step = [cm, settings, saved_dir, sites, file, old_copy, done, pending]() {
             if (--*pending > 0) return;
+            if (sites.empty()) {  // store() does nothing without a list, so the old copy's files go here
+                kept_cookies::remove_saved_cookie_files(saved_dir);
+                session().loading = false;
+                *done = true;
+                return;
+            }
             fetch(cm, [cm, settings, saved_dir, sites, file, old_copy, done](bool read, const Live& after) {
                 Session& s = session();
                 s.loading = false;
