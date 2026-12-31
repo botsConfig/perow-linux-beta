@@ -4482,11 +4482,11 @@ static int run_ai_net_tests() {
         broke.status = 400;
         broke.body = R"({"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}})";
         CHECK(ai::parse_anthropic_reply(broke).error.find("no API credit") != std::string::npos, "an empty Anthropic balance is explained");
-        CHECK(ai::parse_anthropic_reply(broke, true).error == "AI service error 400", "a subscriber is never told to buy Anthropic credit");
+        CHECK(ai::parse_anthropic_reply(broke, true).error == "AI service error 400.", "a subscriber is never told to buy Anthropic credit");
         broke.body = R"({"type":"error","error":{"type":"invalid_request_error","message":"max_tokens: too large"}})";
         CHECK(ai::parse_anthropic_reply(broke).error == "AI service error 400: max_tokens: too large", "a refused request shows Anthropic's reason");
         broke.body = "{\"error\":{\"message\":\"bad sk-ant-" "api03-LEAKED\"}}";
-        CHECK(ai::parse_anthropic_reply(broke).error == "AI service error 400", "a reason that holds a key is dropped");
+        CHECK(ai::parse_anthropic_reply(broke).error == "AI service error 400.", "a reason that holds a key is dropped");
         std::string seen_header;
         ai::HttpFn spy = [&](const ai::HttpRequest& q) { for (auto& h : q.headers) if (h.rfind("x-api-key:", 0) == 0 || h.rfind("authorization:", 0) == 0) seen_header = h; ai::HttpResult x; x.status = 200; x.body = ok.body; return x; };
         ai::call_anthropic(spy, "KEY12345678", false, "", "{}");
@@ -4495,9 +4495,9 @@ static int run_ai_net_tests() {
         CHECK(seen_header == "authorization: Bearer hya" "_TOKEN12345678", "gateway token goes in the authorization header");
         ai::HttpResult limited; limited.status = 429; limited.body = "{\"error\":{\"type\":\"rate_limit_error\",\"message\":\"This request would exceed your account's rate limit.\"}}";
         CHECK(ai::parse_anthropic_reply(limited).error.find("exceed your account's rate limit") != std::string::npos, "a 429 from Anthropic shows Anthropic's reason");
-        CHECK(ai::parse_anthropic_reply(limited, true).error == "rate limited, try again in a minute", "a 429 from the gateway keeps the plain message");
+        CHECK(ai::parse_anthropic_reply(limited, true).error == "Rate limited. Try again in a minute.", "a 429 from the gateway keeps the plain message");
         limited.body = "";
-        CHECK(ai::parse_anthropic_reply(limited).error == "rate limited, try again in a minute", "a 429 without a reason keeps the plain message");
+        CHECK(ai::parse_anthropic_reply(limited).error == "Rate limited. Try again in a minute.", "a 429 without a reason keeps the plain message");
         // An OAuth access token (sk-ant-oat...) is not an API key: the API takes it only as a Bearer token.
         std::vector<std::string> seen_all;
         ai::HttpFn spy_all = [&](const ai::HttpRequest& q) { seen_all = q.headers; ai::HttpResult x; x.status = 200; x.body = ok.body; return x; };
@@ -4514,7 +4514,7 @@ static int run_ai_net_tests() {
         ai::HttpResult rejected; rejected.status = 401; rejected.body = "{\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired\"}}";
         ai::HttpFn spy_401 = [&](const ai::HttpRequest&) { return rejected; };
         CHECK(ai::call_anthropic(spy_401, oat, false, "", "{}").error.find("OAuth token") != std::string::npos, "a rejected OAuth token says the token expired or was refused");
-        CHECK(ai::call_anthropic(spy_401, "sk-ant-" "api03-KEYKEYKEYKEY", false, "", "{}").error == "not signed in or key rejected", "a rejected API key keeps its message");
+        CHECK(ai::call_anthropic(spy_401, "sk-ant-" "api03-KEYKEYKEYKEY", false, "", "{}").error == "Not signed in, or the key was rejected.", "a rejected API key keeps its message");
     }
     // ---- Ollama
     {

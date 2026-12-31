@@ -93,6 +93,7 @@ public:
             s = settings_;
             busy_ = true;
             error_.clear();
+            cap_ = false;
             cancel_.store(false);
             chat_.push_back({"user", redact(text).substr(0, 4000)});
         }
@@ -116,13 +117,13 @@ public:
     bool export_sandbox(const fs::path& dest, std::string& error) {
         std::lock_guard<std::mutex> g(m_);
         std::error_code ec;
-        if (fs::exists(dest, ec)) { error = "Export folder already exists"; return false; }
+        if (fs::exists(dest, ec)) { error = text::kExportExists; return false; }
         fs::create_directories(dest, ec);
-        if (ec) { error = "Could not create the export folder"; return false; }
+        if (ec) { error = text::kExportNoFolder; return false; }
         for (const auto& e : fs::directory_iterator(sandbox_.root(), ec)) {
             if (e.path().filename() == ".ai") continue;
             fs::copy(e.path(), dest / e.path().filename(), fs::copy_options::recursive | fs::copy_options::skip_symlinks, ec);
-            if (ec) { error = "Copy failed"; return false; }
+            if (ec) { error = text::kExportNoCopy; return false; }
         }
         return true;
     }
@@ -132,13 +133,14 @@ public:
         history_.clear();
         chat_.clear();
         error_.clear();
+        cap_ = false;
     }
     bool undo_last(std::string& what) {
         std::lock_guard<std::mutex> g(m_);
-        if (busy_) return false;
+        if (busy_) { what = text::kWaitForAi; return false; }
         const ToolResult r = sandbox_.undo_last();
-        what = r.ok ? r.data : r.error;
-        if (r.ok) chat_.push_back({"info", "Undone: " + r.data});
+        what = r.ok ? undone_text(r.data) : r.error == "nothing to undo" ? text::kNoChanges : text::kCannotUndo;
+        if (r.ok) chat_.push_back({"info", what});
         return r.ok;
     }
 
@@ -162,32 +164,33 @@ public:
             s = settings_;
             pulling_ = true;
             pull_pct_ = 0;
-            pull_text_ = "starting";
+            pull_text_ = text::kStarting;
             error_.clear();
+            cap_ = false;
         }
         join_pull();
         const TierChoice c = local_choice(s);
-        if (!c.ok) { finish_pull(false, c.reason); return; }
+        if (!c.ok) { finish_pull(false, text::reason_sentence(c.reason)); return; }
         cancel_pull_.store(false);
         puller_ = std::thread([this, model = c.tier.model] {
             tl_cancel = &cancel_pull_;
             std::string err;
             // 1. Ollama must be answering: if it is installed but not running, start it.
             if (!ollama_status(http_).running) {
-                set_pull_text("starting Ollama");
+                set_pull_text(text::kStartingOllama);
                 if (!starter_(err)) { finish_pull(false, err); return; }
                 bool up = false;
                 for (int i = 0; i < 60 && !cancel_pull_.load() && !stop_ && !(up = ollama_status(http_).running); ++i)
                     std::this_thread::sleep_for(std::chrono::milliseconds(500));
-                if (!up) { finish_pull(false, cancel_pull_.load() ? "" : "Ollama did not start. Open it once by hand, then press Set up again."); return; }
+                if (!up) { finish_pull(false, cancel_pull_.load() ? "" : text::kOllamaDidNotStart); return; }
             }
             // 2. Nothing to download when the model is already there.
             if (ollama_has_model(ollama_status(http_), model)) { finish_pull(true, ""); return; }
-            set_pull_text("downloading " + model);
+            set_pull_text(text::kDownloadingModel);
             const bool ok = ollama_pull(http_, model, [this](int pct, const std::string& st) {
                 std::lock_guard<std::mutex> g(m_);
                 pull_pct_ = pct;
-                pull_text_ = st.substr(0, 60);
+                pull_text_ = text::pull_status(st);
                 return !stop_ && !cancel_pull_.load();
             }, err);
             finish_pull(ok, ok ? "" : err);
@@ -212,7 +215,7 @@ public:
     // ---- subscription ------------------------------------------------------------------------------------
     // Trades the signed-in account session for the per-user gateway token. The token goes straight to the secret store.
     bool link_subscription(const AccountSession& acc, std::string& error) {
-        if (!acc.is_signed_in()) { error = "Sign in to your PEROW account first"; return false; }
+        if (!acc.is_signed_in()) { error = text::kSignInFirst; return false; }
         HttpRequest req;
         req.method = "POST";
         req.url = acc.api_origin + "/api/ai/token";
@@ -223,19 +226,19 @@ public:
         passkeys::secure_wipe(req.headers.back());
         passkeys::Json j;
         if (!r.ok() || !passkeys::json_parse(r.body, j, 8) || !j.is_object()) {
-            error = r.status == 402 || r.status == 403 ? "No active subscription on this account" : "Could not reach the subscription service";
+            error = r.status == 402 || r.status == 403 ? text::kNoSubscription : text::kNoSubscriptionService;
             return false;
         }
         std::string tok = j.get_string("token");
         const bool good = tok.rfind(kGatewayTokenPrefix, 0) == 0 && secrets_.set("gateway_token", tok);
         passkeys::secure_wipe(tok);
-        if (!good) error = "The service returned no valid token";
+        if (!good) error = text::kNoToken;
         return good;
     }
     void link_subscription_async(AccountSession acc) {
         if (aux_busy_.exchange(true)) {
             std::lock_guard<std::mutex> g(m_);
-            chat_.push_back({"info", "Another subscription request is still running. Try again in a moment."});
+            chat_.push_back({"info", text::kAnotherLink});
             return;
         }
         if (aux_.joinable()) aux_.join();
@@ -248,8 +251,8 @@ public:
             {
                 std::lock_guard<std::mutex> g(m_);
                 secret_check_ = 0;
-                chat_.push_back({ok ? "info" : "error", ok ? "Subscription linked. Choose Subscription mode to use it." : err});
-                if (!ok) error_ = err;
+                chat_.push_back({ok ? "info" : "error", ok ? std::string(text::kLinked) : err});
+                if (!ok) { error_ = err; cap_ = false; }
             }
             if (!ok) notify_error("subscription link failed");
             aux_busy_ = false;
@@ -267,7 +270,7 @@ public:
             {
                 std::lock_guard<std::mutex> g(m_);
                 secret_check_ = 0;
-                chat_.push_back({"info", "Signed out of the subscription on this device."});
+                chat_.push_back({"info", text::kSignedOut});
             }
             aux_busy_ = false;
         });
@@ -326,6 +329,7 @@ public:
             std::lock_guard<std::mutex> g(m_);
             j.set("busy", busy_);
             j.set("error", error_);
+            j.set("cap", cap_);
             std::string state = "off";
             if (s.mode != "off") state = busy_ ? "working" : pulling_ ? "loading" : error_.empty() ? "ready" : "error";
             j.set("state", state);
@@ -347,7 +351,7 @@ public:
             const TierChoice c = local_choice(s);
             J h = J::object();
             h.set("ram_total_mb", static_cast<long long>(hw.ram_total_mb)).set("ram_free_mb", static_cast<long long>(hw.ram_free_mb));
-            h.set("cores", static_cast<int>(hw.cores)).set("ok", c.ok).set("tier", c.tier.name).set("model", c.tier.model).set("reason", c.reason);
+            h.set("cores", static_cast<int>(hw.cores)).set("ok", c.ok).set("tier", c.tier.name).set("model", c.tier.model).set("reason", text::reason_sentence(c.reason));
             h.set("size_mb", static_cast<long long>(c.tier.disk_mb));
             // Ready-made texts (ai_tiers.hpp) so the page shows the same figures and rounding as the refusal reason. When no tier
             // fits, the figures are those of the smallest one, which is what the reason talks about.
@@ -377,6 +381,7 @@ private:
     std::atomic<bool> cancel_aux_{false};
     std::atomic<bool> cancel_{false};
     bool stop_ = false, busy_ = false, pulling_ = false;
+    bool cap_ = false;  // error_ says that a usage limit is reached
     std::atomic<bool> cancel_pull_{false};
     long long secret_check_ = 0;
     bool has_key_ = false, has_token_ = false;
@@ -389,6 +394,15 @@ private:
 
     static long long now_s() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
+    // What the sandbox undid ("removed notes/a.md"), as a sentence.
+    static std::string undone_text(const std::string& did) {
+        const auto after = [&did](const char* word) { return did.substr(std::char_traits<char>::length(word)); };
+        if (did.rfind("moved back ", 0) == 0) return text::fill(text::kUndoneMoved, {after("moved back ")});
+        if (did.rfind("restored ", 0) == 0) return text::fill(text::kUndoneRestored, {after("restored ")});
+        if (did.rfind("removed folder ", 0) == 0) return text::fill(text::kUndoneFolder, {after("removed folder ")});
+        return text::fill(text::kUndoneRemoved, {after("removed ")});
+    }
+
     void join_pull() { if (puller_.joinable()) puller_.join(); }
     bool busy_snapshot() { std::lock_guard<std::mutex> g(m_); return busy_; }
 
@@ -400,7 +414,7 @@ private:
         std::lock_guard<std::mutex> g(m_);
         pulling_ = false;
         pull_pct_ = ok ? 100 : 0;
-        if (!ok && !err.empty()) { error_ = err; debuglog::log("ai", "model download failed: " + err); }
+        if (!ok && !err.empty()) { error_ = err; cap_ = false; debuglog::log("ai", "model download failed: " + err); }
     }
 
     void notify_error(const std::string& what) {
@@ -412,6 +426,7 @@ private:
         {
             std::lock_guard<std::mutex> g(m_);
             error_ = msg;
+            cap_ = false;
             chat_.push_back({"error", msg});
             busy_ = false;
         }
@@ -454,11 +469,11 @@ private:
         if (s.mode == "local") {
             small_model = true;
             const TierChoice c = local_choice(s);
-            if (!c.ok) return fail("This computer cannot run the free local AI: " + c.reason);
+            if (!c.ok) return fail(text::cannot_run(c.reason));
             model = c.tier.model;
             const OllamaStatus os = ollama_status(http_);
-            if (!os.running) return fail("Ollama is not running. Install it from ollama.com and start it.");
-            if (!ollama_has_model(os, model)) return fail("The local model is not downloaded yet. Press Download in AI settings.");
+            if (!os.running) return fail(text::kOllamaNotRunningInstall);
+            if (!ollama_has_model(os, model)) return fail(text::kModelMissing);
             const int idle = s.idle_unload_min;
             chat = [this, model, idle](const std::string& sys, const std::vector<Turn>& h, const std::vector<ToolDef>& tools) {
                 {
@@ -470,7 +485,7 @@ private:
             };
         } else if (s.mode == "sub" || s.mode == "byok") {
             const bool gw = s.mode == "sub";
-            if (!secrets_.get(gw ? "gateway_token" : "byok_key", key)) return fail(gw ? "Subscription is not active. Open AI settings to subscribe or sign in." : "No API key saved. Paste your Anthropic key in AI settings.");
+            if (!secrets_.get(gw ? "gateway_token" : "byok_key", key)) return fail(gw ? text::kSubInactive : text::kNoKey);
             const std::string proxy = env.proxy;
             const std::string origin = s.origin;
             chat = [this, &key, gw, origin, proxy](const std::string& sys, const std::vector<Turn>& h, const std::vector<ToolDef>& tools) {
@@ -479,7 +494,7 @@ private:
                 return r;
             };
         } else {
-            return fail("AI is turned off. Choose a mode in AI settings.");
+            return fail(text::kAiOff);
         }
         std::vector<Turn> history;
         {
@@ -495,7 +510,8 @@ private:
         if (rr.ok) chat_.push_back({"ai", rr.text});
         for (const auto& f : rr.files_written) chat_.push_back({"file", f});
         if (!rr.ok) {
-            error_ = rr.cap_hit ? "Usage limit reached. It resets at the time shown in the meter; on desktop you can switch to the free local AI." : rr.error;
+            cap_ = rr.cap_hit;
+            error_ = rr.cap_hit ? std::string(text::kUsageLimit) : rr.error;
             chat_.push_back({"error", error_});
             if (!rr.cancelled) failure = rr.cap_hit ? "usage cap reached" : "task failed: " + rr.error;
         }

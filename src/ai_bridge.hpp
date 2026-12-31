@@ -7,6 +7,7 @@
 #include "debug_log.hpp"
 #include "navigation.hpp"
 #include "platform.hpp"
+#include "ui_i18n.hpp"
 #include "updater.hpp"
 
 #include <algorithm>
@@ -95,8 +96,7 @@ public:
             if (!report || !alive->load()) return;
             self->host_.run_on_ui([self, alive, ok] {
                 if (alive->load() && self->host_.toast)
-                    self->host_.toast(ok ? "Debug log sent."
-                                         : "Debug log could not be sent (server not reachable or sending too often).");
+                    self->host_.toast(ok ? text::kDebugSent : text::kDebugNotSent);
             });
         }).detach();
     }
@@ -127,7 +127,7 @@ public:
             std::string page;
             if (cmd == "ai_send_page") {
                 page = host_.last_page ? host_.last_page() : std::string();
-                if (page.empty()) { toast("Open a web page first, then press Research this page."); return ""; }
+                if (page.empty()) { toast(text::kOpenPageFirst); return ""; }
             }
             svc_.send(arg.substr(0, 4000), page);
         } else if (cmd == "ai_cancel") {
@@ -136,16 +136,16 @@ public:
             svc_.clear_chat();
         } else if (cmd == "ai_undo") {
             std::string what;
-            if (!svc_.undo_last(what)) toast("Nothing to undo: " + what);
+            if (!svc_.undo_last(what)) toast(text::fill(text::kNothingToUndo, {ui_i18n::say(what)}));
         } else if (cmd == "ai_set_mode") {
             static const char* kModes[] = {"off", "local", "sub", "byok"};
             bool valid = false;
             for (const char* m : kModes) valid = valid || arg == m;
             if (!valid) return "";
-            if (arg == "sub" && !kSubscriptionAvailable) { toast("The subscription is coming soon."); return ""; }
+            if (arg == "sub" && !kSubscriptionAvailable) { toast(text::kSubSoon); return ""; }
             if (arg == "local") {
                 const TierChoice choice = svc_.local_choice(settings_from(cfg_, acc_));
-                if (!choice.ok) { toast("Free local AI is not available on this computer: " + choice.reason); return ""; }
+                if (!choice.ok) { toast(text::fill(text::kNoLocalAi, {ui_i18n::say(text::reason_sentence(choice.reason))})); return ""; }
             }
             cfg_.ai_mode = arg;
             changed = true;
@@ -170,13 +170,13 @@ public:
             std::string key = arg;
             key.erase(std::remove_if(key.begin(), key.end(), [](unsigned char c) { return std::isspace(c) != 0; }), key.end());
             if (key.rfind("sk-ant-", 0) != 0 || key.size() < 20 || key.size() > 400) {
-                toast("That does not look like an Anthropic API key or OAuth token (both start with sk-ant-).");
+                toast(text::kNotAKey);
             } else if (secrets_.set("byok_key", key)) {
-                toast(is_oauth_token(key) ? "OAuth token saved." : "Key saved.");
+                toast(is_oauth_token(key) ? text::kOauthSaved : text::kKeySaved);
                 cfg_.ai_mode = "byok";
                 changed = true;
             } else {
-                toast("Could not save the key.");
+                toast(text::kKeyNotSaved);
             }
             passkeys::secure_wipe(key);
             svc_.invalidate_secrets(); // the status caches "has a key" for a while
@@ -184,15 +184,15 @@ public:
             secrets_.remove("byok_key");
             svc_.invalidate_secrets();
             if (cfg_.ai_mode == "byok") { cfg_.ai_mode = "off"; changed = true; }
-            toast("Key removed.");
+            toast(text::kKeyRemoved);
         } else if (cmd == "ai_open_ollama") {
             if (host_.open_tab) host_.open_tab("https://ollama.com/download");
         } else if ((cmd == "ai_link_sub" || cmd == "ai_open_checkout" || cmd == "ai_signout_sub") && !kSubscriptionAvailable) {
-            toast("The subscription is coming soon.");
+            toast(text::kSubSoon);
             return "";
         } else if (cmd == "ai_link_sub") {
             if (!acc_.is_signed_in()) {
-                toast("Sign in to your PEROW account first.");
+                toast(text::kSignInFirst);
                 if (host_.open_tab) host_.open_tab(acc_.api_origin + "/");
             } else {
                 svc_.link_subscription_async(acc_);
@@ -210,18 +210,18 @@ public:
             changed = true;
             refresh_debug_log(false);
         } else if (cmd == "ai_debug_send") {
-            if (!cfg_.debug_logs_enabled) { toast("Turn on debug logs first."); return ""; }
+            if (!cfg_.debug_logs_enabled) { toast(text::kDebugFirst); return ""; }
             upload_debug_log("manual", true, true);
         } else if (cmd == "ai_open_folder") {
             if (host_.open_folder) host_.open_folder(svc_.sandbox_path().string());
-            toast("AI folder: " + svc_.sandbox_path().string());
+            toast(text::fill(text::kAiFolder, {svc_.sandbox_path().string()}));
         } else if (cmd == "ai_export") {
             std::string err;
             const fs::path dest = platform::downloads_dir() /
                                   ("PEROW-AI-export-" + std::to_string(static_cast<long long>(std::time(nullptr))));
-            toast(svc_.export_sandbox(dest, err) ? "Exported to " + dest.string() : "Export failed: " + err);
+            toast(svc_.export_sandbox(dest, err) ? text::fill(text::kExported, {dest.string()}) : text::fill(text::kExportFailed, {ui_i18n::say(err)}));
         } else if (cmd == "ai_clear_sandbox") {
-            toast(svc_.clear_sandbox() ? "AI folder cleared." : "Wait for the AI to finish first.");
+            toast(svc_.clear_sandbox() ? text::kCleared : text::kWaitForAi);
         } else {
             return "";
         }
@@ -238,7 +238,7 @@ public:
         cfg_.debug_logs_enabled = on;
         if (host_.save_config) host_.save_config();
         refresh_debug_log(false);
-        if (host_.toast) host_.toast(std::string("DEBUG LOGS -> ") + (on ? "ON" : "OFF"));
+        if (host_.toast) host_.toast(on ? text::kDebugOn : text::kDebugOff);
     }
 
 private:
