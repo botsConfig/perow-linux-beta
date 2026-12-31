@@ -12,6 +12,7 @@
 #include "perow_mark_data.hpp"
 #include "page_art.hpp"
 #include "extensions_manager.hpp"
+#include "feeds_page.hpp"
 #include "kept_cookies.hpp"
 #include "navigation.hpp"
 #include "net_state.hpp"
@@ -341,6 +342,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
                                               const std::string& typed_text = "", const std::string& engine_name = "",
                                               const std::string& search_url = "", NetState net = NetState::Unknown) {
     if (is_pages_request(url)) return pages_html(cfg);  // perow://pages/ reaches this builder like any unknown page
+    if (feeds::is_request(url)) return feeds::page_html(cfg, url, cfg.data_root_dir());
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
     if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
     const auto pal = cfg.palette();

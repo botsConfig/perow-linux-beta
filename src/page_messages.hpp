@@ -82,6 +82,8 @@ inline const std::vector<Message>& all() {
         {"session-save:", kAll}, {"session-open:", kAll}, {"session-delete:", kAll},
         {"session-rename:", kLinux}, {"session-drop-tab:", kLinux},
         {"storage-delete:", kLinux},
+        {"feed-add:", kPending}, {"feed-remove:", kPending}, {"feed-read:", kPending}, {"feed-read-all:", kPending},
+        {"feeds-refresh:", kPending},
         {"tabs-select:", kLinux}, {"tabs-close:", kLinux}, {"tabs-bookmark:", kLinux},
         {"download-open:", kAll}, {"download-show:", kAll}, {"download-copy-link:", kAll},
         {"cookie-delete:", kAll},
