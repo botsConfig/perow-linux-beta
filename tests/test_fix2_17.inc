@@ -49,7 +49,7 @@ static int run_fix2_17_tests() {
         cfg.password_manager_enabled = true;
         // http shown while its https version loads: the loading address would pass, the shown one does not.
         CHECK(judged(cfg, "http://shop.example/login").empty(), "fix2_17: no offer for an http page while https loads");
-        CHECK(judged(cfg, "https://shop.example/login") == "https://shop.example/login",
+        CHECK(judged(cfg, "https://bank.example/login") == "https://bank.example/login",
               "fix2_17: the shown https page is the one judged, whatever loads meanwhile");
         CHECK(judged(cfg, nullptr).empty(), "fix2_17: no page shown, no offer");
 
@@ -66,12 +66,12 @@ static int run_fix2_17_tests() {
         const std::string chat = "goudp://chat.example", other = "goudp://other.example", web = "https://evil.example/";
         CHECK(!go_udp_hears("ready", web, chat, ""), "fix2_17: a website cannot start the helper while a chat loads");
         CHECK(!go_udp_hears("send eA==", web, chat, chat), "fix2_17: nor send while the chat is the address asked for");
-        CHECK(!go_udp_hears("save eA==", "", chat, chat), "fix2_17: no page shown, nothing is heard");
-        CHECK(!go_udp_hears("ready", other, chat, ""), "fix2_17: an older chat still shown starts no helper for the next one");
-        CHECK(!go_udp_hears("send eA==", other, other, chat), "fix2_17: a helper hears only the page it was started for");
-        CHECK(go_udp_hears("ready", chat, chat, ""), "fix2_17: the chat page that arrived starts its helper");
-        CHECK(go_udp_hears("send eA==", chat, web, chat), "fix2_17: and is still heard while another address loads");
-        CHECK(go_udp_hears("save eA==", chat, chat, chat), "fix2_17: and saves");
+        CHECK(go_udp_hears("ready", chat, chat, "") && !go_udp_hears("ready", other, chat, ""),
+              "fix2_17: the chat that arrived starts its helper, an older one still shown starts none for the next");
+        CHECK(go_udp_hears("save eA==", chat, chat, chat) && !go_udp_hears("save eA==", "", chat, chat),
+              "fix2_17: the started chat saves; with no page shown nothing is heard");
+        CHECK(go_udp_hears("send eA==", chat, web, chat) && !go_udp_hears("send eA==", other, chat, chat),
+              "fix2_17: a helper hears its own page while another address loads, and no other page");
 
         const std::string go = fix_01_source("go_native_linux.hpp"), browser = fix_01_source("browser_ui.cpp");
         const std::string media = part(go, "inline gboolean on_goudp_permission_request(", "// ==================== GOUDP HELPER");
