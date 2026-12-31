@@ -61,7 +61,7 @@ static int run_fix_12_tests() {
 
     // ---- the page ----
     const std::string local = "https://127.0.0.1:8765/ok.html";
-    for (const std::string url : {std::string("https://a.example/"), local}) {
+    for (const std::string& url : {std::string("https://a.example/"), local}) {
         const std::string page = hy::build_load_error_page_html(cfg, url, handshake);
         CHECK(has(page, "data-cause=\"handshake\">") && has(page, "<h1>The secure connection failed</h1>") &&
                   has(page, "<p>The site answered, but not over a secure connection.</p>") &&
