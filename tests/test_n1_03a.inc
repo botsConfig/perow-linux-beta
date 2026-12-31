@@ -50,6 +50,7 @@ static int run_n1_03a_tests() {
         CHECK(with.find("Tell websites not to sell or share my data") != std::string::npos, "n1-03a: the row title");
         c.gpc_enabled = false;
         CHECK(page().find("data-post=\"cfg_gpc\" checked") == std::string::npos, "n1-03a: the switch, off");
+        c.gpc_enabled = true;  // nothing changed, so no other card names the message
         horeyeus::g_gpc_available = false;
         const std::string without = page();
         horeyeus::g_gpc_available = true;
