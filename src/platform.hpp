@@ -60,9 +60,12 @@ inline bool ensure_private_dir(const std::filesystem::path& dir) {
 
 // Writes the bytes to `target` so that no other user can ever read them. Linux/macOS: a sibling temp file created
 // 0600 (never a looser mode, even briefly), written through the descriptor, then renamed over `target`; an old 0644
-// file is replaced by a 0600 one and a crash mid-write leaves the previous file whole. Windows: a plain write.
-inline bool write_private_file(const std::filesystem::path& target, const std::string& content) {
+// file is replaced by a 0600 one and a crash mid-write leaves the previous file whole. durable: the temp file is also
+// on the disk before the rename, so that a power cut cannot leave an empty file. It can take a while: for small settings
+// files that are not written while the user types. Windows: a plain write.
+inline bool write_private_file(const std::filesystem::path& target, const std::string& content, bool durable = false) {
 #if defined(_WIN32)
+    (void)durable;
     std::ofstream out(target, std::ios::binary | std::ios::trunc);
     if (!out) return false;
     out.write(content.data(), static_cast<std::streamsize>(content.size()));
@@ -83,6 +86,7 @@ inline bool write_private_file(const std::filesystem::path& target, const std::s
         p += n;
         left -= static_cast<size_t>(n);
     }
+    if (ok && durable && ::fsync(fd) != 0) ok = false;
     if (::close(fd) != 0) ok = false;
     if (ok) {
         atomic_replace_file(tmp, target, ec);
@@ -91,6 +95,40 @@ inline bool write_private_file(const std::filesystem::path& target, const std::s
     if (!ok) std::filesystem::remove(tmp, ec);
     return ok;
 #endif
+}
+
+// Says that a file is another one than before, without reading it. Settings files are written by renaming, so the file's
+// number changes with every write; the times cover a change in place. All zero: there is no file.
+struct FileStamp {
+    unsigned long long number = 0, size = 0;
+    long long modified = 0, changed = 0;
+    bool operator==(const FileStamp&) const = default;
+};
+inline FileStamp file_stamp(const std::filesystem::path& file) {
+    FileStamp s;
+#if defined(_WIN32)
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(file, ec);
+    if (ec) return s;
+    const auto written = std::filesystem::last_write_time(file, ec);
+    if (ec) return s;
+    s.number = 1;
+    s.size = size;
+    s.modified = static_cast<long long>(written.time_since_epoch().count());
+#else
+    struct stat st {};
+    if (::stat(file.c_str(), &st) != 0) return s;
+  #if defined(__APPLE__)
+    const struct timespec modified = st.st_mtimespec, changed = st.st_ctimespec;
+  #else
+    const struct timespec modified = st.st_mtim, changed = st.st_ctim;
+  #endif
+    s.number = static_cast<unsigned long long>(st.st_ino);
+    s.size = static_cast<unsigned long long>(st.st_size);
+    s.modified = static_cast<long long>(modified.tv_sec) * 1000000000 + modified.tv_nsec;
+    s.changed = static_cast<long long>(changed.tv_sec) * 1000000000 + changed.tv_nsec;
+#endif
+    return s;
 }
 
 // Every browser window is its own process. Hold this between reading a shared file and writing it again: a lock on the

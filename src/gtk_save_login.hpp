@@ -148,6 +148,7 @@ inline std::string store(Vault& vault, const save_login::Login& login) {
     std::string err;
     if (o.kind == save_login::Offer::Update) err = vault.update(o.entry_id, login.host, login.user, login.password);
     else if (o.kind == save_login::Offer::Save) err = vault.add(login.host, login.user, login.password);
+    else return "This password is already saved.";  // stored meanwhile: in the manager or another window
     if (!err.empty()) return err;
     return o.kind == save_login::Offer::Update ? "Password updated" : "Password saved";
 }

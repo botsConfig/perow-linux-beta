@@ -2,7 +2,9 @@
 #pragma once
 
 #include "permission_defaults.hpp"
+#include "platform.hpp"
 
+#include <fstream>
 #include <iterator>
 #include <sstream>
 #include <string>
@@ -32,6 +34,26 @@ inline bool notice_never_in(const std::string& config_text) {
     while (std::getline(in, line))
         if (line.rfind(key, 0) == 0 && permission_defaults::blocked(line.substr(key.size()), "notifications")) return true;
     return false;
+}
+
+// notice_never_in() of the settings file at `path`. A page may send many notifications, so the file is read again only
+// when it is another one. `read` says whether it was read now.
+inline bool notice_never_file(const std::string& path, bool* read = nullptr) {
+    static std::string last_path;
+    static platform::FileStamp seen;
+    static bool never = false;
+    const platform::FileStamp stamp = platform::file_stamp(path);  // before the read
+    const bool again = path != last_path || !(stamp == seen);
+    if (again) {
+        std::ifstream in(path);
+        std::ostringstream text;
+        text << in.rdbuf();
+        never = notice_never_in(text.str());
+        last_path = path;
+        seen = stamp;
+    }
+    if (read) *read = again;
+    return never;
 }
 
 }  // namespace horeyeus

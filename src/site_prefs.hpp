@@ -292,7 +292,10 @@ inline FileState read_state_file(const std::filesystem::path& file, std::string&
     out.clear();
     char buf[4096];
     while (in.read(buf, sizeof(buf)) || in.gcount() > 0) out.append(buf, static_cast<size_t>(in.gcount()));
-    return in.bad() ? FileState::Unreadable : FileState::Ok;
+    if (in.bad()) return FileState::Unreadable;
+    // Every settings file read here is written with at least one line, so 0 bytes never means "all removed": something
+    // else emptied it, and the copy in memory has to stay.
+    return out.empty() ? FileState::Missing : FileState::Ok;
 }
 
 }  // namespace site_prefs_detail
@@ -488,7 +491,9 @@ public:
     // Takes the file as it is. False, with nothing changed, when it is missing or unreadable.
     bool load_file(const std::filesystem::path& file) {
         Entries disk;
+        const auto stamp = platform::file_stamp(file);
         if (read_entries(file, disk) != site_prefs_detail::FileState::Ok) return false;
+        seen_ = stamp;
         data_ = disk;
         base_ = std::move(disk);
         cleared_.clear();
@@ -507,10 +512,11 @@ public:
         if (state == site_prefs_detail::FileState::Unreadable) return false;
         SitePrefs merged;
         merged.data_ = state == site_prefs_detail::FileState::Missing ? data_ : combined(std::move(disk));
-        if (!platform::write_private_file(file, merged.serialize())) return false;
+        if (!platform::write_private_file(file, merged.serialize(), true)) return false;
         data_ = merged.data_;
         base_ = std::move(merged.data_);
         cleared_.clear();
+        seen_ = {};
         return true;
     }
 
@@ -518,10 +524,22 @@ public:
     void refresh(const std::filesystem::path& file) {
         const platform::FolderLock lock(folder_of(file));
         Entries disk;
+        const auto stamp = platform::file_stamp(file);
         const auto state = read_entries(file, disk);
         if (state == site_prefs_detail::FileState::Unreadable) return;
-        if (state == site_prefs_detail::FileState::Ok) data_ = combined(disk);
+        seen_ = stamp;
+        // No file: what was last read stays the base, so that a removal made elsewhere later still counts.
+        if (state == site_prefs_detail::FileState::Missing) return;
+        data_ = combined(disk);
         base_ = std::move(disk);
+    }
+
+    // refresh() for places that ask very often: while the file is the one read last, it is only looked at, not locked or
+    // read. True when it was read.
+    bool refresh_if_changed(const std::filesystem::path& file) {
+        if (platform::file_stamp(file) == seen_) return false;
+        refresh(file);
+        return true;
     }
 
     bool operator==(const SitePrefs& o) const { return data_ == o.data_; }
@@ -530,7 +548,8 @@ public:
     // INI-like text: "[host]" sections with zoom=, <kind>= (allow|block) and user_agent= lines.
     std::string serialize() const {
         using namespace site_prefs_detail;
-        std::string out;
+        // The first line is always there: a file with only this line has no site settings.
+        std::string out = "# PEROW site settings (by roman a. s. arco)\n";
         for (const auto& kv : data_) {
             out += '[' + kv.first + "]\n";
             if (kv.second.zoom) out += "zoom=" + num_to_string(*kv.second.zoom) + "\n";
@@ -714,6 +733,7 @@ private:
     Entries data_;
     Entries base_;                   // the state last read from or written to the file
     std::set<std::string> cleared_;  // hosts passed to clear() since then
+    platform::FileStamp seen_;       // of the file as last read; none after a write, so that the next look reads it
 };
 
 // ---------------------------------------------------------------------------------------------------------------

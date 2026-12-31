@@ -171,7 +171,7 @@ public:
             }
             if (ask != base_ask_) merged.ask = ask;
         }
-        if (!platform::write_private_file(path(data_root), merged.serialize())) return false;
+        if (!platform::write_private_file(path(data_root), merged.serialize(), true)) return false;
         sites = merged.sites;
         ask = merged.ask;
         base_sites_ = sites;

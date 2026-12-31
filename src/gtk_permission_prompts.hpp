@@ -10,10 +10,8 @@
 
 #include <algorithm>
 #include <deque>
-#include <fstream>
 #include <iterator>
 #include <set>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -49,20 +47,16 @@ inline void perm_end_once(const std::string& host, bool with_subdomains = false)
     });
 }
 
-// True when the page of this view may still show a notification. Read at the time of the message, so that a choice made
-// since the question (here or in another window) counts.
+// True when the page of this view may still show a notification. Looked up at the time of the message, so that a choice
+// made since the question (here or in another window) counts. A file is read only when it changed.
 inline bool perm_notice_allowed(WebKitWebView* view, const std::string& host, const std::string& own_defaults,
                                 const std::string& config_path) {
-    if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // choices made in other windows
+    if (!g_site_prefs_path.empty()) g_site_prefs.refresh_if_changed(g_site_prefs_path);  // choices made in other windows
     const Perm stored = g_site_prefs.permission(host, "notifications");
     const bool once = g_notif_session_allow.count({view, host}) != 0;
     bool never = permission_defaults::blocked(own_defaults, "notifications");
-    if (!never && once && stored == Perm::Ask) {  // only then does it matter what another window saved
-        std::ifstream in(config_path);
-        std::ostringstream text;
-        text << in.rdbuf();
-        never = notice_never_in(text.str());
-    }
+    if (!never && once && stored == Perm::Ask)  // only then does it matter what another window saved
+        never = notice_never_file(config_path);
     return notice_allowed(stored, once, never);
 }
 
