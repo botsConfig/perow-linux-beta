@@ -63,7 +63,7 @@ inline const std::vector<Message>& all() {
         {"driftline_local_start", kAll}, {"driftline_local_stop", kAll},
         // Passkeys (no store on Windows yet) and the password vault (all ports)
         {"passkey_delete:", kLinux | kMac}, {"pwm_toggle", kAll},
-        {"app-create:", kPending}, {"app-open:", kPending}, {"app-remove:", kPending},  // perow://apps/
+        {"app-create:", kLinux}, {"app-open:", kLinux}, {"app-remove:", kLinux},  // perow://apps/
         {"vault_create:", kAll}, {"vault_unlock:", kAll}, {"vault_lock:", kAll},
         {"vault_add:", kAll}, {"vault_update:", kAll}, {"vault_delete:", kAll},
         {"password-ask-again:", kLinux},  // passwords page
@@ -83,11 +83,11 @@ inline const std::vector<Message>& all() {
         {"session-save:", kAll}, {"session-open:", kAll}, {"session-delete:", kAll},
         {"session-rename:", kLinux}, {"session-drop-tab:", kLinux},
         {"storage-delete:", kLinux},
-        {"feed-add:", kPending}, {"feed-remove:", kPending}, {"feed-read:", kPending}, {"feed-read-all:", kPending},
-        {"feeds-refresh:", kPending},
+        {"feed-add:", kLinux}, {"feed-remove:", kLinux}, {"feed-read:", kLinux}, {"feed-read-all:", kLinux},
+        {"feeds-refresh:", kLinux},
         {"tabs-select:", kLinux}, {"tabs-close:", kLinux}, {"tabs-bookmark:", kLinux},
         {"download-open:", kAll}, {"download-show:", kAll}, {"download-copy-link:", kAll},
-        {"download-pause:", kPending}, {"download-resume:", kPending},
+        {"download-pause:", kLinux}, {"download-resume:", kLinux},
         {"cookie-delete:", kAll},
         {"password-generate:", kAll},
         {"history-remove:", kAll},
