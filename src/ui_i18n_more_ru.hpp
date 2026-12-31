@@ -1362,7 +1362,7 @@ R"HXI18N(
 "Tab":"Tab",
 "Add branch":"Добавить ветвь",
 "Tidy branches":"Выровнять ветви",
-"Lock":"Закрепить на месте",
+"Lock":"Заблокировать",
 "Bring to front":"На передний план",
 "Label":"Подпись",
 "For example: source, supports, next":"Например: источник, подтверждает, далее",
