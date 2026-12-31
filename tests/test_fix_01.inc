@@ -144,7 +144,7 @@ static int run_fix_01_tests() {
 
     // ---- the three pages that are loaded from a string ----
     const std::string browser = fix_01_source("browser_ui.cpp"), https = fix_01_source("gtk_https_only.hpp");
-    UserConfig de, en;
+    horeyeus::UserConfig de, en;
     de.ui_language = "de";
     const std::string error = horeyeus::build_load_error_page_html(en, "https://a.example/?lang=fr", "not found");
     const std::string fallback = horeyeus::build_http_fallback_page_html(en, "https://a.example/", "http://a.example/");
@@ -172,7 +172,7 @@ static int run_fix_01_tests() {
 
     // ---- the line under "Make websites dark" ----
 #if defined(__linux__)
-    UserConfig cfg;
+    horeyeus::UserConfig cfg;
     cfg.aid_contrast = true;
     horeyeus::ExtensionsManager exts;
     const std::string settings = horeyeus::build_settings_page_html(cfg, exts, "browsing", nullptr, horeyeus::AccountSession(), true);
