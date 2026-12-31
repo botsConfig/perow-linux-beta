@@ -63,6 +63,7 @@
 #include "cookie_banners.hpp"
 #include "favicon_cache.hpp"
 #include "favicon_fetch.hpp"
+#include "feed_fetch.hpp"
 #include "port_common.hpp"
 #include "reader_look.hpp"
 #include "external_links.hpp"
@@ -2359,6 +2360,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     cat("Library");
     add(menu_entry("Bookmarks", key("bookmarks_page"), "bookmark"), false, [this]() { open_tab("perow://bookmarks/", true); });
     add(menu_entry("Reading list", key("reading_list"), "book-open"), false, [this]() { open_reading_list(); });
+    add(menu_entry("Feeds", "", "file-text"), false, [this]() { open_tab("perow://feeds/", true); });
     add(menu_entry("History", key("history"), "clock"), false, [this]() { open_history_page(); });
     add(menu_entry("Downloads", key("downloads"), "download"), false, [this]() { open_downloads_page(); });
     add(menu_entry("Notes", key("notes"), "file-text"), false, [this]() { open_tab("perow://notes/", true); });
@@ -9674,6 +9676,18 @@ void BrowserApp::palette_refill() {
         for (const char* id : kFirst) bound(id);
         extra("Extensions", "layout-grid", [this]() { open_tab("perow://extensions/", true); });
         if (config_.password_manager_enabled) extra("Passwords", "lock", [this]() { open_tab("perow://passwords/", true); });
+        if (current_tab_ && current_tab_->web_view && !current_tab_->udp && !current_tab_->isolated && !current_tab_->tor_enabled &&
+            !config_.tor_whole_browser && is_web_uri(current_tab_->uri))
+            extra("Add this page's feed", "plus", [this]() {
+                if (!current_tab_ || !current_tab_->web_view) return;
+                const std::string page = current_tab_->uri;
+                eval_js_text(current_tab_->web_view, horeyeus::feeds::fetch::page_feed_script(), [this, page](WebKitWebView*, bool, std::string found) {
+                    namespace ff = horeyeus::feeds::fetch;
+                    const std::string link = ff::clean_address(found);  // from the page: a public page may not name a local address
+                    if (link.empty() || !ff::redirect_allowed(page, link, false)) { show_status_toast(ff::kNoFeed, 5000); return; }
+                    open_tab("perow://feeds/?add=" + url_encode(link), true);
+                });
+            });
         extra("Import data", "download", [this]() { open_tab("perow://import/", true); });
         extra("Set up PEROW", "sliders", [this]() { open_tab("perow://onboarding/", true); });
         extra("Clear browsing data", "trash", [this]() { open_settings("privacy"); });
@@ -11009,6 +11023,97 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::string js = "window.__pwGenerated&&window.__pwGenerated(" + content_scripts_detail::js_literal(pw) + ")";
         webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         std::fill(pw.begin(), pw.end(), '\0');
+    } else if (trusted && (msg.rfind("feed-", 0) == 0 || msg.rfind("feeds-", 0) == 0) && source_uri.rfind("perow://feeds", 0) == 0) {
+        // perow://feeds (feed_fetch.hpp): feeds are loaded on a worker thread; afterwards every open feeds page is loaded again.
+        namespace fd = horeyeus::feeds;
+        const std::string root = UserConfig::data_root_dir();
+        const size_t colon = msg.find(':');
+        const std::string what = msg.substr(0, colon), value = colon == std::string::npos ? std::string() : msg.substr(colon + 1);
+        // While something is being typed into the address field, the reload waits until the field loses the focus.
+        static const auto reload = [](BrowserApp* a) {
+            for (const auto& t : a->tabs_)
+                if (t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
+                    webkit_web_view_evaluate_javascript(t->web_view,
+                        "(function(){var go=function(){location.reload()},a=document.activeElement;"
+                        "if(a&&a.tagName==='INPUT'&&a.getAttribute('inputmode')==='url'&&a.value)"
+                        "a.addEventListener('blur',function(){setTimeout(go,300)},{once:true});else go();})()",
+                        -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        };
+        // An answer goes to the asking tab only while it still shows the feeds page.
+        static const auto tell = [](BrowserApp* a, BrowserTab* t, const std::string& js) {
+            if (a->tab_alive(t) && t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
+                webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        };
+        if (what == "feed-remove") {
+            const std::string error = fd::remove(root, value);
+            if (!error.empty()) app->show_status_toast(error, 5000);
+            reload(app);
+            return;
+        }
+        if (what == "feed-read" || what == "feed-read-all") {  // {"url":..,"id":..}; for "all" the address or nothing
+            std::string url = value, id;
+            std::map<std::string, std::string> f;
+            if (!value.empty() && value.front() == '{') {
+                if (!json_string_members(value, f)) return;
+                url = f["url"];
+                id = f["id"];
+            }
+            if (what == "feed-read" && (url.empty() || id.empty())) return;
+            fd::mark_read(root, url, what == "feed-read" ? id : std::string());
+            if (what == "feed-read-all") reload(app);
+            return;
+        }
+        if (what != "feed-add" && !(what == "feeds-refresh" && (value == "auto" || value == "now"))) return;
+        fd::fetch::Policy policy;
+        policy.user_agent = app->build_user_agent();
+        policy.tor = app->config_.tor_whole_browser || sender->tor_enabled;
+        policy.tor_proxy = app->active_tor_proxy_uri_;
+        policy.private_tab = policy.tor || sender->isolated;
+        policy.rules = app->config_;
+        policy.allowed = gtk_https_only::allowed_hosts(sender->web_view, policy.private_tab);
+        const int64_t now = static_cast<int64_t>(std::time(nullptr));
+        auto alive = app_alive_flag();
+        if (what == "feed-add") {
+            std::thread([app, sender, alive, root, value, policy, now]() {
+                fd::fetch::Added res;
+                if (!fd::fetch::tor_ready(policy)) res.error = fd::fetch::kTorNotReady;
+                else res = fd::fetch::add_address(root, value, policy, now);
+                struct Done { BrowserApp* app; BrowserTab* tab; std::shared_ptr<std::atomic<bool>> alive; fd::fetch::Added res; };
+                g_idle_add(+[](gpointer d) -> gboolean {
+                    std::unique_ptr<Done> m(static_cast<Done*>(d));
+                    if (!m->alive || !m->alive->load()) return 0;
+                    std::string js = "window.__feedAdd&&window.__feedAdd({error:" + content_scripts_detail::js_literal(m->res.error) + ",choices:[";
+                    for (const auto& c : m->res.choices)
+                        js += "{url:" + content_scripts_detail::js_literal(c.url) + ",title:" + content_scripts_detail::js_literal(c.title) + "},";
+                    tell(m->app, m->tab, js + "]})");
+                    if (m->res.error.empty() && m->res.choices.empty()) reload(m->app);
+                    return 0;
+                }, new Done{app, sender, alive, std::move(res)});
+            }).detach();
+            return;
+        }
+        static std::map<std::string, int64_t> tried_here;  // both used on the UI thread only
+        static bool loading = false;
+        const std::vector<std::string> urls = fd::fetch::wanted(fd::feeds(root), tried_here, value == "auto", now);
+        if (urls.empty()) return;
+        if (!fd::fetch::tor_ready(policy)) {  // nothing is loaded and no reload, so the page does not ask again by itself
+            tell(app, sender, "window.__feedsTor&&window.__feedsTor(" + content_scripts_detail::js_literal(fd::fetch::kTorNotReady) + ")");
+            return;
+        }
+        tell(app, sender, "window.__feedsLoading&&window.__feedsLoading(" + std::to_string(urls.size()) + ")");
+        if (loading) return;  // the running load reloads every feeds page when it is done
+        loading = true;
+        for (const std::string& u : urls) tried_here[u] = now;
+        std::thread([app, alive, root, urls, policy, now]() {
+            fd::fetch::refresh(root, urls, policy, now);
+            struct Done { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; };
+            g_idle_add(+[](gpointer d) -> gboolean {
+                std::unique_ptr<Done> m(static_cast<Done*>(d));
+                loading = false;
+                if (m->alive && m->alive->load()) reload(m->app);
+                return 0;
+            }, new Done{app, alive});
+        }).detach();
     } else if (trusted && msg.rfind("history-export:", 0) == 0 && source_uri.rfind("perow://history", 0) == 0) {
         const std::string kind = msg.substr(15);
         if (kind != "csv" && kind != "html") return;
