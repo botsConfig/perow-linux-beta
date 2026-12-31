@@ -9,6 +9,7 @@ files =
     , ("src/gtk_hidden_jobs.hpp", "Invisible WebKit page load for the AI companion: job list, start and finish.")
     , ("src/gtk_system_helpers.hpp", "Linux process and file helpers: new window, xdg-open, file dialog, run a program, offline copy removal.")
     , ("src/menu_helpers.hpp", "Packs and unpacks the fields of a three-dots menu row.")
+    , ("src/gtk_palette_icons.hpp", "Linux site icons, bookmark labels and the icons and addresses of palette rows.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
