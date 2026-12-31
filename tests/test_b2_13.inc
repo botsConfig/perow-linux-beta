@@ -21,7 +21,7 @@ static int run_b2_13_tests() {
     const std::vector<horeyeus::PageBookmark> saved = {
         {"https://wiki.example/?q=%s", "Wiki", "2026-12-20 10:00", "Work", "wiki", ""},
         {"https://example.org/", "Example", "2026-12-21 10:00", "", "", ""},
-        {"ftp://old.example/file", "", "2026-12-22 10:00", "", "old"}};
+        {"ftp://old.example/file", "", "2026-12-22 10:00", "", "old", ""}};
     const std::string wiki = saved[0].url, ftp = saved[2].url;
 
     // ---- the address ----
