@@ -103,7 +103,7 @@ inline std::string row_html(const HoreyeusExtension& ext) {
     if (ext.description.find_first_not_of(" \t\r\n") == std::string::npos) o << "<p class=\"muted\">The author did not say what it does.</p>";
     else o << "<p translate=\"no\">" << extra_html_escape(ext.description) << "</p>";
     o << "<p class=\"muted\">" << extra_html_escape(runs_on_text(ext)) << (excluded.empty() ? std::string() : ". " + excluded) << "</p></div>"
-      << "<div class=\"ext-ctl\">" << switch_html("toggle", ext.enabled, name)
+      << "<div class=\"ext-ctl\">" << switch_html("toggle", ext.enabled, "<span translate=\"no\">" + name + "</span>")
       << "<button type=\"button\" class=\"btn btn-sm\" data-exs=\"more\" aria-expanded=\"false\" aria-label=\"More for " << name << "\">More</button></div></div>";
 
     // ---- What "More" opens: where it runs ----

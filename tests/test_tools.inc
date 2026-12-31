@@ -99,7 +99,7 @@ static int tools_test_site_settings() {
     CHECK(html.find("<option value=\"150\" selected>150%</option>") != std::string::npos, "site settings: factor 1.5 read as 150%");
     CHECK(html.find("data-kind=\"camera\"") != std::string::npos && html.find("<option value=\"block\" selected>Block</option>") != std::string::npos, "site settings: camera blocked shown");
     CHECK(html.find("<option value=\"allow\" selected>Allow</option>") != std::string::npos, "site settings: location allowed shown");
-    CHECK(html.find("data-kind=\"user_agent\"") == std::string::npos && html.find("<span class=\"muted\" style=\"word-break:break-all\">mobile</span>") != std::string::npos, "site settings: without presets the user agent is read-only text");
+    CHECK(html.find("data-kind=\"user_agent\"") == std::string::npos && html.find("<span class=\"muted\" style=\"word-break:break-all\" translate=\"no\">mobile</span>") != std::string::npos, "site settings: without presets the user agent is read-only text");
     CHECK(html.find("data-kind=\"microphone\"") != std::string::npos && html.find("data-kind=\"notifications\"") != std::string::npos &&
           html.find("data-kind=\"popups\"") != std::string::npos && html.find("data-kind=\"autoplay\"") != std::string::npos, "site settings: all kinds present");
     CHECK(html.find("post('site-pref-set:'+JSON.stringify({host:s.dataset.host,kind:s.dataset.kind,value:s.value}))") != std::string::npos, "site settings: posts site-pref-set");
@@ -553,7 +553,7 @@ static int tools_test_privacy_report() {
     const std::string html = privacy_report_html(json);
     CHECK(html.find("Nothing has been blocked") == std::string::npos, "privacy report: no empty state with data");
     CHECK(html.find(">42</strong>") != std::string::npos, "privacy report: blocked total");
-    CHECK(html.find("<tr><td style=\"word-break:break-all\">track.example</td><td>30</td></tr>") != std::string::npos, "privacy report: top domain row");
+    CHECK(html.find("<tr><td translate=\"no\" style=\"word-break:break-all\">track.example</td><td>30</td></tr>") != std::string::npos, "privacy report: top domain row");
     CHECK(html.find("<b>ads.example") == std::string::npos && html.find("&lt;b&gt;ads.example</td><td>12</td>") != std::string::npos, "privacy report: domain escaped");
     CHECK(html.find("obj.example</td><td>2</td>") != std::string::npos, "privacy report: object entries accepted");
     CHECK(tools_count(html, "<tr><td") == 3, "privacy report: invalid entries skipped");

@@ -77,7 +77,7 @@ static int run_b3_10_tests() {
     {
         const auto head = [&](std::vector<tp::TabRow> rows) { return ts::group_head_html(ts::group(rows).front()); };
         const std::string all = head({row(1, "https://example.org/"), row(2, "https://docs.example.org/")});
-        CHECK(has(all, "<h3>example.org</h3><span class=\"muted\">2 tabs</span>") && has(all, "aria-label=\"Select all tabs of example.org\"") &&
+        CHECK(has(all, "<h3 translate=\"no\">example.org</h3><span class=\"muted\">2 tabs</span>") && has(all, "aria-label=\"Select all tabs of example.org\"") &&
                   has(all, "aria-label=\"Close all tabs of example.org\">Close all</button>") && !has(all, "hidden") && has(all, "data-web=\"1\""),
               "b3 10: the head of a site");
         const std::string some = head({row(1, "https://example.org/", tp::Kind::Web, true), row(2, "https://example.org/2"), row(3, "https://example.org/3")});

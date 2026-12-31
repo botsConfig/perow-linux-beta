@@ -152,7 +152,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& http_url)
         "</style></head><body><main class=\"wrap\" data-cause=\"https-only\">" +
         art::img("error/certificate", pal.is_light, 280, 168) +
         "<h1>This site has no secure version</h1>"
-        "<p class=\"muted\">" + escape_html(detail::shown_address(http_url)) + "</p>"
+        "<p class=\"muted\" translate=\"no\">" + escape_html(detail::shown_address(http_url)) + "</p>"
         "<p>Anyone on the same network can read and change what you see and type there.</p>"
         "<div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" id=\"https-only-back\" autofocus "
         "onclick=\"if(history.length>1)history.back();else location.href='perow://home/'\">Go back</button>";
@@ -195,7 +195,7 @@ inline std::string sites_html(const UserConfig& cfg) {
                       (hosts.empty() ? "<span class=\"row-desc\">None yet.</span>" : "") + "</div></div>";
     for (const std::string& host : hosts) {
         const std::string h = escape_html(host);  // stored hosts hold letters, digits, dots, dashes and underscores only
-        out += row + "<span class=\"row-desc\">" + h + "</span></div><div class=\"row-ctl\">"
+        out += row + "<span class=\"row-desc\" translate=\"no\">" + h + "</span></div><div class=\"row-ctl\">"
                "<button type=\"button\" class=\"btn btn-sm\" aria-label=\"Remove " + h +
                "\" onclick=\"post('cfg_https_only_remove:" + h + "');setTimeout(()=>location.reload(),150)\">Remove</button></div></div>";
     }

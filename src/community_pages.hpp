@@ -51,6 +51,9 @@ inline std::string community_api_js(const UserConfig& cfg) {
            "function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}"
            "function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e;}"
            "function when(s){if(!s)return '';const d=new Date(s);return isNaN(d)?'':d.toLocaleDateString();}"
+           // Text from the server is never translated by the page translation.
+           "function own(e){e.setAttribute('translate','no');return e;}"
+           "function by(name){const s=el('span',null,'by ');s.appendChild(own(el('span',null,name)));return s;}"
            "</script>";
 }
 
@@ -88,14 +91,14 @@ function load(){
 }
 function card(x){
   const c=el('article','card');
-  c.appendChild(el('h2',null,x.name+'  v'+(x.version||'1.0.0')));
+  c.appendChild(own(el('h2',null,x.name+'  v'+(x.version||'1.0.0'))));
   const m=el('div','meta');
-  m.appendChild(el('span',null,'by '+(x.author||'anonymous')));
+  m.appendChild(by(x.author||'anonymous'));
   m.appendChild(el('span',null,'★ '+(Number(x.ratingAvg)||0).toFixed(1)+' ('+(x.ratingCount||0)+')'));
   m.appendChild(el('span',null,'↓ '+(x.downloads||0)));
   if(x.category!=='theme')m.appendChild(el('span',null,'Runs on: '+(x.site_pattern||'*')));
   c.appendChild(m);
-  c.appendChild(el('div','desc',x.description||''));
+  c.appendChild(own(el('div','desc',x.description||'')));
   const code=el('pre');code.hidden=true;
   code.textContent=x.category==='theme'?(x.theme_code||''):('// JavaScript\n'+(x.js_code||'')+'\n\n/* CSS */\n'+(x.css_code||''));
   const a=el('div','acts');
@@ -130,7 +133,7 @@ inline std::string build_forum_page_html(const UserConfig& cfg, const AccountSes
       << "<div><div class=\"eyebrow\">PEROW // by roman a. s. arco</div><h1>Forum</h1>"
       << "<div class=\"muted\">Built into the browser. Replies from members with more karma are shown higher.</div></div></div>"
       << "<div class=\"acts\"><a class=\"btn\" href=\"perow://market/\">Extensions &amp; Themes</a>"
-      << "<a class=\"btn\" href=\"perow://settings/?tab=account\">" << (acc.is_signed_in() ? ("@" + community_escape(acc.username)) : std::string("Sign in")) << "</a></div></header>";
+      << "<a class=\"btn\" href=\"perow://settings/?tab=account\">" << (acc.is_signed_in() ? ("<span translate=\"no\">@" + community_escape(acc.username) + "</span>") : std::string("Sign in")) << "</a></div></header>";
     if (!acc.is_signed_in()) {
         o << "<div class=\"empty\">" << art::img("empty/messages", light, 220, 132)
           << "<p class=\"empty-title\">Sign in to join the forum</p>"
@@ -139,11 +142,11 @@ inline std::string build_forum_page_html(const UserConfig& cfg, const AccountSes
         return o.str();
     }
     o << "<section id=\"listview\"><div class=\"bar\"><select id=\"cat\"><option value=\"all\">All categories</option>"
-      << "<option>General</option><option>Extensions</option><option>Themes</option><option>Help</option><option>Ideas</option><option>Bugs</option></select>"
+      << "<option value=\"General\">General</option><option value=\"Extensions\">Extensions</option><option value=\"Themes\">Themes</option><option value=\"Help\">Help</option><option value=\"Ideas\">Ideas</option><option value=\"Bugs\">Bugs</option></select>"
       << "<input id=\"q\" type=\"search\" placeholder=\"Search threads\" style=\"flex:1;min-width:200px\">"
       << "<button class=\"btn pri\" id=\"newbtn\">New thread</button></div>"
       << "<form id=\"newform\" class=\"card\" hidden><h3>New thread</h3><input id=\"nt-title\" maxlength=\"140\" placeholder=\"Title (3-140 characters)\">"
-      << "<select id=\"nt-cat\"><option>General</option><option>Extensions</option><option>Themes</option><option>Help</option><option>Ideas</option><option>Bugs</option></select>"
+      << "<select id=\"nt-cat\"><option value=\"General\">General</option><option value=\"Extensions\">Extensions</option><option value=\"Themes\">Themes</option><option value=\"Help\">Help</option><option value=\"Ideas\">Ideas</option><option value=\"Bugs\">Bugs</option></select>"
       << "<textarea id=\"nt-body\" maxlength=\"8000\" placeholder=\"What's on your mind? (5-8000 characters)\"></textarea>"
       << "<div class=\"acts\"><button class=\"btn pri\" type=\"submit\">Post</button><button class=\"btn\" type=\"button\" id=\"nt-cancel\">Cancel</button></div></form>"
       << "<div id=\"status\" class=\"msg\">Loading&hellip;</div>"
@@ -165,9 +168,9 @@ function loadList(){
     status('');
     data.threads.forEach(t=>{
       const c=el('article','card');c.style.marginBottom='10px';c.style.cursor='pointer';
-      c.appendChild(el('h3',null,t.title));
+      c.appendChild(own(el('h3',null,t.title)));
       const m=el('div','meta');
-      m.appendChild(el('span',null,t.category||'General'));m.appendChild(el('span',null,'by '+(t.author||'?')));
+      m.appendChild(el('span',null,t.category||'General'));m.appendChild(by(t.author||'?'));
       m.appendChild(el('span',null,when(t.createdAt)));
       m.appendChild(el('span',null,'▲ '+(t.upvotes!=null?t.upvotes:(t.karma||0))));
       m.appendChild(el('span',null,(t.replyCount!=null?t.replyCount:0)+' replies'));
@@ -185,9 +188,9 @@ function openThread(id){
     if(code!==200||!data.thread){box.appendChild(el('div','msg err',data.error||'Could not load this thread.'));return;}
     const t=data.thread;
     const c=el('article','card');
-    c.appendChild(el('h2',null,t.title));
-    const m=el('div','meta');m.appendChild(el('span',null,(t.category||'General')+' · by '+(t.author||'?')+' · '+when(t.createdAt)));c.appendChild(m);
-    const b=el('div','desc',t.body);b.style.whiteSpace='pre-wrap';c.appendChild(b);
+    c.appendChild(own(el('h2',null,t.title)));
+    const m=el('div','meta'),who=el('span',null,(t.category||'General')+' · by ');who.appendChild(own(el('span',null,t.author||'?')));who.append(' · '+when(t.createdAt));m.appendChild(who);c.appendChild(m);
+    const b=own(el('div','desc',t.body));b.style.whiteSpace='pre-wrap';c.appendChild(b);
     const up=el('button','btn','▲ Upvote ('+(t.upvotes!=null?t.upvotes:(t.karma||0))+')');
     up.onclick=()=>api('forum',null,{action:'karma',threadId:t.id}).then(()=>openThread(t.id));
     c.appendChild(up);box.appendChild(c);
@@ -195,8 +198,8 @@ function openThread(id){
     box.appendChild(el('h3',null,reps.length+' replies'));
     reps.forEach((r,i)=>{
       const d=el('div','reply'+(i===0?' top':''));
-      d.appendChild(el('div','muted',(r.author||'?')+' · '+when(r.createdAt)+' · ▲ '+(r.upvotes!=null?r.upvotes:(r.karma||0))));
-      const rb=el('div',null,r.body);rb.style.whiteSpace='pre-wrap';d.appendChild(rb);
+      d.appendChild(own(el('div','muted',(r.author||'?')+' · '+when(r.createdAt)+' · ▲ '+(r.upvotes!=null?r.upvotes:(r.karma||0)))));
+      const rb=own(el('div',null,r.body));rb.style.whiteSpace='pre-wrap';d.appendChild(rb);
       const ru=el('button','btn','▲');ru.style.marginTop='4px';
       ru.onclick=()=>api('forum',null,{action:'karma',threadId:t.id,replyId:r.id}).then(()=>openThread(t.id));
       d.appendChild(ru);box.appendChild(d);

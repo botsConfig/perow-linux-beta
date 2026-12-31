@@ -262,7 +262,9 @@ R"HXI18N(
         if (t !== null) apply(t);
       });
       if (node.nodeType === 9 || node === doc.documentElement) {
-        var title = lookup(d, esc(norm(doc.title)));
+        // A title that names an address or a site says translate="no" and stays as it is.
+        var head = doc.getElementsByTagName ? doc.getElementsByTagName("title")[0] : null;
+        var title = head && optedOut(head) ? null : lookup(d, esc(norm(doc.title)));
         if (title !== null) doc.title = unesc(title);
       }
     } catch (_) {}

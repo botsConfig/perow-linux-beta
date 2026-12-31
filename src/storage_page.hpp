@@ -480,7 +480,8 @@ inline std::string delete_question(const std::string& id, std::uint64_t files) {
 inline std::string row_html(const Kind& k, const Amount& a) {
     std::ostringstream out;
     const std::string button = k.button, title = k.title;
-    out << "<div class=\"row\" data-kind=\"" << k.id << "\"><div><span class=\"row-title\">" << title << " <span class=\"muted st-n\">"
+    // The name in its own element: name and amount are two texts, each translated by itself.
+    out << "<div class=\"row\" data-kind=\"" << k.id << "\"><div><span class=\"row-title\"><span>" << title << "</span> <span class=\"muted st-n\">"
         << amount_text(k, a) << "</span></span><span class=\"row-desc\">" << k.text << "</span></div>";
     if (button == "Delete") {
         if (a.files > 0) {

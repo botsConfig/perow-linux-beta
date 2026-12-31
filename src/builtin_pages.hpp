@@ -961,7 +961,7 @@ function draw(list,still){
  rows.forEach((e,i)=>{
   const li=document.createElement('li');li.className='hy-sg';if(still)li.style.animation='none';li.id='q-sugg-'+i;li.setAttribute('role','option');li.setAttribute('aria-selected','false');
   const ic=document.createElementNS('http://www.w3.org/2000/svg','svg');ic.setAttribute('class','hy-sg-i');ic.setAttribute('viewBox','0 0 24 24');ic.setAttribute('aria-hidden','true');ic.innerHTML=ICON[e.t];
-  const tx=document.createElement('span');tx.className='hy-sg-t';tx.textContent=shown(e);
+  const tx=document.createElement('span');tx.className='hy-sg-t';tx.setAttribute('translate','no');tx.textContent=shown(e);  // the user's and the web's words
   const kd=document.createElement('span');kd.className='hy-sg-k';kd.textContent=LABEL[e.t];
   li.append(ic,tx,kd);
   li.addEventListener('mousedown',ev=>{ev.preventDefault();choose(i);});
@@ -1202,11 +1202,11 @@ inline std::string home_extensions_card_html(const std::vector<HoreyeusExtension
             if (ExtensionsManager::printable_ascii_or_utf8(e.description, 100000).size() > sub.size()) sub += "...";
         }
         const std::string name = html_escape(e.name.empty() ? e.id : e.name), id = html_escape(e.id);
-        o << "<div class=\"row\"><div><span class=\"row-title\">" << name << "</span><span class=\"row-desc\">" << html_escape(sub)
+        o << "<div class=\"row\"><div><span class=\"row-title\" translate=\"no\">" << name << "</span><span class=\"row-desc\" translate=\"no\">" << html_escape(sub)
           << "</span></div><div class=\"row-ctl\">";
         for (const auto& [aid, label] : e.dock_actions) {
             o << "<button type=\"button\" class=\"btn btn-sm\" data-ext-action=\"" << html_escape(aid) << "\" data-ext-id=\"" << id << "\""
-              << (e.enabled ? "" : " disabled") << ">" << html_escape(label) << "</button>";
+              << (e.enabled ? "" : " disabled") << " translate=\"no\">" << html_escape(label) << "</button>";
         }
         o << "<label class=\"switch\"><span class=\"sr-only\">Enable " << name << "</span><input type=\"checkbox\" role=\"switch\" data-ext-toggle data-ext-id=\"" << id
           << "\"" << (e.enabled ? " checked" : "") << "><span class=\"track\"></span></label></div></div>";
@@ -1379,7 +1379,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
         << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://history/">)HOME" << page_icon("clock") << "History"
         << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://downloads/">)HOME" << page_icon("download") << "Downloads"
         << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://account/">)HOME" << page_icon("user")
-        << (acc.is_signed_in() ? ("@" + html_escape(acc.username)) : std::string("Sign in"))
+        << (acc.is_signed_in() ? ("<span translate=\"no\">@" + html_escape(acc.username) + "</span>") : std::string("Sign in"))
         << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://settings/">)HOME" << page_icon("sliders") << "Settings"
         << R"HOME(</a></nav></header>
 <main class="home-main"><section class="hero" )HOME"
@@ -1437,11 +1437,12 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
             // Bookmarks and history are user data: never turn executable schemes into links.
             const std::string target = normalize_browser_input(url, cfg);
             const std::string host = UserConfig::normalize_top_site_host(PrivacyManager::extract_site_host(url));
-            tiles << "<a class=\"tile" << (pin >= 0 ? " tile-own" : "") << "\" tabindex=\"0\" href=\"" << html_escape(target) << "\" title=\"" << html_escape(label) << "\"";
+            tiles << "<a class=\"tile" << (pin >= 0 ? " tile-own" : "") << "\" tabindex=\"0\" href=\"" << html_escape(target) << "\"";
+            const std::string own_words = " translate=\"no\" title=\"" + html_escape(label) + "\"";
             if (pin >= 0)
                 tiles << " data-pin-url=\"" << html_escape(url) << "\" data-pin-name=\"" << html_escape(label) << "\" data-pin-i=\"" << pin << "\" data-pin-n=\"" << own.size() << "\"";
-            tiles << "><span class=\"tile-icon" << (ico ? " has-ico" : "") << "\" aria-hidden=\"true\">"
-                  << html_escape(favicon_letter(label)) << (ico ? bookmark_icon_img(url) : std::string()) << "</span><span class=\"tile-label\">" << html_escape(label) << "</span>";
+            tiles << "><span class=\"tile-icon" << (ico ? " has-ico" : "") << "\" aria-hidden=\"true\"" << own_words << ">"
+                  << html_escape(favicon_letter(label)) << (ico ? bookmark_icon_img(url) : std::string()) << "</span><span class=\"tile-label\"" << own_words << ">" << html_escape(label) << "</span>";
             if (pin >= 0) {
                 tiles << "<span class=\"tile-btn\" data-pin-act=\"edit\" role=\"button\" tabindex=\"0\" aria-label=\"Edit site: " << html_escape(label)
                       << "\" title=\"Edit site\">" << page_icon("ellipsis-vertical") << "</span>";
@@ -1467,7 +1468,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
         const std::string add_site = own.size() < start_tiles::kMaxTiles ? start_tiles::add_button_html(n > 0, page_icon("plus")) : std::string();
         // The form is a child of the tile row: a sibling would take a grid cell of its own in the reskin layouts.
         if (n > 0) out << "<nav class=\"tiles\" aria-label=\"Top sites\">" << tiles.str() << add_site << start_tiles::form_html() << "</nav>"
-                       << "<div id=\"tile-undo\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span>Removed</span> <b id=\"tile-undo-msg\"></b> "
+                       << "<div id=\"tile-undo\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span>Removed</span> <b id=\"tile-undo-msg\" translate=\"no\"></b> "
                           "<a href=\"#\" id=\"tile-undo-btn\">Undo</a></div>";
         else out << "<div class=\"sites-none\"><p class=\"hint tiles-empty\">"
                  << (cfg.home_sites == "own" ? "Add the sites you want to see here." : "Sites you visit often will show up here.") << "</p>" << add_site << start_tiles::form_html() << "</div>";
@@ -1597,8 +1598,8 @@ function bmRow(el){return el.closest('[data-saved-page]');}
                 for (const auto& u : g) {
                     std::string title;
                     for (const auto& r : rows) if (r.url == u) title = r.title;
-                    out << "<div class=\"item\" data-dup-url=\"" << html_escape(u) << "\"><div class=\"copy\"><span class=\"link\">" << html_escape(title.empty() ? u : title)
-                        << "</span><p class=\"url\">" << html_escape(u) << "</p></div><button class=\"btn btn-ghost btn-sm\" aria-label=\"Remove duplicate: " << html_escape(title.empty() ? u : title)
+                    out << "<div class=\"item\" data-dup-url=\"" << html_escape(u) << "\"><div class=\"copy\"><span class=\"link\" translate=\"no\">" << html_escape(title.empty() ? u : title)
+                        << "</span><p class=\"url\" translate=\"no\">" << html_escape(u) << "</p></div><button class=\"btn btn-ghost btn-sm\" aria-label=\"Remove duplicate: " << html_escape(title.empty() ? u : title)
                         << "\" onclick=\"post('bm_del_page:' + decodeURIComponent('" << html_escape(url_encode(u)) << "'))\">Remove</button></div>";
                 }
                 out << "</article>";
@@ -1619,10 +1620,10 @@ function bmRow(el){return el.closest('[data-saved-page]');}
         return la != lb ? la < lb : a < b;
     });
     std::string move_options = "<option value=\"\" selected disabled>Move to folder</option><option value=\"top\">No folder (top level)</option>";
-    for (const auto& f : folders) move_options += "<option value=\"f:" + html_escape(f) + "\">" + html_escape(f) + "</option>";
+    for (const auto& f : folders) move_options += "<option value=\"f:" + html_escape(f) + "\" translate=\"no\">" + html_escape(f) + "</option>";
     move_options += "<option value=\"new\">New folder&hellip;</option>";
     std::string form_folders;
-    for (const auto& f : folders) form_folders += "<option value=\"f:" + html_escape(f) + "\">" + html_escape(f) + "</option>";
+    for (const auto& f : folders) form_folders += "<option value=\"f:" + html_escape(f) + "\" translate=\"no\">" + html_escape(f) + "</option>";
     out << bookmarks_bulk::bar_html(move_options) << bookmark_form::form_html(form_folders);
 
     size_t order = 0;
@@ -1630,12 +1631,12 @@ function bmRow(el){return el.closest('[data-saved-page]');}
         const std::string shown = page.title.empty() ? page.url : page.title;
         std::ostringstream r;
         r << "<article class=\"card item\" data-saved-page data-order=\"" << index << "\" data-url=\"" << html_escape(page.url) << "\" data-title=\"" << html_escape(page.title)
-          << "\" data-folder=\"" << html_escape(page.folder) << "\" data-keyword=\"" << html_escape(page.keyword) << "\">" << bookmarks_bulk::row_tick_html(html_escape(shown)) << "<span class=\"tile-icon" << (bookmark_has_icon(icon_hosts, page.url) ? " has-ico" : "") << "\" aria-hidden=\"true\">" << html_escape(favicon_letter(shown))
+          << "\" data-folder=\"" << html_escape(page.folder) << "\" data-keyword=\"" << html_escape(page.keyword) << "\">" << bookmarks_bulk::row_tick_html(html_escape(shown)) << "<span class=\"tile-icon" << (bookmark_has_icon(icon_hosts, page.url) ? " has-ico" : "") << "\" aria-hidden=\"true\" translate=\"no\">" << html_escape(favicon_letter(shown))
           << (bookmark_has_icon(icon_hosts, page.url) ? bookmark_icon_img(page.url) : std::string()) << "</span><div class=\"copy\">"
-          << "<a class=\"link\" href=\"" << html_escape(normalize_browser_input(page.url, cfg)) << "\">"
-          << html_escape(shown) << "</a><p class=\"url\">" << html_escape(page.url)
+          << "<a class=\"link\" translate=\"no\" href=\"" << html_escape(normalize_browser_input(page.url, cfg)) << "\">"
+          << html_escape(shown) << "</a><p class=\"url\" translate=\"no\">" << html_escape(page.url)
           << "</p><span class=\"meta\">Saved " << html_escape(page.added_at) << "</span>"
-          << " <span class=\"meta\" data-kw" << (page.keyword.empty() ? " hidden" : "") << ">" << (page.keyword.empty() ? std::string() : "<span>Keyword:</span> <span>" + html_escape(page.keyword) + "</span>") << "</span></div>"
+          << " <span class=\"meta\" data-kw" << (page.keyword.empty() ? " hidden" : "") << ">" << (page.keyword.empty() ? std::string() : "<span>Keyword:</span> <span translate=\"no\">" + html_escape(page.keyword) + "</span>") << "</span></div>"
           << "<div class=\"acts\">"
           // Only where the browser handles the form's messages (page_messages.hpp: bookmark-edit is Linux only).
           << (bookmarks_bulk::kDrawn ? "<button type=\"button\" class=\"btn btn-ghost btn-sm\" data-edit aria-label=\"Edit bookmark: " + html_escape(shown) + "\" onclick=\"bmEdit(this)\">Edit</button>" : std::string())
@@ -1652,7 +1653,7 @@ function bmRow(el){return el.closest('[data-saved-page]');}
     for (const auto& f : folders) {
         size_t n = 0;
         for (const auto& r : rows) if (r.folder == f) ++n;
-        out << "<details class=\"folder\" open><summary>" << html_escape(f) << " (" << n << ")</summary>"
+        out << "<details class=\"folder\" open><summary><span translate=\"no\">" << html_escape(f) << "</span> (" << n << ")</summary>"
             << "<div class=\"folder-tools tools\"><button type=\"button\" class=\"btn btn-sm\" data-open-all onclick=\"bmOpenAll(this,false)\">Open all in tabs</button>"
             << "<span class=\"open-ask muted\" hidden role=\"alert\">Open <b></b> tabs at once? <button type=\"button\" class=\"btn btn-primary btn-sm\" onclick=\"bmOpenAll(this,true)\">Open them</button>"
             << " <button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"bmOpenCancel(this)\">Cancel</button></span>" << bookmarks_bulk::folder_menu_html(html_escape(f), page_icon("ellipsis-vertical"))
@@ -2451,7 +2452,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     auto theme_tile = [&](const std::string& key, const std::string& label, const ThemePalette& tp, bool active, const std::string& share_code) {
         out << "<div class=\"theme-tile" << (active ? " on" : "") << "\" role=\"button\" tabindex=\"0\" data-pal='" << pal_json(tp) << "' onclick=\"post('cfg_theme:" << key << "')\""
-            << (active ? " aria-pressed=\"true\"" : "") << "><div class=\"theme-tile-head\"><span class=\"theme-tile-name\">" << html_escape(label) << "</span>"
+            << (active ? " aria-pressed=\"true\"" : "") << "><div class=\"theme-tile-head\"><span class=\"theme-tile-name\"" << (key == "custom" ? " translate=\"no\"" : "") << ">" << html_escape(label) << "</span>"
             << (active ? "<span class=\"pill accent\">Active</span>" : "") << "</div><div class=\"swatches\" aria-hidden=\"true\">";
         for (const std::string& c : {tp.bg, tp.bar, tp.fg, tp.accent, tp.ok, tp.danger}) out << "<i style=\"background:" << c << "\"></i>";
         out << "</div><div class=\"theme-tile-foot\"><span class=\"muted\">" << html_escape(key) << "</span>"
@@ -2630,7 +2631,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                 ctl += std::string("<button type=\"button\"") + (mode == m ? " class=\"on\" aria-pressed=\"true\"" : " aria-pressed=\"false\"") + " onclick=\"post('site_mode_set:" + html_escape(host) + "=" + m + "')\">" + lbl + "</button>";
             }
             ctl += "</div><button type=\"button\" class=\"btn btn-del\" onclick=\"post('site_mode_del:" + html_escape(host) + "')\">Remove</button>";
-            out << settings_row(html_escape(host), html_escape(site_modes::mode_label(mode)) + " (also covers its subdomains)", "site modes " + host, ctl);
+            out << settings_row("<span translate=\"no\">" + html_escape(host) + "</span>", html_escape(site_modes::mode_label(mode)) + " (also covers its subdomains)", "site modes " + host, ctl);
         }
         out << settings_row("Add a site", "For example example.com", "site modes add",
                             "<input id=\"sm-host\" class=\"ctl-mid\" type=\"text\" placeholder=\"example.com\" aria-label=\"Site\">"

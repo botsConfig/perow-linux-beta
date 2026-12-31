@@ -149,7 +149,7 @@ all.forEach(function(s){s.querySelector('.ck-n').textContent=ckCount(ckRows(s).l
 s.hidden=!!q&&s.dataset.q.toLowerCase().indexOf(q)<0;if(!s.hidden)shown++;});
 const none=!all.length;
 ckEl('ck-search').hidden=none;ckEl('ck-list').hidden=none;ckEl('ck-empty').hidden=!none;
-ckEl('ck-none').hidden=none||shown>0;ckEl('ck-end').hidden=!shown;ckEl('ck-what').textContent=typed;
+ckEl('ck-none').hidden=none||shown>0;ckEl('ck-end').hidden=!shown;ckEl('ck-what').textContent='Nothing found for \u201c'+typed+'\u201d';
 ckEl('ck-cnt').textContent=(q?shown+' of ':'')+ckCount(all.length,'website');
 ckEl('ck-ask-q').textContent=all.length===1?'Delete the cookies of this website? You will be signed out there.'
 :'Delete the cookies of all '+all.length+' websites? You will be signed out everywhere.';}
@@ -218,7 +218,7 @@ inline void write_site(std::ostringstream& out, const Site& s, std::size_t index
     for (const auto& c : s.cookies) q += " " + c.name;
     out << "<div class=\"ck\" data-site data-domain=\"" << extra_html_escape(s.key) << "\" data-q=\"" << extra_html_escape(q)
         << "\" data-done=\"" << extra_html_escape(deleted_text(s.cookies.size(), name)) << "\"><div class=\"row\">"
-        << "<div><span class=\"row-title\">" << e << "</span><span class=\"row-desc ck-n\">" << count_text(s.cookies.size(), "cookie")
+        << "<div><span class=\"row-title\" translate=\"no\">" << e << "</span><span class=\"row-desc ck-n\">" << count_text(s.cookies.size(), "cookie")
         << "</span></div><div class=\"row-ctl\">"
         << "<button type=\"button\" class=\"btn btn-sm btn-ghost ck-show\" aria-expanded=\"false\" aria-controls=\"" << id
         << "\" aria-label=\"Show the cookies of " << e << "\" onclick=\"toggleSite(this)\">Show cookies</button>"
@@ -229,15 +229,16 @@ inline void write_site(std::ostringstream& out, const Site& s, std::size_t index
         const Cookie& c = s.cookies[i];
         const std::string& domain = c.domain.empty() ? s.key : c.domain;
         const std::string title = extra_html_escape(c.name.empty() ? std::string("(no name)") : c.name);
+        const char* const own = c.name.empty() ? "" : " translate=\"no\"";  // the website's own name for it
         const std::string until = c.expires_text.empty() ? valid_text(c.expires, now) : "Valid until " + c.expires_text;
         std::string exact = c.expires_text;
         if (c.expires > 0) exact = tools_pages_detail::utc_text(c.expires);
         if (exact.empty()) exact = c.expires > 0 ? date_text(c.expires) : std::string("When the window closes");
         out << "<div class=\"row\" data-cookie data-i=\"" << i << "\" data-name=\"" << extra_html_escape(c.name) << "\" data-domain=\""
-            << extra_html_escape(domain) << "\"><div><span class=\"row-title\">" << title << "</span><span class=\"row-desc\">"
+            << extra_html_escape(domain) << "\"><div><span class=\"row-title\"" << own << ">" << title << "</span><span class=\"row-desc\">"
             << extra_html_escape(until) << "</span></div><button type=\"button\" class=\"btn btn-sm btn-ghost ck-one\" "
             << "aria-label=\"Delete the cookie " << title << " of " << e << "\" onclick=\"delCookie(this)\">Delete</button></div>";
-        table << "<tr data-i=\"" << i << "\"><td>" << title << "</td><td>" << extra_html_escape(shown_site(domain)) << "</td><td>"
+        table << "<tr data-i=\"" << i << "\"><td" << own << ">" << title << "</td><td translate=\"no\">" << extra_html_escape(shown_site(domain)) << "</td><td>"
               << extra_html_escape(exact) << "</td><td>" << extra_html_escape(flags_text(c)) << "</td></tr>";
     }
     out << "<details class=\"ck-tech\"><summary>Technical details</summary><div class=\"tablewrap\"><table class=\"sitegrid\">"
@@ -257,8 +258,8 @@ inline std::string page_html(const std::string& rows_json, const UserConfig* cfg
          << count_text(sites.size(), "website") << "</span></div>"
          << "<p id=\"ck-msg\" class=\"ck-msg\" role=\"status\" hidden></p><div id=\"ck-list\"" << gone << ">";
     for (std::size_t i = 0; i < sites.size(); ++i) write_site(body, sites[i], i, now);
-    body << "</div><div class=\"empty\" id=\"ck-none\" hidden><p class=\"empty-title\" style=\"overflow-wrap:anywhere;max-width:100%\">"
-            "Nothing found for &ldquo;<span id=\"ck-what\"></span>&rdquo;</p>"
+    body << "</div><div class=\"empty\" id=\"ck-none\" hidden><p class=\"empty-title\" id=\"ck-what\" style=\"overflow-wrap:anywhere;max-width:100%\">"
+            "</p>"
             "<a href=\"#\" onclick=\"ckClear(event)\">Clear search</a></div>"
          << "<div class=\"ck-end\" id=\"ck-end\"" << gone << ">"
             "<button type=\"button\" class=\"btn btn-del\" id=\"ck-all\" onclick=\"ckAsk(true)\">Delete all cookies</button>"

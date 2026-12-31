@@ -8,6 +8,7 @@
 #include "kept_cookies.hpp"
 #include "page_art.hpp"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -164,7 +165,14 @@ inline std::string card_html(const UserConfig& cfg) {
     std::string out =
         "<style>.chk-h{display:inline-flex;vertical-align:middle;font-size:16px;line-height:1.3}</style>"
         "<details class=\"card\" id=\"privacy-checkup\" open><summary><h2 class=\"h-ico chk-h\">" +
-        art::icon("eye") + "<span>Privacy check-up</span></h2></summary><p class=\"muted\" id=\"chk-sum\">" + summary(list) + "</p>";
+        art::icon("eye") + "<span>Privacy check-up</span></h2></summary><p class=\"muted\" id=\"chk-sum\">";
+    // One element for each sentence of the summary, so that each is translated by itself.
+    const std::string sum = summary(list);
+    for (size_t at = 0, end = 0; at < sum.size(); at = end + 2) {
+        end = std::min(sum.find(". ", at), sum.size() - 1);
+        out += (at ? "<span> </span><span>" : "<span>") + sum.substr(at, end + 1 - at) + "</span>";
+    }
+    out += "</p>";
     std::string modes;
     if (cfg.tor_whole_browser) modes = "Tor is on for the whole browser.";
     if (cfg.isolate_tabs) modes += std::string(modes.empty() ? "" : " ") + "Every tab is isolated.";
