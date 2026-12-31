@@ -220,7 +220,7 @@ inline const char* question_keys_js() {
     return "document.addEventListener('keydown',function(e){"
            "if((e.key!=='Tab'&&e.keyCode!==9)||e.ctrlKey||e.altKey||e.metaKey||!e.target.closest)return;var c=e.target.closest('.confirm.show');if(!c)return;"
            "var b=Array.prototype.filter.call(c.querySelectorAll('button,input,select,a[href]'),function(x){return !x.disabled&&x.offsetParent;});"
-           "if(b.length<2)return;e.preventDefault();b[(b.indexOf(e.target)+(e.shiftKey?b.length-1:1))%b.length].focus();});";
+           "if(b.length<2)return;e.preventDefault();b[(b.indexOf(e.target)+(e.shiftKey?b.length-1:1))%b.length].focus({focusVisible:true});});";
 }
 
 } // namespace horeyeus

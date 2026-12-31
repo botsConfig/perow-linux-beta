@@ -317,7 +317,7 @@ function key(e){
     var stops=[boxes[stop],all,copy,save,shut].filter(function(x){return x&&!x.hidden&&!x.disabled;});
     var i=stops.indexOf(n<0?at:boxes[stop]);
     i=i<0?(e.shiftKey?stops.length-1:0):(i+(e.shiftKey?stops.length-1:1))%stops.length;
-    stops[i].focus();return;
+    stops[i].focus({focusVisible:true});return;
   }
   if(!at){e.preventDefault();card.focus();return;}
   if(at===card&&(k===' '||k.startsWith('Arrow'))){e.preventDefault();return;}
