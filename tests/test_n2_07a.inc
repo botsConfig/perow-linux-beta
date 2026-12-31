@@ -153,7 +153,7 @@ static int run_n2_07a_tests() {
         CHECK(us::read_info(n2_07a_script("// @match https://a.example/*\n"), i) && !has(i.script.code, "location"),
               "n2-07a: without a query or an exclusion nothing is added");
         CHECK(us::read_info(n2_07a_script("// @match https://a.example/?q=\"');alert(1)//\\</script>*\n"), i) &&
-                  has(i.script.code, "\"/?q=\\\"');alert(1)//\\\\\\u003c/script\\u003e*\",1]") && !has(i.script.code, "</script>*"),
+                  has(i.script.code, "\"/?q=\\\"');alert(1)//\\\\\\u003c/script\\u003e*\",1]") && !has(i.script.code.substr(0, i.script.code.find("})())return;")), "</script>"),
               "n2-07a: quotes, backslashes and </script> stay inside their string");
         CHECK(us::detail::rule_js("https://a.example/?x=\n\r\"") == "[\"https:\",\"a.example\",\"/?x=\\n\\r\\\"\",1]" &&
                   us::patterns_of("https://a.example/?x=a\rb", false).empty() && us::patterns_of("https://a.example/?x=a b", false).empty(),
