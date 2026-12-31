@@ -223,6 +223,7 @@ struct PageInfoData {
     std::string perms_json;  // object {"camera":"allow",...}; a missing or unknown value reads as "Ask"
     int zoom = 0;            // percent; 0 = no zoom of its own
     bool reader = false;
+    bool blocking_off = false;  // blocking is switched off for this site
     std::vector<std::string> refused;  // kinds refused for all sites
     bool is_private = false, is_tor = false;  // an isolated or Tor tab
 };
@@ -278,6 +279,10 @@ inline std::string page_info_choices(const PageInfoData& info, int default_zoom)
         << sc::detail::aria("Always open in reader mode", info.host, false) << " onchange=\"setReader(this)\""
         << (info.reader ? " checked" : "") << "><span class=\"track\"></span></span></label></div>";
 
+    out << "<div>" << sc::detail::field("label", "Blocking", false) << sc::detail::select_open(info.host, "blocking", "Blocking", false)
+        << sc::detail::option("on", "On", !info.blocking_off) << sc::detail::option("off", "Off for this site", info.blocking_off)
+        << "</select></label></div>";
+
     out << "</div><p class=\"muted\" id=\"pi-say\" role=\"status\" aria-live=\"polite\" style=\"min-height:20px;margin:8px 0 0\">"
            "</p></section>";
     return out.str();
@@ -318,6 +323,7 @@ function saved(kind,host){var t='Saved. It counts the next time the site asks.';
 if(kind==='popups'||kind==='zoom')t='Saved. Open tabs of '+host+' follow now.';
 else if(kind==='autoplay')t='Saved. It counts when the page is loaded again.';
 else if(kind==='reader')t='Saved. It counts the next time a page of '+host+' is opened.';
+else if(kind==='blocking')t='Saved. Open tabs of '+host+' are loaded again.';
 document.getElementById('pi-say').textContent=t;}
 function setPref(s){post('site-pref-set:'+JSON.stringify({host:s.dataset.host,kind:s.dataset.kind,value:s.value}));saved(s.dataset.kind,s.dataset.host);
 var n=document.querySelector('[data-refused="'+s.dataset.kind+'"]');
@@ -336,7 +342,7 @@ setTimeout(function(){a.disabled=false;a.textContent='Delete data of this site';
 }  // namespace tools_pages_detail
 
 // Sends: site-pref-set:{host,kind,value} (kind camera, microphone, location, notifications, popups, autoplay, zoom or
-// reader) and clear-site-data:{host}. "Site settings" and "Privacy report" are plain links.
+// reader or blocking) and clear-site-data:{host}. "Site settings" and "Privacy report" are plain links.
 inline std::string page_info_html(const PageInfoData& info, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     namespace pf = page_facts;
@@ -393,7 +399,8 @@ inline std::string page_info_html(const PageInfoData& info, const UserConfig* cf
 // has an empty ua, a leading "Default" entry with id "default" stands for the empty string. With no presets at all the
 // user agent is shown as read-only text.
 // Sends: site-pref-set:{host,kind,value} (value is always a string) with kind zoom (percent), camera, microphone, location,
-// notifications, popups, autoplay (ask|allow|block), user_agent (the preset id), reader ("1" or "0"), hidden ("clear");
+// notifications, popups, autoplay (ask|allow|block), user_agent (the preset id), reader ("1" or "0"), hidden ("clear"),
+// blocking ("on");
 // and site-pref-clear:{host}.
 inline std::string site_settings_html(const std::string& prefs_json, const std::vector<std::array<std::string, 3>>& ua_presets,
                                       const UserConfig* cfg = nullptr) {

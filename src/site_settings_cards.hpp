@@ -24,6 +24,7 @@ struct SiteView {
     std::array<std::string, kPerms> perms{"ask", "ask", "ask", "ask", "ask", "ask"};  // order of perm_kind()
     std::string ua;          // full user-agent string; "" = default
     bool has_reader = false, reader = false;
+    bool blocking_off = false;  // the user switched blocking off for this site
     bool has_hidden = false;
     long long hidden = 0;    // count of hidden elements
 };
@@ -58,6 +59,7 @@ inline SiteView site_view(const std::string& host, const passkeys::Json& e, doub
     v.ua = e.get_string("user_agent");
     v.has_reader = e.find("reader") != nullptr;
     v.reader = e.get_bool("reader");
+    v.blocking_off = e.get_string("blocking") == "off";
     v.has_hidden = e.find("hidden") != nullptr;
     const double n = e.get_number("hidden", 0.0);
     if (n >= 1.0 && n < 1e9) v.hidden = static_cast<long long>(n);
@@ -96,6 +98,8 @@ inline std::string perm_words(const SiteView& v, size_t i) {
 
 inline std::string reader_words(const SiteView& v) { return v.reader ? "Opens in reader view" : ""; }
 
+inline std::string blocking_words(const SiteView& v) { return v.blocking_off ? "Blocking off" : ""; }
+
 inline std::string hidden_words(const SiteView& v) {
     if (v.hidden <= 0) return "";
     return std::to_string(v.hidden) + (v.hidden == 1 ? " hidden element" : " hidden elements");
@@ -119,6 +123,7 @@ inline std::string summary(const SiteView& v, const UaPresets& ua_presets) {
     add(zoom_words(v));
     for (size_t i = 0; i < kPerms; ++i) add(perm_words(v, i));
     add(reader_words(v));
+    add(blocking_words(v));
     add(hidden_words(v));
     add(identity_words(v, ua_presets));
     return out.empty() ? std::string("Same as other websites") : out;
@@ -211,6 +216,11 @@ inline std::string card_html(const SiteView& v, const UaPresets& ua_presets) {
                host + "\"" + aria("Reader view", v.host, changed) + " onchange=\"setReader(this)\"" + (v.reader ? " checked" : "") +
                "><span class=\"track\"></span></span></label>";
     }
+    if (v.blocking_off) {
+        out += field("div", blocking_words(v), true) + "<button type=\"button\" class=\"btn btn-sm\" data-host=\"" + host +
+               "\" data-kind=\"blocking\" aria-label=\"" + esc("Turn blocking on again for " + v.host) +
+               "\" onclick=\"blockingOn(this)\">Turn blocking on</button></div>";
+    }
     if (v.hidden > 0) {
         out += field("div", hidden_words(v), true) + "<button type=\"button\" class=\"btn btn-sm\" data-host=\"" + host +
                "\" aria-label=\"" + esc("Show hidden elements on " + v.host + " again") + "\" onclick=\"showHidden(this)\">Show them again</button></div>";
@@ -255,6 +265,7 @@ function reloadSoon(){clearTimeout(siteTimer);siteTimer=setTimeout(function(){lo
 function setPref(s){keepPlace(s.dataset.host,s.dataset.kind);post('site-pref-set:'+JSON.stringify({host:s.dataset.host,kind:s.dataset.kind,value:s.value}));reloadSoon();}
 function setReader(c){keepPlace(c.dataset.host,'reader');post('site-pref-set:'+JSON.stringify({host:c.dataset.host,kind:'reader',value:c.checked?'1':'0'}));reloadSoon();}
 function showHidden(b){keepPlace(b.dataset.host,'hidden');post('site-pref-set:'+JSON.stringify({host:b.dataset.host,kind:'hidden',value:'clear'}));reloadSoon();}
+function blockingOn(b){keepPlace(b.dataset.host,'blocking');post('site-pref-set:'+JSON.stringify({host:b.dataset.host,kind:'blocking',value:'on'}));reloadSoon();}
 function askReset(b){b.hidden=true;var c=b.parentNode.querySelector('.confirm');c.classList.add('show');c.querySelector('button:last-child').focus();}
 function cancelReset(b){var end=b.closest('.site-end'),r=end.querySelector('.site-reset');end.querySelector('.confirm').classList.remove('show');r.hidden=false;r.focus();}
 function resetKey(e,el){if(e.key!=='Escape')return;e.preventDefault();cancelReset(el);}
