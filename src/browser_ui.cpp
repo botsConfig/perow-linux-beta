@@ -565,6 +565,12 @@ bool forget_visits(PrivacyManager& privacy, const std::vector<std::string>& urls
     g_history_titles.keep_only(privacy.history());
     return true;
 }
+// A removal from the history could not be written: the user is told, and the history page that sent it is loaded again,
+// so that the rows it has taken away are back.
+void history_not_changed(BrowserApp* app, BrowserTab* sender, const std::string& source_uri) {
+    app->show_status_toast("The history could not be changed.", 5000);
+    if (source_uri.rfind("perow://history", 0) == 0) app->load_uri_in_tab(sender, source_uri);
+}
 // What the user typed in the address bar: the entry text without a still-selected inline completion.
 std::string sugg_typed_text(GtkWidget* entry) {
     const gchar* txt = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(entry));
@@ -2697,6 +2703,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     asking = false;
     if (answer != 2 || !tab_alive(tab)) return;
     const size_t history_removed = privacy_.remove_history_for_host(site);
+    if (privacy_.last_removal_failed()) { show_status_toast("The history could not be changed.", 5000); return; }  // nothing is forgotten yet
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
     highlights::forget_host(UserConfig::data_root_dir(), site);
     gtk_highlights::removed().reset();  // Undo must not bring a forgotten one back
@@ -11093,7 +11100,11 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->show_status_toast(message, 5000);
     } else if (trusted && msg.rfind("history-remove:", 0) == 0) {
         const std::string url = extract_json_string_field(msg.substr(15), "url");
-        if (!url.empty()) { app->privacy_.remove_history_entry(url); g_history_titles.keep_only(app->privacy_.history()); }  // [fix4] 3
+        if (!url.empty()) {
+            app->privacy_.remove_history_entry(url);
+            g_history_titles.keep_only(app->privacy_.history());  // [fix4] 3
+            if (app->privacy_.last_removal_failed()) history_not_changed(app, sender, source_uri);
+        }
     } else if (trusted && msg.rfind("history-remove-", 0) == 0 && source_uri.rfind("perow://history", 0) == 0) {
         // [scope] item 05: the ticked rows, or one website, of the history page. The page takes its rows away itself.
         bool gone = true;
@@ -11105,18 +11116,20 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             const auto host = history_select::parse_host(msg.substr(20));
             if (!host) return;
             app->privacy_.remove_history_for_host(*host);
-            // Asked again, it finds what is still in the file; a write that only waits for another window is no failure.
-            gone = app->privacy_.remove_history_for_host(*host) == 0 ||
-                   save_later::waiting(history_keep::store_of(app->privacy_.saved_dir()));
+            gone = !app->privacy_.last_removal_failed();
             g_history_titles.keep_only(app->privacy_.history());
         }
-        if (!gone) app->show_status_toast("The history could not be changed.", 5000);
+        if (!gone) history_not_changed(app, sender, source_uri);
     } else if (msg == "history_clear:") {
         app->privacy_.clear_history();
         g_history_titles.keep_only(app->privacy_.history());  // [fix4] 3
-        if (app->current_tab_ && app->current_tab_->uri.rfind("perow://history", 0) == 0)
-            app->load_uri_in_tab(app->current_tab_, "perow://history/");
-        app->show_status_toast("HISTORY CLEARED");
+        if (app->privacy_.last_removal_failed()) {
+            history_not_changed(app, sender, source_uri);
+        } else {
+            if (app->current_tab_ && app->current_tab_->uri.rfind("perow://history", 0) == 0)
+                app->load_uri_in_tab(app->current_tab_, "perow://history/");
+            app->show_status_toast("HISTORY CLEARED");
+        }
     } else if (trusted && msg.rfind("app-", 0) == 0 && source_uri.rfind("perow://apps", 0) == 0) {
         // ==================== WEBSITE APPS (app_window.hpp) ====================
         std::map<std::string, std::string> f;

@@ -98,6 +98,9 @@ public:
     // a leading "www." on either side is ignored; notexample.com is not a subdomain of example.com), persists, and
     // returns how many entries were removed. Entries without an http(s) host (file:, about:) are never touched.
     size_t remove_history_for_host(const std::string& host);
+    // Whether the last removal (the calls above and clear_history) could not be written: then this window still has
+    // the entries. A write that only waits for another window is no failure.
+    bool last_removal_failed() const { return removal_failed_; }
     // Export, newest first. CSV: header "url,visited_at", CRLF line ends, RFC 4180 quoting, visited_at as ISO 8601 UTC
     // ("2023-11-14T22:13:20Z") or empty when unknown. HTML: a minimal standalone page (no script, no external
     // resources); every value is escaped and only http, https and file URLs become links.
@@ -183,6 +186,7 @@ private:
     size_t drop_from_memory(const std::function<bool(const std::string&, int64_t)>& drop);
     size_t forget_history(const std::function<bool(const std::string&, int64_t)>& drop);  // memory and files
     mutable size_t unwritten_ = 0;  // this many of the newest history_ entries are not in the files yet
+    bool removal_failed_ = false;   // last_removal_failed()
     std::string pruned_for_;        // the setting and the day of the last removal of old pages
     int64_t pruned_day_ = 0;
     std::string session_dir_;
