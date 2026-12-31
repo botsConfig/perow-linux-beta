@@ -1,0 +1,456 @@
+#pragma once
+// User scripts and bookmarklets (by roman a. s. arco): the header reader, the website patterns and the store in
+// <data root>/userscripts/ (one file per script plus state.tsv). No GTK. Everything in a script is untrusted text.
+
+#include "user_scripts_api.hpp"
+
+#include "platform.hpp"
+#include "site_prefs.hpp"  // utf8_seq_len, read_state_file
+
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <random>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace horeyeus::user_scripts {
+
+inline constexpr std::size_t kMaxScripts = 100;
+inline constexpr std::size_t kMaxBytes = 500 * 1024;
+inline constexpr std::size_t kMaxName = 100;  // characters
+
+// What the user reads when something is refused.
+inline constexpr const char* kNoHeader = "This is not a user script. It has no header.";
+inline constexpr const char* kTooLarge = "This script is larger than 500 KB.";
+inline constexpr const char* kFull = "You have 100 scripts. Remove one to add another.";
+inline constexpr const char* kNoName = "Enter a name.";
+inline constexpr const char* kNotSaved = "This could not be saved.";
+inline constexpr const char* kNoSites = "This script does not say on which websites it runs.";
+inline constexpr const char* kUnnamed = "Unnamed script";
+
+// ==================== TEXT ====================
+namespace detail {
+
+inline std::string trim(const std::string& s) {
+    const std::size_t b = s.find_first_not_of(" \t\r\n\f\v");
+    if (b == std::string::npos) return std::string();
+    return s.substr(b, s.find_last_not_of(" \t\r\n\f\v") - b + 1);
+}
+
+inline std::string lower(std::string s) {
+    for (char& c : s) c = site_prefs_detail::lower(c);
+    return s;
+}
+
+inline std::string without_bom(const std::string& s) { return s.rfind("\xEF\xBB\xBF", 0) == 0 ? s.substr(3) : s; }
+
+// Valid UTF-8 without NUL: what is not becomes the replacement character.
+inline std::string clean_utf8(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size();) {
+        const std::size_t n = site_prefs_detail::utf8_seq_len(s, i);
+        if (!n) {
+            out += "\xEF\xBF\xBD";
+            ++i;
+            continue;
+        }
+        if (s[i] != '\0') out.append(s, i, n);
+        i += n;
+    }
+    return out;
+}
+
+// One line of at most `max` characters, without control characters.
+inline std::string one_line(const std::string& s, std::size_t max) {
+    const std::string in = clean_utf8(s);
+    std::string out;
+    std::size_t count = 0;
+    for (std::size_t i = 0; i < in.size() && count < max; ++count) {
+        const std::size_t n = site_prefs_detail::utf8_seq_len(in, i);
+        const unsigned char c = static_cast<unsigned char>(in[i]);
+        if (c < 0x20 || c == 0x7f) out += ' ';
+        else out.append(in, i, n);
+        i += n;
+    }
+    return trim(out);
+}
+
+}  // namespace detail
+
+// ==================== HEADER ====================
+struct Header {
+    std::string name, version, description, run_at;
+    std::vector<std::string> matches, exclude_matches, includes, excludes, grants, requires_, resources;
+};
+
+// The first "// ==UserScript==" block, when nothing but comments stands before it (so a text inside a string of a
+// script is never taken for its header) and it has its end line.
+inline bool parse_header(const std::string& text, Header& out) {
+    const std::string src = detail::without_bom(text);
+    Header h;
+    bool inside = false, comment = false;
+    for (std::size_t from = 0; from < src.size();) {
+        std::size_t nl = src.find('\n', from);
+        if (nl == std::string::npos) nl = src.size();
+        std::string line = detail::trim(src.substr(from, nl - from));
+        from = nl + 1;
+        if (!inside) {
+            if (comment) {
+                const std::size_t end = line.find("*/");
+                if (end == std::string::npos) continue;
+                comment = false;
+                line = detail::trim(line.substr(end + 2));
+            }
+            while (line.rfind("/*", 0) == 0) {
+                const std::size_t end = line.find("*/", 2);
+                comment = end == std::string::npos;
+                line = comment ? std::string() : detail::trim(line.substr(end + 2));
+            }
+            if (line.empty() || line == "'use strict';" || line == "\"use strict\";") continue;
+            if (line.rfind("//", 0) != 0) return false;
+            inside = detail::trim(line.substr(2)) == "==UserScript==";
+            continue;
+        }
+        if (line.rfind("//", 0) != 0) continue;
+        const std::string body = detail::trim(line.substr(2));
+        if (body == "==/UserScript==") {
+            out = std::move(h);
+            return true;
+        }
+        if (body.empty() || body[0] != '@') continue;
+        const std::size_t gap = body.find_first_of(" \t");
+        const std::string key = body.substr(1, gap == std::string::npos ? std::string::npos : gap - 1);
+        const std::string value = gap == std::string::npos ? std::string() : detail::trim(body.substr(gap));
+        if (value.empty()) continue;
+        if (key == "name" && h.name.empty()) h.name = detail::one_line(value, kMaxName);
+        else if (key == "version" && h.version.empty()) h.version = detail::one_line(value, 40);
+        else if (key == "description" && h.description.empty()) h.description = detail::one_line(value, 1000);
+        else if (key == "run-at" && h.run_at.empty()) h.run_at = value;
+        else if (key == "match") h.matches.push_back(value);
+        else if (key == "exclude-match") h.exclude_matches.push_back(value);
+        else if (key == "include") h.includes.push_back(value);
+        else if (key == "exclude") h.excludes.push_back(value);
+        else if (key == "grant") h.grants.push_back(value);
+        else if (key == "require") h.requires_.push_back(value);
+        else if (key == "resource") h.resources.push_back(value);
+    }
+    return false;
+}
+
+// ==================== BOOKMARKLETS ====================
+inline std::string percent_decode(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    const auto hex = [](char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '%' && i + 2 < s.size() && hex(s[i + 1]) >= 0 && hex(s[i + 2]) >= 0) {
+            out += static_cast<char>(hex(s[i + 1]) * 16 + hex(s[i + 2]));
+            i += 2;
+        } else {
+            out += s[i];
+        }
+    }
+    return out;
+}
+
+// "javascript:...", with its name in a first line "// @name ..." (that is how the page sends the name it asked for).
+// code: what to run, decoded. False: not a bookmarklet.
+inline bool parse_bookmarklet(const std::string& text, std::string& name, std::string& code) {
+    std::string rest = detail::trim(detail::without_bom(text));
+    std::string named;
+    if (rest.rfind("//", 0) == 0) {
+        const std::size_t nl = rest.find('\n');
+        if (nl == std::string::npos) return false;
+        const std::string body = detail::trim(rest.substr(2, nl - 2));
+        if (body != "@name" && body.rfind("@name ", 0) != 0) return false;
+        named = detail::one_line(body.substr(5), kMaxName);
+        rest = detail::trim(rest.substr(nl + 1));
+    }
+    if (detail::lower(rest.substr(0, 11)) != "javascript:") return false;
+    name = named;
+    code = detail::clean_utf8(percent_decode(rest.substr(11)));
+    return true;
+}
+
+// ==================== WEBSITE PATTERNS ====================
+// One @match line (glob = false) or @include / @exclude line (glob = true) as the patterns handed to WebKit: only
+// "http://host/path" and "https://host/path". Empty: the line cannot be written that way. excluding: WebKit compares
+// the path without the query, so a pattern with "?" is cut there and then excludes more, never less.
+inline std::vector<std::string> patterns_of(const std::string& line, bool glob, bool excluding = false) {
+    const std::string p = detail::trim(line);
+    if (p.empty() || p.size() > 1000) return {};
+    for (const char c : p)
+        if (static_cast<unsigned char>(c) <= ' ' || c == 0x7f) return {};
+    if (p == "<all_urls>" || (glob && p == "*")) return {"http://*/*", "https://*/*"};
+    const std::size_t sep = p.find("://");
+    if (sep == std::string::npos) return {};
+    const std::string scheme = detail::lower(p.substr(0, sep));
+    std::vector<std::string> schemes;
+    if (scheme == "*" || (glob && scheme == "http*")) schemes = {"http", "https"};
+    else if (scheme == "http" || scheme == "https") schemes = {scheme};
+    else return {};
+    const std::string rest = p.substr(sep + 3);
+    const std::size_t slash = rest.find('/');
+    std::string host = detail::lower(rest.substr(0, slash));
+    std::string path = slash == std::string::npos ? std::string() : rest.substr(slash);
+    if (slash == std::string::npos) {
+        // Without a path: only a glob may say it, and "example.com*" would also be "example.com.evil.net".
+        if (!glob || (host != "*" && !host.empty() && host.back() == '*')) return {};
+        path = host == "*" ? "/*" : "/";
+    }
+    if (host.size() > 2 && host.compare(host.size() - 2, 2, ":*") == 0) host.resize(host.size() - 2);
+    if (host != "*") {
+        const std::string name = host.rfind("*.", 0) == 0 ? host.substr(2) : host;
+        if (name.empty()) return {};
+        if (name[0] == '[') {
+            if (name != host || name.size() < 3 || name.back() != ']' ||
+                name.find_first_not_of("0123456789abcdef:.", 1) != name.size() - 1) return {};
+        } else {
+            if (name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_.") != std::string::npos) return {};
+            if (name.front() == '.' || name.back() == '.' || name.find("..") != std::string::npos) return {};
+            // "google.tld" is a word of other script managers, not an address.
+            if (glob && name.size() > 4 && name.compare(name.size() - 4, 4, ".tld") == 0) return {};
+        }
+    }
+    if (excluding) {
+        const std::size_t cut = path.find_first_of("?#");
+        if (cut != std::string::npos) {
+            path.resize(cut);
+            if (path.empty() || path.back() != '*') path += '*';
+        }
+    }
+    std::vector<std::string> out;
+    for (const std::string& s : schemes) out.push_back(s + "://" + host + path);
+    return out;
+}
+
+// The host of a pattern made above, without "*.": "*" means every website.
+inline std::string pattern_host(const std::string& pattern) {
+    const std::size_t from = pattern.find("://") + 3;
+    const std::string host = pattern.substr(from, pattern.find('/', from) - from);
+    return host.rfind("*.", 0) == 0 ? host.substr(2) : host;
+}
+
+// ==================== ONE SCRIPT ====================
+struct Info {
+    Script script;                   // id and on are filled by the store
+    std::string version, description, text;
+    std::vector<std::string> hosts;  // where it runs, each once
+    std::vector<std::string> needs;  // what its header asks for and PEROW does not have
+    bool all_sites = false;
+};
+
+namespace detail {
+inline void add_once(std::vector<std::string>& list, const std::string& value) {
+    if (std::find(list.begin(), list.end(), value) == list.end()) list.push_back(value);
+}
+}  // namespace detail
+
+// What a text is. False: neither a user script nor a bookmarklet.
+inline bool read_info(const std::string& text, Info& out) {
+    Info info;
+    info.text = detail::without_bom(text);
+    Script& s = info.script;
+    std::string name, code;
+    if (parse_bookmarklet(text, name, code)) {
+        if (detail::trim(code).empty()) return false;
+        s.by_hand = true;
+        s.name = name;
+        s.code = code;
+        out = std::move(info);
+        return true;
+    }
+    Header h;
+    if (!parse_header(text, h)) return false;
+    s.name = h.name.empty() ? std::string(kUnnamed) : h.name;
+    // A function of its own, as other script managers do it: "return" works and names do not meet other scripts'.
+    s.code = "(function(){\n" + detail::clean_utf8(info.text) + "\n})();";
+    s.at_start = h.run_at == "document-start";
+    info.version = h.version;
+    info.description = h.description;
+    const auto take = [](std::vector<std::string>& to, const std::vector<std::string>& lines, bool glob, bool excluding) {
+        for (const std::string& line : lines)
+            for (const std::string& p : patterns_of(line, glob, excluding)) detail::add_once(to, p);
+    };
+    take(s.allow, h.matches, false, false);
+    take(s.allow, h.includes, true, false);
+    take(s.block, h.exclude_matches, false, true);
+    take(s.block, h.excludes, true, true);
+    for (const std::string& p : s.allow) {
+        const std::string host = pattern_host(p);
+        if (host == "*") info.all_sites = true;
+        else detail::add_once(info.hosts, host);
+    }
+    for (const std::string& g : h.grants)
+        if (g != "none") detail::add_once(info.needs, detail::one_line(g, 60));
+    if (!h.requires_.empty()) info.needs.push_back("@require");
+    if (!h.resources.empty()) info.needs.push_back("@resource");
+    out = std::move(info);
+    return true;
+}
+
+// ==================== STORE ====================
+inline std::filesystem::path folder(const std::string& data_root) {
+    return std::filesystem::path(data_root) / "userscripts";
+}
+
+// The only ids there are: "s" and hex digits. Nothing else ever becomes a file name, so no id leaves the folder.
+inline bool valid_id(const std::string& id) {
+    return id.size() >= 2 && id.size() <= 40 && id[0] == 's' && id.find_first_not_of("0123456789abcdef", 1) == std::string::npos;
+}
+
+namespace detail {
+
+inline std::filesystem::path script_file(const std::filesystem::path& dir, const std::string& id) { return dir / (id + ".js"); }
+
+// Newest first: an id begins with the time it was made.
+inline std::vector<std::string> ids_in(const std::filesystem::path& dir) {
+    std::vector<std::string> ids;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::filesystem::path& p = it->path();
+        if (p.extension() == ".js" && valid_id(p.stem().string())) ids.push_back(p.stem().string());
+    }
+    std::sort(ids.begin(), ids.end(), std::greater<std::string>());
+    return ids;
+}
+
+// The switches. False: the file is there but cannot be read, so it must not be replaced. Missing or empty: all off.
+inline bool read_state(const std::filesystem::path& dir, std::map<std::string, bool>& on) {
+    std::string text;
+    const auto state = site_prefs_detail::read_state_file(dir / "state.tsv", text);
+    if (state == site_prefs_detail::FileState::Unreadable) return false;
+    if (state != site_prefs_detail::FileState::Ok) return true;
+    for (std::size_t from = 0; from < text.size();) {
+        std::size_t nl = text.find('\n', from);
+        if (nl == std::string::npos) nl = text.size();
+        const std::string line = text.substr(from, nl - from);
+        from = nl + 1;
+        const std::size_t tab = line.find('\t');
+        if (tab != std::string::npos && valid_id(line.substr(0, tab))) on[line.substr(0, tab)] = line.substr(tab + 1) == "1";
+    }
+    return true;
+}
+
+inline bool write_state(const std::filesystem::path& dir, const std::map<std::string, bool>& on) {
+    std::string text = "# PEROW user scripts\n";  // never empty
+    for (const std::string& id : ids_in(dir)) {
+        const auto found = on.find(id);
+        text += id + (found != on.end() && found->second ? "\t1\n" : "\t0\n");
+    }
+    return platform::write_private_file(dir / "state.tsv", text, true);
+}
+
+inline bool read_text(const std::filesystem::path& file, std::string& out) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(file, ec);
+    return !ec && size <= kMaxBytes && site_prefs_detail::read_state_file(file, out) == site_prefs_detail::FileState::Ok;
+}
+
+inline std::string new_id(const std::vector<std::string>& ids) {
+    std::uint64_t now = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    // After the newest one there is, also when the clock went back.
+    if (!ids.empty() && ids.front().size() >= 17)
+        now = std::max<std::uint64_t>(now, std::strtoull(ids.front().substr(1, 16).c_str(), nullptr, 16) + 1);
+    char buf[32];
+    std::snprintf(buf, sizeof buf, "s%016llx%04x", static_cast<unsigned long long>(now),
+                  static_cast<unsigned>(std::random_device{}() & 0xffffu));
+    return buf;
+}
+
+}  // namespace detail
+
+// Every stored script with what the page shows, newest first. A file that cannot be read is left out, never removed.
+inline std::vector<Info> list(const std::string& data_root) {
+    std::vector<Info> out;
+    const std::filesystem::path dir = folder(data_root);
+    std::map<std::string, bool> on;
+    if (!detail::read_state(dir, on)) on.clear();
+    for (const std::string& id : detail::ids_in(dir)) {
+        std::string text;
+        Info info;
+        if (!detail::read_text(detail::script_file(dir, id), text) || !read_info(text, info)) continue;
+        info.script.id = id;
+        // Without a website it is never on, whatever the file says.
+        info.script.on = !info.script.by_hand && !info.script.allow.empty() && on[id];
+        out.push_back(std::move(info));
+    }
+    return out;
+}
+
+inline std::vector<Script> all(const std::string& data_root) {
+    std::vector<Script> out;
+    for (Info& info : list(data_root)) out.push_back(std::move(info.script));
+    return out;
+}
+
+// Stores a new script, always switched off.
+inline std::string add(const std::string& data_root, const std::string& text, std::string& id_out) {
+    id_out.clear();
+    if (text.size() > kMaxBytes) return kTooLarge;
+    Info info;
+    if (!read_info(text, info)) return kNoHeader;
+    if (info.script.by_hand && info.script.name.empty()) return kNoName;
+    const std::filesystem::path dir = folder(data_root);
+    if (!platform::ensure_private_dir(dir)) return kNotSaved;
+    const platform::FolderLock lock(dir);
+    std::map<std::string, bool> on;
+    if (lock.busy() || !detail::read_state(dir, on)) return kNotSaved;
+    const std::vector<std::string> ids = detail::ids_in(dir);
+    if (ids.size() >= kMaxScripts) return kFull;
+    const std::string id = detail::new_id(ids);
+    const std::filesystem::path file = detail::script_file(dir, id);
+    if (!platform::write_private_file(file, text, true)) return kNotSaved;
+    on[id] = false;
+    if (!detail::write_state(dir, on)) {
+        std::error_code ec;
+        std::filesystem::remove(file, ec);
+        return kNotSaved;
+    }
+    id_out = id;
+    return std::string();
+}
+
+inline std::string set_on(const std::string& data_root, const std::string& id, bool value) {
+    if (!valid_id(id)) return kNotSaved;
+    const std::filesystem::path dir = folder(data_root);
+    const platform::FolderLock lock(dir);
+    std::map<std::string, bool> on;
+    std::string text;
+    Info info;
+    if (lock.busy() || !detail::read_state(dir, on) || !detail::read_text(detail::script_file(dir, id), text) ||
+        !read_info(text, info) || info.script.by_hand) return kNotSaved;
+    if (value && info.script.allow.empty()) return kNoSites;
+    on[id] = value;
+    return detail::write_state(dir, on) ? std::string() : std::string(kNotSaved);
+}
+
+inline std::string remove(const std::string& data_root, const std::string& id) {
+    if (!valid_id(id)) return kNotSaved;
+    const std::filesystem::path dir = folder(data_root);
+    const platform::FolderLock lock(dir);
+    if (lock.busy()) return kNotSaved;
+    std::error_code ec;
+    std::filesystem::remove(detail::script_file(dir, id), ec);  // already gone is fine
+    if (ec) return kNotSaved;
+    std::map<std::string, bool> on;
+    if (detail::read_state(dir, on) && on.erase(id)) detail::write_state(dir, on);
+    return std::string();
+}
+
+}  // namespace horeyeus::user_scripts

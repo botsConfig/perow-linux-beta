@@ -61,6 +61,7 @@ inline const std::vector<InternalPage>& internal_pages() {
 #endif
             {"extensions", "Extensions", "Add-ons that change how PEROW works."},
 #if defined(__linux__)
+            {"scripts", "User scripts", "Small programs that change websites."},
             {"reskins", "Reskins", "Complete looks for the whole browser."},
             {"market", "Extensions and themes market", "Extensions and themes made by others."},
             {"forum", "Forum", "Questions and answers from other users."},
