@@ -11,6 +11,7 @@ files =
     , ("src/menu_helpers.hpp", "Packs and unpacks the fields of a three-dots menu row.")
     , ("src/gtk_palette_icons.hpp", "Linux site icons, bookmark labels and the icons and addresses of palette rows.")
     , ("src/gtk_gesture_helpers.hpp", "State of a held right-button press during a mouse gesture: drop it or replay it.")
+    , ("src/app_alive.hpp", "The shared flag that turns false when the app dies, for asynchronous callbacks.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
@@ -21,7 +22,6 @@ symbols =
         ("normalize_user_input", "Turns typed address-bar text into a URL or search, via normalize_browser_input and the config."),
         ("finish_scheme_with_string", "Answers a WebKit custom-scheme request with an in-memory body and MIME type."),
         ("make_wrapped_lbl", "Creates a left-aligned GTK label that wraps at a maximum character width and has a CSS class."),
-        ("app_alive_flag", "Shared flag that turns false when the app dies; async callbacks check it before touching state."),
         ("BrowserApp::BrowserApp", "Creates the app: new bridge token, Tor proxy URI, account session and the alive flag."),
         ("BrowserApp::~BrowserApp", "Shuts down passkeys, privacy cache, timers, tab contexts and Tor so the process can exit cleanly."),
         ("BrowserApp::release_tab_context", "Unrefs a tab's own content manager, web context and data manager when it has private ones."),
@@ -255,5 +255,8 @@ symbols =
       [ ("menu_entry", "Packs a menu row (label, shortcut, icon, kind) into one string separated by 0x1f.")
       , ("MenuParts", "The four decoded fields of a packed three-dots menu row: label, key, icon, kind.")
       , ("menu_parts", "Splits a packed menu row string made by menu_entry back into its four fields.")
+      ])
+    , ("src/app_alive.hpp",
+      [ ("app_alive_flag", "Shared flag that turns false when the app dies; async callbacks check it before touching state.")
       ])
     ]

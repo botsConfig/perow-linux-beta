@@ -82,6 +82,7 @@
 #include "menu_helpers.hpp"
 #include "gtk_palette_icons.hpp"
 #include "gtk_gesture_helpers.hpp"
+#include "app_alive.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -284,11 +285,6 @@ DownloadLiveMap g_download_live;
 std::map<uint64_t, std::pair<gint64, uint64_t>> g_download_sample;  // id -> time (monotonic us) and bytes of the last sample
 std::set<uint64_t> g_download_private;  // downloads that ran in an isolated or Tor tab's own context (never retried elsewhere)
 void download_live_forget(uint64_t id) { g_download_live.erase(id); g_download_sample.erase(id); }
-
-std::shared_ptr<std::atomic<bool>>& app_alive_flag() {
-    static auto* flag = new std::shared_ptr<std::atomic<bool>>(std::make_shared<std::atomic<bool>>(true));
-    return *flag;
-}
 
 // ==================== PAGE SCRIPT HELPERS (forced dark mode, scroll restore) ====================
 // Evaluates a script in a view and tells the result when it is the boolean true. The view is handed back from the
