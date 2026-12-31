@@ -147,7 +147,7 @@ static int run_n2_08a_tests() {
     CHECK(sa::create_in(apps, data, "Taken", "https://taken.example/", "", none) == "The entry could not be written to the program menu." &&
               n2_08a_read(foreign) == theirs,
           "n2-08a: a foreign file is not overwritten");
-    CHECK(sa::remove_in(apps, taken) == "The entry could not be removed from the program menu." && n2_08a_read(foreign) == theirs,
+    CHECK(sa::remove_in(apps, data, taken) == "The entry could not be removed from the program menu." && n2_08a_read(foreign) == theirs,
           "n2-08a: a foreign file is not removed");
 #if !defined(_WIN32)
     const fs::path target = base / "target.desktop";
@@ -155,17 +155,17 @@ static int run_n2_08a_tests() {
     const std::string ours = sa::desktop_entry(linked, "Linked", "https://linked.example/", "perow");
     std::ofstream(target) << ours;
     fs::create_symlink(target, apps / ("perow-app-" + linked + ".desktop"), ec);
-    CHECK(!ec && sa::list_in(apps).size() == 2 && !sa::remove_in(apps, linked).empty() &&
+    CHECK(!ec && sa::list_in(apps).size() == 2 && !sa::remove_in(apps, data, linked).empty() &&
               !sa::create_in(apps, data, "Other", "https://linked.example/", "", none).empty() && n2_08a_read(target) == ours &&
               fs::is_symlink(apps / ("perow-app-" + linked + ".desktop")),
           "n2-08a: a link is left alone");
 #endif
     std::ofstream(base / "share" / "outside.desktop") << sa::desktop_entry("outside", "O", "https://o.example/", "perow");
     fs::create_directories(apps / "perow-app-x", ec);
-    CHECK(!sa::remove_in(apps, "x/../../outside").empty() && !sa::remove_in(apps, "../outside").empty() && !sa::remove_in(apps, "..").empty() &&
-              !sa::remove_in(apps, "").empty() && fs::exists(base / "share" / "outside.desktop"),
+    CHECK(!sa::remove_in(apps, data, "x/../../outside").empty() && !sa::remove_in(apps, data, "../outside").empty() && !sa::remove_in(apps, data, "..").empty() &&
+              !sa::remove_in(apps, data, "").empty() && fs::exists(base / "share" / "outside.desktop"),
           "n2-08a: an id with / or .. is refused");
-    CHECK(sa::remove_in(apps, second).empty() && sa::list_in(apps).size() == 1 && sa::remove_in(apps, second).empty() &&
+    CHECK(sa::remove_in(apps, data, second).empty() && sa::list_in(apps).size() == 1 && sa::remove_in(apps, data, second).empty() &&
               !fs::exists(apps / ("perow-app-" + second + ".desktop")) && fs::exists(foreign),
           "n2-08a: remove takes that entry only");
 
@@ -185,6 +185,42 @@ static int run_n2_08a_tests() {
     CHECK(sa::create_in(apps, data, "Plain", "https://plain.example/", "<svg/>", plain).empty() &&
               has(n2_08a_read(apps / ("perow-app-" + plain + ".desktop")), "\nIcon=perow\n") && !fs::exists(data / "app-icons" / (plain + ".png")),
           "n2-08a: anything but a PNG gives the icon of PEROW");
+
+    // ---- the icon copy goes with its app ----
+    {
+        const fs::path icons = data / "app-icons";
+        const auto icon_of = [&](const std::string& app) { return icons / (app + ".png"); };
+        CHECK(sa::remove_in(apps, data, with_icon).empty() && !fs::exists(icon_of(with_icon)) && fs::exists(icon_of(cached)),
+              "n2-08a: removing an app deletes its icon copy and no other");
+        CHECK(sa::remove_in(apps, data, plain).empty(), "n2-08a: a missing icon is not an error");
+        fs::remove(apps / ("perow-app-" + cached + ".desktop"), ec);
+        CHECK(sa::remove_in(apps, data, cached).empty() && !fs::exists(icon_of(cached)),
+              "n2-08a: the icon goes even when the entry is already gone");
+        std::ofstream(icon_of(taken), std::ios::binary) << png;
+        CHECK(!sa::remove_in(apps, data, taken).empty() && fs::exists(icon_of(taken)), "n2-08a: a foreign entry keeps the icon");
+        const fs::path elsewhere = base / "elsewhere.png";
+        std::ofstream(elsewhere, std::ios::binary) << png;
+        const std::string aimed = sa::id_for_url("https://aimed.example/");
+        std::ofstream(apps / ("perow-app-" + aimed + ".desktop"))
+            << sa::desktop_entry(aimed, "Aimed", "https://aimed.example/", elsewhere.string());
+        CHECK(sa::remove_in(apps, data, aimed).empty() && fs::exists(elsewhere), "n2-08a: the path in the entry is never deleted");
+        std::ofstream(data / "outside.png", std::ios::binary) << png;
+        CHECK(!sa::remove_in(apps, data, "../outside").empty() && fs::exists(data / "outside.png"),
+              "n2-08a: a refused id deletes no picture");
+#if !defined(_WIN32)
+        const std::string by_link = sa::id_for_url("https://by-link.example/");
+        fs::create_symlink(elsewhere, icon_of(by_link), ec);
+        CHECK(!ec && sa::remove_in(apps, data, by_link).empty() && fs::exists(elsewhere) && fs::is_symlink(icon_of(by_link)),
+              "n2-08a: an icon that is a link is left alone");
+        const fs::path other_data = base / "linked-data", real = base / "real-icons";
+        fs::create_directories(other_data, ec);
+        fs::create_directories(real, ec);
+        std::ofstream(real / (by_link + ".png"), std::ios::binary) << png;
+        fs::create_directory_symlink(real, other_data / "app-icons", ec);
+        CHECK(!ec && sa::remove_in(apps, other_data, by_link).empty() && fs::exists(real / (by_link + ".png")),
+              "n2-08a: nothing is deleted through a linked icon folder");
+#endif
+    }
 
     // ---- the calls of the browser, on a throwaway XDG_DATA_HOME ----
 #if defined(__linux__)

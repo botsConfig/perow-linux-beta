@@ -364,15 +364,29 @@ inline std::string create_in(const std::filesystem::path& apps, const std::files
     return "";
 }
 
-// Removes the entry and nothing else. An entry that is already gone is a success; a file PEROW did not write stays.
-inline std::string remove_in(const std::filesystem::path& apps, const std::string& id) {
+// The icon copy shows which website was used, so it goes with its entry. Only <data>/app-icons/<id>.png: the name is
+// built from the checked id, never read from the entry, and nothing is reached through a link. Every id has its own
+// copy, so no other entry needs it. A missing icon is fine.
+inline void remove_icon(const std::filesystem::path& data, const std::string& id) {
+    if (data.empty() || !valid_id(id)) return;
+    const std::filesystem::path dir = data / "app-icons", file = dir / (id + ".png");
+    std::error_code ec;
+    if (std::filesystem::symlink_status(dir, ec).type() != std::filesystem::file_type::directory) return;
+    if (std::filesystem::symlink_status(file, ec).type() == std::filesystem::file_type::regular) std::filesystem::remove(file, ec);
+}
+
+// Removes the entry and its icon copy, nothing else. An entry that is already gone is a success; a file PEROW did not
+// write stays, and so does the icon then.
+inline std::string remove_in(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& id) {
     if (apps.empty() || !valid_id(id)) return kNotRemoved;
     const std::filesystem::path file = apps / file_name(id);
     std::error_code ec;
-    if (std::filesystem::symlink_status(file, ec).type() == std::filesystem::file_type::not_found) return "";
-    App there;
-    if (!read_entry(apps, id, there)) return kNotRemoved;
-    return std::filesystem::remove(file, ec) && !ec ? "" : kNotRemoved;
+    if (std::filesystem::symlink_status(file, ec).type() != std::filesystem::file_type::not_found) {
+        App there;
+        if (!read_entry(apps, id, there) || !std::filesystem::remove(file, ec) || ec) return kNotRemoved;
+    }
+    remove_icon(data, id);
+    return "";
 }
 
 // ==================== WHAT THE BROWSER CALLS ====================
@@ -382,6 +396,8 @@ inline std::string create(const std::string& name, const std::string& url, const
     return create_in(applications_dir(), std::filesystem::path(UserConfig::data_root_dir()), name, url, icon_png, id_out);
 }
 
-inline std::string remove(const std::string& id) { return remove_in(applications_dir(), id); }
+inline std::string remove(const std::string& id) {
+    return remove_in(applications_dir(), std::filesystem::path(UserConfig::data_root_dir()), id);
+}
 
 }  // namespace horeyeus::site_apps
