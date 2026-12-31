@@ -7,6 +7,7 @@ files =
     , ("src/text_helpers.hpp", "Pure string helpers of the Linux port: trim, origin, file URI, small JSON reads, cookie domains.")
     , ("src/page_js.hpp", "Page scripts of the Linux port: unsaved-input check, forced dark sheet, web-pages wrapper, site CSS.")
     , ("src/gtk_hidden_jobs.hpp", "Invisible WebKit page load for the AI companion: job list, start and finish.")
+    , ("src/gtk_system_helpers.hpp", "Linux process and file helpers: new window, xdg-open, file dialog, run a program, offline copy removal.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
@@ -17,7 +18,6 @@ symbols =
         ("normalize_user_input", "Turns typed address-bar text into a URL or search, via normalize_browser_input and the config."),
         ("finish_scheme_with_string", "Answers a WebKit custom-scheme request with an in-memory body and MIME type."),
         ("make_wrapped_lbl", "Creates a left-aligned GTK label that wraps at a maximum character width and has a CSS class."),
-        ("spawn_browser_window", "Starts another detached browser window of the same binary on a URL (double fork, Linux only)."),
         ("app_alive_flag", "Shared flag that turns false when the app dies; async callbacks check it before touching state."),
         ("BrowserApp::BrowserApp", "Creates the app: new bridge token, Tor proxy URI, account session and the alive flag."),
         ("BrowserApp::~BrowserApp", "Shuts down passkeys, privacy cache, timers, tab contexts and Tor so the process can exit cleanly."),
@@ -247,5 +247,8 @@ symbols =
       , ("hidden_find", "Looks up a running hidden-page job by the id stored on its view; null when it already ended.")
       , ("hidden_finish", "Ends a hidden-page job once: stores the result, frees the view and wakes the waiting agent thread.")
       , ("hidden_start", "Starts a private offscreen WebKit view on the page, then reads its text or a screenshot.")
+      ])
+    , ("src/gtk_system_helpers.hpp",
+      [ ("spawn_browser_window", "Starts another detached browser window of the same binary on a URL (double fork, Linux only).")
       ])
     ]
