@@ -444,7 +444,8 @@ std::string BookmarkManager::equivalence_key(const std::string& url) {
     if (host.rfind("www.", 0) == 0 && host.size() > 4) host.erase(0, 4);
     std::string tail = auth_end == std::string::npos ? std::string() : url.substr(auth_end);
     const size_t frag = tail.find('#');
-    if (frag != std::string::npos) tail.erase(frag);
+    // With "%s" in it the fragment is what a keyword searches for: another address than the plain page.
+    if (frag != std::string::npos && tail.find("%s", frag) == std::string::npos) tail.erase(frag);
     const size_t q = tail.find('?');
     std::string path = q == std::string::npos ? tail : tail.substr(0, q);
     const std::string query = q == std::string::npos ? std::string() : tail.substr(q);

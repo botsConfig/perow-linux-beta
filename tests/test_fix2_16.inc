@@ -123,5 +123,21 @@ static int run_fix2_16_tests() {
               at(bm, "https://m.test/").keyword.empty() && at(bm, "https://i.test/").keyword == "dup",
               "fix2_16: a taken or invalid keyword is dropped, the bookmark stays");
     }
+    // "%s" only behind "#": a search of its own, not a second copy of the plain page.
+    {
+        const fs::path dir = test_tmp_path("horeyeus_test_fix2_16_fragment");
+        fs::create_directories(dir);
+        BookmarkManager bm;
+        bm.init(dir.string());
+        bm.add_or_update_page("https://app.test/", "app");
+        const std::string said = horeyeus::data_import::apply_bookmarks_html(
+            "<DL><DT><A HREF=\"https://app.test/#q=%s\" SHORTCUTURL=\"app\">s</A>\n<DT><A HREF=\"https://app.test/#top\">t</A>\n</DL>", bm);
+        const auto* plain = bm.find_equivalent("https://app.test/");
+        const auto* search = bm.find_equivalent("https://app.test/#q=%s");
+        CHECK(said == "Imported 1 bookmark, 1 duplicate skipped" && plain && plain->keyword.empty() && search &&
+                  search->url == "https://app.test/#q=%s" && search->keyword == "app",
+              "fix2_16: a search behind # is imported and keeps its keyword: " + said);
+        CHECK(horeyeus::find_duplicate_bookmarks(bm).empty(), "fix2_16: and it is no duplicate of the page");
+    }
     return 0;
 }

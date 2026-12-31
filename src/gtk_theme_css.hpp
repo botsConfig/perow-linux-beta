@@ -16,7 +16,7 @@
 
 namespace horeyeus {
 
-static bool is_web_uri(const std::string& uri) {
+[[maybe_unused]] static bool is_web_uri(const std::string& uri) {
     return uri.rfind("http://", 0) == 0 || uri.rfind("https://", 0) == 0;
 }
 
