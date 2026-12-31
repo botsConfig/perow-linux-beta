@@ -410,9 +410,7 @@ function show(){
     cap.append(box,text);item.append(frame,cap);grid.appendChild(item);boxes.push(box);
   });
   grid.hidden=all.hidden=count.hidden=copy.hidden=save.hidden=false;
-  // focus set by a script draws no ring: the first picture gets one until the focus moves on
-  boxes[0].classList.add('pp-start');
-  boxes[0].addEventListener('blur',function(){boxes[0].classList.remove('pp-start');},{once:true});
+  boxes[0].classList.add('pp-start');  // focus set by a script draws no ring of its own
   update();boxes[0].focus();
 }
 setTimeout(function(){
