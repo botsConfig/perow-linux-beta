@@ -1651,8 +1651,7 @@ inline std::string new_password_offer_js() {
 try{
   var W=window,D=document;
   if(W.top!==W) return;
-  if(W.__horeyeusPwOffer) return;
-  W.__horeyeusPwOffer=true;
+  // No mark on the window: a website could read from it that the password manager is on.
   var host=null,field=null,timer=0;
   function post(m){
     try{

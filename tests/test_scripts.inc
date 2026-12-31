@@ -215,7 +215,8 @@ static int run_scripts_tests() {
     // ---- A100 strong password offer ----
     {
         const std::string o = new_password_offer_js();
-        CHECK(o.rfind("(function(){", 0) == 0 && o.find("__horeyeusPwOffer") != std::string::npos, "password offer: IIFE with guard");
+        CHECK(o.rfind("(function(){", 0) == 0 && o.find("if(W.top!==W) return;") != std::string::npos && o.find("__horeyeusPwOffer") == std::string::npos,
+              "password offer: IIFE for the top frame, and no mark that a website could read");
         for (const char* x : {"new-password", "current-password", "pws.length===2&&pws[1]===el", "Use a strong password", "attachShadow({mode:'closed'})",
                               "password-generate:'+JSON.stringify({length:20,symbols:true})", "__horeyeusPasswordReceiver", "'focusin'", "'focusout'", "getOwnPropertyDescriptor",
                               "new Event('change'", "e.preventDefault()", "setTimeout(function(){", "60000"})

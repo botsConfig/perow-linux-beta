@@ -449,12 +449,6 @@ std::string site_ua_for(const std::string& url, bool private_tab) {
     return g_site_prefs.user_agent(SitePrefs::host_of(url));
 }
 
-// The address of the page a tab's view shows. webkit_web_view_get_uri names the address asked for while a page loads.
-static std::string shown_page(WebKitWebView* view) {
-    const auto* shown = static_cast<const std::string*>(g_object_get_data(view, "pw-shown-page"));
-    return shown ? *shown : std::string();
-}
-
 // [fix] item 3: Settings -> smallest text size (set by apply_media_settings); applied here per page, to web pages only.
 int g_min_font_px = 0;
 void apply_site_view_settings(WebKitWebView* view, const std::string& url, bool isolated, bool tor, const std::string& default_ua,
@@ -1278,7 +1272,7 @@ void BrowserApp::sync_theme_to_webviews() {
         }
         if (t->udp) continue;
         webkit_web_view_evaluate_javascript(t->web_view, switched.c_str(), -1, page_identity::kSwitchWorld, nullptr, nullptr, nullptr, nullptr);
-        const std::string shown = shown_page(t->web_view);
+        const std::string shown = committed_uri(t->web_view);
         if (page_identity::may_tell(shown, origin, t->isolated || t->tor_enabled || config_.tor_whole_browser))
             webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         if (!skin_js.empty() && extensions_.active_on(shown))
@@ -1609,7 +1603,7 @@ void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) 
     const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
     for (const auto& t : tabs_) {
         if (!t->web_view || t->udp || t->uri.rfind("perow://", 0) == 0) continue;
-        if (!skin_js.empty() && extensions_.active_on(shown_page(t->web_view)))  // before the extension, which may read it
+        if (!skin_js.empty() && extensions_.active_on(committed_uri(t->web_view)))  // before the extension, which may read it
             webkit_web_view_evaluate_javascript(t->web_view, skin_js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         webkit_web_view_evaluate_javascript(t->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
@@ -2112,7 +2106,7 @@ void BrowserApp::sync_account_to_project_origins(WebKitWebView* view) {
     const std::string script = page_identity::sign_in_script(account_);
     for (const auto& t : tabs_) {
         if (!t->web_view || t->udp || (view && t->web_view != view)) continue;
-        if (page_identity::may_tell(shown_page(t->web_view), origin, t->isolated || t->tor_enabled || config_.tor_whole_browser))
+        if (page_identity::may_tell(committed_uri(t->web_view), origin, t->isolated || t->tor_enabled || config_.tor_whole_browser))
             webkit_web_view_evaluate_javascript(t->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
 }
@@ -10703,7 +10697,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (msg.rfind("account_sync:", 0) == 0 || msg == "account_signout:") {
         // The page shown must be the project's: while its website loads, the old page can still post, under the new address.
         if (src_origin.empty() || src_origin != allowed_proj_origin || msg.size() > 8192 ||
-            origin_of_url(shown_page(sender->web_view)) != allowed_proj_origin) return;
+            origin_of_url(committed_uri(sender->web_view)) != allowed_proj_origin) return;
     } else return;
     // ==================== TOR-BLOCKED PAGE ACTIONS ====================
     if (trusted && (msg == "tor_retry" || msg == "tor_direct")) {
@@ -11328,7 +11322,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::string old_origin = page_identity::project_origin(allowed_proj_origin);
         for (const auto& t : app->tabs_) {
             if (!t->web_view || t->udp) continue;
-            if (page_identity::may_tell(shown_page(t->web_view), old_origin,
+            if (page_identity::may_tell(committed_uri(t->web_view), old_origin,
                                         t->isolated || t->tor_enabled || app->config_.tor_whole_browser))
                 webkit_web_view_evaluate_javascript(t->web_view, signed_out.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         }
@@ -12201,9 +12195,6 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
     if (!tab) return;
 
     const gchar* cur_uri = webkit_web_view_get_uri(view);
-    if (ev == WEBKIT_LOAD_COMMITTED)
-        g_object_set_data_full(view, "pw-shown-page", new std::string(cur_uri ? cur_uri : ""),
-                               +[](gpointer shown) { delete static_cast<std::string*>(shown); });
     // Failed load -> built-in error page (marked 1 by on_load_failed): its commit makes the address bar badge
     // "Not secure" (2); the commit of any other page clears the mark.
     if (ev == WEBKIT_LOAD_COMMITTED) {
