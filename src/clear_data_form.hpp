@@ -137,7 +137,10 @@ inline std::string script() {
         "syncClear();"
         "if(location.hash.indexOf('#cd-')===0)cdAddress('');"
         "if(!done)return;var text=CD_DONE[rangeNow()][maskOf(picked())];cdStore({items:picked(),range:rangeNow()});"
-        "if(!text)return;document.getElementById('clear-done-t').textContent=text;"
+        // Every part of the line is an element of its own, so that each is looked up on a page in another language.
+        "if(!text)return;var out=document.getElementById('clear-done-t');out.textContent='';"
+        "text.split(/(: |, |\\. |\\.$)/).forEach(function(p){if(!p)return;"
+        "var s=document.createElement('span');s.textContent=p;out.appendChild(s);});"
         "var card=document.getElementById('clear-done');card.hidden=false;card.focus();}"
         "document.addEventListener('DOMContentLoaded',openClear);"
         "window.addEventListener('pageshow',syncClear);";

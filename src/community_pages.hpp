@@ -189,7 +189,7 @@ function openThread(id){
     const t=data.thread;
     const c=el('article','card');
     c.appendChild(own(el('h2',null,t.title)));
-    const m=el('div','meta'),who=el('span',null,(t.category||'General')+' · by ');who.appendChild(own(el('span',null,t.author||'?')));who.append(' · '+when(t.createdAt));m.appendChild(who);c.appendChild(m);
+    const m=el('div','meta'),who=el('span',null,t.category||'General');who.append(' · by ');who.appendChild(own(el('span',null,t.author||'?')));who.append(' · '+when(t.createdAt));m.appendChild(who);c.appendChild(m);
     const b=own(el('div','desc',t.body));b.style.whiteSpace='pre-wrap';c.appendChild(b);
     const up=el('button','btn','▲ Upvote ('+(t.upvotes!=null?t.upvotes:(t.karma||0))+')');
     up.onclick=()=>api('forum',null,{action:'karma',threadId:t.id}).then(()=>openThread(t.id));

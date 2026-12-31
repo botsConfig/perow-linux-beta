@@ -249,6 +249,17 @@ R"HXI18N(
     } catch (_) { root.location.reload(); }
   };
 
+  // confirm(), alert() and prompt() are not part of the page, so their message is looked up here, line by line. A value
+  // a pattern carries over (a site's or a board's name) stays as it is, and so does prompt's second value.
+  if (lang !== "en") ["alert", "confirm", "prompt"].forEach(function (name) {
+    var ask = root[name];
+    if (typeof ask === "function") root[name] = function (message) {
+      var args = [].slice.call(arguments);
+      if (args.length) args[0] = String(message).split("\n").map(api.t).join("\n");
+      return ask.apply(root, args);
+    };
+  });
+
   // ---- key names ----
   // A dictionary entry "key:Home" is what the Home key is called ("Home" alone is a page); a name without one stays.
   // Only what is shown changes: <kbd data-key> everywhere, also inside a part that opted out, and the combos an element
