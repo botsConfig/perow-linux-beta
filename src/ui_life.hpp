@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "ui_tabs.hpp"  // plain_line
+
 namespace horeyeus::ui_life {
 
 // ==================== CLOSED TABS ON DISK (privacy) ====================
@@ -100,6 +102,45 @@ inline std::string lazy_tab_title(const std::string& url) {
     if (out.empty()) return "New Tab";
     if (out.rfind("www.", 0) == 0 && out.size() > 4) out.erase(0, 4);
     return out;
+}
+
+// ==================== NAME OF A PAGE WITHOUT A TITLE ====================
+// The last part of the path of a web or file address, percent-decoded, as one line of plain text (no control or
+// direction characters, at most 60 characters). "" when there is none: another scheme, no path, or a path ending in "/".
+inline std::string address_file_name(const std::string& url) {
+    if (url.rfind("http://", 0) != 0 && url.rfind("https://", 0) != 0 && url.rfind("file://", 0) != 0) return {};
+    const std::string path = url.substr(0, url.find_first_of("?#"));
+    const size_t start = path.find('/', path.find("://") + 3);
+    if (start == std::string::npos) return {};
+    const std::string last = path.substr(path.rfind('/') + 1);
+    auto hex = [](char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        return c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    };
+    std::string out;
+    for (size_t i = 0; i < last.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(last[i]);
+        if (c == '%' && i + 2 < last.size() && hex(last[i + 1]) >= 0 && hex(last[i + 2]) >= 0) {
+            c = static_cast<unsigned char>(hex(last[i + 1]) * 16 + hex(last[i + 2]));
+            i += 2;
+        }
+        // U+061C is a direction control plain_line does not know.
+        if (c == 0x9C && !out.empty() && static_cast<unsigned char>(out.back()) == 0xD8) { out.pop_back(); continue; }
+        if (c >= 0x20 && c != 0x7F) out.push_back(static_cast<char>(c));
+    }
+    return uitabs::plain_line(out, 60);
+}
+
+// What a tab is called on screen. Only for showing: a stored title stays as it is ("" or "New Tab" = the page has none).
+// new_tab is the word for an empty tab and the start page, in the language of the window.
+inline std::string shown_title(const std::string& title, const std::string& url, const std::string& new_tab = "New Tab") {
+    if (!title.empty() && title != "New Tab") return title;
+    if (url.empty() || url.rfind("about:", 0) == 0 || url == "perow://home" || url.rfind("perow://home/", 0) == 0) return new_tab;
+    const std::string file = address_file_name(url);
+    if (!file.empty()) return file;
+    const std::string host = lazy_tab_title(url);
+    return host == "New Tab" ? new_tab : host;
 }
 
 // The address a session file must hold for a tab. An unloaded tab keeps its pending address (an unloaded view shows

@@ -133,6 +133,9 @@ namespace horeyeus {
 // ==================== FILE-LOCAL HELPERS ====================
 namespace {
 
+// What the window calls the tab's page: its title, else the file name or host of its address (ui_life::shown_title).
+std::string tab_page_name(const BrowserTab& t) { return ui_life::shown_title(t.title, t.uri, ui_i18n::say("New Tab")); }
+
 // ==================== SMALL STRING AND GTK HELPERS ====================
 void clear_container(GtkWidget* container) {
     if (!container) return;
@@ -2929,7 +2932,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
 
     split_tab_ = tab;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(split_title_lbl_),
-                       ui_i18n::say("SPLIT: " + (tab->title.empty() ? tab->uri : tab->title)).c_str());
+                       ui_i18n::say("SPLIT: " + tab_page_name(*tab)).c_str());
     gtk_widget_show_all(split_container_);
     gint w = gtk_widget_get_allocated_width(workspace_paned_);
     if (w > 400) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(workspace_paned_), w / 2);
@@ -3080,7 +3083,7 @@ void BrowserApp::toggle_tor_whole_browser() {
             rebuild_tab_webview(t.get(),true,t->tor_enabled);
             update_tab_label(t.get());
         }
-        show_status_toast("WHOLE-BROWSER TOR MODE ON — " + st.message + " (click TOR again to turn OFF)", 9000);
+        show_status_toast("WHOLE-BROWSER TOR MODE ON — " + ui_i18n::say(st.message) + " (click TOR again to turn OFF)", 9000);
     } else {
         apply_tor_proxy_to_wdm(wdm_, false, active_tor_proxy_uri_);
         for (auto& t : tabs_) {
@@ -3112,7 +3115,7 @@ void BrowserApp::toggle_active_tab_tor() {
             show_status_toast(st.message, 9000); return;
         }
         active_tor_proxy_uri_ = st.proxy_uri;
-        note = st.message;
+        note = ui_i18n::say(st.message);
     }
     // A Tor tab always uses its own isolated ephemeral container so Tor cookies never mix with clearnet!
     rebuild_tab_webview(current_tab_, next_tor ? true : current_tab_->isolated, next_tor);
@@ -3321,7 +3324,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             active_tor_proxy_uri_ = st.proxy_uri;
             apply_tor_proxy_to_wdm(wdm_, true, active_tor_proxy_uri_);
         } else {
-            show_status_toast("Tor is on but not reachable: pages stay blocked until it runs. " + st.message, 9000);
+            show_status_toast("Tor is on but not reachable: pages stay blocked until it runs. " + ui_i18n::say(st.message), 9000);
         }
     }
 
@@ -4128,6 +4131,7 @@ void BrowserApp::build_window() {
     gtk_widget_set_name(cmd_entry_, "cmd-entry");
     gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(cmd_entry_),
                                    "s | rt | rc | c | isolate | tiso | tor | tortab | js | scale <pct> | theme | q");
+    gtk_widget_set_tooltip_text(cmd_entry_, ui_i18n::say("Type a command and press Enter. For example: js").c_str());
     horeyeus_signal_connect(cmd_entry_, "activate", reinterpret_cast<GCallback>(on_cmd_activate), this);
     horeyeus_signal_connect(cmd_entry_, "key-press-event", reinterpret_cast<GCallback>(on_cmd_key_press), this);
     GtkWidget* hint = gtk_label_new("[isolate  tor/tortab  js  scale  s/rt/rc/c  theme  q]");
@@ -4875,7 +4879,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         if (!app_alive_flag() || !app_alive_flag()->load() || !tc->app->tab_alive(tc->tab)) return 0;
         if (animations_enabled()) return 0;  // [tabs] A75: the hover card replaces this tooltip (with animations off it stays)
         const BrowserTab* t = tc->tab;
-        const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : t->title, t->uri);  // [gaps] B51: "title - address"
+        const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), t->uri);  // [gaps] B51: "title - address"
         if (text.empty()) return 0;
         gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text).c_str());
         return 1;
@@ -5220,7 +5224,7 @@ void BrowserApp::update_tab_label(BrowserTab* tab) {
     std::string prefix;
     if (tab->tor_enabled || config_.tor_whole_browser) prefix += "[TOR] ";
     else if (tab->isolated) prefix += "[ISO] ";
-    std::string base = !tab->custom_title.empty() ? tab->custom_title : (tab->title.empty() ? ui_i18n::say("New Tab") : tab->title);
+    std::string base = !tab->custom_title.empty() ? tab->custom_title : tab_page_name(*tab);
     if (config_.beta.get(beta::kTabStyle) == "bracket") base = ascii_upper(base);
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(tab->tab_label), (capture_tab_prefix(tab->web_view) + prefix + base).c_str());
     // [tabs] B51: the tooltip (full title and address, plain text) is built by the tab button's query-tooltip handler,
@@ -5300,7 +5304,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     }
     gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), tab->uri.c_str());
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_),
-                         (tab->title.empty() ? "PEROW" : tab->title + " \xE2\x80\x94 PEROW").c_str());
+                         (tab_page_name(*tab) + " \xE2\x80\x94 PEROW").c_str());
     update_tab_styles();
     update_nav_buttons();
     update_security_badge();
@@ -6215,7 +6219,7 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
     const chrome::Place place = chrome::place_of(config_.beta.get(beta::kTabPosition));
     gtk_popover_set_position(pop, place == chrome::Place::Bottom ? GTK_POS_TOP : place == chrome::Place::Left ? GTK_POS_RIGHT : GTK_POS_BOTTOM);
     hover_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-    const std::string title = !tab->custom_title.empty() ? tab->custom_title : !tab->title.empty() ? tab->title : tab->uri;
+    const std::string title = !tab->custom_title.empty() ? tab->custom_title : tab_page_name(*tab);
     GtkWidget* tl = gtk_label_new((capture_tab_prefix(tab->web_view) + uitabs::plain_line(title, 120)).c_str());  // gtk_label_new: plain text, never markup
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(tl), 0.0f);
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(tl), 3);
@@ -8719,7 +8723,7 @@ void BrowserApp::open_tab_switcher() {
         GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
         GtkWidget* img = t->thumb ? gtk_image_new_from_pixbuf(t->thumb) : gtk_image_new();
         gtk_widget_set_size_request(img, 260, 146);
-        std::string label = t->custom_title.empty() ? t->title : t->custom_title;
+        std::string label = t->custom_title.empty() ? tab_page_name(*t) : t->custom_title;
         if (t->tor_enabled) label = "[TOR] " + label;
         else if (t->isolated) label = "[ISO] " + label;
         GtkWidget* lbl = gtk_label_new(label.c_str());
@@ -9047,12 +9051,15 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                 auto flag = [app]() { notice_window_if_unfocused(app->window_); };
                 std::vector<NoticeAction> actions;
                 if (!dest.empty()) {
-                    actions.push_back({"open", "Open", [app, dest]() { gaps_open_download(app, dest, false); }});  // [gaps] B91
-                    actions.push_back({"folder", "Show in folder", [app, dest]() { gaps_open_download(app, dest, true); }});
+                    actions.push_back({"open", ui_i18n::say("Open"), [app, dest]() { gaps_open_download(app, dest, false); }});  // [gaps] B91
+                    actions.push_back({"folder", ui_i18n::say("Show in folder"), [app, dest]() { gaps_open_download(app, dest, true); }});
                 }
                 if (g_download_private.count(c->id)) flag();
-                else desktop_notify(download_notice_text(name),
-                                    [app]() { gtk_window_present(reinterpret_cast<GtkWindow*>(app->window_)); }, flag, actions);
+                else {
+                    NoticeText notice = download_notice_text(name);
+                    notice.summary = ui_i18n::say(notice.summary);  // the body is the file name, never looked up
+                    desktop_notify(notice, [app]() { gtk_window_present(reinterpret_cast<GtkWindow*>(app->window_)); }, flag, actions);
+                }
             }
         }),
         new DlCtx{app, item.id, alive}, +[](gpointer d, void*) { delete static_cast<DlCtx*>(d); }, 0);
@@ -9565,7 +9572,7 @@ void BrowserApp::palette_refill() {
             PaletteRow r;
             r.kind = PaletteKind::Tab;
             r.tab = t.get();
-            r.label = !t->custom_title.empty() ? t->custom_title : !t->title.empty() ? t->title : t->uri;
+            r.label = !t->custom_title.empty() ? t->custom_title : tab_page_name(*t);
             r.detail = t->uri;
             r.icon = "globe";
             add(std::move(r));
@@ -9917,7 +9924,7 @@ void BrowserApp::tab_search_refill() {
     const gchar* raw = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(tab_search_entry_));
     const std::string query = raw ? raw : "";
     std::vector<uitabs::TabEntry> entries;
-    for (const auto& t : tabs_) entries.push_back({!t->custom_title.empty() ? t->custom_title : !t->title.empty() ? t->title : t->uri, t->uri});
+    for (const auto& t : tabs_) entries.push_back({!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), t->uri});
     const std::vector<size_t> order = uitabs::rank_tabs(query, entries);
 
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(tab_search_list_));
@@ -11666,6 +11673,16 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         }
         // Two sites that share one icon address give no notify::favicon, so look again at the end.
         if (ev == WEBKIT_LOAD_FINISHED) app->update_tab_icon(tab);
+        // A page without <title> gets no title notice: it must not keep the name of the page before it.
+        if (const gchar* own = webkit_web_view_get_title(view); ev == WEBKIT_LOAD_FINISHED && (!own || !*own)) {
+            tab->title.clear();
+            app->update_tab_label(tab);
+            const std::string name = tab_page_name(*tab);
+            if (tab == app->current_tab_)
+                gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_), (name + " \xE2\x80\x94 PEROW").c_str());
+            if (tab == app->split_tab_ && app->split_title_lbl_)
+                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + name).c_str());
+        }
         if (ev == WEBKIT_LOAD_FINISHED && !tab->udp && !tab->isolated && !tab->tor_enabled && !tab->own_wdm && app->wdm_ && is_web_uri(tab->uri))
             gtk_kept::page_loaded(webkit_website_data_manager_get_cookie_manager(app->wdm_), app->config_, app->privacy_.saved_dir(), tab->uri);
         // Stored per-site choices (never for isolated or Tor tabs): elements the user hid, and the reader as the site's default.
@@ -11742,7 +11759,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
             app->update_tab_label(t.get());
             if (t.get() == app->current_tab_) {
                 gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_),
-                                     (t->title + " \xE2\x80\x94 PEROW").c_str());
+                                     (tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
             }
             if (t.get() == app->split_tab_ && app->split_title_lbl_) {
                 gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + t->title).c_str());

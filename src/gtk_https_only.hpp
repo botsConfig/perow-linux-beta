@@ -197,7 +197,7 @@ inline bool refuse_response(WebKitWebView* view, const UserConfig& cfg, bool pri
 // The toast after "Continue". "Always" stores the host; isolated and Tor tabs store nothing.
 template <class App>
 void announce(App* app, UserConfig& cfg, const std::string& host, bool private_tab) {
-    const std::string text = host + " opens without protection until you close PEROW";
+    const std::string text = https_only::unprotected_notice(host, private_tab);
     if (private_tab) {
         app->show_status_toast(text);
         return;

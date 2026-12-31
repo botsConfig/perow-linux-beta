@@ -31,6 +31,7 @@ struct Result {
 };
 
 constexpr const char* kTooSlow = "This pattern could take too long. Make it simpler.";
+constexpr const char* kBadPattern = "This pattern is not complete. Check brackets and the sign \\.";
 constexpr const char* kUnsearchable = "This page cannot be searched.";
 
 // The script that searches the page. It keeps the ranges of the matches in its own world for go_script().
@@ -199,12 +200,7 @@ inline Result parse(const std::string& json) {
     }
     std::string error = clean_part(j.get_string("error"));
     if (!error.empty()) {
-        if (error != kUnsearchable) {
-            const std::string prefix = "Invalid regular expression: ";
-            if (error.rfind(prefix, 0) == 0) error.erase(0, prefix.size());
-            error = "This pattern is not complete: " + error;
-        }
-        out.error = error;
+        out.error = error == kUnsearchable ? kUnsearchable : kBadPattern;  // the engine's English message is not shown
         return out;
     }
     if (const passkeys::Json* rows = j.find("rows"); rows && rows->is_array()) {

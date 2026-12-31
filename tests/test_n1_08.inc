@@ -60,7 +60,7 @@ static int run_n1_08_tests() {
     CHECK(odd.rows.size() == 1 && odd.rows[0].match == "abc de" && odd.rows[0].before.empty() && odd.total == 1, "n1_08 parse 11");
     CHECK(fl::parse("{\"total\":1e300}").total == 100000000, "n1_08 parse 12");
     CHECK(fl::parse("{\"rows\":{},\"frames\":true,\"stopped\":true}").frames, "n1_08 parse 13");
-    CHECK(fl::parse("{\"error\":\"Invalid regular expression: missing )\"}").error == "This pattern is not complete: missing )", "n1_08 parse 14");
+    CHECK(fl::parse("{\"error\":\"Invalid regular expression: missing )\"}").error == fl::kBadPattern, "n1_08 parse 14");
     CHECK(fl::parse("{\"error\":\"This page cannot be searched.\"}").error == fl::kUnsearchable, "n1_08 parse 15");
     fl::Row row;
     row.before = "<i>&";

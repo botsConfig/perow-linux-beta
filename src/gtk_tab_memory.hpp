@@ -4,6 +4,7 @@
 #include "browser_ui.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "tabs_page.hpp"
+#include "ui_i18n.hpp"
 #include "ui_life.hpp"
 
 #include <chrono>
@@ -105,7 +106,8 @@ inline std::vector<tabs_page::TabRow> tabs_page_rows(const std::vector<std::uniq
         r.url = life_session_address(t.get());
         r.kind = tabs_page::classify(r.url, t->isolated, t->tor_enabled || whole_tor, t->udp != nullptr);
         r.title = !t->custom_title.empty() ? t->custom_title
-                  : r.kind == tabs_page::Kind::Page ? tabs_page::page_name(r.url) : t->title;
+                  : r.kind == tabs_page::Kind::Page ? tabs_page::page_name(r.url)
+                  : ui_life::shown_title(t->title, r.url, ui_i18n::say("New Tab"));
         r.pinned = t->pinned;
         r.muted = t->muted;
         r.unloaded = t->web_view && tab_extra(t->web_view).sleeping;

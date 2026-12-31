@@ -25,9 +25,11 @@
 #if defined(__linux__)
 
 #include "gtk_webkit_abi.hpp"
+#include "passkey_texts.hpp"
 #include "passkeys.hpp"
 #include "passkeys_libsecret.hpp"
 #include "passkeys_openssl.hpp"
+#include "ui_i18n.hpp"
 
 #include <dlfcn.h>
 
@@ -234,13 +236,11 @@ inline void finish_dialog(DialogState* st, bool ok, bool destroy_window, bool us
 
 inline void show_prompt_dialog(GtkWindow* parent, const std::shared_ptr<GtkCeremony>& c,
                                const std::shared_ptr<BridgeShared>& sh, const PromptRequest& req, uint64_t seq) {
-    const bool create = (req.kind == CeremonyKind::Create);
     const bool notice = req.notice_only;
-    const bool consent = req.consent_only;
     GtkWidget* dlg = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(dlg, "ext-dialog");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg),
-                         create ? "PEROW Passkeys — Create a passkey" : "PEROW Passkeys — Sign in");
+    const PromptTexts t = prompt_texts(req, [](const std::string& text) { return ui_i18n::say(text); });
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), t.window_title.c_str());
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(dlg), 520, notice ? 200 : 300);
     gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
     if (parent) {
@@ -260,58 +260,44 @@ inline void show_prompt_dialog(GtkWindow* parent, const std::shared_ptr<GtkCerem
     auto add = [box](GtkWidget* w) { gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), w, 0, 1, 0); };
 
     // Trusted lines first (from native: committed origin + validated rpId).
-    add(label(create ? "CREATE A PASSKEY" : "SIGN IN WITH A PASSKEY", "panel-title"));
-    add(label("Site (passkey is bound to): " + req.rp_id, "panel-title", true));
-    add(label("Requested by: " + req.origin, "panel-title", true));
+    add(label(t.heading, "panel-title"));
+    add(label(t.site, "panel-title", true));
+    add(label(t.requested_by, "panel-title", true));
     // Page-claimed strings (already one-line sanitized by the core), visually separate.
-    if (create && !notice) {
-        if (!req.rp_name.empty()) add(label("The page calls itself: “" + req.rp_name + "”", "panel-meta"));
-        add(label("Account (named by the page): " + account_label(req.user_name, req.user_display_name), "panel-meta", true));
-        if (!consent) add(label("The passkey is saved in PEROW Passkeys on this computer.", "panel-summary"));
-    }
+    if (!t.page_name.empty()) add(label(t.page_name, "panel-meta"));
+    if (!t.account_claim.empty()) add(label(t.account_claim, "panel-meta", true));
+    if (!t.saved_note.empty()) add(label(t.saved_note, "panel-summary"));
 
     auto* st = new DialogState{c, sh, seq, dlg, nullptr, nullptr, nullptr, 0, false, notice};
-    if (!create && !notice) {
-        if (req.accounts.size() > 1) {
-            add(label("Choose an account:", "panel-summary"));
-            st->chooser = gtk_combo_box_text_new();
-            for (const std::string& a : req.accounts)
-                gtk_combo_box_text_append_text(reinterpret_cast<GtkComboBoxText*>(st->chooser), a.c_str());
-            gtk_combo_box_set_active(reinterpret_cast<GtkComboBox*>(st->chooser), 0);
-            add(st->chooser);
-        } else if (!req.accounts.empty()) {
-            add(label("Account: " + req.accounts[0], "panel-meta", true));
-        }
+    if (!t.choices.empty()) {
+        add(label(t.choose, "panel-summary"));
+        st->chooser = gtk_combo_box_text_new();
+        for (const std::string& a : t.choices)
+            gtk_combo_box_text_append_text(reinterpret_cast<GtkComboBoxText*>(st->chooser), a.c_str());
+        gtk_combo_box_set_active(reinterpret_cast<GtkComboBox*>(st->chooser), 0);
+        add(st->chooser);
+    } else if (!t.account.empty()) {
+        add(label(t.account, "panel-meta", true));
     }
-    if (!req.notice.empty()) add(label(req.notice, "panel-summary"));
-    if (req.private_mode && !notice)
-        add(label("This tab is in Isolation / Tor mode. PEROW Passkeys still work here, and using one "
-                  "lets this site recognise your account.",
-                  "panel-summary"));
-    if (!notice && !consent) {
-        if (req.setup_pin) {
-            add(label("Set a passkey PIN (" + (req.pin_rule.empty() ? std::string("at least 6 characters") : req.pin_rule) +
-                          "). It protects every PEROW passkey and is asked each time a passkey is used. A long PIN "
-                          "matters: anyone who copies your passkey file can try to guess it.",
-                      "panel-summary"));
-            st->pin1 = pin_entry("New passkey PIN");
-            st->pin2 = pin_entry("Confirm passkey PIN");
-            add(st->pin1);
+    if (!t.notice.empty()) add(label(t.notice, "panel-summary"));
+    if (!t.private_note.empty()) add(label(t.private_note, "panel-summary"));
+    if (!t.pin_intro.empty()) {
+        add(label(t.pin_intro, "panel-summary"));
+        st->pin1 = pin_entry(t.pin_placeholder.c_str());
+        add(st->pin1);
+        if (!t.confirm_placeholder.empty()) {
+            st->pin2 = pin_entry(t.confirm_placeholder.c_str());
             add(st->pin2);
-        } else {
-            add(label("Enter your passkey PIN to continue.", "panel-summary"));
-            st->pin1 = pin_entry("Passkey PIN");
-            add(st->pin1);
         }
     }
-    if (!req.error.empty()) add(label(req.error, "panel-meta"));
+    if (!t.error.empty()) add(label(t.error, "panel-meta"));
 
     GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget* cancel_btn = gtk_button_new_with_label(notice ? "CLOSE" : "CANCEL");
+    GtkWidget* cancel_btn = gtk_button_new_with_label(t.cancel.c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(cancel_btn), "plain-btn");
     GtkWidget* ok_btn = nullptr;
     if (!notice) {
-        ok_btn = gtk_button_new_with_label(consent ? "CONTINUE" : create ? "CREATE PASSKEY" : "SIGN IN");
+        ok_btn = gtk_button_new_with_label(t.ok.c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(ok_btn), "plain-btn");
         gtk_style_context_add_class(gtk_widget_get_style_context(ok_btn), "bm-active");
         gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), ok_btn, 0, 0, 0);
