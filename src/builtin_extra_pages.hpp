@@ -588,7 +588,7 @@ inline std::string download_actions_html(const DownloadItemInfo& d, const Downlo
     };
     const std::string offer = download_rows::offer(st, live);
     const std::string name = extra_html_escape(download_rows::shown_name(d));
-    if (offer == "resume") return btn("Continue", "resume", "btn-sm", " aria-label=\"Continue " + name + "\"") + btn("Cancel", "cancel", "btn-sm btn-del");
+    if (offer == "resume") return btn("Resume", "resume", "btn-sm", " aria-label=\"Resume " + name + "\"") + btn("Cancel", "cancel", "btn-sm btn-del");
     if (offer == "again") return btn("Start again", "again", "btn-sm", " aria-label=\"Start " + name + " again\"") + btn("Remove", "cancel", "btn-sm btn-del");
     if (st.kind == "finishing") return btn("Cancel", "cancel", "btn-sm btn-del", " disabled");
     if (st.kind == "downloading")
@@ -787,7 +787,7 @@ function dlBuild(d){
  var line=dlEl('div','muted dl-line');dlLine(line,d);main.appendChild(line);
  if(run||join||d.status==='paused'||(d.status==='stopped'&&d.bytes>0)){var bar=dlEl('div',dlHeld(d.status)?'pbar dl-still':'pbar');if(d.status==='paused')bar.setAttribute('aria-valuetext','Paused');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-label','Progress of '+d.name);bar.appendChild(dlEl('div','pfill'));dlBar(bar,d);main.appendChild(bar);}
  var act=dlEl('div','actions');
- if(d.can==='resume'){act.appendChild(dlNamed('Continue','resume',id,'Continue '+d.name));act.appendChild(dlBtn('Cancel','cancel',id,'btn-sm btn-del'));}
+ if(d.can==='resume'){act.appendChild(dlNamed('Resume','resume',id,'Resume '+d.name));act.appendChild(dlBtn('Cancel','cancel',id,'btn-sm btn-del'));}
  else if(d.can==='again'){act.appendChild(dlNamed('Start again','again',id,'Start '+d.name+' again'));act.appendChild(dlBtn('Remove','cancel',id,'btn-sm btn-del'));}
  else if(run||join){if(d.can==='pause')act.appendChild(dlNamed('Pause','pause',id,'Pause '+d.name));var c=dlBtn('Cancel','cancel',id,'btn-sm btn-del');c.disabled=join;act.appendChild(c);}
  else{if(d.status==='completed')act.appendChild(dlBtn('Show in folder','show',id,'btn-sm'));if(d.status==='failed')act.appendChild(dlBtn('Try again','retry',id,'btn-sm'));act.appendChild(dlMore(d));}
