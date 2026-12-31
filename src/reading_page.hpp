@@ -89,8 +89,8 @@ inline std::string row_html(const ReadingItem& item, long long now, const std::s
                     "\" data-added=\"" + std::to_string(item.added) + "\"";
     if (!sum_without.empty()) o += " data-sum=\"" + extra_html_escape(sum_without) + "\"";
     if (item.read) o += " hidden";  // the page opens on "To read"
-    o += "><span class=\"tile-icon\" aria-hidden=\"true\">" + extra_html_escape(letter) + "</span><div class=\"copy\">"
-         "<a class=\"link\" href=\"" + url + "\">" + name + "</a><div class=\"meta\"><span>" +
+    o += "><span class=\"tile-icon\" aria-hidden=\"true\" translate=\"no\">" + extra_html_escape(letter) + "</span><div class=\"copy\">"
+         "<a class=\"link\" translate=\"no\" href=\"" + url + "\">" + name + "</a><div class=\"meta\"><span translate=\"no\">" +
          extra_html_escape(host.empty() ? strip_userinfo(item.url) : host) + "</span>";
     if (item.words > 0) o += "<span>&middot;</span><span>" + extra_html_escape(reading_minutes_text(item.words)) + "</span>";
     o += "<span>&middot;</span><span>added " + extra_html_escape(reading_age_text(now, item.added)) + "</span>";

@@ -165,7 +165,7 @@ static int run_b3_03_tests() {
               "b3-03: nothing stored");
         CHECK(has(html, "No cookies") && has(html, "class=\"confirm\"") && has(html, "Delete the cookies and stored data of example.org?"),
               "b3-03: cookies row with a question");
-        CHECK(has(html, "<dt>Certificate for</dt><dd>CN=example.org</dd>") && has(html, "<dt>Valid until</dt><dd>3 March 2027</dd>"),
+        CHECK(has(html, "<dt>Certificate for</dt><dd translate=\"no\">CN=example.org</dd>") && has(html, "<dt>Valid until</dt><dd>3 March 2027</dd>"),
               "b3-03: technical details");
         CHECK(!has(html, "<span data-refused="), "b3-03: nothing refused");
 

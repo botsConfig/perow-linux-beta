@@ -88,8 +88,8 @@ static int run_n1_01a_tests() {
         }
         const std::string tail(5000, 'a');
         const std::string long_page = ho::page_html(c, "http://u:secret@example.com/" + tail);
-        CHECK(has(long_page, "<p class=\"muted\">http://example.com/aaa") && has(long_page, "aaa...</p>") &&
-                  !has(long_page, "<p class=\"muted\">http://example.com/" + std::string(400, 'a')),
+        CHECK(has(long_page, "<p class=\"muted\" translate=\"no\">http://example.com/aaa") && has(long_page, "aaa...</p>") &&
+                  !has(long_page, "<p class=\"muted\" translate=\"no\">http://example.com/" + std::string(400, 'a')),
               "n1-01a: the shown address is short and without name and password");
     }
 

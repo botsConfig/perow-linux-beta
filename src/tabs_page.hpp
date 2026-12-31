@@ -213,8 +213,9 @@ inline std::string row_html(const TabRow& row, int group, size_t n = 0) {
     if (r.current) o << " data-current=\"1\"";
     if (group > 0) o << " data-group=\"" << group << "\"";
     o << "><label class=\"pick-c\"><input type=\"checkbox\" autocomplete=\"off\" aria-label=\"Select " << d::esc(title) << "\"></label>"
-      << "<a class=\"pick-go\" href=\"#\" aria-label=\"Go to tab: " << d::esc(title) << "\"><span class=\"row-title\">" << d::esc(title) << "</span>";
-    if (desc) o << "<span class=\"row-desc\">" << d::esc(r.url) << "</span>";
+      << "<a class=\"pick-go\" href=\"#\" aria-label=\"Go to tab: " << d::esc(title) << "\"><span class=\"row-title\""
+      << (priv ? "" : " translate=\"no\"") << ">" << d::esc(title) << "</span>";  // a private tab's name is PEROW's own
+    if (desc) o << "<span class=\"row-desc\" translate=\"no\">" << d::esc(r.url) << "</span>";
     o << "</a><span class=\"pick-marks\">";
     if (r.current) o << "<span class=\"badge badge-acc\">Current</span>";
     if (r.pinned) o << "<span class=\"badge\">Pinned</span>";

@@ -104,7 +104,7 @@ static int run_b2_11_tests() {
             CHECK(!has(r, ">" + d.url + "<") && (d.dest_path.empty() || !has(r, "<code>")), "b2-11: no address or path in the row: " + d.filename);
         }
         const std::string zip = hy::build_download_row_html(all[0]);
-        CHECK(has(zip, "<a class=\"dl-name\" href=\"#\" data-act=\"open\" data-id=\"1\" aria-label=\"Open holiday photos.zip\" title=\"holiday photos.zip\">holiday photos.zip</a>"),
+        CHECK(has(zip, "<a class=\"dl-name\" href=\"#\" data-act=\"open\" data-id=\"1\" aria-label=\"Open holiday photos.zip\"><span translate=\"no\" title=\"holiday photos.zip\">holiday photos.zip</span></a>"),
               "b2-11: the name of a finished file is a link");
         CHECK(has(zip, ">18 MB, from files.example.org</div>") && has(zip, "data-act=\"show\"") && has(zip, "aria-label=\"More for holiday photos.zip\">More</summary>"),
               "b2-11: the second line, Show in folder and More");

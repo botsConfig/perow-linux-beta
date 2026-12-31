@@ -189,7 +189,7 @@ static int run_n1_05a_tests() {
         CHECK(!has(page, "<img src=x") && !has(page, "<script>bad()") && !has(page, "Old <Title>") && has(page, "Old &lt;Title&gt;"),
               "n1-05a: page text, title and note are escaped");
         CHECK(has(page, "aria-label=\"Note\">\n\n&lt;/textarea&gt;"), "n1-05a: a note keeps its first line break");
-        CHECK(page.find("new.example") < page.find("example.org/path, <span class=\"hl-pn\">1 highlight<"), "n1-05a: newest page first");
+        CHECK(page.find("new.example") < page.find("example.org/path</span>, <span class=\"hl-pn\">1 highlight<"), "n1-05a: newest page first");
         CHECK(has(page, "data-open=\"o1\"") && has(page, ">2 highlights</span>") && has(page, "Not found on the page any more</span>") &&
                   has(page, "<mark class=\"hl-blue\">newer text</mark>") && has(page, "value=\"blue\" checked") &&
                   has(page, "aria-label=\"Delete: newer text\"") && has(page, "Delete all 2 highlights and their notes? This cannot be undone.") &&

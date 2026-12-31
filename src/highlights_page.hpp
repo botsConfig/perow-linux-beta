@@ -151,9 +151,11 @@ inline void write_item(std::ostringstream& out, const Mark& m, size_t index, lon
     namespace d = tools_pages_detail;
     const std::string color = is_color(m.color) ? m.color : std::string("yellow");
     const std::string about = d::esc(first_chars(m.text, 40));
-    out << "<article class=\"card hl-item\" data-id=\"" << d::esc(m.id) << "\"><p class=\"hl-text\"><mark class=\"hl-" << color << "\">"
-        << d::esc(m.text) << "</mark></p><div class=\"hl-meta muted\">" << d::age_text(now, static_cast<long long>(m.at));
-    if (m.missing) out << " <span class=\"badge\">Not found on the page any more</span>";
+    out << "<article class=\"card hl-item\" data-id=\"" << d::esc(m.id) << "\"><p class=\"hl-text\" translate=\"no\"><mark class=\"hl-" << color << "\">"
+        << d::esc(m.text) << "</mark></p><div class=\"hl-meta muted\">";
+    const std::string age = d::age_text(now, static_cast<long long>(m.at));
+    if (m.missing) out << "<span>" << age << "</span> <span class=\"badge\">Not found on the page any more</span>";  // two texts
+    else out << age;
     // The line break right after the opening tag is dropped by the browser, so a note that begins with one keeps it.
     out << "</div><textarea class=\"input hl-note\" rows=\"2\" maxlength=\"" << kMaxNote
         << "\" placeholder=\"Add a note\" aria-label=\"Note\">\n" << d::esc(m.note) << "</textarea>"
@@ -214,8 +216,9 @@ inline std::string page_html(const UserConfig& cfg, const std::vector<Mark>& mar
             const bool web = !page_key(p.url).empty();
             body << "<section class=\"section\" data-url=\"" << d::esc(p.url) << "\"><h2><a class=\"hl-link\"";
             if (web) body << " href=\"" << d::esc(p.url) << "\"";
-            body << ">" << d::esc(p.title.empty() ? p.url : p.title) << "</a></h2><p class=\"muted hl-from\">"
-                 << d::esc(pd::short_address(p.url)) << ", <span class=\"hl-pn\">" << pd::count_text(p.marks.size()) << "</span></p>";
+            body << " translate=\"no\">" << d::esc(p.title.empty() ? p.url : p.title) << "</a></h2><p class=\"muted hl-from\">"
+                 << "<span translate=\"no\">" << d::esc(pd::short_address(p.url)) << "</span>, <span class=\"hl-pn\">"
+                 << pd::count_text(p.marks.size()) << "</span></p>";
             for (const Mark* m : p.marks) pd::write_item(body, *m, index++, now);
             body << "</section>";
         }

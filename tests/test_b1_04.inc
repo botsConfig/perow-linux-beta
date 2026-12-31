@@ -76,7 +76,7 @@ static int run_b1_04_tests() {
             CHECK(!has(page_for("https://github.con/", r), "err-guess"), std::string("b1-04: no offer for ") + r);
         CHECK(!has(page_for("https://example.org/", nf), "err-guess") && !has(page_for("https://example.org/", nf), "Did you mean"),
               "b1-04: no offer, no empty paragraph");
-        CHECK(has(page_for("https://example.org/", nf), "<p class=\"hint\">Check the address for typing mistakes.</p><p class=\"url\">https://example.org/</p>") &&
+        CHECK(has(page_for("https://example.org/", nf), "<p class=\"hint\">Check the address for typing mistakes.</p><p class=\"url\" translate=\"no\">https://example.org/</p>") &&
                   has(page_for("https://example.org/", nf), ">Start page</a></div>"),
               "b1-04: the page without an offer is as before");
     }

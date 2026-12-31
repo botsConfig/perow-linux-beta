@@ -71,23 +71,24 @@ inline const char* extra_css() {
 //   actions_html : buttons for the header (already escaped HTML)
 //   body_html    : the page content
 //   script       : page JavaScript (without <script> tags)
+//   user_title, user_subtitle : the text holds an address or a name from a website, which is never translated
 inline std::string page(const std::string& title, const std::string& subtitle, const std::string& actions_html,
                         const std::string& body_html, const std::string& script, const std::string& footer_label,
-                        const UserConfig* cfg) {
+                        const UserConfig* cfg, bool user_title = false, bool user_subtitle = false) {
     const UserConfig fallback;
     const UserConfig& c = cfg ? *cfg : fallback;
     const std::string prefix = (cfg && !cfg->bridge_token.empty()) ? "@internal:" + cfg->bridge_token + ":" : std::string();
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-        << "<title>" << esc(title) << "</title><style>" << build_extra_page_css(c.palette()) << extra_css()
+        << (user_title ? "<title translate=\"no\">" : "<title>") << esc(title) << "</title><style>" << build_extra_page_css(c.palette()) << extra_css()
         << "</style><script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(prefix) << ";"
         << "function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}"
         << script
         << "</script></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\"><div><h1>" << esc(title) << "</h1>";
-    if (!subtitle.empty()) out << "<div class=\"muted\">" << esc(subtitle) << "</div>";
+    if (!subtitle.empty()) out << (user_subtitle ? "<div class=\"muted\" translate=\"no\">" : "<div class=\"muted\">") << esc(subtitle) << "</div>";
     out << "</div></div>";
     if (!actions_html.empty()) out << "<div class=\"actions\">" << actions_html << "</div>";
     out << "</header>" << body_html
@@ -132,7 +133,7 @@ inline std::string source_view_html(const std::string& url, const std::string& s
                                     const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     std::ostringstream body;
-    body << "<section class=\"card src-card\"><table class=\"src\" id=\"src\" aria-label=\"Page source\"><tbody>";
+    body << "<section class=\"card src-card\"><table class=\"src\" id=\"src\" aria-label=\"Page source\"><tbody translate=\"no\">";
     size_t start = 0;
     size_t n = 0;
     while (start <= source.size()) {
@@ -153,7 +154,7 @@ inline std::string source_view_html(const std::string& url, const std::string& s
         "function toggleWrap(b){const on=document.getElementById('src').classList.toggle('wrap-on');"
         "b.setAttribute('aria-pressed',on?'true':'false');b.classList.toggle('on',on);}";
     const std::string title = "Source of " + url;
-    return d::page(title, std::to_string(n) + (n == 1 ? " line" : " lines"), actions, body.str(), script, "View source", cfg);
+    return d::page(title, std::to_string(n) + (n == 1 ? " line" : " lines"), actions, body.str(), script, "View source", cfg, true);
 }
 
 // ==================== A8: RECENTLY CLOSED TABS ====================
@@ -187,8 +188,8 @@ inline std::string recently_closed_html(const std::string& items_json, long long
             const std::string age = d::age_text(now, static_cast<long long>(it.get_number("closed_at")));
             const long long index = (it.find("index") && it.find("index")->is_number() && it.find("index")->number >= 0)
                                         ? static_cast<long long>(it.find("index")->number) : static_cast<long long>(i);
-            rows << "<div class=\"row\" data-closed><div><strong>" << d::esc(title) << "</strong>"
-                 << "<div class=\"muted\" style=\"word-break:break-all;margin-top:4px;\">" << d::esc(url);
+            rows << "<div class=\"row\" data-closed><div><strong translate=\"no\">" << d::esc(title) << "</strong>"
+                 << "<div class=\"muted\" style=\"word-break:break-all;margin-top:4px;\"><span translate=\"no\">" << d::esc(url) << "</span>";
             if (!age.empty()) rows << " &middot; " << d::esc(age);
             rows << "</div></div><div class=\"actions\"><button type=\"button\" class=\"btn btn-sm\" data-index=\"" << index
                  << "\" onclick=\"reopenClosed(this)\">Reopen</button></div></div>";
@@ -375,11 +376,11 @@ inline std::string page_info_html(const PageInfoData& info, const UserConfig* cf
     }
     body << d::page_info_data(info);
 
-    body << "<details class=\"card\"><summary>Technical details</summary><dl class=\"kv\"><dt>Address</dt><dd>" << d::esc(address) << "</dd>";
+    body << "<details class=\"card\"><summary>Technical details</summary><dl class=\"kv\"><dt>Address</dt><dd translate=\"no\">" << d::esc(address) << "</dd>";
     if (info.kind == pf::PageKind::Https || info.kind == pf::PageKind::HttpsProblem) {
         const std::string until = pf::date_words(info.certificate.valid_until);
-        if (!info.certificate.subject.empty()) body << "<dt>Certificate for</dt><dd>" << d::esc(info.certificate.subject) << "</dd>";
-        if (!info.certificate.issuer.empty()) body << "<dt>Issued by</dt><dd>" << d::esc(info.certificate.issuer) << "</dd>";
+        if (!info.certificate.subject.empty()) body << "<dt>Certificate for</dt><dd translate=\"no\">" << d::esc(info.certificate.subject) << "</dd>";
+        if (!info.certificate.issuer.empty()) body << "<dt>Issued by</dt><dd translate=\"no\">" << d::esc(info.certificate.issuer) << "</dd>";
         if (!until.empty()) body << "<dt>Valid until</dt><dd>" << until << "</dd>";
     }
     body << "</dl></details>";
@@ -388,7 +389,7 @@ inline std::string page_info_html(const PageInfoData& info, const UserConfig* cf
     if (!info.host.empty() && !info.is_private && !info.is_tor)
         actions = "<a class=\"btn\" href=\"perow://site-settings/?site=" + d::esc(info.host) + "\">Site settings</a>";
     return d::page(info.host.empty() ? "Page info" : "Page info: " + info.host, pf::cut_text(address, 200), actions, body.str(),
-                   d::page_info_script(), "Page info", cfg);
+                   d::page_info_script(), "Page info", cfg, !info.host.empty(), true);
 }
 
 // ==================== A17: SITE SETTINGS ====================
@@ -615,7 +616,7 @@ inline std::string sessions_html(const std::vector<std::string>& names, const Us
         const std::string n = d::esc(name), id = std::to_string(boxes++);
         std::ostringstream r;
         r << "<div class=\"s-one\" data-session data-name=\"" << n << "\" data-ask=\"" << d::esc(se::replace_question(name, tabs.size()))
-          << "\"><div class=\"row s-row\"><div><strong class=\"s-name\">" << n << "</strong>";
+          << "\"><div class=\"row s-row\"><div><strong class=\"s-name\" translate=\"no\">" << n << "</strong>";
         if (tabs.empty()) {
             r << "<span class=\"row-desc\">This session cannot be read</span>";
         } else {
@@ -629,7 +630,12 @@ inline std::string sessions_html(const std::vector<std::string>& names, const Us
             if (age >= 0) r << ", saved " << d::age_text(kClock, kClock - age);
             r << "</span>";
             const std::string sites = se::summary(tabs);
-            if (!sites.empty()) r << "<span class=\"row-desc\">" << d::esc(sites) << "</span>";
+            if (!sites.empty()) {
+                // Site names only, apart from "and N more" at the end, which stays a text of its own.
+                const size_t more = sites.rfind(" and ");
+                r << "<span class=\"row-desc\"><span translate=\"no\">" << d::esc(sites.substr(0, more)) << "</span>"
+                  << (more == std::string::npos ? std::string() : d::esc(sites.substr(more))) << "</span>";
+            }
         }
         r << "</div><div class=\"actions\">";
         if (!tabs.empty()) {
@@ -650,12 +656,13 @@ inline std::string sessions_html(const std::vector<std::string>& names, const Us
                 const std::string shown = d::esc(title.empty() ? address : title);
                 r << "<div class=\"row\" data-tab data-i=\"" << i << "\" data-url=\"" << d::esc(address) << "\"><div>";
                 if (se::linkable(tabs[i].url))
-                    r << "<a class=\"row-title\" target=\"_blank\" rel=\"noopener\" href=\"" << d::esc(address) << "\">" << shown << "</a>";
+                    r << "<a class=\"row-title\" translate=\"no\" target=\"_blank\" rel=\"noopener\" href=\"" << d::esc(address) << "\">" << shown << "</a>";
                 else
-                    r << "<span class=\"row-title\">" << shown << "</span>";
+                    r << "<span class=\"row-title\" translate=\"no\">" << shown << "</span>";
                 if (!title.empty()) {
                     const std::string site = se::site_of(tabs[i].url);
-                    r << "<span class=\"row-desc\">" << d::esc(site.empty() ? address : site) << "</span>";
+                    r << (site == "PEROW pages" ? "<span class=\"row-desc\">" : "<span class=\"row-desc\" translate=\"no\">")
+                      << d::esc(site.empty() ? address : site) << "</span>";
                 }
                 r << "</div>";
                 if (tabs[i].pinned) r << "<span class=\"badge\">Pinned</span>";
@@ -812,7 +819,7 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
     auto table = [&](const Rows& rows, const char* column) {
         if (rows.empty()) return;
         body << "<div class=\"tablewrap\"><table class=\"sitegrid\"><thead><tr><th>Domain</th><th>" << column << "</th></tr></thead><tbody>";
-        for (const auto& t : rows) body << "<tr><td style=\"word-break:break-all\">" << d::esc(t.first) << "</td><td>" << t.second << "</td></tr>";
+        for (const auto& t : rows) body << "<tr><td translate=\"no\" style=\"word-break:break-all\">" << d::esc(t.first) << "</td><td>" << t.second << "</td></tr>";
         body << "</tbody></table></div>";
     };
     body << "<section class=\"card\"><h2>Trackers " << done << " this session</h2>";

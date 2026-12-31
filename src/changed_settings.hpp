@@ -458,7 +458,9 @@ inline std::string row_html(const Changed& c) {
         out += " data-reset=\"" + escape(c.reset_message) + "\" data-undo=\"" + escape(c.undo_message) + "\" data-back=\"" +
                escape(c.section + ". Back to default: " + c.was_default + ".") + "\"";
     }
-    out += "><div><span class=\"row-title\">" + title + "</span><span class=\"row-desc\">" + escape(text) + "</span></div><div class=\"row-ctl\">";
+    // An unknown setting is named after its key in config.ini: that is the file's word, not one of the page's.
+    out += std::string("><div><span class=\"row-title\"") + (c.unknown ? " translate=\"no\"" : "") + ">" + title +
+           "</span><span class=\"row-desc\">" + escape(text) + "</span></div><div class=\"row-ctl\">";
     if (!c.reset_message.empty())
         out += "<button type=\"button\" class=\"btn btn-sm\" data-act=\"back\" aria-label=\"Back to default: " + title + "\">Back to default</button>";
     if (!c.control.empty())

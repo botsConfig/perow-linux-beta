@@ -80,8 +80,8 @@ static int run_b3_13_tests() {
         rl.add("https://row.example/a", "Row", 10);
         const std::string row = rp::row_html(rl.items()[0], 10 + 3 * 86400);
         CHECK(row == "<article class=\"card item\" data-reading data-read=\"0\" data-url=\"https://row.example/a\" data-added=\"10\">"
-                     "<span class=\"tile-icon\" aria-hidden=\"true\">R</span><div class=\"copy\"><a class=\"link\" href=\"https://row.example/a\">Row</a>"
-                     "<div class=\"meta\"><span>row.example</span><span>&middot;</span><span>added 3 days ago</span></div></div>"
+                     "<span class=\"tile-icon\" aria-hidden=\"true\" translate=\"no\">R</span><div class=\"copy\"><a class=\"link\" translate=\"no\" href=\"https://row.example/a\">Row</a>"
+                     "<div class=\"meta\"><span translate=\"no\">row.example</span><span>&middot;</span><span>added 3 days ago</span></div></div>"
                      "<div class=\"row-btns\"><button type=\"button\" class=\"btn btn-sm\" data-act=\"toggle\" aria-label=\"Done: Row\">Done</button>"
                      "<details class=\"rd-more\"><summary class=\"btn btn-sm\" aria-label=\"More for Row\">More</summary><div class=\"rd-acts\">"
                      "<button type=\"button\" class=\"btn btn-sm btn-del\" data-act=\"remove\" aria-label=\"Remove: Row\">Remove</button>"

@@ -302,7 +302,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
         << "</style></head><body>"
         << "<main class=\"err\" data-cause=\"" << err.cause << "\">" << offline << art::img(err.art, pal.is_light, 280, 168)
         << "<h1>" << err.heading << "</h1><p>" << err.text << "</p><p class=\"hint\">" << err.hint << "</p>"
-        << guess_offer_html(err.cause, url) << "<p class=\"url\">" << esc_url << "</p>"
+        << guess_offer_html(err.cause, url) << "<p class=\"url\" translate=\"no\">" << esc_url << "</p>"
         << "<div class=\"actions\">";
     // Certificate problems: leaving is the safe action, so "Go back" comes first and is the highlighted one.
     if (cert)
@@ -318,7 +318,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
             << (engine_name.empty() ? std::string() : " with " + extra_html_escape(engine_name)) << "</a></p>";
     if (live) out << retry_page::script(err.cause, url);
     out
-        << "<details><summary>Technical details</summary><p>" << extra_html_escape(reason) << "</p></details>"
+        << "<details><summary>Technical details</summary><p translate=\"no\">" << extra_html_escape(reason) << "</p></details>"
         << "</main></body></html>";
     return out.str();
 }
@@ -340,13 +340,13 @@ inline std::string build_http_fallback_page_html(const UserConfig& cfg, const st
         << "<p>PEROW tried the secure address first, and the site did not answer on it.</p>"
         << "<p class=\"hint\">If you continue, anything you send or receive on this site can be read or changed by others on the network. "
         << "Do not enter passwords or personal details there.</p>"
-        << "<p class=\"url\">" << extra_html_escape(https_url) << "</p>"
+        << "<p class=\"url\" translate=\"no\">" << extra_html_escape(https_url) << "</p>"
         << "<div class=\"actions\"><button type=\"button\" class=\"btn btn-primary\" id=\"err-back\" "
         << "onclick=\"if(history.length>1)history.back();else location.href='perow://home/'\">Go back</button>";
     if (http_ok)
         out << "<a class=\"btn\" id=\"err-insecure\" href=\"" << extra_html_escape(http_url) << "\">Continue to the insecure site</a>";
     out << "</div>";
-    if (http_ok) out << "<p class=\"url\">" << extra_html_escape(http_url) << "</p>";
+    if (http_ok) out << "<p class=\"url\" translate=\"no\">" << extra_html_escape(http_url) << "</p>";
     out << "</main></body></html>";
     return out.str();
 }
@@ -523,10 +523,10 @@ inline std::string build_download_row_html(const DownloadItemInfo& d, const Down
         << "\" data-q=\"" << extra_html_escape(download_rows::search_text(d)) << "\" data-reason=\"" << extra_html_escape(st.reason)
         << "\" data-js=\"1\"><div>";
     if (st.kind == "completed" && download_rows::open_kind(d) == download_rows::OpenKind::Link)
-        out << "<a class=\"dl-name\" href=\"#\" data-act=\"open\" data-id=\"" << id << "\" aria-label=\"Open " << name << "\" title=\"" << name
-            << "\">" << name << "</a>";
+        out << "<a class=\"dl-name\" href=\"#\" data-act=\"open\" data-id=\"" << id << "\" aria-label=\"Open " << name
+            << "\"><span translate=\"no\" title=\"" << name << "\">" << name << "</span></a>";
     else
-        out << "<span class=\"dl-name\" title=\"" << name << "\">" << name << "</span>";
+        out << "<span class=\"dl-name\" translate=\"no\" title=\"" << name << "\">" << name << "</span>";
     out << "<div class=\"muted dl-line\">";
     if (lead.empty()) {
         out << line;
@@ -650,10 +650,10 @@ function dlMore(d){
  m.appendChild(s);m.appendChild(acts);return m;}
 function dlBuild(d){
  var id=String(d.id),run=d.status==='downloading',row=dlEl('div','row dl-row');row.setAttribute('data-dl','');row.dataset.id=id;row.dataset.status=d.status;row.dataset.q=d.q;row.dataset.reason=d.reason||'';row.dataset.js='1';
- var main=dlEl('div'),name;
- if(d.status==='completed'&&d.open==='link'){name=dlEl('a','dl-name',d.name);name.href='#';name.dataset.act='open';name.dataset.id=id;name.setAttribute('aria-label','Open '+d.name);}
- else name=dlEl('span','dl-name',d.name);
- name.title=d.name;main.appendChild(name);
+ var main=dlEl('div'),name,own;
+ if(d.status==='completed'&&d.open==='link'){name=dlEl('a','dl-name');name.href='#';name.dataset.act='open';name.dataset.id=id;name.setAttribute('aria-label','Open '+d.name);own=dlEl('span','',d.name);name.appendChild(own);}
+ else name=own=dlEl('span','dl-name',d.name);
+ own.setAttribute('translate','no');own.title=d.name;main.appendChild(name);
  var line=dlEl('div','muted dl-line');dlLine(line,d);main.appendChild(line);
  if(run){var bar=dlEl('div','pbar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-label','Progress of '+d.name);bar.appendChild(dlEl('div','pfill'));dlBar(bar,d);main.appendChild(bar);}
  var act=dlEl('div','actions');
@@ -921,7 +921,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
             << (row.ts > 0 ? " data-ts=\"" + std::to_string(row.ts) + "\"" : std::string())
             << (row.title.empty() ? std::string() : " data-title=\"" + extra_html_escape(row.title) + "\"") << ">";
         if (!row.time_text.empty()) out << "<span class=\"muted hist-t\">" << row.time_text << "</span>";
-        out << "<div class=\"hist-m\"><a class=\"hist-a\" href=\"" << extra_html_escape(safe_u) << "\" title=\"" << extra_html_escape(row.url) << "\">"
+        out << "<div class=\"hist-m\"><a class=\"hist-a\" translate=\"no\" href=\"" << extra_html_escape(safe_u) << "\" title=\"" << extra_html_escape(row.url) << "\">"
             << extra_html_escape(row.link_text) << "</a>";
         // "More from this site": the site fills the search box and filters the list.
         const std::string more = row.host.empty() ? std::string()
@@ -930,10 +930,10 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
             const std::string site = history_page::display_site(row.host);
             out << "<div class=\"muted hist-s\">";
             if (!site.empty() && row.second_line.compare(0, site.size(), site) == 0)
-                out << "<a class=\"muted\" " << more << ">" << extra_html_escape(site) << "</a><span>"
+                out << "<a class=\"muted\" " << more << "><span translate=\"no\">" << extra_html_escape(site) << "</span></a><span translate=\"no\">"
                     << extra_html_escape(row.second_line.substr(site.size())) << "</span>";
             else
-                out << "<span>" << extra_html_escape(row.second_line) << "</span>";
+                out << "<span translate=\"no\">" << extra_html_escape(row.second_line) << "</span>";
             out << "</div>";
         }
         out << "</div>";
@@ -1002,7 +1002,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
 
     if (acc.is_signed_in()) {
         out << "<section class=\"card\"><h2>Active session</h2>"
-            << "<div class=\"row\"><div><strong style=\"font-size:18px;\">@" << extra_html_escape(acc.username) << "</strong> "
+            << "<div class=\"row\"><div><strong translate=\"no\" style=\"font-size:18px;\">@" << extra_html_escape(acc.username) << "</strong> "
             << "<span class=\"badge badge-ok\">Signed in</span> "
             << "<span class=\"badge\">Karma: " << acc.karma << "</span>"
             << "<div class=\"muted\" style=\"margin-top:8px;\">Synced automatically with " << extra_html_escape(origin)
@@ -1056,7 +1056,7 @@ inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, 
         out << "<div class=\"keep-list\">";
         for (const std::string& site : list) {
             const std::string name = extra_html_escape(site);
-            out << "<div class=\"row\" data-keywords=\"stay signed in cookies " << name << "\"><div><span class=\"row-title\">" << name
+            out << "<div class=\"row\" data-keywords=\"stay signed in cookies " << name << "\"><div><span class=\"row-title\" translate=\"no\">" << name
                 << "</span></div><div class=\"row-ctl\"><button type=\"button\" class=\"btn btn-del btn-sm\" data-keep-remove=\"" << name
                 << "\" aria-label=\"Remove " << name << " from the list\">Remove</button></div></div>";
         }
@@ -1146,7 +1146,7 @@ inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, 
             << "<span class=\"row-desc\">Open the top-right menu on any website and choose Save data for this site, or add a host below.</span></div></div>";
     } else {
         for (const auto& site : pm->saved_sites()) {
-            out << "<div class=\"row\" data-keywords=\"saved sites logins\"><div><span class=\"row-title\">" << extra_html_escape(site) << "</span>"
+            out << "<div class=\"row\" data-keywords=\"saved sites logins\"><div><span class=\"row-title\" translate=\"no\">" << extra_html_escape(site) << "</span>"
                 << "<span class=\"row-desc\">Cookies and local storage are kept across restarts</span></div>"
                 << "<button type=\"button\" class=\"btn btn-del\" onclick=\"post('site_remove:" << extra_html_escape(site)
                 << "')\">Forget site</button></div>";
@@ -1281,9 +1281,10 @@ inline std::string build_passkeys_page_html(const std::vector<passkeys::PasskeyE
 #else
             if (e.created_at > 0 && gmtime_r(&t, &tmv)) std::strftime(when, sizeof(when), "%Y-%m-%d %H:%M UTC", &tmv);
 #endif
+            const std::string account = passkeys::account_label(e.user_name, e.display_name);
             out << "<div class=\"row\"><div>"
-                << "<strong>" << extra_html_escape(e.rp_id) << "</strong> "
-                << "<span class=\"badge\">" << extra_html_escape(passkeys::account_label(e.user_name, e.display_name)) << "</span>"
+                << "<strong translate=\"no\">" << extra_html_escape(e.rp_id) << "</strong> "
+                << (account == "(unnamed account)" ? "<span class=\"badge\">" : "<span class=\"badge\" translate=\"no\">") << extra_html_escape(account) << "</span>"
                 << "<div class=\"muted\" style=\"margin-top:4px;\">Created " << when << " &middot; used " << e.sign_count << " time(s)</div>"
                 << "</div><div class=\"actions\">"
                 << "<button type=\"button\" class=\"btn btn-del\" data-id=\"" << extra_html_escape(e.cred_id)
@@ -1458,8 +1459,8 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
         for (const auto& e : entries) {
             const std::string id = extra_html_escape(e.id), host = extra_html_escape(e.host), user = extra_html_escape(e.username);
             const bool is_reused = health && in_list(health->reused, e.id), is_weak = health && in_list(health->weak, e.id);
-            out << "<div class=\"row\" data-pw" << (is_reused || is_weak ? " data-attn" : "") << "><div><strong>" << host << "</strong> "
-                << "<span class=\"badge\">" << (user.empty() ? std::string("no username") : user) << "</span>"
+            out << "<div class=\"row\" data-pw" << (is_reused || is_weak ? " data-attn" : "") << "><div><strong translate=\"no\">" << host << "</strong> "
+                << (user.empty() ? std::string("<span class=\"badge\">no username") : "<span class=\"badge\" translate=\"no\">" + user) << "</span>"
                 << (is_reused ? " <span class=\"badge\" data-health=\"reused\">Reused</span>" : "")
                 << (is_weak ? " <span class=\"badge\" data-health=\"weak\">Weak</span>" : "") << "</div>"
                 << (e.has_totp() ? "<div class=\"muted\" data-totp-id=\"" + id + "\"><span class=\"badge\">2FA</span> <code class=\"totp-code\" aria-label=\"Two-factor code\">------</code> "
@@ -1507,7 +1508,7 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
     std::string never_host, never_rows;
     while (std::getline(never_in, never_host, ',')) {
         const std::string h = extra_html_escape(never_host);
-        never_rows += "<div class=\"row\"><div><strong>" + h + "</strong></div><div class=\"actions\">"
+        never_rows += "<div class=\"row\"><div><strong translate=\"no\">" + h + "</strong></div><div class=\"actions\">"
                       "<button type=\"button\" class=\"btn btn-sm\" data-host=\"" + h + "\" onclick=\"post('password-ask-again:'+this.dataset.host)\">"
                       "Ask again</button></div></div>";
     }
@@ -1750,7 +1751,8 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
         << "$('qw').textContent='This week: '+usd(q.used_week)+' of '+usd(q.cap_week)+' (resets '+when(q.reset_week)+')';"
         << "$('qm').textContent='This month: '+usd(q.used_month)+' of '+usd(q.cap_month);}"
         << "const chat=$('chat');const stick=chat.scrollTop+chat.clientHeight>=chat.scrollHeight-30;chat.textContent='';"
-        << "S.chat.forEach(m=>chat.appendChild(el('div','m '+m.r,m.r==='file'?('Wrote '+m.t):m.t)));"
+        << "S.chat.forEach(m=>{const e=el('div','m '+m.r,m.r==='file'?('Wrote '+m.t):m.t);"
+        << "if(m.r==='user'||m.r==='ai')e.setAttribute('translate','no');chat.appendChild(e);});"
         << "if(stick)chat.scrollTop=chat.scrollHeight;"
         << "$('send').hidden=S.busy;$('stop').hidden=!S.busy;"
         << "$('switchlocal').hidden=!(S.error&&S.error.indexOf('Usage limit')===0&&hw&&hw.ok);}"

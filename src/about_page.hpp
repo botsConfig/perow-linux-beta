@@ -155,7 +155,7 @@ inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg)
          << (info.release.empty() ? std::string() : whats_new::about_card_html(cfg))
          << "<section class=\"card\"><h2>Details</h2><dl class=\"kv\">";
     for (const auto& [label, value] : about_detail::details(info)) {
-        body << "<dt>" << d::esc(label) << "</dt><dd>";
+        body << "<dt>" << d::esc(label) << "</dt><dd translate=\"no\">";  // names and versions of this computer
         if (label == "Data folder") body << "<code>" << d::esc(value) << "</code>";
         else body << d::esc(value);
         body << "</dd>";

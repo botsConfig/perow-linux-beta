@@ -1251,6 +1251,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
       const img = document.createElement('img');
       img.src = el.src || '';
       img.alt = el.title || 'Image';
+      if (el.title) img.setAttribute('translate', 'no');
       wrap.appendChild(img);
       const cap = document.createElement('input');
       cap.className = 'el-title-in';
@@ -1311,6 +1312,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
         a.className = 'el-clip-link';
         a.href = el.url; a.target = '_blank'; a.rel = 'noopener';
         a.textContent = el.url;
+        a.setAttribute('translate', 'no');
         a.addEventListener('pointerdown', (e) => e.stopPropagation());
         div.appendChild(a);
       }
@@ -1448,7 +1450,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
       const sel = selectedIds.has(e.id) ? ' selected' : '';
       return `<div class="el-row${sel}" data-nav-el="${e.id}">
         <div class="el-row-main">
-          <div class="el-row-title">${escHtml(e.title || ('Untitled ' + typeLabel(e.type).toLowerCase()))}</div>
+          <div class="el-row-title"${e.title ? ' translate="no"' : ''}>${escHtml(e.title || ('Untitled ' + typeLabel(e.type).toLowerCase()))}</div>
           <div class="el-row-meta">${escHtml(typeLabel(e.type))}</div>
         </div>
         <div class="el-row-acts">
@@ -1560,6 +1562,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
       const opt = document.createElement('option');
       opt.value = x.id;
       opt.textContent = x.name || 'Untitled board';
+      if (x.name) opt.setAttribute('translate', 'no');
       opt.selected = (x.id === b.id);
       sel.appendChild(opt);
     });

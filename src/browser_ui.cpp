@@ -12241,7 +12241,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         const std::string svg = qr_svg(g_qr_url);
         const std::string body = svg.empty()
             ? "<section class=\"card\"><p>" + std::string(g_qr_url.empty() ? "There is no address to show." : "This address is too long for a QR code (up to 213 bytes).") + "</p></section>"
-            : "<section class=\"card\">" + svg + "<p class=\"muted\">" + d::esc(g_qr_url) + "</p></section>";
+            : "<section class=\"card\">" + svg + "<p class=\"muted\" translate=\"no\">" + d::esc(g_qr_url) + "</p></section>";
         send_html(d::page("QR code", "Scan it with a phone", "", body, "", "QR code", &app->config_));
         return;
     }

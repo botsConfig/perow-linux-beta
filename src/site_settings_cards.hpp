@@ -113,12 +113,10 @@ inline std::string identity_words(const SiteView& v, const UaPresets& ua_presets
 }
 
 // Plain text (not escaped), in a fixed order.
-inline std::string summary(const SiteView& v, const UaPresets& ua_presets) {
-    std::string out;
+inline std::vector<std::string> summary_words(const SiteView& v, const UaPresets& ua_presets) {
+    std::vector<std::string> out;
     auto add = [&out](const std::string& w) {
-        if (w.empty()) return;
-        if (!out.empty()) out += ", ";
-        out += w;
+        if (!w.empty()) out.push_back(w);
     };
     add(zoom_words(v));
     for (size_t i = 0; i < kPerms; ++i) add(perm_words(v, i));
@@ -126,6 +124,12 @@ inline std::string summary(const SiteView& v, const UaPresets& ua_presets) {
     add(blocking_words(v));
     add(hidden_words(v));
     add(identity_words(v, ua_presets));
+    return out;
+}
+
+inline std::string summary(const SiteView& v, const UaPresets& ua_presets) {
+    std::string out;
+    for (const std::string& w : summary_words(v, ua_presets)) out += (out.empty() ? "" : ", ") + w;
     return out.empty() ? std::string("Same as other websites") : out;
 }
 
@@ -173,8 +177,8 @@ inline std::string zoom_control(const SiteView& v) {
 inline std::string identity_control(const SiteView& v, const UaPresets& ua_presets) {
     const bool changed = !identity_words(v, ua_presets).empty();
     if (ua_presets.empty()) {
-        return field("div", "Browser identity", changed, " site-ua") + "<span class=\"muted\" style=\"word-break:break-all\">" +
-               (v.ua.empty() ? std::string("Default") : esc(v.ua)) + "</span></div>";
+        return field("div", "Browser identity", changed, " site-ua") + "<span class=\"muted\" style=\"word-break:break-all\"" +
+               (v.ua.empty() ? std::string(">Default") : " translate=\"no\">" + esc(v.ua)) + "</span></div>";
     }
     std::string out = field("label", "Browser identity", changed, " site-ua") + select_open(v.host, "user_agent", "Browser identity", changed);
     bool has_default = false;
@@ -198,8 +202,12 @@ inline std::string identity_control(const SiteView& v, const UaPresets& ua_prese
 inline std::string card_html(const SiteView& v, const UaPresets& ua_presets) {
     using namespace detail;
     const std::string host = esc(v.host);
-    std::string out = "<details class=\"card site\" data-host=\"" + host + "\"><summary><span class=\"site-h\">" + host +
-                      "</span><span class=\"muted site-sum\">" + esc(summary(v, ua_presets)) + "</span></summary>";
+    // More than one word group: each stands in its own element, so that each is translated by itself.
+    const std::vector<std::string> words = summary_words(v, ua_presets);
+    std::string sum = words.size() < 2 ? esc(summary(v, ua_presets)) : std::string();
+    for (size_t i = 0; words.size() > 1 && i < words.size(); ++i) sum += (i ? "<span>, </span><span>" : "<span>") + esc(words[i]) + "</span>";
+    std::string out = "<details class=\"card site\" data-host=\"" + host + "\"><summary><span class=\"site-h\" translate=\"no\">" + host +
+                      "</span><span class=\"muted site-sum\">" + sum + "</span></summary>";
 
     out += "<h3 class=\"eyebrow\">Permissions</h3><div class=\"grid-2 site-g\">";
     for (size_t i = 0; i < kPerms; ++i) {

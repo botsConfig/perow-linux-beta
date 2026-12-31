@@ -229,7 +229,7 @@ std::string card_html(const UserConfig& cfg, const std::string& heading, Row row
     else {
         o += "<div class=\"aid-list\">";
         for (const std::string& h : list)  // a stored host holds letters, digits, dots and hyphens only
-            o += row(h, "", "reading aids not on these sites " + h,
+            o += row("<span translate=\"no\">" + h + "</span>", "", "reading aids not on these sites " + h,
                      "<button type=\"button\" class=\"btn btn-del btn-sm\" aria-label=\"Remove " + h +
                          " from the list\" onclick=\"post('cfg_aid_skip_remove:" + h + "');setTimeout(()=>location.reload(),150)\">Remove</button>");
         o += "</div>";

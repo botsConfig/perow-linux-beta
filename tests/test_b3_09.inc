@@ -130,7 +130,7 @@ static int run_b3_09_tests() {
                   has(page, "<h1>You appear to be offline</h1><p>PEROW could not reach the internet.</p>"),
               "b3-09: the offline wording waits hidden in the page");
         CHECK(has(page, "for(var el=off&&off.nextElementSibling;el&&el.className!=='url';el=el.nextElementSibling)said.push(el);") &&
-                  page.find("id=\"err-offline\"") < page.find("<h1>The site refused") && page.find("<h1>The site refused") < page.find("<p class=\"url\">") &&
+                  page.find("id=\"err-offline\"") < page.find("<h1>The site refused") && page.find("<h1>The site refused") < page.find("<p class=\"url\" translate=\"no\">") &&
                   page.find("id=\"err-retry\"") < page.find("id=\"err-stop\""),
               "b3-09: order of the parts");
         const std::string nf = hy::build_load_error_page_html(cfg, "https://gogle.com/", unknown_name, "gogle.com", "E", "https://s.example/?q=g");

@@ -121,7 +121,7 @@ inline std::string group_head_html(const Group& g) {
       << "\" data-many=\"" << d::esc(many) << "\"" << (detail::rank(g.key) == 0 ? " data-web=\"1\"" : "") << ">"
       << "<label class=\"pick-c\"><input type=\"checkbox\" autocomplete=\"off\" aria-label=\"" << d::esc(tick) << "\""
       << (pinned_only ? " disabled" : "") << (single ? " hidden" : "") << "></label>"
-      << "<h3>" << d::esc(g.title) << "</h3><span class=\"muted\">" << n << (single ? " tab" : " tabs") << "</span>"
+      << (detail::rank(g.key) == 0 ? "<h3 translate=\"no\">" : "<h3>") << d::esc(g.title) << "</h3><span class=\"muted\">" << n << (single ? " tab" : " tabs") << "</span>"
       << "<button type=\"button\" class=\"btn btn-ghost btn-sm\" aria-label=\"" << d::esc(name) << "\""
       << (single || pinned_only ? " hidden" : "") << ">" << text << "</button></div>";
     return o.str();
