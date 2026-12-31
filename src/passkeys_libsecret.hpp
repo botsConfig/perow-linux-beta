@@ -66,6 +66,16 @@ public:
         return ok && !secret.empty();
     }
 
+    bool erase(const std::string& id) override {
+        if (!available() || id.empty() || !api().clear) return false;
+        const Api& a = api();
+        void* err = nullptr;
+        const int removed = a.clear(&schema(), nullptr, &err, "application", kApplication, "store-id", id.c_str(),
+                                    static_cast<const char*>(nullptr));
+        if (err && a.error_free) a.error_free(err);
+        return removed != 0;
+    }
+
 private:
     // ==================== LIBSECRET ABI AND RUNTIME BINDING ====================
     // Mirrors the libsecret structures by hand and loads the library with dlopen.
@@ -91,6 +101,7 @@ private:
     };
     using StoreFn = int (*)(const Schema*, const char*, const char*, const char*, void*, void**, ...);
     using LookupFn = char* (*)(const Schema*, void*, void**, ...);
+    using ClearFn = int (*)(const Schema*, void*, void**, ...);
     using PasswordFreeFn = void (*)(char*);
     using ErrorFreeFn = void (*)(void*);
 
@@ -98,6 +109,7 @@ private:
         bool ok = false;
         StoreFn store = nullptr;
         LookupFn lookup = nullptr;
+        ClearFn clear = nullptr;
         PasswordFreeFn password_free = nullptr;
         ErrorFreeFn error_free = nullptr;
     };
@@ -109,6 +121,7 @@ private:
             if (!h) return r;  // intentionally never dlclose'd
             r.store = reinterpret_cast<StoreFn>(dlsym(h, "secret_password_store_sync"));
             r.lookup = reinterpret_cast<LookupFn>(dlsym(h, "secret_password_lookup_sync"));
+            r.clear = reinterpret_cast<ClearFn>(dlsym(h, "secret_password_clear_sync"));
             r.password_free = reinterpret_cast<PasswordFreeFn>(dlsym(h, "secret_password_free"));
             r.error_free = reinterpret_cast<ErrorFreeFn>(dlsym(RTLD_DEFAULT, "g_error_free"));
             if (!r.error_free) r.error_free = reinterpret_cast<ErrorFreeFn>(dlsym(h, "g_error_free"));

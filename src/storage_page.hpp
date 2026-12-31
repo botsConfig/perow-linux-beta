@@ -97,6 +97,14 @@ inline const std::vector<Kind>& kinds() {
     return list;
 }
 
+// The other browser profiles (profiles.hpp). Not in kinds(): the row is there only when there is something in it, and
+// an install without profiles looks as before.
+inline const Kind& profiles_kind() {
+    static const Kind k = {"profiles", "collected", "Profiles", "Bookmarks, history and passwords of your other profiles.",
+                           "Open profiles", "perow://profiles/", "", ""};
+    return k;
+}
+
 // ==================== TEXTS ====================
 // Fixed rules, never locale-formatted: 1024-based, one decimal with a point, ".0" left out.
 inline std::string size_text(std::uint64_t bytes) {
@@ -184,6 +192,7 @@ inline const char* kind_of(const std::string& rel) {
     }
     const std::string top = rel.substr(0, slash), rest = rel.substr(slash + 1);
     const bool direct = rest.find('/') == std::string::npos;
+    if (top == "profiles") return "profiles";
     if (top == "saved_data") {
         std::string n = rest;
         if (ends_with(n, ".tmp")) n.resize(n.size() - 4);
@@ -340,7 +349,8 @@ inline Measured measure(const std::string& data_root, size_t max_files = kMaxFil
         if (rel_dir.empty())  // left-over folders first, so their rows stay exact when counting stops
             std::stable_sort(queue.begin(), queue.end(), [](const auto& x, const auto& y) {
                 const auto rank = [](const std::string& n) {
-                    return n == "exports" || n == "bookmark-icons" ? 0 : detail::kinds_in(n).front() != "other" ? 1 : 2;
+                    const std::string id = detail::kinds_in(n).front();  // other profiles are counted last: they can be large
+                    return n == "exports" || n == "bookmark-icons" ? 0 : id != "other" && id != "profiles" ? 1 : 2;
                 };
                 return rank(x.second) < rank(y.second);
             });
@@ -541,6 +551,8 @@ inline std::string page_html(const UserConfig& cfg, const Measured& m, const std
             if (detail::nothing_stored(k, a)) empty += (empty.empty() ? "" : ", ") + detail::lower(k.title);
             else rows += detail::row_html(k, a);
         }
+        if (const Amount a = m.of("profiles"); std::string(g.id) == "collected" && (a.files > 0 || a.partial || a.unreadable))
+            rows += detail::row_html(profiles_kind(), a);
         out << "<section class=\"card\" id=\"" << g.id << "\"><h2>" << g.title << "</h2>" << rows;
         if (!empty.empty())
             out << "<p class=\"muted\" style=\"margin:" << (rows.empty() ? "0" : "12px 0 0") << "\">Nothing stored: " << empty << ".</p>";

@@ -83,6 +83,7 @@ inline const std::vector<Message>& all() {
         {"bookmarks-bulk:", kLinux},
         {"session-save:", kAll}, {"session-open:", kAll}, {"session-delete:", kAll},
         {"session-rename:", kLinux}, {"session-drop-tab:", kLinux},
+        {"profile-create:", kPending}, {"profile-rename:", kPending}, {"profile-delete:", kPending}, {"profile-open:", kPending},
         {"storage-delete:", kLinux},
         {"feed-add:", kLinux}, {"feed-remove:", kLinux}, {"feed-read:", kLinux}, {"feed-read-all:", kLinux},
         {"feeds-refresh:", kLinux},

@@ -6,6 +6,7 @@
 #include "js_payloads.hpp"
 #include "kept_cookies.hpp"
 #include "platform.hpp"
+#include "profiles.hpp"
 #include "save_later.hpp"
 #include "text_util.hpp"
 #if defined(__linux__)
@@ -171,6 +172,8 @@ void PrivacyManager::attach_webkit(WebKitWebContext* ctx, WebKitWebsiteDataManag
 #if defined(__linux__)
     web_ctx_ = ctx;
     wdm_ = wdm;
+    if (wdm_ && !profiles::keyring_sign_ins_allowed())
+        webkit_website_data_manager_set_persistent_credential_storage_enabled(wdm_, 0);  // neither read nor written
     if (wdm_) {
         cookie_mgr_ = webkit_website_data_manager_get_cookie_manager(wdm_);
     } else if (web_ctx_) {

@@ -591,6 +591,7 @@ WebKitNetworkProxySettings* webkit_network_proxy_settings_new(const gchar* defau
 void webkit_network_proxy_settings_free(WebKitNetworkProxySettings* proxy_settings);
 
 WebKitWebsiteDataManager* webkit_website_data_manager_new(const gchar* first_option_name, ...);
+void webkit_website_data_manager_set_persistent_credential_storage_enabled(WebKitWebsiteDataManager* manager, gboolean enabled);
 WebKitWebsiteDataManager* webkit_website_data_manager_new_ephemeral(void);
 void webkit_website_data_manager_set_network_proxy_settings(WebKitWebsiteDataManager* manager,
                                                             WebKitNetworkProxyMode proxy_mode,
