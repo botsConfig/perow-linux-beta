@@ -160,6 +160,11 @@ inline unsigned bar_number(int index, unsigned total) {
     return std::min(static_cast<unsigned>(index) + 1, total);
 }
 
+// The line (from 0) of the find bar's match `current` (from 1). -1: the two do not hold the same matches.
+inline int line_of_bar(unsigned current, unsigned total, int lines) {
+    return current >= 1 && current <= total && total == static_cast<unsigned>(lines) ? static_cast<int>(current) - 1 : -1;
+}
+
 inline std::string go_script(int index) {
     static const char* const kBody = R"JS((function(i){
 var h=globalThis.pwFindList;

@@ -181,6 +181,13 @@ inline void choose(int i, bool again = false) {
     });
 }
 
+// The bar made a step of its own: the marked line follows it, as long as both have the same matches.
+inline void follow_bar() {
+    if (!is_open() || own_matches() || g_list.timer || g_list.pending || !g_find.counted || g_list.view != g_find.last_view) return;
+    const int line = find_list::line_of_bar(g_find.current, g_find.total, static_cast<int>(g_list.lines.size()));
+    if (line >= 0) set_current(line);
+}
+
 // Enter, F3 and Shift+F3 while the list has matches of its own. False = the find bar handles them.
 inline bool walk(bool back) {
     if (!is_open() || !own_matches()) return false;
