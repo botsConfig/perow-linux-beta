@@ -1,0 +1,364 @@
+#pragma once
+// Browser profiles (by roman a. s. arco). Main is the data folder as it always was; every other profile is a folder of
+// its own below <base>/profiles/<id>/. The folders say which profiles exist, <base>/profiles/names.tsv only how they are
+// called. A process holds a shared lock on <profile>/in-use.lock while it lives, so an open profile is never deleted.
+// No GTK; every function takes the base folder (the data folder of Main).
+
+#include "bookmark_backups.hpp"
+#include "platform.hpp"
+#include "profiles_api.hpp"
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+namespace horeyeus::profiles {
+
+inline constexpr const char* kMainId = "main";
+inline constexpr const char* kMainName = "Main";
+inline constexpr size_t kMaxProfiles = 20;  // Main included
+inline constexpr size_t kMaxNameChars = 40;
+inline constexpr size_t kMaxIdChars = 64;
+
+// ==================== RULES AND PATHS ====================
+inline bool valid_id(const std::string& id) {
+    if (id.empty() || id.size() > kMaxIdChars) return false;
+    for (const char c : id)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+    return true;
+}
+
+inline std::string trimmed_name(const std::string& name) {
+    const size_t from = name.find_first_not_of(' ');
+    return from == std::string::npos ? std::string() : name.substr(from, name.find_last_not_of(' ') - from + 1);
+}
+
+// "" for a name that can be given to a profile, else the sentence for the user. Expects a trimmed name.
+inline std::string name_error(const std::string& name) {
+    static const char* const kControl = "A name cannot contain control characters.";
+    if (name.empty()) return "Enter a name.";
+    size_t chars = 0;
+    for (size_t i = 0; i < name.size(); ++chars) {
+        const unsigned char c = static_cast<unsigned char>(name[i]);
+        const size_t n = c < 0x80 ? 1 : (c >= 0xC2 && c <= 0xDF) ? 2 : (c >= 0xE0 && c <= 0xEF) ? 3 : (c >= 0xF0 && c <= 0xF4) ? 4 : 0;
+        if (!n || i + n > name.size()) return kControl;  // not UTF-8
+        unsigned long code = n == 1 ? c : c & (0x7Fu >> n);
+        for (size_t k = 1; k < n; ++k) {
+            const unsigned char d = static_cast<unsigned char>(name[i + k]);
+            if ((d & 0xC0) != 0x80) return kControl;
+            code = (code << 6) | (d & 0x3Fu);
+        }
+        // Control characters, and the ones that break a line or turn the writing direction of what follows.
+        if (code < 0x20 || (code >= 0x7F && code <= 0x9F) || (code >= 0x2028 && code <= 0x202E) || (code >= 0x2066 && code <= 0x2069))
+            return kControl;
+        i += n;
+    }
+    return chars > kMaxNameChars ? "This name is too long." : "";
+}
+
+inline std::filesystem::path profiles_dir(const std::string& base_root) { return std::filesystem::path(base_root) / "profiles"; }
+inline std::filesystem::path dir_of(const std::string& base_root, const std::string& id) {
+    return id == kMainId ? std::filesystem::path(base_root) : profiles_dir(base_root) / id;
+}
+inline std::filesystem::path names_file(const std::string& base_root) { return profiles_dir(base_root) / "names.tsv"; }
+
+// Main always is; another one when its folder is there. Creates nothing. Other profiles are Linux only.
+inline bool exists(const std::string& base_root, const std::string& id) {
+    if (id == kMainId) return true;
+#if defined(__linux__)
+    std::error_code ec;
+    return valid_id(id) && std::filesystem::is_directory(dir_of(base_root, id), ec);
+#else
+    (void)base_root;
+    return false;
+#endif
+}
+
+// ==================== THE ACTIVE PROFILE ====================
+namespace detail {
+
+struct State {
+    std::string id = kMainId;
+    std::string base;  // set by activate()
+    int lock = -1;     // the shared lock on in-use.lock
+};
+inline State& state() {
+    static State s;
+    return s;
+}
+
+inline std::string lower(std::string s) {
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return s;
+}
+
+using Names = std::vector<std::pair<std::string, std::string>>;  // id, name
+
+// false: the file is there and cannot be read. Lines that are not "id<tab>name" are skipped and set `damaged`.
+inline bool read_names(const std::string& base_root, Names& out, std::string* text = nullptr, bool* damaged = nullptr) {
+    std::string stored;
+    const auto read = bookmark_backups::read_file(names_file(base_root), stored);
+    if (read == bookmark_backups::Read::Failed) return false;
+    for (size_t at = 0; at < stored.size();) {
+        size_t end = stored.find('\n', at);
+        if (end == std::string::npos) end = stored.size();
+        const std::string line = stored.substr(at, end - at);
+        at = end + 1;
+        const size_t tab = line.find('\t');
+        const std::string id = line.substr(0, tab);
+        const std::string name = tab == std::string::npos ? std::string() : line.substr(tab + 1);
+        if (valid_id(id) && name_error(name).empty()) out.push_back({id, name});
+        else if (damaged && !line.empty()) *damaged = true;
+    }
+    if (text) *text = std::move(stored);
+    return true;
+}
+
+inline std::string name_in(const Names& names, const std::string& id) {
+    for (const auto& [i, n] : names)
+        if (i == id) return n;
+    return id == kMainId ? std::string(kMainName) : id;
+}
+
+// The folders below profiles/ that are profiles.
+inline std::vector<std::string> folder_ids(const std::string& base_root) {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(profiles_dir(base_root), ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string id = it->path().filename().string();
+        std::error_code is_ec;
+        if (id != kMainId && valid_id(id) && it->is_directory(is_ec)) out.push_back(id);
+    }
+    return out;
+}
+
+// Under the folder lock: replaces `id`'s line (an empty name removes it). A file with lines nobody can read is kept aside.
+inline bool write_name(const std::string& base_root, const std::string& id, const std::string& name) {
+    Names names;
+    std::string before;
+    bool damaged = false;
+    if (!read_names(base_root, names, &before, &damaged)) return false;
+    if (damaged) {
+        std::filesystem::path aside = names_file(base_root);
+        aside += ".damaged";
+        std::error_code ec;
+        if (!std::filesystem::exists(aside, ec)) bookmark_backups::write_whole(aside, before);
+    }
+    std::string text;
+    for (const auto& [i, n] : names)
+        if (i != id) text += i + "\t" + n + "\n";
+    if (!name.empty()) text += id + "\t" + name + "\n";
+    return platform::write_private_file(names_file(base_root), text, true);
+}
+
+#if !defined(_WIN32)
+inline int open_lock(const std::filesystem::path& dir) {
+    return ::open((dir / "in-use.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+}
+#endif
+
+// True when some process holds the profile in `dir`.
+inline bool held(const std::filesystem::path& dir) {
+#if defined(_WIN32)
+    (void)dir;
+    return false;
+#else
+    const int fd = ::open((dir / "in-use.lock").c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return false;
+    const bool busy = ::flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+    ::close(fd);
+    return busy;
+#endif
+}
+
+inline const char* other_window() { return "Another window is changing the profiles. Try again."; }
+inline const char* gone() { return "This profile no longer exists."; }
+inline const char* not_saved() { return "The profile could not be saved."; }
+inline const char* twice() { return "There is already a profile with this name."; }
+
+inline bool name_taken(const std::string& base_root, const Names& names, const std::string& name, const std::string& except) {
+    const std::string wanted = lower(name);
+    std::vector<std::string> ids = folder_ids(base_root);
+    ids.push_back(kMainId);
+    for (const std::string& id : ids)
+        if (id != except && lower(name_in(names, id)) == wanted) return true;
+    return false;
+}
+
+}  // namespace detail
+
+inline std::string active_id() { return detail::state().id; }
+
+// The data folder of Main, also while another profile is active.
+inline std::string base_root() {
+    const std::string& base = detail::state().base;
+    return base.empty() ? platform::user_data_dir("perow") : base;
+}
+
+inline std::string active_name() {
+    detail::Names names;
+    detail::read_names(base_root(), names);
+    return detail::name_in(names, active_id());
+}
+
+// Releases the lock and makes Main the active profile again.
+inline void deactivate() {
+    detail::State& s = detail::state();
+#if !defined(_WIN32)
+    if (s.lock >= 0) ::close(s.lock);
+#endif
+    platform::data_dir_override().clear();
+    s = detail::State{};
+}
+
+// Makes `id` the profile of this process: the data folder moves there and the folder is marked as in use. "" or what is
+// wrong; then nothing has changed. It never creates the folder of another profile.
+inline std::string activate(const std::string& base_root, const std::string& id) {
+    if (!exists(base_root, id)) return detail::gone();
+    const std::filesystem::path dir = dir_of(base_root, id);
+    int fd = -1;
+#if !defined(_WIN32)
+    if (id == kMainId) platform::ensure_private_dir(dir);
+    fd = detail::open_lock(dir);
+    if (fd >= 0) {
+        bool busy = false;
+        // A window that looks whether the profile is open holds the lock for a moment; one that deletes it, longer.
+        for (int i = 0; i < 500; ++i) {
+            busy = ::flock(fd, LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+            if (!busy) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        struct stat st {};
+        if (id != kMainId && (busy || ::fstat(fd, &st) != 0 || st.st_nlink == 0 || !exists(base_root, id))) {
+            ::close(fd);
+            return detail::gone();
+        }
+    } else if (id != kMainId) {
+        return "This profile cannot be opened.";
+    }
+#endif
+    deactivate();
+    detail::State& s = detail::state();
+    s.id = id;
+    s.base = base_root;
+    s.lock = fd;
+    if (id != kMainId) platform::data_dir_override() = dir.string();
+    return "";
+}
+
+// ==================== LIST, CREATE, RENAME, REMOVE ====================
+// Main first, then by name.
+inline std::vector<Profile> list(const std::string& base_root) {
+    detail::Names names;
+    detail::read_names(base_root, names);  // unreadable: the profiles are listed under their ids
+    std::vector<Profile> out;
+    for (const std::string& id : detail::folder_ids(base_root)) out.push_back({id, detail::name_in(names, id), false, false});
+    std::sort(out.begin(), out.end(), [](const Profile& a, const Profile& b) {
+        const std::string x = detail::lower(a.name), y = detail::lower(b.name);
+        return x != y ? x < y : a.id < b.id;
+    });
+    out.insert(out.begin(), Profile{kMainId, detail::name_in(names, kMainId), false, false});
+    for (Profile& p : out) {
+        p.active = p.id == active_id();
+        p.in_use = detail::held(dir_of(base_root, p.id));
+    }
+    return out;
+}
+
+inline std::string create(const std::string& base_root, const std::string& name, std::string& id_out) {
+    id_out.clear();
+    const std::string wanted = trimmed_name(name);
+    if (const std::string error = name_error(wanted); !error.empty()) return error;
+    const std::filesystem::path root = profiles_dir(base_root);
+    if (!platform::ensure_private_dir(root)) return detail::not_saved();
+    const platform::FolderLock lock(root);
+    if (lock.busy()) return detail::other_window();
+    detail::Names names;
+    if (!detail::read_names(base_root, names)) return detail::not_saved();
+    if (detail::folder_ids(base_root).size() + 1 >= kMaxProfiles) return "You have 20 profiles. Delete one to add another.";
+    if (detail::name_taken(base_root, names, wanted, "")) return detail::twice();
+
+    // Random, so that a new profile never gets the id (and with it the keyring entries) of a deleted one.
+    std::string id;
+    std::error_code ec;
+    for (int attempt = 0; attempt < 8 && id.empty(); ++attempt) {
+        unsigned char bytes[5];
+        if (!platform::secure_random_bytes(bytes, sizeof bytes)) return detail::not_saved();
+        std::string made = "p";
+        for (const unsigned char b : bytes) {
+            made.push_back("0123456789abcdef"[b >> 4]);
+            made.push_back("0123456789abcdef"[b & 15]);
+        }
+        if (std::filesystem::create_directory(root / made, ec)) id = made;
+    }
+    if (id.empty() || !platform::ensure_private_dir(root / id) || !detail::write_name(base_root, id, wanted)) {
+        if (!id.empty()) std::filesystem::remove(root / id, ec);
+        return detail::not_saved();
+    }
+    id_out = id;
+    return "";
+}
+
+inline std::string rename(const std::string& base_root, const std::string& id, const std::string& name) {
+    if (id == kMainId) return "The main profile cannot be renamed.";
+    const std::string wanted = trimmed_name(name);
+    if (const std::string error = name_error(wanted); !error.empty()) return error;
+    std::error_code ec;
+    if (!valid_id(id) || !std::filesystem::is_directory(dir_of(base_root, id), ec)) return detail::gone();
+    const platform::FolderLock lock(profiles_dir(base_root));
+    if (lock.busy()) return detail::other_window();
+    detail::Names names;
+    if (!detail::read_names(base_root, names)) return detail::not_saved();
+    if (detail::name_taken(base_root, names, wanted, id)) return detail::twice();
+    return detail::write_name(base_root, id, wanted) ? "" : detail::not_saved();
+}
+
+inline std::string remove(const std::string& base_root, const std::string& id) {
+    static const char* const kFailed = "This profile could not be deleted.";
+    if (id == kMainId) return "Your first profile. It cannot be deleted.";
+    std::error_code ec;
+    if (!valid_id(id) || !std::filesystem::is_directory(dir_of(base_root, id), ec)) return detail::gone();
+    if (id == active_id()) return "Close this window to delete this profile from another one.";
+    const std::filesystem::path root = profiles_dir(base_root);
+    const platform::FolderLock lock(root);
+    if (lock.busy()) return detail::other_window();
+#if !defined(_WIN32)
+    const int fd = detail::open_lock(dir_of(base_root, id));
+    if (fd < 0) return kFailed;
+    struct Close {
+        int fd;
+        ~Close() { ::close(fd); }
+    } close_at_end{fd};
+    if (::flock(fd, LOCK_EX | LOCK_NB) != 0) return errno == EWOULDBLOCK ? "This profile is open in another window." : kFailed;
+#endif
+    // Out of the list in one step: a folder that is only half removed is never shown or opened again.
+    std::filesystem::rename(root / id, root / (".deleted-" + id), ec);
+    if (ec) return kFailed;
+    detail::write_name(base_root, id, "");
+    bool all = true;
+    std::vector<std::filesystem::path> dead;  // with what an earlier, interrupted removal left
+    for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
+        if (it->path().filename().string().rfind(".deleted-", 0) == 0) dead.push_back(it->path());
+    for (const auto& path : dead) {
+        std::filesystem::remove_all(path, ec);
+        if (ec) all = false;
+    }
+    return all ? "" : "Not everything of this profile could be deleted.";
+}
+
+}  // namespace horeyeus::profiles

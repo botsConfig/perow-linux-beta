@@ -47,6 +47,7 @@ inline const std::vector<InternalPage>& internal_pages() {
 #endif
             {"settings", "Settings", "Everything you can change in PEROW."},
 #if defined(__linux__)
+            {"profiles", "Profiles", "Separate bookmarks, history and passwords for work and home."},
             {"shortcuts", "Keyboard shortcuts", "Every action and its keys."},
             {"onboarding", "Set up PEROW", "The short walkthrough from the first start."},
             {"help", "Where is it?", "Names from Chrome and Firefox, and what they are called here."},

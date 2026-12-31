@@ -7,6 +7,7 @@
 // The file fallback keeps secrets out of logs, backups of the config and accidental disclosure; it does not stop
 // an attacker who can already read this user's files. macOS Keychain and Windows DPAPI are not wired yet.
 #include "passkeys.hpp"
+#include "profiles.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -105,7 +106,11 @@ private:
     passkeys::OsSecretStore* os_;
     std::filesystem::path dir_;
 
-    static std::string os_id(const std::string& name) { return "hyai-" + name; }
+    // One entry per browser profile; the main one keeps the name it always had.
+    static std::string os_id(const std::string& name) {
+        const std::string profile = profiles::active_id();
+        return profile == profiles::kMainId ? "hyai-" + name : "hyai-" + profile + "-" + name;
+    }
     static bool is_tombstone(const passkeys::Bytes& b) { return b.size() == 1 && b[0] == 0; }
     static constexpr char kMagic[] = "HYAISEC1";
 

@@ -5,6 +5,7 @@
 #include "config.hpp"
 #include "platform.hpp"
 #include "privacy_manager.hpp"
+#include "profiles.hpp"
 #if defined(__linux__)
   #include "gtk_a11y_guard.hpp"
   #include "gtk_save_later.hpp"
@@ -16,6 +17,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 #if !defined(_WIN32)
@@ -50,7 +52,8 @@ void print_help(const char* prog) {
         << "Platform: " << horeyeus::platform::os_name() << "\n\n"
         << "Usage:\n"
         << "  " << prog << " [URL]\n"
-        << "  " << prog << " --help    Show this help message\n\n"
+        << "  " << prog << " --help    Show this help message\n"
+        << "  " << prog << " --profile=<id>  Open a browser profile (see perow://profiles)\n\n"
         << "All features are accessible directly from the top toolbar ('⋮' menu & '⚙' Settings).\n"
         << "  --help       Show CLI options\n\n"
         << "Highlights:\n"
@@ -154,20 +157,41 @@ void hand_over_to_launcher(int argc, char** argv) {
 int main(int argc, char** argv) {
     horeyeus::apply_env_aliases();  // PEROW_* variables, before anything reads the environment
     std::string initial_url;
+    std::optional<std::string> asked_profile;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "--help" || arg == "-h") {
             print_help(argv[0]);
             return 0;
+        } else if (arg == "--profile" || arg.rfind("--profile=", 0) == 0) {
+            asked_profile = arg.size() > 10 ? arg.substr(10) : std::string();  // without an id: refused below
         } else if (arg.rfind("--", 0) != 0) {
             initial_url = arg;
         }
     }
 
+    // The browser profile: the command line, else what the window that started this one passed on. One that is not there
+    // starts nothing; it never becomes Main.
+    const char* inherited = std::getenv("PEROW_PROFILE_ID");
+    const std::string profile = asked_profile ? *asked_profile
+                                : inherited && *inherited ? std::string(inherited) : std::string(horeyeus::profiles::kMainId);
+    const auto refuse_profile = [&profile]() {
+        std::cerr << "PEROW: there is no such profile"
+                  << (horeyeus::profiles::valid_id(profile) ? ": " + profile : std::string()) << "\n";
+        return 2;
+    };
+    if (!horeyeus::profiles::exists(horeyeus::profiles::base_root(), profile)) return refuse_profile();
+
     hand_over_to_launcher(argc, argv);
 
     horeyeus::migrate_legacy_data_dir();  // no-op unless a pre-rename data dir exists and the new one doesn't
+    // Only now: before the migration, old data would move into the new profile.
+    if (!horeyeus::profiles::activate(horeyeus::profiles::base_root(), profile).empty()) return refuse_profile();
+#if !defined(_WIN32)
+    if (profile == horeyeus::profiles::kMainId) ::unsetenv("PEROW_PROFILE_ID");
+    else ::setenv("PEROW_PROFILE_ID", profile.c_str(), 1);  // for the windows started from this one
+#endif
 #if !defined(_WIN32)
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)
 #endif

@@ -334,12 +334,22 @@ inline std::string load_error_page_css() {
            ".err details p{margin-top:8px;word-break:break-word}";
 }
 
+#if defined(__linux__)
+namespace profiles_page {  // profiles_page.hpp, included at the end of this file
+inline bool is_request(const std::string& url);
+inline std::string page_html(const UserConfig& cfg);
+}
+#endif
+
 // Shown in place of a page that failed to load (on_load_failed in browser_ui.cpp). The reason text picks the artwork and wording.
 // typed_text / engine_name / search_url (all optional): what the user typed, the name of their search engine and the finished
 // search address for it. With the "address not found" cause they add a "Search for ... with ..." link. search_url must be http(s).
 inline std::string build_load_error_page_html(const UserConfig& cfg, const std::string& url, const std::string& reason,
                                               const std::string& typed_text = "", const std::string& engine_name = "",
                                               const std::string& search_url = "", NetState net = NetState::Unknown) {
+#if defined(__linux__)
+    if (profiles_page::is_request(url)) return profiles_page::page_html(cfg);  // perow://profiles/
+#endif
     if (is_pages_request(url)) return pages_html(cfg);  // perow://pages/ reaches this builder like any unknown page
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
     if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
@@ -1905,3 +1915,7 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
 }
 
 } // namespace horeyeus
+
+#if defined(__linux__)
+#include "profiles_page.hpp"  // after everything above: it brings tools_pages.hpp, which needs all of this file
+#endif
