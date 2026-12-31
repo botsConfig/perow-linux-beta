@@ -37,24 +37,24 @@ static int run_n2_02b_tests() {
         CHECK(run(paused, {Event::Cancel}).phase == Phase::Cancelled && !run(paused, {Event::Cancel}).part, "Cancel drops the part");
     }
 
-    {   // "Clear list" and the remembered list
+    {   // The remembered list
         std::vector<DownloadItemInfo> list(5);
-        const char* words[] = {"downloading", "paused", "completed", "stopped", "failed: Network problem"};
+        const char* words[] = {"downloading", "paused", "completed", "stopped", "finishing"};
         for (size_t i = 0; i < list.size(); ++i) { list[i].id = i + 1; list[i].status = words[i]; }
         std::vector<DownloadItemInfo> logged;
         dl_pause::as_logged(list, logged);
-        CHECK(logged.size() == 5 && logged[1].status == "canceled" && logged[3].status == "canceled" && logged[0].status == "downloading", "the remembered list stores paused and stopped as cancelled");
+        CHECK(logged.size() == 5 && logged[1].status == "canceled" && logged[3].status == "canceled" && logged[0].status == "downloading",
+              "the remembered list stores paused and stopped as cancelled");
+        CHECK(logged[4].status == "downloading" && logged[2].status == "completed", "a row being put together reads as running");
         CHECK(list[1].status == "paused", "the list on screen keeps its word");
-        const std::vector<uint64_t> gone = dl_pause::drop_finished(list);
-        CHECK(gone == (std::vector<uint64_t>{3, 5}), "Clear list reports what it removed");
-        CHECK(list.size() == 3 && list[1].status == "paused" && list[2].status == "stopped", "Clear list keeps paused and stopped");
+        CHECK(std::string(dl_pause::status_of(Phase::Joining)) == "finishing", "joining reads as finishing");
+        CHECK(dl_pause::ended_status(dl_pause::kChanged) && dl_pause::ended_status(dl_pause::kGone) && !dl_pause::ended_status("failed: Network problem"),
+              "only our own reasons offer removal");
     }
 
     {   // The second answer is about the same file
-        CHECK(dl_pause::strong_validator("\"v1\"", "Wed") == "\"v1\"", "a strong ETag is preferred");
-        CHECK(dl_pause::strong_validator("W/\"v1\"", "Wed") == "Wed", "a weak ETag falls back to Last-Modified");
-        CHECK(dl_pause::strong_validator("W/\"v1\"", "").empty(), "a weak ETag alone is no validator");
         CHECK(dl_pause::same_file("\"v1\"", "\"v1\"", "Wed", ""), "the same ETag");
+        CHECK(dl_pause::same_file("Wed", "", "Wed", ""), "the same date");
         CHECK(!dl_pause::same_file("\"v1\"", "\"v2\"", "Wed", ""), "another ETag");
         CHECK(!dl_pause::same_file("\"v1\"", "\"v1\"", "Wed", "gzip"), "an encoded answer is not the file's bytes");
         CHECK(!dl_pause::same_file("", "", "", ""), "nothing to compare");

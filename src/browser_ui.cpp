@@ -10458,7 +10458,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (t && ct.pinned) app->set_tab_pinned(t, true, false);
         }
     } else if (msg == "dl_clear_done:") {
-        DownloadResume::instance().drop_finished(app->downloads_);  // paused and stopped rows stay
+        port::drop_finished_downloads(app->downloads_);
+        DownloadResume::instance().forget_removed();  // their part files go with them
         app->update_downloads_button();
         if (g_downloads_push) g_downloads_push(true);
     } else if (msg.rfind("dl_cancel:", 0) == 0) {
@@ -10796,7 +10797,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         }
         if (what.count("downloads")) {
             // The list keeps no times: finished, failed and cancelled rows go whatever the range; running ones stay.
-            DownloadResume::instance().drop_finished(app->downloads_);
+            port::drop_finished_downloads(app->downloads_);
+            DownloadResume::instance().forget_removed();
             app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
         }

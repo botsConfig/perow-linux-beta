@@ -106,8 +106,8 @@ inline State step(State s, Event e) {
 inline const char* status_of(Phase p) {
     switch (p) {
     case Phase::Running:
-    case Phase::Asking:
-    case Phase::Joining: return "downloading";
+    case Phase::Asking: return "downloading";
+    case Phase::Joining: return "finishing";
     case Phase::Pausing:
     case Phase::Paused: return "paused";
     case Phase::Breaking:
@@ -126,34 +126,22 @@ inline bool cancel_removes_row(const State& s) { return s.phase == Phase::Dead |
 // ==================== THE LIST ====================
 inline bool held_status(const std::string& status) { return status == "paused" || status == "stopped"; }
 
-// "Clear list": running, paused and stopped rows stay. The ids of the removed rows.
-inline std::vector<uint64_t> drop_finished(std::vector<DownloadItemInfo>& list) {
-    std::vector<uint64_t> gone;
-    list.erase(std::remove_if(list.begin(), list.end(),
-                              [&](const DownloadItemInfo& d) {
-                                  if (d.status == "downloading" || held_status(d.status)) return false;
-                                  gone.push_back(d.id);
-                                  return true;
-                              }),
-               list.end());
-    return gone;
-}
+// A reason after which a download can only be started again or removed.
+inline bool ended_status(const std::string& status) { return status == kChanged || status == kRefused || status == kGone || status == kNotJoined; }
 
-// What the list of "remember downloads" stores: a paused or stopped download as cancelled.
+// What the list of "remember downloads" stores: a paused or stopped download as cancelled, one being put together as
+// still running (it reads as interrupted if the browser ends first).
 inline void as_logged(const std::vector<DownloadItemInfo>& list, std::vector<DownloadItemInfo>& out) {
     out = list;
-    for (auto& d : out)
+    for (auto& d : out) {
         if (held_status(d.status)) d.status = "canceled";
+        else if (d.status == "finishing") d.status = "downloading";
+    }
 }
 
 // ==================== THE SERVER'S ANSWER ====================
-// An ETag that is not weak, else Last-Modified; "" when neither can be used.
-inline std::string strong_validator(const std::string& etag, const std::string& last_modified) {
-    if (!etag.empty() && etag.rfind("W/", 0) != 0) return etag;
-    return last_modified;
-}
-
-// A later answer is about the same file and its bytes are the file's own bytes.
+// A later answer is about the same file and its bytes are the file's own bytes. `validator` is the first answer's ETag
+// or Last-Modified (download_resume::facts_of).
 inline bool same_file(const std::string& validator, const std::string& etag, const std::string& last_modified,
                       const std::string& content_encoding) {
     if (!content_encoding.empty() && content_encoding != "identity") return false;

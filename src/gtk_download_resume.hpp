@@ -177,7 +177,7 @@ public:
             save();
             return false;
         }
-        it->state = dl_pause::step(it->state, dl_pause::Event::Received);
+        it->state = dl_pause::step(it->state, dl_pause::Event::Received);  // the row reads "finishing"
         row->bytes = it->total;
         row->progress = 1.0;
         join(id, *it, dl);
@@ -209,7 +209,8 @@ public:
         DownloadLive& live = (*host_.live)[id];
         live = DownloadLive{};
         live.total = it.total;
-        live.resumable = dl_pause::resumable(it.state);
+        // While the part is being closed the row already offers Continue; it works once the part is whole.
+        live.resumable = it.state.part && (p == Phase::Paused || p == Phase::Stopped || p == Phase::Pausing || p == Phase::Breaking);
     }
 
     // dl_cancel: true when the row was dealt with here (it is not a running transfer).
@@ -220,8 +221,8 @@ public:
         if (!row) return false;
         const auto found = items_.find(id);
         if (found == items_.end()) {
-            // A row that came back after a restart without its part: "Remove".
-            if (row->status != dl_pause::kGone) return false;
+            // "Remove" on a row of an earlier run, or one that came back without its part.
+            if (!dl_pause::ended_status(row->status)) return false;
             erase_row(id);
             refresh(id);
             return true;
@@ -273,10 +274,13 @@ public:
         return false;
     }
 
-    // "Clear list": paused and stopped rows stay; the part files of removed rows go.
-    void drop_finished(std::vector<DownloadItemInfo>& list) {
-        for (uint64_t id : dl_pause::drop_finished(list)) forget(id);
-        save();
+    // After "Clear list" (which keeps paused and stopped rows): the part files of removed rows go.
+    void forget_removed() {
+        std::vector<uint64_t> gone;
+        for (const auto& [id, it] : items_)
+            if (!row_of(id)) gone.push_back(id);
+        for (uint64_t id : gone) forget(id);
+        if (!gone.empty()) save();
     }
 
     // The list as "remember downloads" stores it. Kept here: a write that has to wait reads it later.
@@ -478,7 +482,7 @@ private:
         it.ranges = ranges == "bytes" && length > 0;
         it.total = length;
         const download_resume::Facts facts = download_resume::facts_of(h, length);
-        it.validator = dl_pause::strong_validator(h["etag"], h["last-modified"]);
+        it.validator = facts.validator;
         if (!facts.ok || it.validator.empty() || it.url.size() > download_log::kMaxAddress || download_log::clean_address(it.url).empty()) return;
         if (it.private_ && !it.tab_id) return;  // no tab owns the context: it could not be asked again
         for (int n = 1; n <= 20; ++n) {
@@ -561,7 +565,8 @@ private:
         const auto found = items_.find(id);
         if (found == items_.end()) return;
         Item& it = found->second;
-        if (it.state.phase == dl_pause::Phase::Joining || it.state.phase == dl_pause::Phase::Asking || it.dl) return;
+        using dl_pause::Phase;
+        if (it.dl || (it.state.phase != Phase::Paused && it.state.phase != Phase::Stopped && it.state.phase != Phase::Dead)) return;
         if (!may_load_again(it) || download_log::clean_address(it.url).empty()) return;
         const std::string url = it.url;
         WebKitWebContext* ctx = context_of(it);
@@ -743,6 +748,7 @@ private:
         if (found != items_.end() && row) {
             Item& it = found->second;
             if (ok) {
+                row->status = "downloading";  // "finished" below completes it like any other
                 row->dest_path = final_path;
                 row->filename = std::filesystem::path(final_path).filename().string();
                 it.state = dl_pause::step(it.state, dl_pause::Event::Joined);
@@ -766,8 +772,10 @@ private:
         const Phase p = it.state.phase;
         if (it.private_ || it.tor_whole || it.part.empty()) return false;
         if (p == Phase::Pausing || p == Phase::Paused || p == Phase::Breaking || p == Phase::Stopped) return it.state.part;
+        // Being put together: all of it is loaded, and the stored length says where to cut if the browser ends first.
+        if (p == Phase::Joining) return true;
         // While a continued one runs the part on the disk is as it was: it survives a crash.
-        return !closing && (p == Phase::Asking || p == Phase::Joining || (p == Phase::Running && it.continued));
+        return !closing && (p == Phase::Asking || (p == Phase::Running && it.continued));
     }
 
     void save(bool closing = false) {
