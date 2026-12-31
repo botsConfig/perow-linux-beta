@@ -6,6 +6,7 @@
 #include "platform.hpp"
 #include "privacy_manager.hpp"
 #include "profiles.hpp"
+#include "start_url.hpp"
 #if defined(__linux__)
   #include "app_window.hpp"
   #include "gtk_a11y_guard.hpp"
@@ -134,7 +135,7 @@ void final_session_sweep(const std::string&) {}
 // ==================== HAND-OVER TO THE LAUNCHER ====================
 // Started directly with perow-launcher next to it: the launcher checks for an update and starts the
 // newest installed browser, with the same arguments. Windows shortcuts start the launcher themselves.
-void hand_over_to_launcher(int argc, char** argv, std::string profile_option) {
+void hand_over_to_launcher(int argc, char** argv, std::string profile_option, const std::string& handed) {
 #if !defined(_WIN32)
     const char* marker = horeyeus::updater::kLaunchedMarker;
     if (std::getenv(marker)) {
@@ -149,7 +150,9 @@ void hand_over_to_launcher(int argc, char** argv, std::string profile_option) {
     if (!profile_option.empty()) args.push_back(profile_option.data());  // it did not come on the command line
     args.push_back(nullptr);
     ::setenv(marker, "1", 1);  // also for a launcher too old to set it
+    horeyeus::start_url::set_env(handed);  // the address goes on as it came, never onto a command line
     ::execv(launcher.c_str(), args.data());
+    horeyeus::start_url::set_env("");
     ::unsetenv(marker);  // could not start it: run this browser
 #endif
 }
@@ -161,6 +164,7 @@ int main(int argc, char** argv) {
     horeyeus::apply_env_aliases();  // PEROW_* variables, before anything reads the environment
     // Before any thread or other program exists: no program started from this window may inherit the profile.
     const std::string inherited = horeyeus::profiles::take_env_profile();
+    const std::string handed = horeyeus::start_url::take_env();  // the address another window of PEROW opens here
     std::string initial_url;
     std::optional<std::string> asked_profile;
 
@@ -186,7 +190,8 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    hand_over_to_launcher(argc, argv, asked_profile ? std::string() : horeyeus::profiles::profile_option(profile));
+    hand_over_to_launcher(argc, argv, asked_profile ? std::string() : horeyeus::profiles::profile_option(profile), handed);
+    initial_url = horeyeus::start_url::first_address(initial_url, handed);
 
     horeyeus::migrate_legacy_data_dir();  // no-op unless a pre-rename data dir exists and the new one doesn't
     // Only now: before the migration, old data would move into the new profile.

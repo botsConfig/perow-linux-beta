@@ -128,14 +128,14 @@ static int run_n2_01a_tests() {
     CHECK(pf::take_env_profile().empty(), "n2-01a: nothing without it");
 #endif
     CHECK(pf::profile_option("main").empty() && pf::profile_option("p1") == "--profile=p1", "n2-01a: the option of a profile");
-    CHECK((pf::window_args("/x/perow", "https://a.example/") == std::vector<std::string>{"/x/perow", "https://a.example/"}) &&
+    CHECK((pf::window_args("/x/perow") == std::vector<std::string>{"/x/perow"}) &&
               pf::keyring_sign_ins_allowed(),
           "n2-01a: Main opens windows as before and may use remembered sign-ins");
     {
         const fs::path dir = test_tmp_path("n2_01a_windows");
         fs::create_directories(dir / "profiles" / "p1");
         CHECK(pf::activate(dir.string(), "p1").empty(), "n2-01a: in a profile");
-        CHECK((pf::window_args("/x/perow", "perow://home/") == std::vector<std::string>{"/x/perow", "perow://home/", "--profile=p1"}),
+        CHECK((pf::window_args("/x/perow") == std::vector<std::string>{"/x/perow", "--profile=p1"}),
               "n2-01a: a new window names its profile");
         CHECK(!pf::keyring_sign_ins_allowed(), "n2-01a: the one keyring entry per server is Main's alone");
         pf::deactivate();
@@ -146,7 +146,7 @@ static int run_n2_01a_tests() {
                   start.find("setenv(\"PEROW_PROFILE_ID\"") == std::string::npos,
               "n2-01a: main takes the variable first and never sets it");
         CHECK(start.find("profiles::keyring_erase() =") != std::string::npos, "n2-01a: the program gives the keyring to the profiles");
-        CHECK(n2_01a_source("gtk_system_helpers.hpp").find("profiles::window_args(exe, arg)") != std::string::npos,
+        CHECK(n2_01a_source("gtk_system_helpers.hpp").find("profiles::window_args(exe)") != std::string::npos,
               "n2-01a: Ctrl+N and a pulled-out tab use these arguments");
         CHECK(n2_01a_source("privacy_manager.cpp").find("!profiles::keyring_sign_ins_allowed()") != std::string::npos,
               "n2-01a: another profile does not use the engine's stored sign-ins");

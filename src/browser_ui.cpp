@@ -2432,7 +2432,8 @@ void BrowserApp::rebuild_three_dots_menu() {
         [this]() { open_settings("account"); });
 
     cat("Privacy");
-    add(menu_entry("Tor for the whole browser", "", "globe", "s"), config_.tor_whole_browser, [this]() { toggle_tor_whole_browser(); });
+    if (!app_window::active())
+        add(menu_entry("Tor for the whole browser", "", "globe", "s"), config_.tor_whole_browser, [this]() { toggle_tor_whole_browser(); });
     add(menu_entry("Isolate every new tab", "", "shield", "s"), config_.isolate_tabs, [this]() { toggle_tab_isolation_mode(); });
     add(menu_entry("JavaScript blocker", "", "terminal", "s"), config_.js_blocker_enabled, [this]() { toggle_js_blocker(); });
     const bool panel_on = privacy_panel_ && gtk_widget_is_visible(privacy_panel_);
@@ -2724,6 +2725,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     rebuild_user_scripts();  // the site's exception from hiding cookie banners is gone too
     g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);
     closed_tabs_save();
+    site_apps::forget_windows(site_apps::applications_dir(), UserConfig::data_root_dir(), site);
     for (const auto& t : tabs_) if (t->web_view && t->uri.rfind("perow://history", 0) == 0) load_uri_in_tab(t.get(), "perow://history/");
     show_status_toast(history_kept ? std::string("The history could not be changed.")
                                    : "Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.", 5000);
@@ -2769,11 +2771,13 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
         entry(0, tab_reload::kOffLabel);
         for (const auto& c : tab_reload::kChoices) entry(c.seconds, c.menu);
     }
-    sep(menu);
-    item(menu, tab->tor_enabled ? "Tor for this tab: turn OFF" : "Tor for this tab: turn ON [TOR]",
-         [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_tor(); });
-    item(menu, tab->isolated ? "Isolation for this tab: turn OFF" : "Isolation for this tab: turn ON [ISO]",
-         [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_isolation(); });
+    if (!app_window::active()) {
+        sep(menu);
+        item(menu, tab->tor_enabled ? "Tor for this tab: turn OFF" : "Tor for this tab: turn ON [TOR]",
+             [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_tor(); });
+        item(menu, tab->isolated ? "Isolation for this tab: turn OFF" : "Isolation for this tab: turn ON [ISO]",
+             [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_isolation(); });
+    }
     if (!host.empty()) {
         sep(menu);
         item(menu, "Delete browsing data for " + domain, [](BrowserApp* app, BrowserTab* t) { app->delete_site_data_for_tab(t); });
@@ -3111,6 +3115,7 @@ void BrowserApp::toggle_tab_isolation_mode() {
 }
 
 void BrowserApp::toggle_active_tab_isolation() {
+    if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
     if (!current_tab_) return;
     bool next_iso = !current_tab_->isolated;
     rebuild_tab_webview(current_tab_, next_iso, current_tab_->tor_enabled);
@@ -3124,6 +3129,7 @@ void BrowserApp::toggle_active_tab_isolation() {
 }
 
 void BrowserApp::toggle_tor_whole_browser() {
+    if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
     config_.tor_whole_browser = !config_.tor_whole_browser;
     config_.save();  // the switch is kept for the next start
     if (config_.tor_whole_browser) {
@@ -3176,6 +3182,7 @@ void BrowserApp::toggle_tor_whole_browser() {
 }
 
 void BrowserApp::toggle_active_tab_tor() {
+    if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
     if (!current_tab_) return;
     bool next_tor = !current_tab_->tor_enabled;
     std::string note;
@@ -3537,7 +3544,8 @@ void BrowserApp::build_window() {
     gtk_widget_set_name(window_, "horeyeus-window");
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_), "PEROW");
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(window_), 1360, 860);
-    if (app_window::active()) app_window::restore_size(window_, [this]() { return is_window_fullscreen_ || is_html_fullscreen_; });
+    if (app_window::active())
+        app_window::restore_size(window_, [this]() { return is_window_fullscreen_ || is_html_fullscreen_; }, config_.tor_whole_browser);
     else win_restore(window_);  // the size, place and maximized state of the last run
     // Remember them again after every change (debounced); the fullscreen flag keeps a fullscreen size out of the file.
     horeyeus_signal_connect(window_, "configure-event", reinterpret_cast<GCallback>(+[](GtkWidget*, GdkEvent*, gpointer d) -> gboolean {
@@ -4858,8 +4866,13 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
                                  bool force_isolated,
                                  bool force_tor) {
     if (app_window::active() && !tabs_.empty()) {  // a website app has one page: every other tab is a normal window
-        const std::string said = app_window::open_outside(url.empty() ? config_.new_tab_url() : url, (force_tor || (force_isolated && !config_.isolate_tabs)) && !config_.tor_whole_browser,
-                                                          spawn_browser_window, g_get_monotonic_time() / 1000);
+        UserConfig stored;  // what the normal window will read
+        stored.load();
+        const bool lost = app_window::would_lose_privacy(force_tor || (current_tab_ && current_tab_->tor_enabled),
+                                                         force_isolated || (current_tab_ && current_tab_->isolated),
+                                                         config_.tor_whole_browser, stored.tor_whole_browser, stored.isolate_tabs);
+        const std::string said = app_window::open_outside(url.empty() ? config_.new_tab_url() : url, lost, spawn_browser_window,
+                                                          g_get_monotonic_time() / 1000);
         if (!said.empty()) show_status_toast(said);
         return nullptr;
     }
@@ -5348,7 +5361,10 @@ void BrowserApp::life_recovery_start() {
 }
 
 void BrowserApp::reopen_closed_tab() {
-    if (app_window::active()) return;  // the list belongs to the normal windows
+    if (app_window::active()) {  // the list belongs to the normal windows: nothing of it is taken or shown here
+        show_status_toast("No recently closed tabs");
+        return;
+    }
     std::optional<ClosedTab> ct = g_closed_tabs.pop();
     if (!ct) {
         show_status_toast("No recently closed tabs");  // [tabs] B81
@@ -7410,15 +7426,15 @@ void BrowserApp::execute_command(const std::string& raw_cmd) {
         if (arg == "tab") toggle_active_tab_isolation();
         else toggle_tab_isolation_mode();
     } else if (verb == "tiso" || verb == "isotab") {
-        open_tab(arg.empty() ? "perow://home/" : arg, true, true, false);
-        show_status_toast("OPENED NEW ISOLATED TAB [ISO]");
+        if (open_tab(arg.empty() ? "perow://home/" : arg, true, true, false))
+            show_status_toast("OPENED NEW ISOLATED TAB [ISO]");
     } else if (verb == "tor") {
         if (arg == "tab") toggle_active_tab_tor();
         else toggle_tor_whole_browser();
     } else if (verb == "tortab" || verb == "ttor") {
         if (!arg.empty()) {
-            open_tab(arg, true, true, true);
-            show_status_toast("OPENED NEW TOR TAB [TOR]: " + arg);
+            if (open_tab(arg, true, true, true))
+                show_status_toast("OPENED NEW TOR TAB [TOR]: " + arg);
         } else {
             toggle_active_tab_tor();
         }
@@ -8180,20 +8196,26 @@ void BrowserApp::render_privacy_panel() {
             config_.isolate_tabs ? "toggle-on" : "",
             [this]() { toggle_tab_isolation_mode(); });
 
-    add_btn(cur_iso ? "ACTIVE TAB: ISOLATED [ISO] (Turn OFF)" : "ISOLATE ACTIVE TAB",
-            cur_iso ? "toggle-on" : "",
-            [this]() { toggle_active_tab_isolation(); });
+    if (!app_window::active()) {  // no switch in an app window
+        add_btn(cur_iso ? "ACTIVE TAB: ISOLATED [ISO] (Turn OFF)" : "ISOLATE ACTIVE TAB",
+                cur_iso ? "toggle-on" : "",
+                [this]() { toggle_active_tab_isolation(); });
+    }
 
     add_btn("+ OPEN NEW ISOLATED TAB", "",
             [this]() { open_tab("perow://home/", true, true, false); });
 
-    add_btn(config_.tor_whole_browser ? "WHOLE-BROWSER TOR: ON (Click to Turn OFF)" : "WHOLE-BROWSER TOR: OFF (Route All Tabs)",
-            config_.tor_whole_browser ? "toggle-tor" : "",
-            [this]() { toggle_tor_whole_browser(); });
+    if (!app_window::active()) {  // no switch in an app window
+        add_btn(config_.tor_whole_browser ? "WHOLE-BROWSER TOR: ON (Click to Turn OFF)" : "WHOLE-BROWSER TOR: OFF (Route All Tabs)",
+                config_.tor_whole_browser ? "toggle-tor" : "",
+                [this]() { toggle_tor_whole_browser(); });
+    }
 
-    add_btn(cur_tor ? "ACTIVE TAB TOR: ON [TOR] (Turn OFF)" : "RUN ACTIVE TAB IN TOR",
-            cur_tor ? "toggle-tor" : "",
-            [this]() { toggle_active_tab_tor(); });
+    if (!app_window::active()) {  // no switch in an app window
+        add_btn(cur_tor ? "ACTIVE TAB TOR: ON [TOR] (Turn OFF)" : "RUN ACTIVE TAB IN TOR",
+                cur_tor ? "toggle-tor" : "",
+                [this]() { toggle_active_tab_tor(); });
+    }
 
     add_btn("+ OPEN NEW TOR TAB", "",
             [this]() { open_tab("perow://home/", true, true, true); });
@@ -9339,6 +9361,8 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         if (step == gtk_perow_access::Step::PageLink) app->open_tab(perow_access::linked_address(want), true);
         if (step != gtk_perow_access::Step::Pass) return nullptr;
     }
+    // A website app: only after a click, and one window for each (app_window.hpp). The pop-up setting counts below.
+    if (!app_window::may_open(action)) return nullptr;
     {
         // [data] B50: "Open all in tabs" on the bookmarks page calls window.open once per bookmark. Those become background tabs
         // of this window (no pop-up windows, not subject to the pop-up setting); web and file addresses only, 50 per click.
@@ -10797,7 +10821,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             auto st=app->tor_.ensure_tor_ready(app->config_.tor_socks_port);
             if(!st.running){app->show_status_toast(st.message);return;}
             app->active_tor_proxy_uri_=st.proxy_uri;
-        } else if(app->config_.tor_whole_browser) app->toggle_tor_whole_browser();
+        } else if(app_window::active()) { app->show_status_toast(app_window::kNoSwitch); return; }  // "Open directly" leaves Tor
+        else if(app->config_.tor_whole_browser) app->toggle_tor_whole_browser();
         sender->pending_tor_url.clear(); sender->uri=target;
         app->rebuild_tab_webview(sender,true,msg=="tor_retry");
         return;
@@ -12641,6 +12666,10 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     }
     // A website app: a link the user follows out of the app's website opens a normal window (app_window.hpp). An http(s)
     // link in this window goes on first: it may only move a frame, which the response tells.
+    if (app_leaves && !app_window::may_open(action)) {
+        webkit_policy_decision_ignore(decision);
+        return 1;
+    }
     if (app_leaves && !app_window::hold(view, action, uri, type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION)) {
         webkit_policy_decision_ignore(decision);
         app->open_tab(uri, true);
@@ -12689,10 +12718,11 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     }
     if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
         if (app->config_.allow_popups) {
-            webkit_policy_decision_use(decision);
+            webkit_policy_decision_use(decision);  // on_create_popup follows and asks may_open()
             return 1;
         }
         webkit_policy_decision_ignore(decision);
+        if (!app_window::may_open(action)) return 1;
         bool inherit_tor = false, inherit_iso = false;
         BrowserTab* src = nullptr;
         for (const auto& t : app->tabs_) {

@@ -150,17 +150,17 @@ static int run_fix2_03_tests() {
     const std::string made = sa::create("Work Mail", url, "", own);
     const std::vector<sa::App> listed = sa::list();
     const std::string program = horeyeus::app_window::program_name(url), named = horeyeus::app_window::app_name(url);
-    const std::vector<std::string> command = horeyeus::app_window::spawn_args("/x/perow", url);
+    const std::vector<std::string> command = horeyeus::app_window::spawn_args("/x/perow");
     pf::deactivate();
     const std::vector<sa::App> listed_in_main = sa::list();
-    const std::vector<std::string> main_command = horeyeus::app_window::spawn_args("/x/perow", url);
+    const std::vector<std::string> main_command = horeyeus::app_window::spawn_args("/x/perow");
     if (before) setenv("XDG_DATA_HOME", xdg_before.c_str(), 1);
     else unsetenv("XDG_DATA_HOME");
     CHECK(activated.empty() && made.empty() && own == in_work && listed.size() == 1 && listed[0].profile == "pwork" &&
               program == "perow-app-" + in_work && named == "Work Mail" && listed_in_main.empty(),
           "fix2-03: in a profile the window, its name and the list are that profile's");
-    CHECK((command == std::vector<std::string>{"/x/perow", "--profile=pwork", "--app=" + url}) &&
-              (main_command == std::vector<std::string>{"/x/perow", "--app=" + url}),
+    CHECK((command == std::vector<std::string>{"/x/perow", "--profile=pwork", "--app"}) &&
+              (main_command == std::vector<std::string>{"/x/perow", "--app"}),
           "fix2-03: \"Open\" starts the window in the same profile");
 
     const std::string start = fix2_03_read(fs::path(__FILE__).parent_path().parent_path() / "src" / "main.cpp");
