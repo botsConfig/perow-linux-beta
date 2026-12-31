@@ -1,6 +1,7 @@
 #pragma once
 // PEROW "save the password?" after a sign-in: when to ask, which of the sent fields is the password, what to ask and
 // the sites never to ask about. Pure logic, no browser calls. Nothing here logs or keeps a password.
+// The answer of scan_script() holds what was typed: treat it like the password itself (no log, no error text, wipe it).
 
 #include "save_login_api.hpp"
 #include "navigation.hpp"
@@ -14,7 +15,7 @@ namespace horeyeus::save_login {
 // ==================== LIMITS ====================
 inline constexpr size_t kMaxUserBytes = 256;
 inline constexpr size_t kMaxPasswordBytes = 1024;
-inline constexpr size_t kMaxScanBytes = 64 * 1024;
+inline constexpr size_t kMaxScanBytes = 1024 * 1024;  // 20 forms of 5 cut values, all escaped
 
 // ==================== HOST AND PERMISSION ====================
 // Host of an http(s) address, "" for anything else. Only scheme://authority is parsed: a sign-in address can be very long.
@@ -48,40 +49,55 @@ inline bool may_ask(const UserConfig& cfg, const std::string& uri, bool isolated
 }
 
 // ==================== WHICH FIELD IS THE PASSWORD ====================
-// Run in the script world "horeyeus_vault" before the form is sent. For every form with a password field it gives the
-// names of those fields ("p") and of the text field before the first one ("u"). Names only, never a value.
+// Run in the script world "horeyeus_vault" of the main frame before the form is sent. For every form with a password field
+// it gives the names ("p") and present values ("pv") of those fields, and of the text field before the first one ("u",
+// "uv"). At most 20 forms of 5 fields; a value is cut after 1025 characters, which is over every limit here.
 inline std::string scan_script() {
     return "(function(){var all=document.querySelectorAll('input'),forms=[],out=[];"
            "for(var i=0;i<all.length&&i<1000;i++){var e=all[i],f=e.form;if(!f)continue;"
            "if(/one-time-code/i.test(e.getAttribute('autocomplete')||''))continue;"
-           "var k=forms.indexOf(f);if(k<0){k=forms.push(f)-1;out.push({p:[]});}"
+           "var k=forms.indexOf(f);if(k<0){k=forms.push(f)-1;out.push({p:[],pv:[]});}"
            "var o=out[k],t=e.type,n=e.getAttribute('name')||'';"
-           "if(t==='password'){if(o.p.length<4)o.p.push(n);}"
-           "else if(!o.p.length&&/^(text|email|tel|url|number)$/.test(t))o.u=n;}"
+           "if(t==='password'){if(o.p.length<4){o.p.push(n);o.pv.push(String(e.value).slice(0,1025));}}"
+           "else if(!o.p.length&&/^(text|email|tel|url|number)$/.test(t)){o.u=n;o.uv=String(e.value).slice(0,1025);}}"
            "return JSON.stringify(out.filter(function(o){return o.p.length;}).slice(0,20));})()";
+}
+
+// Overwrites every string of a parsed scan.
+inline void wipe_scan(passkeys::Json& j) {
+    passkeys::secure_wipe(j.string);
+    for (auto& item : j.items) wipe_scan(item);
+    for (auto& member : j.members) wipe_scan(member.second);
 }
 
 // `fields` are the text fields of the form being sent, in page order; `scan_json` is the answer of scan_script().
 // False (`out` untouched) when there is nothing to offer.
+// The signal does not say which frame sends the form, and `uri` is that of the main frame. So an offer needs the sent
+// values to be in the main frame, byte for byte: a form in a frame of another site is never offered under this host.
 inline bool pick(const std::string& uri, const Fields& fields, const std::string& scan_json, Login& out) {
     const std::string host = host_of(uri);
     if (host.empty() || scan_json.size() > kMaxScanBytes) return false;
     passkeys::Json scan;
+    struct Wipe { passkeys::Json& j; ~Wipe() { wipe_scan(j); } } wipe{scan};
     if (!passkeys::json_parse(scan_json, scan, 4) || !scan.is_array()) return false;
     const size_t none = fields.size();
     const auto find_from = [&](const std::string& name, size_t from) {
         while (from < none && fields[from].first != name) ++from;
         return from;
     };
-    // The scan covers every form of the page: the sent one is the form whose names are all among the fields, with the
-    // most password fields, then one with a user name.
+    // The scan covers every form of the page: the sent one is a form whose names and values are all among the fields, with
+    // the most password fields, then one with a user name.
     std::vector<size_t> best;
     size_t best_user = none;
     for (const passkeys::Json& form : scan.items) {
         const passkeys::Json* p = form.find("p");
         const passkeys::Json* u = form.find("u");
+        const passkeys::Json* pv = form.find("pv");
+        const passkeys::Json* uv = form.find("uv");
         if (!p || !p->is_array() || p->items.empty() || p->items.size() > 3) continue;
+        if (!pv || !pv->is_array() || pv->items.size() != p->items.size()) continue;
         const bool has_user = u && u->is_string();
+        if (has_user && (!uv || !uv->is_string())) continue;
         size_t from = 0;
         if (has_user) {
             from = find_from(u->string, 0);
@@ -89,9 +105,10 @@ inline bool pick(const std::string& uri, const Fields& fields, const std::string
             ++from;
         }
         std::vector<size_t> at;
-        for (const passkeys::Json& name : p->items) {
+        for (size_t n = 0; n < p->items.size(); ++n) {
+            const passkeys::Json &name = p->items[n], &value = pv->items[n];
             const size_t i = name.is_string() ? find_from(name.string, from) : none;
-            if (i == none) break;
+            if (i == none || !value.is_string() || fields[i].second != value.string) break;
             at.push_back(i);
             from = i + 1;
         }
@@ -100,6 +117,7 @@ inline bool pick(const std::string& uri, const Fields& fields, const std::string
         if (has_user)
             for (size_t i = 0; i < at.front(); ++i)
                 if (fields[i].first == u->string) user = i;
+        if (has_user && (user == none || fields[user].second != uv->string)) continue;
         if (at.size() > best.size() || (at.size() == best.size() && best_user == none && user != none)) {
             best = at;
             best_user = user;
