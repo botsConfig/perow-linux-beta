@@ -88,6 +88,7 @@
 #include "gtk_permission_prompts.hpp"
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
+#include "gtk_https_only.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -8858,6 +8859,16 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         WebKitURIRequest* r = webkit_navigation_action_get_request(action);
         if (r && webkit_uri_request_get_uri(r)) req_uri = webkit_uri_request_get_uri(r);
     }
+    {
+        // HTTPS-only mode: a pop-up window asks for the secure version too (gtk_https_only.hpp).
+        bool private_tab = app->config_.tor_whole_browser, tor = app->config_.tor_whole_browser;
+        for (const auto& t : app->tabs_)
+            if (t->web_view == view) { private_tab = private_tab || t->isolated || t->tor_enabled; tor = tor || t->tor_enabled; }
+        gtk_https_only::watch_popup(popup_wv, app->config_, private_tab, tor ? app->active_tor_proxy_uri_ : std::string(), req_uri,
+                                    [app, private_tab](const std::string& host) {
+                                        gtk_https_only::announce(app, app->config_, host, private_tab);
+                                    });
+    }
     GtkWidget* purl = gtk_label_new(req_uri.empty() ? "POP-UP WINDOW" : req_uri.c_str());
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(purl), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(purl), 0.0f);
@@ -11419,6 +11430,11 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     auto* app = static_cast<BrowserApp*>(data);
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
         auto* resp = reinterpret_cast<WebKitResponsePolicyDecision*>(decision);
+        // HTTPS-only mode: the second check, a main page over http that was not allowed is refused.
+        for (const auto& t : app->tabs_)
+            if (t->web_view == view && !t->udp &&
+                gtk_https_only::refuse_response(view, app->config_, t->isolated || t->tor_enabled || app->config_.tor_whole_browser, resp))
+                return 1;
         if (!webkit_response_policy_decision_is_mime_type_supported(resp)) {
             webkit_policy_decision_download(decision);
             return 1;
@@ -11440,6 +11456,16 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     // Remember that this navigation is a back/forward step: the page opens at the scroll position it was left at.
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION)
         tab_extra(view).back_forward = webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_BACK_FORWARD;
+    // HTTPS-only mode (gtk_https_only.hpp): notes the http address asked for, switches the upgrade and takes "Continue".
+    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+        for (const auto& t : app->tabs_) {
+            if (t->web_view != view || t->udp) continue;
+            const bool private_tab = t->isolated || t->tor_enabled || app->config_.tor_whole_browser;
+            const std::string host = gtk_https_only::on_navigation(view, app->config_, private_tab, action, uri);
+            if (!host.empty()) gtk_https_only::announce(app, app->config_, host, private_tab);
+            break;
+        }
+    }
     // Per-site settings (user agent, pop-ups, autoplay, camera) for the site this navigation goes to. Script-started
     // loads without a user gesture are skipped: they are mostly frames and ads, which must not change the page's settings.
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && is_web_uri(uri) &&
@@ -11600,6 +11626,15 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
         return 1;
     }
 
+    // HTTPS-only mode: no secure version of the address asked for (gtk_https_only.hpp). Before the Tor branch, so that a
+    // Tor tab gets this page and its "Continue" too while the Tor proxy is up.
+    for (const auto& t : app->tabs_) {
+        if (t->web_view != view || t->udp) continue;
+        const bool tor = t->tor_enabled || app->config_.tor_whole_browser;
+        if (gtk_https_only::show_if_no_secure_version(view, app->config_, tor || t->isolated,
+                                                      tor ? app->active_tor_proxy_uri_ : std::string(), uri, error))
+            return 1;
+    }
     for(auto& tab:app->tabs_) if(tab->web_view==view && (tab->tor_enabled || app->config_.tor_whole_browser) && uri.rfind("perow://",0)!=0) {
         tab->pending_tor_url=uri;app->load_uri_in_tab(tab.get(),"perow://tor-blocked/");return 1;
     }
