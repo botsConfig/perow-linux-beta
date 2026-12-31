@@ -159,7 +159,7 @@ static int f15_leftovers() {
 
 // D-D3: no drop-down, segmented control or radio group shows one word for two different English entries in any language.
 // Off until the translators have changed what it finds; while off it only prints it.
-static constexpr bool kFix15Doubles = false;
+static constexpr bool kFix15Doubles = true;
 
 namespace fix15 {
 
