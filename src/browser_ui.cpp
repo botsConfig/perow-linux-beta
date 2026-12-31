@@ -542,9 +542,10 @@ struct ScopeShown {
     std::vector<Suggestion> rows;
 };
 ScopeShown g_scope;
-constexpr guint kKeyShiftDelete = 0xffff, kKeyShiftKpDelete = 0xff9f;  // GDK_KEY_Delete, GDK_KEY_KP_Delete
+constexpr guint kDeleteKey = 0xffff, kKpDeleteKey = 0xff9f;  // GDK_KEY_Delete, GDK_KEY_KP_Delete
 // [scope] item 05: forgets the addresses, in this window and in the file. False: the file still has one of them.
 bool forget_visits(PrivacyManager& privacy, const std::vector<std::string>& urls) {
+    if (urls.size() > 1) suggest_scope::drop_from_file(privacy.saved_dir(), urls);  // one write, not one per address
     for (const std::string& url : urls) privacy.remove_history_entry(url);
     g_history_titles.keep_only(privacy.history());
     return !suggest_scope::still_stored(privacy.saved_dir(), urls);
@@ -9331,9 +9332,11 @@ void BrowserApp::on_url_changed(GtkEntry* entry, gpointer data) {
     }
     std::vector<SuggestBookmark> marks;
     for (const auto& b : app->bookmarks_.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, b.title});
-    std::vector<Suggestion> rows = suggest_combined(app->privacy_.history(), marks, typed, 8);
     // [scope] item 05: "@history ", "@bookmarks " and "@tabs " list their own matches only; nothing is asked on the web.
-    if (const auto scope = suggest_scope::recognise(typed, app->config_.search_keywords)) {
+    const auto scope = suggest_scope::recognise(typed, app->config_.search_keywords);
+    // A scope skips the normal suggestions: each key then costs no more than it did.
+    std::vector<Suggestion> rows = scope ? std::vector<Suggestion>() : suggest_combined(app->privacy_.history(), marks, typed, 8);
+    if (scope) {
         std::vector<suggest_scope::OpenTab> open;
         for (const auto& t : app->tabs_)
             open.push_back({t->uri, t->title,
@@ -9604,7 +9607,7 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
     }
     // [scope] item 05: Shift+Delete removes the highlighted row from the history; the typed text stays. Without a
     // highlighted row the key stays with the entry (cut).
-    if ((keyval == kKeyShiftDelete || keyval == kKeyShiftKpDelete) && (state & GDK_SHIFT_MASK) && app->url_suggest_sel_ >= 0) {
+    if ((keyval == kDeleteKey || keyval == kKpDeleteKey) && (state & GDK_SHIFT_MASK) && app->url_suggest_sel_ >= 0) {
         const size_t at = static_cast<size_t>(app->url_suggest_sel_);
         if (at >= g_scope.rows.size()) return 1;
         const Suggestion row = g_scope.rows[at];

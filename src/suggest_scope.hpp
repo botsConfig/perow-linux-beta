@@ -285,6 +285,16 @@ inline std::vector<std::string> known_visits(const std::vector<std::string>& his
     return out;
 }
 
+// Takes all of the addresses out of the file in one write. PrivacyManager::remove_history_entry, which also drops them
+// from this window's memory, then finds nothing left to write: 500 addresses do not rewrite the file 500 times.
+inline void drop_from_file(const std::filesystem::path& saved_dir, const std::vector<std::string>& urls) {
+    if (saved_dir.empty() || urls.empty()) return;
+    const std::unordered_set<std::string> gone(urls.begin(), urls.end());
+    history_keep::rewrite(saved_dir, [gone](std::vector<history_keep::Entry> entries) {
+        return history_keep::without(std::move(entries), [&](const history_keep::Entry& e) { return gone.count(e.url) > 0; });
+    }, true);
+}
+
 // True when one of the addresses is still in the file and no write is waiting for another window: the removal failed.
 inline bool still_stored(const std::filesystem::path& saved_dir, const std::vector<std::string>& urls) {
     if (saved_dir.empty() || urls.empty() || save_later::waiting(history_keep::store_of(saved_dir))) return false;

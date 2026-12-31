@@ -137,6 +137,14 @@ static int run_n2_05b_tests() {
         const auto file = horeyeus::history_keep::read(one.saved_dir());
         CHECK(file.size() == 2 && file[0].url == "https://keep.example/" && file[1].url == "https://later.example/",
               "two windows: the other one does not bring it back");
+        two.record_history("https://more.example/");
+        const std::vector<std::string> both = {"https://keep.example/", "https://later.example/"};
+        sc::drop_from_file(one.saved_dir(), both);
+        const auto rest = horeyeus::history_keep::read(one.saved_dir());
+        CHECK(rest.size() == 1 && rest[0].url == "https://more.example/", "bulk: one write takes all of them, the others stay");
+        for (const auto& url : both) one.remove_history_entry(url);
+        CHECK(one.history().empty() && horeyeus::history_keep::read(one.saved_dir()).size() == 1,
+              "bulk: then gone from the window too");
         one.shutdown_and_delete_cache();
         two.shutdown_and_delete_cache();
     }
