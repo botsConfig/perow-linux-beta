@@ -176,18 +176,20 @@ int main(int argc, char** argv) {
     const char* inherited = std::getenv("PEROW_PROFILE_ID");
     const std::string profile = asked_profile ? *asked_profile
                                 : inherited && *inherited ? std::string(inherited) : std::string(horeyeus::profiles::kMainId);
-    const auto refuse_profile = [&profile]() {
+    if (!horeyeus::profiles::exists(horeyeus::profiles::base_root(), profile)) {
         std::cerr << "PEROW: there is no such profile"
                   << (horeyeus::profiles::valid_id(profile) ? ": " + profile : std::string()) << "\n";
         return 2;
-    };
-    if (!horeyeus::profiles::exists(horeyeus::profiles::base_root(), profile)) return refuse_profile();
+    }
 
     hand_over_to_launcher(argc, argv);
 
     horeyeus::migrate_legacy_data_dir();  // no-op unless a pre-rename data dir exists and the new one doesn't
     // Only now: before the migration, old data would move into the new profile.
-    if (!horeyeus::profiles::activate(horeyeus::profiles::base_root(), profile).empty()) return refuse_profile();
+    if (const std::string error = horeyeus::profiles::activate(horeyeus::profiles::base_root(), profile); !error.empty()) {
+        std::cerr << "PEROW: " << error << "\n";
+        return 2;
+    }
 #if !defined(_WIN32)
     if (profile == horeyeus::profiles::kMainId) ::unsetenv("PEROW_PROFILE_ID");
     else ::setenv("PEROW_PROFILE_ID", profile.c_str(), 1);  // for the windows started from this one
