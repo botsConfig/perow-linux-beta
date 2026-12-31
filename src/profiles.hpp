@@ -5,6 +5,7 @@
 // No GTK; every function takes the base folder (the data folder of Main).
 
 #include "bookmark_backups.hpp"
+#include "passkeys.hpp"  // PasskeyStore: which keyring entry the passkey PIN of a profile uses
 #include "platform.hpp"
 #include "profiles_api.hpp"
 
@@ -12,7 +13,10 @@
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -86,6 +90,19 @@ inline bool exists(const std::string& base_root, const std::string& id) {
     (void)base_root;
     return false;
 #endif
+}
+
+// ==================== THE SYSTEM KEYRING ====================
+// The keyring entry of one secret of the AI companion. Main keeps the name it always had.
+inline std::string keyring_id(const std::string& profile, const std::string& name) {
+    return profile == kMainId ? "hyai-" + name : "hyai-" + profile + "-" + name;
+}
+inline constexpr const char* kKeyringMark = "in-keyring-";  // <profile>/in-keyring-<name>: stored there (not for Main)
+
+// Set by the program at start: removes one entry, false when nothing was removed. Unset: there is no keyring.
+inline std::function<bool(const std::string&)>& keyring_erase() {
+    static std::function<bool(const std::string&)> erase;
+    return erase;
 }
 
 // ==================== THE ACTIVE PROFILE ====================
@@ -200,9 +217,67 @@ inline bool name_taken(const std::string& base_root, const Names& names, const s
     return false;
 }
 
+// True when Main or a profile in the list protects its passkeys with this entry.
+inline bool passkey_secret_used(const std::string& base_root, const std::string& secret) {
+    std::vector<std::string> ids = folder_ids(base_root);
+    ids.push_back(kMainId);
+    for (const std::string& id : ids) {
+        passkeys::PasskeyStoreData data;
+        if (passkeys::PasskeyStore(dir_of(base_root, id) / passkeys::kStoreFileName).load(data) && data.os_secret_id == secret) return true;
+    }
+    return false;
+}
+
+// What the profile `id`, whose folder is now `dir`, put into the system keyring: the entries of the AI companion and the
+// secret behind its passkey PIN. Never one that Main or another profile uses. false: one that was there may have stayed.
+inline bool forget_keyring(const std::string& base_root, const std::string& id, const std::filesystem::path& dir) {
+    std::map<std::string, bool> entries;  // keyring id -> known to be stored there
+    for (const char* name : {"byok_key", "gateway_token"}) entries[keyring_id(id, name)] = false;
+    const std::string mark = kKeyringMark;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string file = it->path().filename().string();
+        if (file.rfind(mark, 0) != 0) continue;
+        const std::string name = file.substr(mark.size());
+        if (valid_id(name) && name.find('-') == std::string::npos) entries[keyring_id(id, name)] = true;  // no '-': no other profile's
+    }
+    bool all = true;
+    passkeys::PasskeyStoreData data;
+    if (!passkeys::PasskeyStore(dir / passkeys::kStoreFileName).load(data)) all = false;  // which entry it used cannot be told
+    else if (!data.os_secret_id.empty() && data.os_secret_id.rfind("hyai-", 0) != 0 && !passkey_secret_used(base_root, data.os_secret_id))
+        entries[data.os_secret_id] = true;
+    for (const auto& [entry, known] : entries)
+        if (!(keyring_erase() && keyring_erase()(entry)) && known) all = false;
+    return all;
+}
+
 }  // namespace detail
 
 inline std::string active_id() { return detail::state().id; }
+
+// ==================== STARTING PROGRAMS ====================
+// The profile a starting browser was told to use, taken out of the environment: nothing it starts may inherit it, so
+// that a link from another program opens in Main.
+inline std::string take_env_profile() {
+    const char* value = std::getenv("PEROW_PROFILE_ID");
+    const std::string id = value ? value : "";
+#if defined(_WIN32)
+    ::_putenv_s("PEROW_PROFILE_ID", "");
+#else
+    ::unsetenv("PEROW_PROFILE_ID");
+#endif
+    return id;
+}
+// The option that makes a browser started by this one use the profile `id`; "" for Main.
+inline std::string profile_option(const std::string& id) { return id == kMainId ? std::string() : "--profile=" + id; }
+// The command line of another window of this profile.
+inline std::vector<std::string> window_args(const std::string& exe, const std::string& url) {
+    std::vector<std::string> args{exe, url};
+    if (active_id() != kMainId) args.push_back(profile_option(active_id()));
+    return args;
+}
+// The engine keeps remembered HTTP sign-ins in the system keyring by server name, one entry for all. Only Main uses it.
+inline bool keyring_sign_ins_allowed() { return active_id() == kMainId; }
 
 // The data folder of Main, also while another profile is active.
 inline std::string base_root() {
@@ -350,15 +425,19 @@ inline std::string remove(const std::string& base_root, const std::string& id) {
     std::filesystem::rename(root / id, root / (".deleted-" + id), ec);
     if (ec) return kFailed;
     detail::write_name(base_root, id, "");
-    bool all = true;
+    bool all = true, keys = true;
     std::vector<std::filesystem::path> dead;  // with what an earlier, interrupted removal left
     for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
         if (it->path().filename().string().rfind(".deleted-", 0) == 0) dead.push_back(it->path());
     for (const auto& path : dead) {
+        const std::string was = path.filename().string().substr(9);  // ".deleted-"
+        // Never for "main" and never for a profile that is there: those entries are in use.
+        if (valid_id(was) && !exists(base_root, was) && !detail::forget_keyring(base_root, was, path)) keys = false;
         std::filesystem::remove_all(path, ec);
         if (ec) all = false;
     }
-    return all ? "" : "Not everything of this profile could be deleted.";
+    if (!all) return "Not everything of this profile could be deleted.";
+    return keys ? "" : "The profile was deleted, but its key could not be removed from the system keyring.";
 }
 
 }  // namespace horeyeus::profiles

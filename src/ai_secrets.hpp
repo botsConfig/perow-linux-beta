@@ -44,7 +44,7 @@ public:
             passkeys::Bytes b(value.begin(), value.end());
             const bool ok = os_->store(os_id(name), b);
             passkeys::secure_wipe(b);
-            if (ok) return true; // keyring refused (locked, no service): fall through to the file
+            if (ok) { note_keyring(name, true); return true; } // keyring refused (locked, no service): fall through to the file
         }
         passkeys::Json m;
         if (!read_file_map(m)) return false;
@@ -86,7 +86,7 @@ public:
     bool remove(const std::string& name) {
         std::lock_guard<std::recursive_mutex> lock(mu_);
         if (!valid_name(name)) return false;
-        if (uses_os_keyring()) os_->store(os_id(name), passkeys::Bytes{0});
+        if (uses_os_keyring() && os_->store(os_id(name), passkeys::Bytes{0})) note_keyring(name, false);
         passkeys::Json m;
         if (!read_file_map(m)) return false;
         if (m.find(name)) {
@@ -107,9 +107,15 @@ private:
     std::filesystem::path dir_;
 
     // One entry per browser profile; the main one keeps the name it always had.
-    static std::string os_id(const std::string& name) {
-        const std::string profile = profiles::active_id();
-        return profile == profiles::kMainId ? "hyai-" + name : "hyai-" + profile + "-" + name;
+    static std::string os_id(const std::string& name) { return profiles::keyring_id(profiles::active_id(), name); }
+    // A profile other than Main notes what it put into the keyring, so that deleting it can tell when something stayed.
+    void note_keyring(const std::string& name, bool stored) {
+        if (profiles::active_id() == profiles::kMainId) return;
+        std::error_code ec;
+        const std::filesystem::path mark = dir_ / (profiles::kKeyringMark + name);
+        if (!stored) { std::filesystem::remove(mark, ec); return; }
+        std::filesystem::create_directories(dir_, ec);
+        std::ofstream(mark, std::ios::binary);
     }
     static bool is_tombstone(const passkeys::Bytes& b) { return b.size() == 1 && b[0] == 0; }
     static constexpr char kMagic[] = "HYAISEC1";

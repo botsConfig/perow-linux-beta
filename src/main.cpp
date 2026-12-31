@@ -10,6 +10,7 @@
   #include "gtk_a11y_guard.hpp"
   #include "gtk_save_later.hpp"
   #include "gtk_webkit_abi.hpp"
+  #include "passkeys_libsecret.hpp"
 #endif
 
 #include <cerrno>
@@ -132,7 +133,7 @@ void final_session_sweep(const std::string&) {}
 // ==================== HAND-OVER TO THE LAUNCHER ====================
 // Started directly with perow-launcher next to it: the launcher checks for an update and starts the
 // newest installed browser, with the same arguments. Windows shortcuts start the launcher themselves.
-void hand_over_to_launcher(int argc, char** argv) {
+void hand_over_to_launcher(int argc, char** argv, std::string profile_option) {
 #if !defined(_WIN32)
     const char* marker = horeyeus::updater::kLaunchedMarker;
     if (std::getenv(marker)) {
@@ -144,6 +145,7 @@ void hand_over_to_launcher(int argc, char** argv) {
     if (launcher.empty() || ::access(launcher.c_str(), X_OK) != 0) return;
     std::vector<char*> args{const_cast<char*>(launcher.c_str()), const_cast<char*>("--")};
     args.insert(args.end(), argv + 1, argv + argc);
+    if (!profile_option.empty()) args.push_back(profile_option.data());  // it did not come on the command line
     args.push_back(nullptr);
     ::setenv(marker, "1", 1);  // also for a launcher too old to set it
     ::execv(launcher.c_str(), args.data());
@@ -156,6 +158,8 @@ void hand_over_to_launcher(int argc, char** argv) {
 // ==================== PROGRAM ENTRY ====================
 int main(int argc, char** argv) {
     horeyeus::apply_env_aliases();  // PEROW_* variables, before anything reads the environment
+    // Before any thread or other program exists: no program started from this window may inherit the profile.
+    const std::string inherited = horeyeus::profiles::take_env_profile();
     std::string initial_url;
     std::optional<std::string> asked_profile;
 
@@ -171,18 +175,17 @@ int main(int argc, char** argv) {
         }
     }
 
-    // The browser profile: the command line, else what the window that started this one passed on. One that is not there
+    // The browser profile: the command line, else PEROW_PROFILE_ID. One that is not there
     // starts nothing; it never becomes Main.
-    const char* inherited = std::getenv("PEROW_PROFILE_ID");
     const std::string profile = asked_profile ? *asked_profile
-                                : inherited && *inherited ? std::string(inherited) : std::string(horeyeus::profiles::kMainId);
+                                : !inherited.empty() ? inherited : std::string(horeyeus::profiles::kMainId);
     if (!horeyeus::profiles::exists(horeyeus::profiles::base_root(), profile)) {
         std::cerr << "PEROW: there is no such profile"
                   << (horeyeus::profiles::valid_id(profile) ? ": " + profile : std::string()) << "\n";
         return 2;
     }
 
-    hand_over_to_launcher(argc, argv);
+    hand_over_to_launcher(argc, argv, asked_profile ? std::string() : horeyeus::profiles::profile_option(profile));
 
     horeyeus::migrate_legacy_data_dir();  // no-op unless a pre-rename data dir exists and the new one doesn't
     // Only now: before the migration, old data would move into the new profile.
@@ -190,9 +193,9 @@ int main(int argc, char** argv) {
         std::cerr << "PEROW: " << error << "\n";
         return 2;
     }
-#if !defined(_WIN32)
-    if (profile == horeyeus::profiles::kMainId) ::unsetenv("PEROW_PROFILE_ID");
-    else ::setenv("PEROW_PROFILE_ID", profile.c_str(), 1);  // for the windows started from this one
+#if defined(__linux__)
+    static horeyeus::passkeys::LibsecretOsSecretStore keyring;  // for deleting what a profile stored there
+    horeyeus::profiles::keyring_erase() = [](const std::string& id) { return keyring.erase(id); };
 #endif
 #if !defined(_WIN32)
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)

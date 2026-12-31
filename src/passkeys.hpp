@@ -950,6 +950,8 @@ public:
     virtual bool available() = 0;              // cheap check: worth trying store()/load()
     virtual bool store(const std::string& id, const Bytes& secret) = 0;
     virtual bool load(const std::string& id, Bytes& secret) = 0;
+    // Removes the entry; true only when one was removed (a locked keyring keeps it).
+    virtual bool erase(const std::string& id) { (void)id; return false; }
 };
 
 enum class CeremonyKind { Create, Get };

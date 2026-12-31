@@ -3,6 +3,7 @@
 
 #include "gtk_webkit_abi.hpp"
 #include "legacy_names.hpp"
+#include "profiles.hpp"
 #include "ui_i18n.hpp"
 
 #include <chrono>
@@ -36,14 +37,17 @@ inline bool spawn_browser_window(const std::string& url) {
     std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();  // an update may have replaced it
     if (::access(exe.c_str(), X_OK) != 0) return false;
     std::string arg = (url.empty() || url[0] == '-') ? std::string("perow://home/") : url;
-    char* argv[] = {exe.data(), arg.data(), nullptr};
+    std::vector<std::string> args = profiles::window_args(exe, arg);  // names the profile of this window
+    std::vector<char*> argv;
+    for (std::string& a : args) argv.push_back(a.data());
+    argv.push_back(nullptr);
     const pid_t child = ::fork();
     if (child < 0) return false;
     if (child == 0) {
         ::setsid();
         const pid_t grand = ::fork();
         if (grand != 0) ::_exit(grand < 0 ? 1 : 0);
-        ::execv(exe.c_str(), argv);
+        ::execv(exe.c_str(), argv.data());
         ::_exit(127);
     }
     int status = 0;

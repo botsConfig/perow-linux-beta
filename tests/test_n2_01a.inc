@@ -13,18 +13,165 @@ static std::string n2_01a_slurp(const fs::path& file) {
     return s.str();
 }
 
-// Keeps the ids it was asked to store.
+// Keeps the ids it was asked to store, in memory: no test touches the keyring of the person who runs it.
 struct N2_01aKeyring : horeyeus::passkeys::OsSecretStore {
     std::vector<std::string> ids;
+    std::set<std::string> entries;
+    bool locked = false;
     std::string provider() const override { return "test"; }
     bool available() override { return true; }
-    bool store(const std::string& id, const horeyeus::passkeys::Bytes&) override { ids.push_back(id); return true; }
+    bool store(const std::string& id, const horeyeus::passkeys::Bytes&) override {
+        if (locked) return false;
+        ids.push_back(id);
+        entries.insert(id);
+        return true;
+    }
     bool load(const std::string&, horeyeus::passkeys::Bytes&) override { return false; }
+    bool erase(const std::string& id) override { return !locked && entries.erase(id) == 1; }
 };
+
+static std::string n2_01a_source(const char* file) {
+    return n2_01a_slurp(fs::path(__FILE__).parent_path().parent_path() / "src" / file);
+}
+
+// The passkeys.json of a folder whose PIN uses the keyring entry `secret`.
+static void n2_01a_passkeys(const fs::path& dir, const std::string& secret) {
+    n2_01a_put(dir / "passkeys.json", "{\"version\":1,\"osSecret\":{\"provider\":\"secret-service\",\"id\":\"" + secret + "\"},\"credentials\":[]}");
+}
+
+static int n2_01a_keyring_tests() {
+    namespace pf = horeyeus::profiles;
+    using Ids = std::set<std::string>;
+    horeyeus::passkeys::OpenSslCryptoBackend crypto;
+    N2_01aKeyring keyring;
+    pf::keyring_erase() = [&keyring](const std::string& id) { return keyring.erase(id); };
+
+    const fs::path base = test_tmp_path("n2_01a_keyring");
+    const std::string root = base.string();
+    fs::create_directories(base);
+    std::string a, b, c, d, other;
+    CHECK(pf::create(root, "A", a).empty() && pf::create(root, "B", b).empty(), "n2-01a: two profiles for the keyring");
+    const auto ai = [&](const fs::path& dir) { return horeyeus::ai::SecretStore(crypto, &keyring, dir); };
+
+    CHECK(ai(base).set("byok_key", "main"), "n2-01a: Main stores its key");
+    n2_01a_passkeys(base, "mainpasskey");
+    keyring.entries.insert("mainpasskey");
+    CHECK(!fs::exists(base / "in-keyring-byok_key"), "n2-01a: Main notes nothing");
+    for (const std::string& id : {a, b}) {
+        CHECK(pf::activate(root, id).empty(), "n2-01a: in the profile");
+        auto store = ai(base / "profiles" / id);
+        CHECK(store.set("byok_key", "k") && store.set("gateway_token", "t"), "n2-01a: the profile stores its secrets");
+        CHECK(fs::exists(base / "profiles" / id / "in-keyring-byok_key"), "n2-01a: and notes it");
+        n2_01a_passkeys(base / "profiles" / id, "passkey" + id);
+        keyring.entries.insert("passkey" + id);
+    }
+    pf::deactivate();
+    const Ids of_main = {"hyai-byok_key", "mainpasskey"};
+    const Ids of_b = {"hyai-" + b + "-byok_key", "hyai-" + b + "-gateway_token", "passkey" + b};
+    Ids others = of_main;
+    others.insert(of_b.begin(), of_b.end());
+    CHECK(keyring.entries.size() == 8, "n2-01a: one entry per profile and secret, none shared");
+
+    CHECK(pf::remove(root, a).empty(), "n2-01a: remove with a keyring");
+    CHECK(keyring.entries == others, "n2-01a: exactly the entries of the deleted profile are gone");
+
+    keyring.locked = true;
+    CHECK(pf::remove(root, b) == "The profile was deleted, but its key could not be removed from the system keyring.",
+          "n2-01a: a locked keyring is told");
+    CHECK(!fs::exists(base / "profiles" / b) && pf::list(root).size() == 1 && keyring.entries == others,
+          "n2-01a: and the profile is deleted all the same");
+    keyring.locked = false;
+
+    // ---- no keyring at all ----
+    CHECK(pf::create(root, "C", c).empty() && pf::create(root, "D", d).empty(), "n2-01a: two more");
+    n2_01a_put(base / "profiles" / c / "in-keyring-byok_key", "");
+    pf::keyring_erase() = nullptr;
+    CHECK(pf::remove(root, c).find("could not be removed") != std::string::npos && !fs::exists(base / "profiles" / c),
+          "n2-01a: a missing keyring is told when something was stored there");
+    CHECK(pf::remove(root, d).empty(), "n2-01a: and not when nothing was");
+    pf::keyring_erase() = [&keyring](const std::string& id) { return keyring.erase(id); };
+
+    // ---- entries of others, named by a file in the profile ----
+    for (const std::string& named : {std::string("mainpasskey"), std::string("hyai-byok_key")}) {
+        CHECK(pf::create(root, "E", other).empty(), "n2-01a: a profile with a copied passkeys.json");
+        n2_01a_passkeys(base / "profiles" / other, named);
+        CHECK(pf::remove(root, other).empty() && keyring.entries == others, "n2-01a: the entry of Main stays: " + named);
+    }
+    fs::create_directories(base / "profiles" / ".deleted-main");
+    CHECK(pf::create(root, "F", other).empty() && pf::remove(root, other).empty() && keyring.entries == others,
+          "n2-01a: a left-over folder never takes Main's entries with it");
+
+    // ---- a key the user removed again ----
+    CHECK(pf::create(root, "G", other).empty() && pf::activate(root, other).empty(), "n2-01a: one more");
+    {
+        auto store = ai(base / "profiles" / other);
+        CHECK(store.set("byok_key", "k") && store.remove("byok_key") && !fs::exists(base / "profiles" / other / "in-keyring-byok_key"),
+              "n2-01a: a removed key is not noted any more");
+    }
+    pf::deactivate();
+    CHECK(pf::remove(root, other).empty() && keyring.entries == others, "n2-01a: its empty entry goes too");
+    pf::keyring_erase() = nullptr;
+    return 0;
+}
 
 static int run_n2_01a_tests() {
     namespace pf = horeyeus::profiles;
     namespace hp = horeyeus::platform;
+    pf::deactivate();
+    if (n2_01a_keyring_tests() != 0) return 1;
+
+    // ---- the profile of a starting program, and of the windows it opens ----
+#if !defined(_WIN32)
+    ::setenv("PEROW_PROFILE_ID", "work", 1);
+    CHECK(pf::take_env_profile() == "work" && std::getenv("PEROW_PROFILE_ID") == nullptr,
+          "n2-01a: read once and gone, so no program inherits it");
+    CHECK(pf::take_env_profile().empty(), "n2-01a: nothing without it");
+#endif
+    CHECK(pf::profile_option("main").empty() && pf::profile_option("p1") == "--profile=p1", "n2-01a: the option of a profile");
+    CHECK((pf::window_args("/x/perow", "https://a.example/") == std::vector<std::string>{"/x/perow", "https://a.example/"}) &&
+              pf::keyring_sign_ins_allowed(),
+          "n2-01a: Main opens windows as before and may use remembered sign-ins");
+    {
+        const fs::path dir = test_tmp_path("n2_01a_windows");
+        fs::create_directories(dir / "profiles" / "p1");
+        CHECK(pf::activate(dir.string(), "p1").empty(), "n2-01a: in a profile");
+        CHECK((pf::window_args("/x/perow", "perow://home/") == std::vector<std::string>{"/x/perow", "perow://home/", "--profile=p1"}),
+              "n2-01a: a new window names its profile");
+        CHECK(!pf::keyring_sign_ins_allowed(), "n2-01a: the one keyring entry per server is Main's alone");
+        pf::deactivate();
+    }
+    {
+        const std::string start = n2_01a_source("main.cpp");
+        CHECK(start.find("take_env_profile()") < start.find("hand_over_to_launcher(argc, argv, ") &&
+                  start.find("setenv(\"PEROW_PROFILE_ID\"") == std::string::npos,
+              "n2-01a: main takes the variable first and never sets it");
+        CHECK(start.find("profiles::keyring_erase() =") != std::string::npos, "n2-01a: the program gives the keyring to the profiles");
+        CHECK(n2_01a_source("gtk_system_helpers.hpp").find("profiles::window_args(exe, arg)") != std::string::npos,
+              "n2-01a: Ctrl+N and a pulled-out tab use these arguments");
+        CHECK(n2_01a_source("privacy_manager.cpp").find("!profiles::keyring_sign_ins_allowed()") != std::string::npos,
+              "n2-01a: another profile does not use the engine's stored sign-ins");
+    }
+
+#if defined(__linux__)
+    // ---- the storage page ----
+    {
+        namespace sp = horeyeus::storage_page;
+        const fs::path dir = test_tmp_path("n2_01a_storage");
+        horeyeus::UserConfig cfg;
+        fs::create_directories(dir);
+        n2_01a_put(dir / "config.ini", "a=1\n");
+        CHECK(sp::page_html(cfg, sp::measure(dir.string()), "").find("data-kind=\"profiles\"") == std::string::npos,
+              "n2-01a: no row without other profiles");
+        fs::create_directories(dir / "profiles" / "p1" / "saved_data");
+        n2_01a_put(dir / "profiles" / "p1" / "saved_data" / "history.txt", "x\n");
+        n2_01a_put(dir / "profiles" / "names.tsv", "p1\tWork\n");
+        const sp::Measured m = sp::measure(dir.string());
+        CHECK(m.of("profiles").files == 2 && m.of("other").files == 0, "n2-01a: other profiles are counted on their own");
+        const std::string page = sp::page_html(cfg, m, "");
+        CHECK(page.find("data-kind=\"profiles\"") != std::string::npos && page.find("href=\"perow://profiles/\">Open profiles</a>") != std::string::npos,
+              "n2-01a: and have their own line");
+    }
+#endif
 
     // ---- rules ----
     CHECK(pf::valid_id("work") && pf::valid_id("main") && pf::valid_id("p0a-_9") && pf::valid_id(std::string(64, 'a')),
