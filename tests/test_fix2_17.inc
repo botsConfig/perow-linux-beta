@@ -118,6 +118,13 @@ static int run_fix2_17_tests() {
         const std::string dark = part(browser, "void force_dark_apply_to_view(", "// The badge sits in");
         CHECK(times(dark, "is_web_uri(committed_uri(") == 2 && dark.find("webkit_web_view_get_uri") == std::string::npos,
               "fix2_17: forced dark mode looks at the page it styles");
+
+        const std::string bar = fix_01_source("gtk_capture_bar.hpp");
+        CHECK(times(bar, "SitePrefs::host_of(committed_uri(t.view))") == 2 && bar.find("webkit_web_view_get_uri") == std::string::npos,
+              "fix2_17: the camera and microphone bar names, and Block ends, the use of the page shown");
+        const std::string icons = part(browser, "if (host == \"favicon\") {", "std::string want;");
+        CHECK(icons.find("committed_uri(from).rfind(\"perow://\", 0) != 0") != std::string::npos,
+              "fix2_17: a site icon is given to a built-in page that is shown");
     }
 #endif
     return 0;

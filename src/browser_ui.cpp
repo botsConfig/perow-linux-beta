@@ -12996,8 +12996,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             webkit_uri_scheme_request_finish_error(request, g_error_new_literal(g_quark_from_static_string("horeyeus-favicon"), 404, "no icon"));
         };
         WebKitWebView* from = webkit_uri_scheme_request_get_web_view(request);
-        const gchar* from_uri = from ? webkit_web_view_get_uri(from) : nullptr;
-        if (!from_uri || std::string(from_uri).rfind("perow://", 0) != 0) { fail(); return; }
+        if (committed_uri(from).rfind("perow://", 0) != 0) { fail(); return; }  // the page shown asks, not one still loading
         std::string want;
         const size_t qpos = uri.find("?host=");
         if (qpos != std::string::npos) {
