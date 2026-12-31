@@ -8,6 +8,7 @@ files =
     , ("src/page_js.hpp", "Page scripts of the Linux port: unsaved-input check, forced dark sheet, web-pages wrapper, site CSS.")
     , ("src/gtk_hidden_jobs.hpp", "Invisible WebKit page load for the AI companion: job list, start and finish.")
     , ("src/gtk_system_helpers.hpp", "Linux process and file helpers: new window, xdg-open, file dialog, run a program, offline copy removal.")
+    , ("src/menu_helpers.hpp", "Packs and unpacks the fields of a three-dots menu row.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
@@ -64,9 +65,6 @@ symbols =
         ("BrowserApp::check_for_updates_now", "Runs the colocated launcher with --update-only in a child process and toasts its output."),
         ("BrowserApp::open_three_dots_menu", "Rebuilds the three-dots menu content and pops it up."),
         ("BrowserApp::open_extensions_popover", "Puzzle-piece popover listing extensions with on/off switches and a Manage extensions row."),
-        ("menu_entry", "Packs a menu row (label, shortcut, icon, kind) into one string separated by 0x1f."),
-        ("MenuParts", "The four decoded fields of a packed three-dots menu row: label, key, icon, kind."),
-        ("menu_parts", "Splits a packed menu row string made by menu_entry back into its four fields."),
         ("BrowserApp::rebuild_three_dots_menu", "Builds the three-dots menu groups and rows (tabs, page, library, privacy, appearance, help)."),
         ("BrowserApp::select_menu_category", "Remembers the chosen menu category index; the menu is now one list, so little else happens."),
         ("BrowserApp::render_menu_items", "Draws the three-dots menu rows (icon, label, switch, check or shortcut) in a scrolled list."),
@@ -250,5 +248,10 @@ symbols =
       ])
     , ("src/gtk_system_helpers.hpp",
       [ ("spawn_browser_window", "Starts another detached browser window of the same binary on a URL (double fork, Linux only).")
+      ])
+    , ("src/menu_helpers.hpp",
+      [ ("menu_entry", "Packs a menu row (label, shortcut, icon, kind) into one string separated by 0x1f.")
+      , ("MenuParts", "The four decoded fields of a packed three-dots menu row: label, key, icon, kind.")
+      , ("menu_parts", "Splits a packed menu row string made by menu_entry back into its four fields.")
       ])
     ]
