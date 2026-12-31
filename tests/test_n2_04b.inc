@@ -56,5 +56,7 @@ static int run_n2_04b_tests() {
     CHECK(html.find("const search=window.updateLibrary") < html.find("const searched=window.updateLibrary") &&
               html.find("const searched=window.updateLibrary") < html.find("id=\"library-empty\"") && has(html, "id=\"bm-tag-empty\" hidden>"),
           "n2_04b: the tag script comes after the bulk script and brings its nothing-found box");
+    CHECK(has(html, "if(!" + horeyeus::bookmark_tags::tag_pattern_js() + ".test(t)||") && !has(html, "\\p{L}"),
+          "n2_04b: the page takes the characters in a tag that the storage takes");
     return 0;
 }

@@ -5,6 +5,7 @@
 // changed. The offers below the tags field come from bookmark_tags_page.hpp.
 // The C++ functions below are twins of the checks in the script, for the tests.
 
+#include "bookmark_tags.hpp"
 #include "bookmarks.hpp"
 #include "text_util.hpp"
 
@@ -136,7 +137,7 @@ inline std::string style_html() {
 // Goes after the saved pages; uses the page's own post(), bmRow(), updateLibrary() and BM_*_MSG names.
 // Gives the page bmEdit(button) for the rows and bmCloseForm() for the selection mode.
 inline std::string script_html() {
-    std::string s = R"BMF(<script>(function(){
+    std::string s = std::string(R"BMF(<script>(function(){
 const MAX_NAME=300,MAX_URL=4095,MAX_FOLDER=80,SAVED_KEY='bm-saved';
 const IDS=['bm-name','bm-url','bm-folder','bm-new-name','bm-kw','bm-tags'];
 const ERR={'bm-name':'bm-name-e','bm-url':'bm-url-e','bm-new-name':'bm-new-e','bm-kw':'bm-kw-e','bm-tags':'bm-tags-e'};
@@ -145,7 +146,7 @@ const BM_TAG_MSG='bookmarks-bulk';
 window.bmParseTags=function(v){
  const tags=[];let bad=false;
  v.split(/[\s,]+/).forEach(w=>{const t=w.replace(/^#+/,'').toLowerCase();if(!t)return;
-  if(!/^[\p{L}\p{M}\p{N}_-]+$/u.test(t)||Array.from(t).length>30)bad=true;else if(!tags.includes(t))tags.push(t);});
+  if(!)BMF" + bookmark_tags::tag_pattern_js() + R"BMF(.test(t)||Array.from(t).length>30)bad=true;else if(!tags.includes(t))tags.push(t);});
  return{tags:tags,error:bad?'Use letters, digits, - and _, up to 30 characters.':tags.length>10?'A bookmark can have up to 10 tags.':''};
 };
 let open=null,fromList=false;
@@ -165,7 +166,7 @@ function disable(o,on){o.form.querySelectorAll('button').forEach(b=>b.disabled=o
 function close(back){if(!open)return;const o=open;open=null;o.form.remove();o.row.removeAttribute('data-editing');if(back){const b=editButton(o.row);if(b)b.focus();}}
 function keep(){asking(false);open.next=null;(open.last||el('bm-name')).focus();}
 function showOther(other){if(other.hidden){document.getElementById('library-search').value='';if(window.bmClearTag)bmClearTag();updateLibrary();}reveal(other);}
-)BMF";
+)BMF");
     s += R"BMF(function checkAddress(){
  const d=open.row.dataset,raw=el('bm-url').value,v=raw.trim();
  if(raw===open.init[1]||v===d.url)return;

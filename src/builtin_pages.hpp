@@ -837,7 +837,7 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.isC
 // home_suggest_script() below. Data is embedded at build time (nothing is fetched while typing).
 inline std::string home_suggest_data_json(const BookmarkManager& bm, const PrivacyManager* pm) {
     std::vector<SuggestBookmark> marks;
-    for (const auto& b : bm.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, b.title});
+    for (const auto& b : bm.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, bookmark_tags::suggest_title(b)});
     static const std::vector<std::string> none;
     const std::vector<SuggestEntry> entries = suggest_entries(pm ? pm->history() : none, marks, 500);
     std::string j = "[";
