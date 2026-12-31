@@ -107,12 +107,14 @@ for (const file of files) {
   const saved = doc.body.appendChild(el(doc, "p", "You already saved this address.", " ", show));
   const find = el(doc, "a", "Neuer Tab");
   const keys = doc.body.appendChild(el(doc, "p", "Ctrl+X now runs Find. It was the shortcut of ", find, "."));
-  const who = doc.body.appendChild(el(doc, "span", "General", " \u00b7 by "));
+  const author = el(doc, "span", "Settings");
+  author.setAttribute("translate", "no");
+  const who = doc.body.appendChild(el(doc, "span", "General", " \u00b7 by ", author));
   w.changed(doc.body);
   const one = d["You already saved this address. <1>Show it</1>"].replace(/<\/?1>/g, "");
   const run = fill(d, "{1} now runs {2}. It was the shortcut of <1>{3}</1>.", ["Ctrl+X", "Find", "Neuer Tab"]).replace(/<\/?1>/g, "");
   say("units", saved.textContent === one && saved.childNodes.includes(show) && keys.textContent === run && keys.childNodes.includes(find) &&
-      who.textContent === d["General"] + " " + d["\u00b7 by"] + " " ? "" : [saved.textContent, keys.textContent, who.textContent].join(" / "));
+      who.textContent === d["General"] + " " + d["\u00b7 by"] + " Settings" ? "" : [saved.textContent, keys.textContent, who.textContent].join(" / "));
 
   // The line after "Delete browsing data": its parts are elements of their own.
   const line = doc.body.appendChild(doc.createElement("span"));
@@ -162,11 +164,11 @@ static int run_runtime() {
     };
     for (const std::string& lang : languages) {
         CHECK(ok(lang + " texts"), "fix 18: the texts a page script writes, " + lang + ":" + wrong(lang + " texts"));
-        CHECK(ok(lang + " dialogs"), "fix 18: confirm, alert and prompt, " + lang + ":" + wrong(lang + " dialogs"));
+        CHECK(ok(lang + " dialogs") && ok("en untouched"),
+              "fix 18: confirm, alert and prompt, " + lang + " (in English the browser's own):" + wrong(lang + " dialogs") + wrong("en"));
         CHECK(ok(lang + " units"), "fix 18: lines with a link or two texts, " + lang + ":" + wrong(lang + " units"));
         CHECK(ok(lang + " cleared"), "fix 18: the line after deleting browsing data, " + lang + ":" + wrong(lang + " cleared"));
     }
-    CHECK(ok("en untouched"), "fix 18: in English the three questions are the browser's own");
 #endif
     return 0;
 }
