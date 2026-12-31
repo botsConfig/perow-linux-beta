@@ -42,13 +42,14 @@ static int storage() {
     put(dir / "downloads.tsv", "1-1\tpaused\t0\t5\tName\thttps://a.example/f\t/x\n");
     put(dir / "downloads-paused.tsv", "1\t2\tpaused\t1\t5\tv\thttps://a.example/f\t/x\t/x.perow-part\n");
     put(dir / "downloads-paused.tsv.tmp", "half");
+    put(dir / "downloads-paused.cleared", "1\n");
 
     const sp::Measured m = sp::measure(dir.string());
     CHECK(m.of("other").files == 0, "fix2-08: nothing the user did is under Everything else: " + std::to_string(m.of("other").files));
     CHECK(m.of("feeds").files == 2 && m.of("feeds").entries == 2, "fix2-08: two feeds, comment and damaged lines do not count");
     CHECK(m.of("user-scripts").files == 4 && m.of("user-scripts").entries == 2, "fix2-08: two user scripts, not state.tsv");
     CHECK(m.of("apps").files == 2, "fix2-08: icons and window sizes of website apps");
-    CHECK(m.of("downloads").files == 3 && m.of("downloads").entries == 1, "fix2-08: paused downloads belong to the list of downloads");
+    CHECK(m.of("downloads").files == 4 && m.of("downloads").entries == 1, "fix2-08: paused downloads belong to the list of downloads");
 
     horeyeus::UserConfig cfg;
     const std::string page = sp::page_html(cfg, m, "");

@@ -84,7 +84,7 @@ static std::vector<Fix02Page> fix_02_pages(const Fix02Names& u, int64_t now) {
         downloads.push_back(d);
     }
     out.push_back({"downloads", build_downloads_page_html(downloads, cfg, "/srv/files"),
-                   {"This list clears when PEROW closes. Your files stay in {1}.", "Failed: {1}", "More for {1}"}});
+                   {"This list clears when PEROW closes. Paused downloads stay. Your files stay in {1}.", "Failed: {1}", "More for {1}"}});
 
     ReadingList reading;
     reading.init(test_tmp_path("fix02-reading-" + u[0]).string());

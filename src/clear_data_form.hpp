@@ -20,7 +20,7 @@ inline const std::vector<Thing>& things() {
         {"history", "Browsing history", "Pages you visited. Suggestions in the address bar and the list of trackers seen go too.", "browsing history"},
         {"cookies", "Cookies and site data", "Signs you out of most websites.", "cookies and site data"},
         {"cache", "Cached images and files", "Frees space. Some pages load slower the next time.", "cached files"},
-        {"downloads", "Download list", "Only the list. Your files stay. Always the whole list, whatever the time range.", "download list"},
+        {"downloads", "Download list", "The list, and paused or stopped downloads. Finished files stay. Always the whole list, whatever the time range.", "download list"},
         {"closed_tabs", "Recently closed tabs", "You can no longer reopen them.", "recently closed tabs"}};
     return v;
 }

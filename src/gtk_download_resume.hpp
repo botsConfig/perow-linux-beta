@@ -2,18 +2,24 @@
 // Pause and Continue of downloads. Included by browser_ui.cpp only.
 //
 // While a download runs, WebKit writes "<destination>.wkdownload" and removes it when the transfer is cancelled or
-// breaks. A second name (hard link) "<destination>.perow-part", made when the first data arrives, keeps what was
+// breaks. A second name (hard link) "<destination>.<8 hex>.perow-part", made when the first data arrives, keeps what was
 // loaded. Continue asks for the missing part with a hidden view in the context the download came from, turns only a
-// matching 206 answer into a download, puts that rest behind the part and renames the part to the final name.
-// Rules of the states: download_resume_state.hpp. Checks of the server's headers: download_resume.hpp.
+// matching 206 answer into a download, puts that rest behind the part and renames the part to the final name. Each
+// address asked, redirects too, passes the rules of a normal download. Every part has a line in downloads-paused.tsv
+// from before it is made until it is gone, and only files named there are ever removed.
+// Rules of the states and of that file: download_resume_state.hpp. Checks of the server's headers: download_resume.hpp.
 
 #include "app_alive.hpp"
 #include "builtin_extra_pages.hpp"  // DownloadLive
 #include "download_resume_api.hpp"
 #include "download_resume_state.hpp"
+#include "gtk_https_only.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "platform.hpp"
 #include "save_later.hpp"
+
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -42,10 +48,18 @@ struct DownloadResumeHost {
     DownloadLiveMap* live = nullptr;
     std::function<void(uint64_t)> refresh;                 // the row changed: redraw it, save the list
     std::function<void(const std::string&)> toast;
-    std::function<uint64_t(WebKitWebContext*)> tab_of;     // id of the open tab that owns this context; 0: none
     std::function<WebKitWebContext*()> shared;             // the context of normal tabs
     std::function<bool()> tor_whole;
     std::function<std::string()> folder, agent;            // download folder, user agent
+    const UserConfig* config = nullptr;                    // "Only secure connections"
+    std::function<std::string(WebKitWebView*)> site;       // the website of the tab (or pop-up) that shows this view
+    // The filter list, by the rule of that website: does it stop this address, and putting it on the hidden view.
+    std::function<bool(const std::string& url, const std::string& site, bool private_tab)> blocked;
+    std::function<void(WebKitWebView*, const std::string& site, bool private_tab)> dress;
+    // One reference to a private session, held while a download may need it.
+    std::function<std::shared_ptr<void>(WebKitWebContext*)> hold = [](WebKitWebContext* ctx) {
+        return std::shared_ptr<void>(g_object_ref(ctx), [](void* p) { g_object_unref(p); });
+    };
 };
 
 class DownloadResume {
@@ -53,7 +67,71 @@ public:
     // At the start of a window, after the remembered list was loaded: paused downloads come back.
     void start(DownloadResumeHost host) {
         host_ = std::move(host);
+        mark_ = platform::file_stamp(mark_file(host_.data_root));  // what was deleted before this window counts already
         load();
+    }
+
+    // Views of a private session: its tab and the pop-ups of that tab. When the last one goes, the session is gone.
+    void view_opened(WebKitWebContext* ctx) { views_.add(ctx); }
+    void view_closed(WebKitWebContext* ctx) {
+        if (ctx && views_.remove(ctx)) context_gone(ctx);
+    }
+    void popup_opened(WebKitWebView* popup, WebKitWebContext* ctx) {
+        if (!popup || !views_.alive(ctx)) return;
+        views_.add(ctx);
+        g_signal_connect_data(
+            popup, "destroy",
+            reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer c) {
+                if (app_alive_flag()->load()) instance().view_closed(static_cast<WebKitWebContext*>(c));
+            }),
+            ctx, nullptr, 0);
+    }
+
+    // "Delete browsing data: Downloads", after the finished, paused and stopped rows were taken out of the list: their
+    // parts and lines go, also those that a closed window left. Other open windows are told to remove their own.
+    void delete_held() {
+        forget_removed();
+        if (host_.data_root.empty() || shut_) return;
+        const std::string root = host_.data_root;
+        const long long self = platform::current_pid();
+        auto op = [root, self]() -> std::optional<bool> {
+            std::error_code ec;
+            const std::filesystem::path file = store_file(root);
+            if (!std::filesystem::exists(file, ec)) return true;
+            const platform::FolderLock lock(root);
+            if (save_later::must_wait(lock)) return std::nullopt;
+            const std::string text = download_log::read_file(file);
+            std::vector<dl_pause::Saved> keep;
+            for (const auto& s : dl_pause::parse(text)) {
+                if (s.pid != self && !download_log::process_alive(s.pid)) clean_up(s);
+                else keep.push_back(s);
+            }
+            if (!keep.empty()) return platform::write_private_file(file, dl_pause::serialize(keep), true);
+            if (!text.empty()) std::filesystem::remove(file, ec);
+            return true;
+        };
+        save_later::write<bool>("paused-downloads:" + root, "delete", op, true, nullptr, true);
+        platform::write_private_file(mark_file(root), std::to_string(self) + "\n", true);
+        mark_ = platform::file_stamp(mark_file(root));
+    }
+
+    // Another window deleted the download data: what is paused or stopped here goes too.
+    void follow(bool tell = true) {
+        if (host_.data_root.empty() || shut_) return;
+        const platform::FileStamp now = platform::file_stamp(mark_file(host_.data_root));
+        if (now == mark_) return;
+        mark_ = now;
+        if (now == platform::FileStamp{} || !host_.rows) return;
+        std::vector<uint64_t> ids;
+        for (const auto& d : *host_.rows)
+            if (dl_pause::held_status(d.status)) ids.push_back(d.id);
+        for (uint64_t id : ids) {
+            forget(id);
+            if (host_.live) host_.live->erase(id);
+            erase_row(id);
+            if (tell) refresh(id);
+        }
+        if (!ids.empty()) save();
     }
 
     // on_download_started: the row id when this download is the missing part of one that was continued, else 0.
@@ -82,11 +160,13 @@ public:
                 }
             }
             it.private_ = is_private;
-            if (is_private) {
-                it.own_ctx = from;
-                it.tab_id = host_.tab_of ? host_.tab_of(from) : 0;
-            }
+            if (is_private) keep_session(it, from);
             it.tor_whole = host_.tor_whole && host_.tor_whole();
+            if (WebKitWebView* view = webkit_download_get_web_view(dl)) {
+                if (host_.site) it.site = host_.site(view);
+                // What "Continue" without protection allowed in that private view counts for this download too.
+                if (is_private || it.tor_whole) it.allowed = gtk_https_only::allowed_hosts(view, true);
+            }
             items_[id] = std::move(it);
         }
         Item& it = items_[id];
@@ -234,7 +314,7 @@ public:
         if (it.state.phase == Phase::Running && it.answered && !it.claimed) {  // accepted, the transfer has not begun
             it.cancel_wanted = true;
             it.state = dl_pause::step(it.state, dl_pause::Event::Cancel);
-            remove_files(it);
+            remove_parts(it.part);  // the name stays for the transfer that is about to begin and be cancelled
             row->status = "canceled";
             save();
             refresh(id);
@@ -295,11 +375,10 @@ public:
         using dl_pause::Phase;
         std::vector<uint64_t> ids;
         for (const auto& [id, it] : items_)
-            if (it.own_ctx == ctx) ids.push_back(id);
+            if (it.own_ctx.get() == ctx) ids.push_back(id);
         for (uint64_t id : ids) {
             Item& it = items_[id];
-            it.own_ctx = nullptr;
-            it.tab_id = 0;
+            it.own_ctx.reset();  // nothing keeps the private session alive
             const bool transferring = it.state.phase == Phase::Running && it.dl;
             const bool joining = it.state.phase == Phase::Joining;
             if (it.state.phase == Phase::Running && !it.dl) it.state.phase = Phase::Asking;  // accepted, not begun
@@ -317,6 +396,7 @@ public:
             remove_files(it);
             if (it.state.phase != Phase::Dead) it.have = 0;
         }
+        if (!ids.empty()) save();
         // Redrawn on the next turn of the loop: a tab being closed still holds the pointer to its destroyed view here.
         if (!ids.empty())
             on_main([ids]() {
@@ -327,11 +407,15 @@ public:
     // The window closes: paused and stopped downloads of normal tabs stay for the next start, all other parts go.
     void shutdown() {
         if (shut_) return;
-        save(true);
+        follow(false);
         for (auto& [id, it] : items_) {
-            if (!kept_for_restart(it, true)) remove_files(it);
             drop_view(it);
+            if (!kept_when_closing(it)) remove_files(it);
         }
+        save();  // after the files: a line stays as long as its part
+        for (auto& [id, it] : items_) it.own_ctx.reset();
+        if (timer_) g_source_remove(timer_);
+        timer_ = 0;
         shut_ = true;
     }
 
@@ -341,13 +425,19 @@ public:
     }
 
 private:
+    friend struct DownloadResumeProbe;  // the tests put items in and look at them
+
     struct Item {
         dl_pause::State state;
         WebKitDownload* dl = nullptr;            // the transfer under way
-        WebKitWebContext* own_ctx = nullptr;     // isolated and Tor tabs only; not referenced
-        uint64_t tab_id = 0;
+        std::shared_ptr<void> own_ctx;           // isolated and Tor tabs only: held while the session has a view
         bool private_ = false, tor_whole = false;
         std::string url, validator, target, part, referer, agent;
+        std::string site;                        // the website of the tab it came from, for its blocking choice
+        https_only::Hosts allowed;               // hosts that may be asked over http (private items)
+        std::string hop;                         // the address the hidden view asks now
+        int hops = 0;
+        bool all_there = false;                  // being named: `target` is the name it gets
         uint64_t have = 0, total = 0;
         bool continued = false;                  // this transfer loads the rest, not the whole file
         bool ranges = false;                     // the server offered parts: a broken transfer reads "Stopped"
@@ -363,6 +453,9 @@ private:
     DownloadResumeHost host_;
     std::map<uint64_t, Item> items_;
     std::vector<DownloadItemInfo> logged_;
+    dl_pause::Views views_;                      // private sessions that still have a view
+    platform::FileStamp mark_;                   // downloads-paused.cleared as last seen
+    guint timer_ = 0;                            // looks at that file while there is something to delete
     bool shut_ = false;
 
     static gpointer as_data(uint64_t id) { return reinterpret_cast<gpointer>(static_cast<uintptr_t>(id)); }
@@ -402,11 +495,41 @@ private:
         remove_one(dl_pause::rest_name(part));
         remove_one(dl_pause::keep_name(part));
     }
-    static void remove_files(const Item& it) { remove_parts(it.part); }
+    static void remove_files(Item& it) {
+        remove_parts(it.part);
+        it.part.clear();  // and with it the line
+    }
     static uint64_t size_of(const std::string& path) {
         std::error_code ec;
         const auto n = std::filesystem::file_size(path, ec);
         return ec ? 0 : static_cast<uint64_t>(n);
+    }
+    static bool name_taken(const std::string& path) {
+        std::error_code ec;
+        return std::filesystem::exists(std::filesystem::symlink_status(path, ec));
+    }
+    static void sync_path(const std::string& path) {
+        const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+        if (fd < 0) return;
+        ::fsync(fd);
+        ::close(fd);
+    }
+    // A part that holds the whole file and has no other name yet gets a free name beside `target`; "" when it could not.
+    static std::string name_whole(const std::string& part, const std::string& target) {
+        std::error_code ec;
+        if (std::filesystem::equivalent(target, part, ec)) {
+            remove_one(part);  // it has its name already: only the part name goes
+            return target;
+        }
+        const std::string final_path = dl_pause::free_name(target, name_taken);
+        return download_resume::publish_part(part, final_path) ? final_path : std::string();
+    }
+    // A line whose window is gone and that offers nothing: what it names goes. A whole file is named, never removed.
+    static void clean_up(const dl_pause::Saved& s) {
+        if (s.status != "private" && size_of(s.part) == s.total) name_whole(s.part, s.target);
+        const std::string rest = dl_pause::rest_name(s.part);
+        remove_parts(s.part);
+        if (!rest.empty()) remove_one(rest + ".wkdownload");
     }
     void forget(uint64_t id) {
         const auto found = items_.find(id);
@@ -486,17 +609,21 @@ private:
         const download_resume::Facts facts = download_resume::facts_of(h, length);
         it.validator = facts.validator;
         if (!facts.ok || it.validator.empty() || it.url.size() > download_log::kMaxAddress || download_log::clean_address(it.url).empty()) return;
-        if (it.private_ && !it.tab_id) return;  // no tab owns the context: it could not be asked again
-        for (int n = 1; n <= 20; ++n) {
+        if (it.private_ && !it.own_ctx) return;  // the session has no view: it could not be asked again
+        for (int n = 0; n < 3; ++n) {
+            it.target = target;
+            it.part = dl_pause::part_name(target, dl_pause::new_tag());
+            it.state.part = true;
+            save();  // the line is there before the file is
             std::error_code ec;
-            const std::string part = dl_pause::part_name(target, n);
-            std::filesystem::create_hard_link(target + ".wkdownload", part, ec);  // never replaces a file that is there
+            std::filesystem::create_hard_link(target + ".wkdownload", it.part, ec);  // never replaces a file that is there
             if (!ec) {
-                it.target = target;
-                it.part = part;
-                it.state.part = it.linked = true;
+                it.linked = true;
                 return;
             }
+            it.part.clear();
+            it.state.part = false;
+            save();
             if (ec != std::errc::file_exists) return;  // a file system without hard links: no Pause
         }
     }
@@ -517,9 +644,14 @@ private:
         webkit_download_cancel(dl);  // "failed" follows and closes the part
     }
 
+    // A private download holds its session only while that session has a view; one that begins later gets none.
+    void keep_session(Item& it, WebKitWebContext* from) {
+        if (views_.alive(from) && host_.hold) it.own_ctx = host_.hold(from);
+    }
+
     // False: the tab the download came from is gone, or it went through Tor and Tor is off now.
     bool may_load_again(const Item& it) {
-        if (it.private_ && (!it.own_ctx || !host_.tab_of || host_.tab_of(it.own_ctx) != it.tab_id)) {
+        if (it.private_ && (!it.own_ctx || !views_.alive(it.own_ctx.get()))) {
             toast("This download came from a private tab: open the link there again.");
             return false;
         }
@@ -529,7 +661,18 @@ private:
         }
         return true;
     }
-    WebKitWebContext* context_of(const Item& it) { return it.private_ ? it.own_ctx : host_.shared ? host_.shared() : nullptr; }
+    WebKitWebContext* context_of(const Item& it) {
+        return it.private_ ? static_cast<WebKitWebContext*>(it.own_ctx.get()) : host_.shared ? host_.shared() : nullptr;
+    }
+    // May the next request of a Continue go to `url`? The rules of a normal download: web addresses only, never from
+    // https on to http, "Only secure connections" and the filter list of the website it came from. (The strict rules
+    // for trackers and cookies belong to the context and hold for the hidden view by themselves.)
+    bool may_ask(const Item& it, const std::string& from, const std::string& url) {
+        const bool private_tab = it.private_ || it.tor_whole;
+        const bool secure = host_.config &&
+                            https_only::applies(*host_.config, url, private_tab ? it.allowed : gtk_https_only::session_hosts(), private_tab);
+        return dl_pause::hop_allowed(from, url, secure) && !(host_.blocked && host_.blocked(url, it.site, private_tab));
+    }
 
     void resume(uint64_t id) {
         const auto found = items_.find(id);
@@ -552,8 +695,11 @@ private:
             changed(id);
             return;
         }
-        if (size < it.have) it.have = size;
-        else if (size > it.have) std::filesystem::resize_file(it.part, it.have, ec);
+        settle(it, size);
+        if (it.total && it.have == it.total) {  // everything had arrived: nothing to ask for
+            complete(id);
+            return;
+        }
         it.state = dl_pause::step(it.state, dl_pause::Event::Continue);
         it.continued = true;
         it.answered = it.claimed = it.cancel_wanted = it.linked = false;
@@ -573,6 +719,7 @@ private:
         const std::string url = it.url;
         WebKitWebContext* ctx = context_of(it);
         if (!ctx) return;
+        const std::shared_ptr<void> session = it.own_ctx;  // forget() drops the item's reference; the load still needs it
         forget(id);
         if (host_.live) host_.live->erase(id);
         erase_row(id);  // the new attempt takes its place
@@ -581,39 +728,25 @@ private:
         webkit_web_context_download_uri(ctx, url.c_str());
     }
 
+    // The length to go on from, for a part that is `size` long and has `have` bytes saved. What is behind them is cut,
+    // where the file may be cut; else it stays: it arrived in order.
+    static void settle(Item& it, uint64_t size) {
+        std::error_code ec;
+        if (size > it.have && dl_pause::may_cut(it.part, it.total)) std::filesystem::resize_file(it.part, it.have, ec);
+        else it.have = size;
+    }
+
     void ask(uint64_t id) {
         Item& it = items_[id];
-        WebKitWebContext* ctx = context_of(it);
-        if (!ctx) {
+        if (!context_of(it)) {
             no_answer(id, nullptr);
             return;
         }
-        it.view = reinterpret_cast<WebKitWebView*>(g_object_new(webkit_web_view_get_type(), "web-context", ctx, nullptr));
-        it.window = gtk_offscreen_window_new();
-        gtk_container_add(reinterpret_cast<GtkContainer*>(it.window), reinterpret_cast<GtkWidget*>(it.view));
-        gtk_widget_show_all(it.window);
-        if (WebKitSettings* st = webkit_web_view_get_settings(it.view)) {
-            webkit_settings_set_enable_javascript(st, 0);  // the answer is never shown
-            const std::string agent = !it.agent.empty() ? it.agent : host_.agent ? host_.agent() : std::string();
-            if (!agent.empty()) webkit_settings_set_user_agent(st, agent.c_str());
+        if (!may_ask(it, "", it.url)) {
+            no_answer(id, dl_pause::kBlocked);
+            return;
         }
-        horeyeus_signal_connect(it.view, "decide-policy",
-                                reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitPolicyDecision* d, WebKitPolicyDecisionType t, gpointer p) -> gboolean {
-                                    if (!app_alive_flag()->load()) return 0;
-                                    return instance().answer(id_of(p), v, d, t);
-                                }),
-                                as_data(id));
-        horeyeus_signal_connect(it.view, "authenticate", reinterpret_cast<GCallback>(+[](WebKitWebView*, void*, gpointer p) -> gboolean {
-                                    if (app_alive_flag()->load()) instance().no_answer(id_of(p), dl_pause::kRefused);
-                                    return 1;
-                                }),
-                                as_data(id));
-        horeyeus_signal_connect(it.view, "load-failed",
-                                reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitLoadEvent, gchar*, GError*, gpointer p) -> gboolean {
-                                    if (app_alive_flag()->load()) instance().no_answer(id_of(p), nullptr);  // ignored once answered
-                                    return 1;
-                                }),
-                                as_data(id));
+        it.hops = 0;
         it.timer = g_timeout_add(
             30000,
             +[](gpointer p) -> gboolean {
@@ -624,11 +757,52 @@ private:
                 return 0;
             },
             as_data(id));
-        WebKitURIRequest* request = webkit_uri_request_new(it.url.c_str());
+        load(id, it, it.url);
+    }
+
+    bool is_view(uint64_t id, WebKitWebView* view) const {
+        const auto found = items_.find(id);
+        return found != items_.end() && found->second.view == view;
+    }
+
+    // A new hidden view asks for `url`. Referer and If-Range go to the first address's server only.
+    void load(uint64_t id, Item& it, const std::string& url) {
+        it.view = reinterpret_cast<WebKitWebView*>(g_object_new(webkit_web_view_get_type(), "web-context", context_of(it), nullptr));
+        it.window = gtk_offscreen_window_new();
+        gtk_container_add(reinterpret_cast<GtkContainer*>(it.window), reinterpret_cast<GtkWidget*>(it.view));
+        gtk_widget_show_all(it.window);
+        if (WebKitSettings* st = webkit_web_view_get_settings(it.view)) {
+            webkit_settings_set_enable_javascript(st, 0);  // the answer is never shown
+            const std::string agent = !it.agent.empty() ? it.agent : host_.agent ? host_.agent() : std::string();
+            if (!agent.empty()) webkit_settings_set_user_agent(st, agent.c_str());
+        }
+        if (host_.dress) host_.dress(it.view, it.site, it.private_ || it.tor_whole);
+        horeyeus_signal_connect(it.view, "decide-policy",
+                                reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitPolicyDecision* d, WebKitPolicyDecisionType t, gpointer p) -> gboolean {
+                                    if (!app_alive_flag()->load()) return 0;
+                                    return instance().answer(id_of(p), v, d, t);
+                                }),
+                                as_data(id));
+        horeyeus_signal_connect(it.view, "authenticate", reinterpret_cast<GCallback>(+[](WebKitWebView* v, void*, gpointer p) -> gboolean {
+                                    if (app_alive_flag()->load() && instance().is_view(id_of(p), v)) instance().no_answer(id_of(p), dl_pause::kRefused);
+                                    return 1;
+                                }),
+                                as_data(id));
+        horeyeus_signal_connect(it.view, "load-failed",
+                                reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitLoadEvent, gchar*, GError*, gpointer p) -> gboolean {
+                                    // ignored once answered, and for the view of an address already left behind
+                                    if (app_alive_flag()->load() && instance().is_view(id_of(p), v)) instance().no_answer(id_of(p), nullptr);
+                                    return 1;
+                                }),
+                                as_data(id));
+        it.hop = url;
+        WebKitURIRequest* request = webkit_uri_request_new(url.c_str());
         if (SoupMessageHeaders* h = webkit_uri_request_get_http_headers(request)) {
             soup_message_headers_replace(h, "Range", download_resume::range_header(it.have).c_str());
-            soup_message_headers_replace(h, "If-Range", it.validator.c_str());  // WebKit drops it; the answer is checked here
-            if (!it.referer.empty()) soup_message_headers_replace(h, "Referer", it.referer.c_str());
+            if (dl_pause::server_of(url) == dl_pause::server_of(it.url)) {
+                soup_message_headers_replace(h, "If-Range", it.validator.c_str());  // WebKit drops it; the answer is checked here
+                if (!it.referer.empty()) soup_message_headers_replace(h, "Referer", it.referer.c_str());
+            }
         }
         webkit_web_view_load_request(it.view, request);
         g_object_unref(request);
@@ -642,7 +816,26 @@ private:
             return 1;
         }
         Item& it = found->second;
-        if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) return 0;
+        if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+            WebKitNavigationAction* action = webkit_navigation_policy_decision_get_navigation_action(
+                reinterpret_cast<WebKitNavigationPolicyDecision*>(decision));
+            if (action && !webkit_navigation_action_is_redirect(action)) return 0;  // our own request
+            WebKitURIRequest* request = action ? webkit_navigation_action_get_request(action) : nullptr;
+            const gchar* uri = request ? webkit_uri_request_get_uri(request) : nullptr;
+            const std::string next = uri ? uri : "";
+            // The engine follows no redirect by itself: the decision is always "ignore". It is said after the view was
+            // left, so that the view's "load-failed" means nothing any more.
+            if (!it.answered && it.state.phase == dl_pause::Phase::Asking) {
+                if (++it.hops > dl_pause::kMaxHops || !may_ask(it, it.hop, next)) {
+                    no_answer(id, dl_pause::kBlocked);
+                } else {
+                    close_view(it);
+                    load(id, it, next);  // asked anew, with the headers that server may see
+                }
+            }
+            webkit_policy_decision_ignore(decision);
+            return 1;
+        }
         if (type != WEBKIT_POLICY_DECISION_TYPE_RESPONSE || it.answered || it.state.phase != dl_pause::Phase::Asking) {
             webkit_policy_decision_ignore(decision);
             return 1;
@@ -674,6 +867,7 @@ private:
         drop_view(it);
         if (reason) {
             it.state = dl_pause::step(it.state, dl_pause::Event::Rejected);
+            remove_files(it);  // only "Start again" is left, which loads the whole file
             row->status = reason;
         } else {
             it.state = dl_pause::step(it.state, dl_pause::Event::NoAnswer);
@@ -689,6 +883,9 @@ private:
     // Later, not now: this can run inside a signal of the view.
     static void drop_view(Item& it) {
         stop_timer(it);
+        close_view(it);
+    }
+    static void close_view(Item& it) {
         if (it.window)
             g_idle_add(+[](gpointer w) -> gboolean { gtk_widget_destroy(static_cast<GtkWidget*>(w)); return 0; }, it.window);
         it.window = nullptr;
@@ -708,10 +905,11 @@ private:
 
     // A continued transfer ended early: what it loaded goes behind the part.
     void append_kept(uint64_t id, Item& it) {
-        const uint64_t gen = ++it.gen, have = it.have;
+        const uint64_t gen = ++it.gen, have = it.have, total = it.total;
         const std::string part = it.part, keep = dl_pause::keep_name(it.part);
-        std::thread([id, gen, have, part, keep]() {
-            dl_pause::append_file(part, keep, have);
+        save();  // the saved length is in the file before the part grows
+        std::thread([id, gen, have, total, part, keep]() {
+            dl_pause::append_file(part, keep, have, total);
             remove_one(keep);
             on_main([id, gen, part]() { instance().appended(id, gen, part); });
         }).detach();
@@ -726,30 +924,69 @@ private:
         if (it.gen != gen) return;
         it.have = size_of(it.part);
         it.state = dl_pause::step(it.state, dl_pause::Event::Kept);
-        changed(id);
+        if (it.total && it.have == it.total) complete(id);  // the connection broke behind the last byte
+        else changed(id);
+    }
+
+    // The part holds the whole file and gets its final name. The state file says so before the name is made.
+    bool publish(Item& it, std::string& final_path) {
+        final_path = dl_pause::free_name(it.target, name_taken);  // never replaces a file that appeared meanwhile
+        if (final_path.empty()) return false;
+        it.target = final_path;
+        it.have = it.total;
+        it.all_there = true;
+        it.state.phase = dl_pause::Phase::Joining;
+        sync_path(it.part);
+        save();
+        sync_path(host_.data_root);
+        if (!download_resume::publish_part(it.part, final_path)) return false;
+        remove_files(it);
+        return true;
+    }
+
+    // A whole part without a transfer of WebKit: the row is completed here.
+    void complete(uint64_t id) {
+        const auto found = items_.find(id);
+        DownloadItemInfo* row = row_of(id);
+        if (found == items_.end() || !row) return;
+        std::string final_path;
+        if (publish(found->second, final_path)) {
+            finished_row(*row, final_path, found->second.total);
+            items_.erase(found);
+        } else {
+            found->second.state.phase = dl_pause::Phase::Dead;
+            row->status = dl_pause::kNotJoined;
+            remove_files(found->second);
+        }
+        if (host_.live) host_.live->erase(id);
+        save();
+        refresh(id);
+    }
+    static void finished_row(DownloadItemInfo& row, const std::string& path, uint64_t total) {
+        row.status = "completed";
+        row.dest_path = path;
+        row.filename = std::filesystem::path(path).filename().string();
+        row.bytes = total;
+        row.progress = 1.0;
     }
 
     void join(uint64_t id, Item& it, WebKitDownload* dl) {
         g_object_ref(dl);
-        const std::string part = it.part, rest = dl_pause::rest_name(it.part), target = it.target;
-        const uint64_t total = it.total;
-        std::thread([id, dl, part, rest, target, total]() {
-            // The final name never replaces a file that appeared meanwhile.
-            const std::string final_path = dl_pause::free_name(target, [](const std::string& p) {
-                std::error_code ec;
-                return std::filesystem::exists(std::filesystem::symlink_status(p, ec));
-            });
-            const bool ok = !final_path.empty() && download_resume::join_parts(part, rest, final_path, total).empty();
-            if (ok) remove_parts(part);
-            on_main([id, dl, final_path, ok]() { instance().joined(id, dl, final_path, ok); });
+        const std::string part = it.part, rest = dl_pause::rest_name(it.part);
+        const uint64_t have = it.have, total = it.total;
+        std::thread([id, dl, part, rest, have, total]() {
+            const bool ok = size_of(rest) == total - have && dl_pause::append_file(part, rest, have, total) && size_of(part) == total;
+            if (ok) remove_one(rest);
+            on_main([id, dl, ok]() { instance().joined(id, dl, ok); });
         }).detach();
     }
-    void joined(uint64_t id, WebKitDownload* dl, const std::string& final_path, bool ok) {
+    void joined(uint64_t id, WebKitDownload* dl, bool appended) {
         const auto found = items_.find(id);
         DownloadItemInfo* row = row_of(id);
         if (found != items_.end() && row) {
             Item& it = found->second;
-            if (ok) {
+            std::string final_path;
+            if (appended && publish(it, final_path)) {
                 row->status = "downloading";  // "finished" below completes it like any other
                 row->dest_path = final_path;
                 row->filename = std::filesystem::path(final_path).filename().string();
@@ -757,6 +994,7 @@ private:
             } else {
                 row->status = dl_pause::kNotJoined;
                 it.state = dl_pause::step(it.state, dl_pause::Event::NotJoined);
+                remove_files(it);
             }
             if (host_.live) host_.live->erase(id);
             save();
@@ -767,28 +1005,59 @@ private:
 
     // ==================== KEPT FOR A RESTART ====================
     static std::filesystem::path store_file(const std::string& root) { return std::filesystem::path(root) / "downloads-paused.tsv"; }
+    static std::filesystem::path mark_file(const std::string& root) { return std::filesystem::path(root) / "downloads-paused.cleared"; }
 
-    // closing: only what is paused or stopped; a running one stops with the window.
-    static bool kept_for_restart(const Item& it, bool closing) {
+    // What the state file says about an item's part (download_resume_state.hpp); nullptr: there is no part to record.
+    static const char* line_status(const Item& it) {
         using dl_pause::Phase;
         const Phase p = it.state.phase;
-        if (it.private_ || it.tor_whole || it.part.empty()) return false;
-        if (p == Phase::Pausing || p == Phase::Paused || p == Phase::Breaking || p == Phase::Stopped) return it.state.part;
-        // Being put together: all of it is loaded, and the stored length says where to cut if the browser ends first.
-        if (p == Phase::Joining) return true;
-        // While a continued one runs the part on the disk is as it was: it survives a crash.
-        return !closing && (p == Phase::Asking || (p == Phase::Running && it.continued));
+        if (it.part.empty() || p == Phase::Dead || p == Phase::Done || p == Phase::Cancelled) return nullptr;
+        if (it.private_ || it.tor_whole) return "private";
+        if (p == Phase::Pausing || p == Phase::Paused) return "paused";
+        if (p == Phase::Breaking || p == Phase::Stopped) return it.state.part ? "stopped" : nullptr;
+        if (p == Phase::Joining) return it.all_there ? "joining" : "continued";
+        return p == Phase::Running && !it.continued ? "running" : "continued";
     }
 
-    void save(bool closing = false) {
+    // The window closes: only what is paused or stopped, and what is being put together, stays. A running one stops.
+    static bool kept_when_closing(const Item& it) {
+        using dl_pause::Phase;
+        const Phase p = it.state.phase;
+        if (it.private_ || it.tor_whole) return false;
+        if (p == Phase::Joining) return true;
+        return (p == Phase::Pausing || p == Phase::Paused || p == Phase::Breaking || p == Phase::Stopped) && it.state.part;
+    }
+
+    void save() {
         if (host_.data_root.empty() || shut_) return;
         const long long self = platform::current_pid();
+        const int64_t now = static_cast<int64_t>(std::time(nullptr));
         std::vector<dl_pause::Saved> mine;
+        bool holding = false;
         for (const auto& [id, it] : items_) {
-            if (!kept_for_restart(it, closing)) continue;
-            const bool broke = it.state.phase == dl_pause::Phase::Breaking || it.state.phase == dl_pause::Phase::Stopped;
-            mine.push_back({self, it.when, broke ? "stopped" : "paused", it.have, it.total, it.validator,
-                            download_log::clean_address(it.url), it.target, it.part});
+            const char* status = line_status(it);
+            if (!status) continue;
+            holding = true;
+            const std::string word = status;
+            // A part that another window deleted is not recorded again.
+            if ((word == "paused" || word == "stopped") && !name_taken(it.part)) continue;
+            if (word == "private") mine.push_back({self, 0, word, 0, 0, "", "", "", it.part});
+            else
+                mine.push_back({self, it.when ? it.when : now, word, it.have, it.total, it.validator,
+                                download_log::clean_address(it.url), it.target, it.part});
+        }
+        if (holding && !timer_) {
+            timer_ = g_timeout_add(
+                2000,
+                +[](gpointer p) -> gboolean {
+                    if (!app_alive_flag()->load()) return 0;
+                    auto* self_ = static_cast<DownloadResume*>(p);
+                    self_->follow();
+                    if (!self_->items_.empty()) return 1;
+                    self_->timer_ = 0;
+                    return 0;
+                },
+                this);
         }
         const std::string root = host_.data_root;
         auto op = [root, mine, self]() -> std::optional<bool> {
@@ -809,65 +1078,80 @@ private:
         save_later::write<bool>("paused-downloads:" + root, "save", op, true, nullptr, true);
     }
 
-    // Takes over what no running window holds. Parts older than 30 days are removed.
+    // The lines of windows that are gone: what can be continued is taken over, the rest is cleaned up. Only files the
+    // lines name are touched. Parts older than 30 days are removed.
     void load() {
         if (host_.data_root.empty()) return;
         const long long self = platform::current_pid();
         const int64_t now = static_cast<int64_t>(std::time(nullptr));
-        std::vector<dl_pause::Saved> mine, others;
+        std::vector<dl_pause::Saved> mine;
         {
             std::error_code ec;
             const std::filesystem::path file = store_file(host_.data_root);
-            if (std::filesystem::exists(file, ec)) {
-                const platform::FolderLock lock(host_.data_root);
-                if (lock.busy()) return;  // they come back at the next start
-                const std::string text = download_log::read_file(file);
-                for (auto& s : dl_pause::parse(text)) {
-                    if (s.pid != self && download_log::process_alive(s.pid)) others.push_back(s);
-                    else if (dl_pause::too_old(s.when, now)) remove_parts(s.part);
-                    else {
-                        s.pid = self;
-                        mine.push_back(s);
-                    }
+            if (!std::filesystem::exists(file, ec)) return;
+            const platform::FolderLock lock(host_.data_root);
+            if (lock.busy()) return;  // they come back at the next start
+            const std::string text = download_log::read_file(file);
+            std::vector<dl_pause::Saved> others;
+            for (auto& s : dl_pause::parse(text)) {
+                if (s.pid != self && download_log::process_alive(s.pid)) {
+                    others.push_back(s);
+                    continue;
                 }
-                std::vector<dl_pause::Saved> all = mine;
-                all.insert(all.end(), others.begin(), others.end());
-                if (!all.empty()) platform::write_private_file(file, dl_pause::serialize(all), true);
-                else if (!text.empty()) std::filesystem::remove(file, ec);  // an unreadable file is left alone
+                const bool whole = s.status != "private" && size_of(s.part) == s.total;
+                if (s.status == "private" || (!whole && (s.status == "running" || dl_pause::too_old(s.when, now)))) {
+                    clean_up(s);
+                    continue;
+                }
+                s.pid = self;
+                mine.push_back(s);
             }
+            std::vector<dl_pause::Saved> all = mine;
+            all.insert(all.end(), others.begin(), others.end());
+            if (!all.empty()) platform::write_private_file(file, dl_pause::serialize(all), true);
+            else if (!text.empty()) std::filesystem::remove(file, ec);  // an unreadable file is left alone
         }
-        std::set<std::string> held;
-        for (const auto& s : others) held.insert(s.part);
-        for (const auto& s : mine) {
-            held.insert(s.part);
-            adopt(s);
-        }
-        sweep(held);
+        for (const auto& s : mine) adopt(s);
+        save();
     }
 
+    // The row of a line: the remembered one of that target, else a new one.
+    DownloadItemInfo& row_for(const dl_pause::Saved& s) {
+        for (auto at = host_.rows->rbegin(); at != host_.rows->rend(); ++at)
+            if (!items_.count(at->id) && at->dest_path == s.target && at->status != "completed" && download_log::clean_address(at->url) == s.url)
+                return *at;
+        DownloadItemInfo added;
+        added.id = (*host_.next_id)++;
+        added.url = s.url;
+        added.dest_path = s.target;
+        added.filename = std::filesystem::path(s.target).filename().string();
+        host_.rows->push_back(added);
+        return host_.rows->back();
+    }
+
+    // One step of a crash is left behind at most: the whole file, or a part that can go on. Nothing finished is cut.
     void adopt(const dl_pause::Saved& s) {
         if (!host_.rows || !host_.next_id) return;
-        remove_one(dl_pause::rest_name(s.part));
+        const std::string rest = dl_pause::rest_name(s.part);
+        remove_one(rest);
+        remove_one(rest + ".wkdownload");
         remove_one(dl_pause::keep_name(s.part));
         std::error_code ec;
         const uint64_t size = std::filesystem::file_size(s.part, ec);
         const bool lost = static_cast<bool>(ec);
-        if (lost && size_of(s.target) == s.total) return;  // put together just before the browser ended
-        DownloadItemInfo* row = nullptr;
-        for (auto at = host_.rows->rbegin(); at != host_.rows->rend() && !row; ++at)
-            if (!items_.count(at->id) && at->dest_path == s.target && at->status != "completed" && download_log::clean_address(at->url) == s.url)
-                row = &*at;
-        if (!row) {
-            DownloadItemInfo added;
-            added.id = (*host_.next_id)++;
-            added.url = s.url;
-            added.dest_path = s.target;
-            added.filename = std::filesystem::path(s.target).filename().string();
-            host_.rows->push_back(added);
-            row = &host_.rows->back();
+        if (lost && size_of(s.target) == s.total) {  // it has its name already
+            if (s.status == "joining") finished_row(row_for(s), s.target, s.total);
+            return;
         }
+        DownloadItemInfo& row = row_for(s);
         if (lost) {
-            row->status = dl_pause::kGone;
+            row.status = dl_pause::kGone;
+            return;
+        }
+        if (size == s.total) {  // all bytes are there: it only needs its name
+            const std::string final_path = name_whole(s.part, s.target);
+            if (final_path.empty()) row.status = dl_pause::kNotJoined;
+            else finished_row(row, final_path, s.total);
             return;
         }
         Item it;
@@ -877,34 +1161,21 @@ private:
         it.target = s.target;
         it.part = s.part;
         it.total = s.total;
-        it.have = std::min<uint64_t>(s.have, size);
+        it.have = s.have;
         it.ranges = true;
         it.when = s.when;
-        if (size > it.have) std::filesystem::resize_file(s.part, it.have, ec);  // the browser ended while appending
-        row->status = s.status;
-        row->bytes = it.have;
-        row->progress = static_cast<double>(it.have) / static_cast<double>(it.total);
-        items_[row->id] = std::move(it);
-        keep_live(row->id);
+        settle(it, size);  // the browser ended while appending
+        row.status = s.status == "stopped" ? "stopped" : "paused";
+        row.bytes = it.have;
+        row.progress = static_cast<double>(it.have) / static_cast<double>(it.total);
+        const uint64_t id = row.id;
+        items_[id] = std::move(it);
+        keep_live(id);
     }
 
-    // Parts nobody holds (left by a crash) go after 30 days.
-    void sweep(const std::set<std::string>& held) {
-        const std::string folder = host_.folder ? host_.folder() : std::string();
-        if (folder.empty()) return;
-        std::error_code ec;
-        std::vector<std::filesystem::path> old;
-        const auto limit = std::filesystem::file_time_type::clock::now() - std::chrono::seconds(dl_pause::kKeepSeconds);
-        size_t seen = 0;
-        for (std::filesystem::directory_iterator at(folder, ec), end; !ec && at != end && seen < 50000; at.increment(ec), ++seen) {
-            const std::string ext = at->path().extension().string();
-            if (ext != ".perow-part" && ext != ".perow-rest" && ext != ".perow-keep") continue;
-            std::error_code one;
-            if (held.count(at->path().string()) || !at->is_regular_file(one)) continue;
-            const auto when = at->last_write_time(one);
-            if (!one && when < limit) old.push_back(at->path());
-        }
-        for (const auto& p : old) remove_one(p.string());
+public:
+    ~DownloadResume() {
+        if (timer_) g_source_remove(timer_);
     }
 };
 
