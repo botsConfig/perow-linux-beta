@@ -270,6 +270,8 @@ void gtk_scrolled_window_set_max_content_width(GtkScrolledWindow* sw, gint width
 GtkWidget* gtk_button_new(void);
 GtkWidget* gtk_button_new_with_label(const gchar* label);
 void gtk_button_set_label(GtkButton* button, const gchar* label);
+void gtk_button_clicked(GtkButton* button);
+gboolean gtk_widget_get_can_focus(GtkWidget* widget);
 
 GtkWidget* gtk_image_new_from_pixbuf(GdkPixbuf* pixbuf);
 void gtk_image_set_from_pixbuf(GtkWidget* image, GdkPixbuf* pixbuf);
