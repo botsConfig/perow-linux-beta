@@ -86,6 +86,15 @@ inline std::string one_line(const std::string& s, std::size_t max) {
     return trim(out);
 }
 
+// "host:8080" into "host" and "8080". False: it names no port (the colons of "[::1]" are the address's own).
+inline bool take_port(std::string& host, std::string& port) {
+    const std::size_t colon = host.rfind(':');
+    if (colon == std::string::npos || host.find(']', colon) != std::string::npos) return false;
+    port = host.substr(colon + 1);
+    host.resize(colon);
+    return true;
+}
+
 }  // namespace detail
 
 // ==================== HEADER ====================
@@ -189,8 +198,9 @@ inline bool parse_bookmarklet(const std::string& text, std::string& name, std::s
 }
 
 // ==================== WEBSITE PATTERNS ====================
-// One @match line (glob = false) or @include / @exclude line (glob = true) as the patterns handed to WebKit: only
-// "http://host/path" and "https://host/path", the path as written. Empty: the line cannot be written that way.
+// One @match line (glob = false) or @include / @exclude line (glob = true) as patterns: only "http://host/path" and
+// "https://host/path", with ":port" behind the host when the line names one that is not the scheme's own; the path as
+// written. Empty: the line cannot be written that way.
 inline std::vector<std::string> patterns_of(const std::string& line, bool glob) {
     const std::string p = detail::trim(line);
     if (p.empty() || p.size() > 1000) return {};
@@ -213,7 +223,13 @@ inline std::vector<std::string> patterns_of(const std::string& line, bool glob) 
         if (!glob || (host != "*" && !host.empty() && host.back() == '*')) return {};
         path = host == "*" ? "/*" : "/";
     }
-    if (host.size() > 2 && host.compare(host.size() - 2, 2, ":*") == 0) host.resize(host.size() - 2);
+    std::string port_text;
+    int port = 0;  // any port, also for "host:*"
+    if (detail::take_port(host, port_text) && port_text != "*") {
+        if (port_text.empty() || port_text.size() > 5 || port_text.find_first_not_of("0123456789") != std::string::npos) return {};
+        port = std::atoi(port_text.c_str());
+        if (port < 1 || port > 65535) return {};
+    }
     if (host != "*") {
         const std::string name = host.rfind("*.", 0) == 0 ? host.substr(2) : host;
         if (name.empty()) return {};
@@ -228,30 +244,61 @@ inline std::vector<std::string> patterns_of(const std::string& line, bool glob) 
         }
     }
     std::vector<std::string> out;
-    for (const std::string& s : schemes) out.push_back(s + "://" + host + path);
+    for (const std::string& s : schemes) {
+        const bool named = port && port != (s == "http" ? 80 : 443);
+        out.push_back(s + "://" + host + (named ? ":" + std::to_string(port) : std::string()) + path);
+    }
     return out;
 }
 
-// The host of a pattern made above, without "*.": "*" means every website.
+// The host of a pattern made above, without "*.", with its port: "*" (also "*:8080") means every website.
 inline std::string pattern_host(const std::string& pattern) {
     const std::size_t from = pattern.find("://") + 3;
     const std::string host = pattern.substr(from, pattern.find('/', from) - from);
     return host.rfind("*.", 0) == 0 ? host.substr(2) : host;
 }
 
-// ==================== THE QUERY ====================
-// WebKit compares only the path of an address (seen with 2.54.5): a pattern with "?" never matches. So WebKit gets
-// such a line cut at "?", and the script asks for the full address itself before any of its code runs.
+// ==================== THE QUERY AND THE PORT ====================
+// WebKit compares only scheme, host and the path of an address (seen with 2.54.5): a pattern with "?" never matches, one
+// with a port matches nothing, and a path also matches with any query behind it. So WebKit gets a wider line, and the
+// script asks for the full address itself before any of its code runs.
 namespace detail {
 
 inline bool has_query(const std::string& pattern) { return pattern.find('?') != std::string::npos; }
 
-// One pattern as JavaScript: ["http:","host","/path?query",1], the last for a line that names a query.
-inline std::string rule_js(const std::string& pattern) {
+struct Parts {
+    std::string scheme, host, port, path;  // port: "" when the pattern names none
+};
+inline Parts parts_of(const std::string& pattern) {
     const std::size_t sep = pattern.find("://"), slash = pattern.find('/', sep + 3);
-    return "[" + ExtensionsManager::js_string_literal(pattern.substr(0, sep) + ":") + "," +
-           ExtensionsManager::js_string_literal(pattern.substr(sep + 3, slash - sep - 3)) + "," +
-           ExtensionsManager::js_string_literal(pattern.substr(slash)) + (has_query(pattern) ? ",1]" : ",0]");
+    Parts out{pattern.substr(0, sep), pattern.substr(sep + 3, slash - sep - 3), std::string(), pattern.substr(slash)};
+    take_port(out.host, out.port);
+    return out;
+}
+
+// What WebKit is given for a line: no port, no query, and nothing behind the first "*" (which may stand for a part of
+// the query). It is never narrower than the line.
+inline std::string for_webkit(const std::string& pattern) {
+    Parts p = parts_of(pattern);
+    const std::size_t query = p.path.find('?'), star = p.path.find('*');
+    if (star < query) p.path.resize(star + 1);
+    else if (query != std::string::npos) p.path.resize(query);
+    return p.scheme + "://" + p.host + p.path;
+}
+
+// WebKit's own comparison says the same as the line: no port, no query, and its only "*" is at the end.
+inline bool whole(const std::string& pattern) { return pattern.back() == '*' && for_webkit(pattern) == pattern; }
+
+// WebKit would leave out no more than the line says: no port it does not have, and any query belongs to the line.
+inline bool may_block(const std::string& pattern) {
+    return pattern.back() == '*' && !has_query(pattern) && parts_of(pattern).port.empty();
+}
+
+// One pattern as JavaScript: ["http:","host","/path?query","port"].
+inline std::string rule_js(const std::string& pattern) {
+    const Parts p = parts_of(pattern);
+    return "[" + ExtensionsManager::js_string_literal(p.scheme + ":") + "," + ExtensionsManager::js_string_literal(p.host) + "," +
+           ExtensionsManager::js_string_literal(p.path) + "," + ExtensionsManager::js_string_literal(p.port) + "]";
 }
 
 inline std::string rules_js(const std::vector<std::string>& patterns) {
@@ -261,24 +308,25 @@ inline std::string rules_js(const std::vector<std::string>& patterns) {
 }
 
 // A function that answers whether the script may run here. allow: empty when WebKit's own list says enough.
-// It reads only location (which a page cannot replace) and calls no method a page could have changed; an exclusion
-// is also compared with the decoded address, so that it never excludes less than it says.
+// It reads only location (which a page cannot replace) and calls no method a page could have changed; the path of a
+// line is compared with path and query together; an exclusion is also compared with the decoded address, so that it
+// never excludes less than it says.
 inline std::string guard_js(const std::vector<std::string>& allow, const std::vector<std::string>& block) {
     return "(function(){\nvar A=" + (allow.empty() ? std::string("null") : rules_js(allow)) + ",B=" + rules_js(block) + ";" +
            R"GJS(
 var l=location,u=l.href,q='',s=false,i,c;
 for(i=0;i<u.length;i++){c=u[i];if(c==='#')break;if(c==='?')s=true;if(s)q+=c;}
-var p=l.pathname,f=p+q,d=f;
+var f=l.pathname+q,d=f;
 try{d=decodeURI(f);}catch(_){}
 function w(x,y){var i=0,j=0,k=-1,n=0;
 while(j<y.length){if(i<x.length&&x[i]==='*'){k=i++;n=j;}else if(i<x.length&&x[i]===y[j]){i++;j++;}else if(k>=0){i=k+1;j=++n;}else return false;}
 while(i<x.length&&x[i]==='*')i++;return i===x.length;}
 function h(x){var n=l.hostname,i;if(x==='*'||x===n)return true;if(x[0]!=='*')return false;
 if(n.length===x.length-2){for(i=0;i<n.length;i++)if(n[i]!==x[i+2])return false;return true;}return w(x,n);}
-function t(r,y){return r[0]===l.protocol&&h(r[1])&&w(r[2],y);}
+function t(r,y){return r[0]===l.protocol&&h(r[1])&&(!r[3]||r[3]===l.port)&&w(r[2],y);}
 for(i=0;i<B.length;i++)if(t(B[i],f)||t(B[i],d))return false;
 if(!A)return true;
-for(i=0;i<A.length;i++)if(t(A[i],A[i][3]?f:p))return true;
+for(i=0;i<A.length;i++)if(t(A[i],f))return true;
 return false;
 })())GJS" ")";
 }
@@ -333,13 +381,15 @@ inline bool read_info(const std::string& text, Info& out) {
     info.description = h.description;
     // wanted: every allowed line as written; refused: every excluded one. s.allow and s.block are WebKit's lists.
     std::vector<std::string> wanted, refused;
-    bool queries = false;  // an allowed line names a query
+    std::vector<std::string> hosts;  // of every allowed line, with its port
+    bool narrow = false;             // an allowed line says more than WebKit can compare
     const auto allow = [&](const std::vector<std::string>& lines, bool glob) {
         for (const std::string& line : lines)
             for (const std::string& p : patterns_of(line, glob)) {
                 detail::add_once(wanted, p);
-                queries = queries || detail::has_query(p);
-                detail::add_once(s.allow, p.substr(0, p.find('?')));
+                narrow = narrow || !detail::whole(p);
+                detail::add_once(hosts, pattern_host(p));
+                detail::add_once(s.allow, detail::for_webkit(p));
             }
     };
     const auto exclude = [&](const std::vector<std::string>& lines, bool glob) {
@@ -351,8 +401,8 @@ inline bool read_info(const std::string& text, Info& out) {
                     if (p.back() != '*') p += '*';
                 }
                 detail::add_once(refused, p);
-                // WebKit would never match a query: that line is only the script's to check.
-                if (!detail::has_query(p)) detail::add_once(s.block, p);
+                // Else the line is only the script's to check: WebKit would leave out too much, or never match it.
+                if (detail::may_block(p)) detail::add_once(s.block, p);
             }
     };
     allow(h.matches, false);
@@ -361,8 +411,8 @@ inline bool read_info(const std::string& text, Info& out) {
     exclude(h.excludes, true);
     // A function of its own, as other script managers do it: "return" works and names do not meet other scripts'.
     s.code = "(function(){\n" + detail::clean_utf8(info.text) + "\n})();";
-    if (queries || !refused.empty()) {
-        if (!queries) wanted.clear();
+    if (narrow || !refused.empty()) {
+        if (!narrow) wanted.clear();
         s.code = "(function(){\nif(!" + detail::guard_js(wanted, refused) + "return;\n" + s.code + "\n})();";
     }
     // An @include or @match that cannot be read only makes it run in fewer places; an exclusion would make it run in more.
@@ -372,10 +422,9 @@ inline bool read_info(const std::string& text, Info& out) {
         return false;
     };
     info.bad_exclude = unreadable(h.exclude_matches, false) || unreadable(h.excludes, true);
-    for (const std::string& p : s.allow) {
-        const std::string host = pattern_host(p);
-        if (host == "*") info.all_sites = true;
-        else detail::add_once(info.hosts, host);
+    for (const std::string& host : hosts) {
+        if (host == "*" || host.rfind("*:", 0) == 0) info.all_sites = true;
+        else info.hosts.push_back(host);
     }
     // No list for WebKit at all. The page still says where it would have run.
     if (info.bad_exclude) s.allow.clear();
@@ -458,6 +507,12 @@ inline std::string new_id(const std::vector<std::string>& ids) {
 }
 
 }  // namespace detail
+
+// The script that "Add" on its own page has just stored: the next drawing of perow://scripts points to it.
+inline std::string& just_added() {
+    static std::string id;
+    return id;
+}
 
 // Every stored script with what the page shows, newest first. A file that cannot be read is left out, never removed.
 inline std::vector<Info> list(const std::string& data_root) {

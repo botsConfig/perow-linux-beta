@@ -67,6 +67,14 @@ inline const char* extra_css() {
            ".searchrow{display:flex;gap:8px;align-items:center;margin-bottom:12px}";
 }
 
+// A question in a row (".confirm.show"): Tab and Shift+Tab stay on its buttons. Escape is each page's own.
+inline const char* question_keys_js() {
+    return "document.addEventListener('keydown',function(e){"
+           "if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||!e.target.closest)return;var c=e.target.closest('.confirm.show');if(!c)return;"
+           "var b=Array.prototype.filter.call(c.querySelectorAll('button,input,select,a[href]'),function(x){return !x.disabled&&x.offsetParent;});"
+           "if(b.length<2)return;e.preventDefault();b[(b.indexOf(e.target)+(e.shiftKey?b.length-1:1))%b.length].focus();});";
+}
+
 // Whole page: head (title, shared stylesheet, bridge helper), header with title and actions, body, footer.
 //   actions_html : buttons for the header (already escaped HTML)
 //   body_html    : the page content
@@ -85,7 +93,7 @@ inline std::string page(const std::string& title, const std::string& subtitle, c
         << "</style><script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(prefix) << ";"
         << "function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}"
-        << script
+        << question_keys_js() << script
         << "</script></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\"><div><h1>" << esc(title) << "</h1>";
     if (!subtitle.empty()) out << (user_subtitle ? "<div class=\"muted\" translate=\"no\">" : "<div class=\"muted\">") << esc(subtitle) << "</div>";

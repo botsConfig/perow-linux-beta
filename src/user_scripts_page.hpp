@@ -57,14 +57,16 @@ inline std::string needs_text(const std::vector<std::string>& needs) {
     return "Needs " + needs[0] + " and " + std::to_string(needs.size() - 1) + " more things PEROW does not have.";
 }
 
-// palette_keys: the keys of Quick find as they are shown, "" when it has none.
-inline std::string row_html(const Info& info, const std::string& palette_keys) {
+// palette_keys: the keys of Quick find as they are shown, "" when it has none. fresh: added from its own page just now.
+// "Show code" is a line of its own below the rest, so that opening it moves nothing above it.
+inline std::string row_html(const Info& info, const std::string& palette_keys, bool fresh = false) {
     const Script& s = info.script;
     const std::string id = escape_html(s.id), name = escape_html(s.name);
     const bool nowhere = !s.by_hand && info.hosts.empty() && !info.all_sites;
     const bool off = nowhere || (!s.by_hand && info.bad_exclude);  // it cannot be switched on
     const bool unnamed = !s.by_hand && s.name == kUnnamed;
-    std::string o = "<div class=\"row\" data-id=\"" + id + "\"" + (s.by_hand ? " data-hand" : "") + "><div class=\"sc-main\">";
+    std::string o = "<div class=\"row\" data-id=\"" + id + "\"" + (s.by_hand ? " data-hand" : "") + (fresh ? " data-new" : "") +
+                    "><div class=\"sc-main\">";
     o += std::string("<span class=\"row-title\"><span") + (unnamed ? "" : " translate=\"no\"") + ">" + name + "</span>";
     if (!info.version.empty()) o += " <span class=\"muted\" translate=\"no\">" + escape_html(info.version) + "</span>";
     o += "</span>";
@@ -82,11 +84,7 @@ inline std::string row_html(const Info& info, const std::string& palette_keys) {
     }
     if (!s.by_hand && !nowhere && info.bad_exclude) o += "<span class=\"row-desc\" id=\"why-" + id + "\">" + kBadExclude + "</span>";
     if (!info.needs.empty()) o += "<span class=\"row-desc\">" + escape_html(needs_text(info.needs)) + "</span>";
-    o += "<details class=\"ck-tech\"><summary>Show code</summary>";
-    if (!info.description.empty()) o += "<p translate=\"no\">" + escape_html(info.description) + "</p>";
-    if (!info.hosts.empty()) o += "<p translate=\"no\">" + escape_html(joined(info.hosts, info.hosts.size())) + "</p>";
-    // The parser drops one line break after <pre>, so one is written for it.
-    o += "<pre translate=\"no\">\n" + escape_html(s.by_hand ? s.code : info.text) + "</pre></details></div><div class=\"row-ctl\">";
+    o += "</div><div class=\"row-ctl\">";
     if (!s.by_hand)
         o += "<label class=\"switch\"><span class=\"sr-only\">Turn on " + name + "</span><input type=\"checkbox\" role=\"switch\" autocomplete=\"off\"" +
              (s.on ? " checked" : "") + (off ? " disabled aria-describedby=\"why-" + id + "\"" : std::string()) +
@@ -94,7 +92,12 @@ inline std::string row_html(const Info& info, const std::string& palette_keys) {
     o += "<button type=\"button\" class=\"btn btn-del btn-sm sc-del\" aria-label=\"Remove " + name + "\">Remove</button>"
          "<div class=\"confirm\" role=\"group\" aria-labelledby=\"ask-" + id + "\"><span id=\"ask-" + id + "\">Remove " + name +
          "? Its code is deleted from PEROW.</span><button type=\"button\" class=\"btn btn-sm btn-del\" data-yes>Remove</button>"
-         "<button type=\"button\" class=\"btn btn-sm\" data-no>Cancel</button></div></div></div>";
+         "<button type=\"button\" class=\"btn btn-sm\" data-no>Cancel</button></div></div>";
+    o += "<details class=\"ck-tech sc-code\"><summary>Show code</summary>";
+    if (!info.description.empty()) o += "<p translate=\"no\">" + escape_html(info.description) + "</p>";
+    if (!info.hosts.empty()) o += "<p translate=\"no\">" + escape_html(joined(info.hosts, info.hosts.size())) + "</p>";
+    // The parser drops one line break after <pre>, so one is written for it.
+    o += "<pre translate=\"no\">\n" + escape_html(s.by_hand ? s.code : info.text) + "</pre></details></div>";
     return o;
 }
 
@@ -103,7 +106,8 @@ inline const char* page_css() {
     return "#sc-new label{display:block;margin:0 0 var(--s2)}#sc-new textarea{display:block}#sc-name-box{margin-top:var(--s3)}"
            "#sc-add{margin-top:var(--s3)}#sc-err{margin:var(--s2) 0 0;color:var(--danger);font-weight:500}#sc-err:empty,#sc-said:empty,#sc-status:empty{margin:0}"
            "#sc-status,#sc-said{margin:var(--s2) 0 0}"
-           "#sc-list .row{flex-wrap:wrap}#sc-list .row-ctl{margin-left:auto;max-width:100%}"
+           "#sc-list .row{flex-wrap:wrap;row-gap:var(--s1)}#sc-list .row-ctl{margin-left:auto;max-width:100%}"
+           "#sc-list .sc-code{flex:0 0 100%;min-width:0;overflow-wrap:anywhere}"
            "#sc-list .sc-main{overflow-wrap:anywhere}#sc-list .confirm span{overflow-wrap:anywhere;min-width:0}"
            "#sc-list .badge,#sc-list .pill{margin:var(--s1) 0}"
            "#sc-list pre{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s2) 0 0;"
@@ -178,11 +182,16 @@ function back(){var s=null;try{s=JSON.parse(sessionStorage.getItem(KEY));session
  else line=SAY.save;
  window.scrollTo(0,s.y);if(f)f.focus();
  setTimeout(function(){el(where).textContent=line;},100);}
-document.addEventListener('DOMContentLoaded',function(){form();back();});
+// "Add" on the script's own page: the browser marked its row. It is off, so the focus belongs on its switch.
+function arrived(){var r=document.querySelector('#sc-list [data-new]');if(!r)return false;
+ var f=r.querySelector('input:not([disabled])')||r.querySelector('.sc-del');f.focus();
+ setTimeout(function(){el('sc-status').textContent='Added. It is off until you turn it on.';},100);return true;}
+document.addEventListener('DOMContentLoaded',function(){form();if(!arrived())back();});
 )SCJS";
 }
 
-inline std::string page_html(const UserConfig& cfg, const std::string& data_root, const std::string& palette_keys) {
+inline std::string page_html(const UserConfig& cfg, const std::string& data_root, const std::string& palette_keys,
+                             const std::string& fresh = std::string()) {
     const std::vector<Info> scripts = list(data_root);
     std::string body = std::string("<style>") + page_css() + "</style>"
         "<section class=\"card\" id=\"sc-new\"><label class=\"row-title\" for=\"sc-text\">Paste a script or bookmarklet</label>"
@@ -196,7 +205,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& data_root
     if (scripts.empty())
         body += "<div class=\"empty\"><p class=\"empty-title\">No scripts yet</p>"
                 "<p class=\"muted\">Paste one above, or open a page whose address ends in .user.js.</p></div>";
-    for (const Info& info : scripts) body += row_html(info, palette_keys);
+    for (const Info& info : scripts) body += row_html(info, palette_keys, info.script.id == fresh);
     body += "<p id=\"sc-said\" role=\"status\"></p></section>";
     return tools_pages_detail::page("User scripts", "Small programs from other people that change websites. Add only what you trust.",
                                     "", body, page_js(), "User scripts", &cfg, false, false);
@@ -207,7 +216,9 @@ inline std::string page_html(const UserConfig& cfg) {
     keybinds::Keymap keys;
     keys.load(root);
     const auto combos = keys.combos("palette");
-    return page_html(cfg, root, combos.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(combos.front())));
+    std::string fresh;
+    fresh.swap(just_added());  // said once
+    return page_html(cfg, root, combos.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(combos.front())), fresh);
 }
 
 }  // namespace user_scripts

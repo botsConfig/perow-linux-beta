@@ -41,7 +41,7 @@ static int run_n2_07a_tests() {
                   include("https://*example.com/*").empty() && include("https://www.google.tld/*").empty(),
               "n2-07a: a glob that would reach other hosts is not taken");
         CHECK(match("https:///x").empty() && match("https://*./x").empty() && match("https://*../x").empty() &&
-                  match("https://a.example").empty() && match("https://a.example:8080/*").empty() && match("https://u@a.example/*").empty() &&
+                  match("https://a.example").empty() && match("https://a.example:0/*").empty() && match("https://u@a.example/*").empty() &&
                   match("https://a example/*").empty(), "n2-07a: broken hosts give nothing");
         CHECK((include("https://a.example") == Patterns{"https://a.example/"} && include("http://*") == Patterns{"http://*/*"} &&
                match("http://127.0.0.1/*") == Patterns{"http://127.0.0.1/*"}), "n2-07a: short forms and addresses");
@@ -54,7 +54,7 @@ static int run_n2_07a_tests() {
         CHECK((us::read_info(n2_07a_script("// @match *://*.example.org/*\n// @include https://b.example/*\n// @exclude-match https://b.example/no\n"
                                           "// @exclude https://b.example/never*\n// @grant none\n// @grant GM_setValue\n"
                                           "// @require https://cdn.example/x.js\n// @resource i https://cdn.example/i.png\n"), i) &&
-                  i.script.allow.size() == 3 && i.script.block.size() == 2 && i.hosts == Patterns{"example.org", "b.example"} && !i.all_sites &&
+                  i.script.allow.size() == 3 && i.script.block.size() == 1 && i.hosts == Patterns{"example.org", "b.example"} && !i.all_sites &&
                   i.needs == Patterns{"GM_setValue", "@require", "@resource"} && !i.script.at_start && !i.script.by_hand),
               "n2-07a: websites, exclusions and what is missing");
         CHECK(i.script.code.rfind("(function(){\n", 0) == 0 && i.script.code.find("return 1;") != std::string::npos,
@@ -140,22 +140,22 @@ static int run_n2_07a_tests() {
         CHECK(us::read_info(n2_07a_script("// @match *://a.example/watch?v=*\n// @match https://a.example/feed\n"), i) &&
                   (i.script.allow == Patterns{"http://a.example/watch", "https://a.example/watch", "https://a.example/feed"}),
               "n2-07a: WebKit gets the line cut at the query");
-        CHECK(i.script.code.rfind("(function(){\nif(!(function(){\n", 0) == 0 && has(i.script.code, "[\"https:\",\"a.example\",\"/watch?v=*\",1]") &&
-                  has(i.script.code, "[\"https:\",\"a.example\",\"/feed\",0]") && has(i.script.code, "var l=location") &&
+        CHECK(i.script.code.rfind("(function(){\nif(!(function(){\n", 0) == 0 && has(i.script.code, "[\"https:\",\"a.example\",\"/watch?v=*\",\"\"]") &&
+                  has(i.script.code, "[\"https:\",\"a.example\",\"/feed\",\"\"]") && has(i.script.code, "var l=location") &&
                   has(i.script.code, "return false;\n})())return;\n(function(){\n") &&
                   i.script.code.find("})())return;") < i.script.code.find("return 1;"),
               "n2-07a: every allowed line is tested before the first line of the script");
         CHECK(us::read_info(n2_07a_script("// @match https://a.example/*\n// @exclude https://a.example/x?print=1\n"
                                           "// @exclude-match https://a.example/y\n"), i) && !i.bad_exclude &&
-                  i.script.block == Patterns{"https://a.example/y"} && has(i.script.code, "var A=null,B=[") &&
-                  has(i.script.code, "\"/x?print=1\",1]") && has(i.script.code, "\"/y\",0]"),
+                  i.script.block.empty() && has(i.script.code, "var A=null,B=[") &&
+                  has(i.script.code, "\"/x?print=1\",\"\"]") && has(i.script.code, "\"/y\",\"\"]"),
               "n2-07a: an exclusion with a query is left to the script, not widened to the whole path");
         CHECK(us::read_info(n2_07a_script("// @match https://a.example/*\n"), i) && !has(i.script.code, "location"),
               "n2-07a: without a query or an exclusion nothing is added");
         CHECK(us::read_info(n2_07a_script("// @match https://a.example/?q=\"');alert(1)//\\</script>*\n"), i) &&
-                  has(i.script.code, "\"/?q=\\\"');alert(1)//\\\\\\u003c/script\\u003e*\",1]") && !has(i.script.code.substr(0, i.script.code.find("})())return;")), "</script>"),
+                  has(i.script.code, "\"/?q=\\\"');alert(1)//\\\\\\u003c/script\\u003e*\",\"\"]") && !has(i.script.code.substr(0, i.script.code.find("})())return;")), "</script>"),
               "n2-07a: quotes, backslashes and </script> stay inside their string");
-        CHECK(us::detail::rule_js("https://a.example/?x=\n\r\"") == "[\"https:\",\"a.example\",\"/?x=\\n\\r\\\"\",1]" &&
+        CHECK(us::detail::rule_js("https://a.example/?x=\n\r\"") == "[\"https:\",\"a.example\",\"/?x=\\n\\r\\\"\",\"\"]" &&
                   us::patterns_of("https://a.example/?x=a\rb", false).empty() && us::patterns_of("https://a.example/?x=a b", false).empty(),
               "n2-07a: a line break never reaches the code as itself");
     }
@@ -165,7 +165,7 @@ static int run_n2_07a_tests() {
         const std::string match = "// @match https://a.example/*\n";
         us::Info i;
         for (const char* line : {"// @exclude /^https:\\/\\/a\\.example\\/private/\n", "// @exclude https://a.example*\n",
-                                 "// @exclude *private*\n", "// @exclude-match https://a.example:8080/*\n",
+                                 "// @exclude *private*\n", "// @exclude-match https://a.example:70000/*\n",
                                  "// @exclude-match *\n", "// @exclude localhost:8000/*\n"}) {
             CHECK(us::read_info(n2_07a_script(match + line), i) && i.bad_exclude && i.script.allow.empty(),
                   std::string("n2-07a: an exclusion that cannot be read leaves no list: ") + line);
