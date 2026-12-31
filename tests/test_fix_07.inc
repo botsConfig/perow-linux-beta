@@ -302,10 +302,16 @@ static int run_fix_07_tests() {
     const fs::path dir = test_tmp_path("fix07-keys");
     const std::string* before = ui_i18n::ui_language_source();
     for (const auto& [lang, names] : fix07::tables()) {
-        // The language files have no "key:" entries yet: the test's table goes into the lookup for this round.
+        // The test's own table stands in for the names of the language file in this round; those come back after it.
         auto& exact = const_cast<ui_i18n::detail::Table&>(ui_i18n::detail::table_of(lang == "en" ? "de" : lang)).exact;
         std::vector<std::string> added;
         std::map<std::string, std::string> replaced;
+        for (auto it = exact.begin(); it != exact.end();) {
+            const std::string key(it->first);
+            if (key.rfind("key:", 0) != 0 || names.count(key)) { ++it; continue; }
+            replaced[key] = it->second;
+            it = exact.erase(it);
+        }
         for (const auto& [key, value] : names) {
             const auto found = exact.find(key);
             if (found == exact.end()) added.push_back(key);
