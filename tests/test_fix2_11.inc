@@ -68,16 +68,14 @@ static int fix2_11_addresses() {
               leads("http://pub.test/f") == "1" && leads("http://gone.test/f") == "0" && leads("http://mixed.test/f") == "0",
           "fix2_11: only a feed in the home network is redirected to a private address");
     curl.reset({to("https://mixed.test/g"), ok});
-    ff::Answer a = ff::get("http://lan.test/f", policy, curl.run);
-    CHECK(!a.error.empty() && curl.calls.size() == 1, "fix2_11: a mixed answer is refused after a private step too");
-    {
-        std::string pin;
-        names.asked.clear();
-        CHECK(ff::reach("http://nas/", true, pin) == ff::Reach::Private && ff::reach("http://localhost/", true, pin) == ff::Reach::Private &&
-                  ff::reach("http://10.0.0.1/", true, pin) == ff::Reach::Private && ff::reach("http://lan.test/", true, pin) == ff::Reach::Public &&
-                  pin.empty() && names.asked.empty() && !ff::redirect_allowed("http://lan.test/", "http://nas/", false),
-              "fix2_11: with Tor nothing is looked up and a name counts as public");
-    }
+    const ff::Answer a = ff::get("http://lan.test/f", policy, curl.run);
+    const bool stays = !a.error.empty() && curl.calls.size() == 1;
+    std::string pin;
+    names.asked.clear();
+    const bool tor = ff::reach("http://nas/", true, pin) == ff::Reach::Private && ff::reach("http://localhost/", true, pin) == ff::Reach::Private &&
+                     ff::reach("http://10.0.0.1/", true, pin) == ff::Reach::Private && ff::reach("http://lan.test/", true, pin) == ff::Reach::Public &&
+                     pin.empty() && names.asked.empty() && !ff::redirect_allowed("http://lan.test/", "http://nas/", false);
+    CHECK(stays && tor, "fix2_11: a mixed answer is refused after a private step too; with Tor a name counts as public, unasked");
 
     // An address from "?add=" or a choice.
     {
