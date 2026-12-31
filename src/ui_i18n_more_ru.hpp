@@ -985,7 +985,7 @@ R"HXI18N(
 "PEROW · All open tabs":"PEROW · Все открытые вкладки",
 "The updater is missing. Download PEROW again from horeyeus.com.":"Программа обновления отсутствует. Скачайте PEROW заново на horeyeus.com.",
 )HXI18N",
-nullptrR"HXI18N(
+R"HXI18N(
 "Open websites only over a secure connection":"Открывать сайты только по защищённому соединению",
 "PEROW asks every website for its secure version first. If there is none, it asks you before it opens the site.":"PEROW сначала запрашивает у каждого сайта защищённую версию. Если её нет, перед открытием сайта PEROW спросит вас.",
 "Sites that may open without protection":"Сайты, которые можно открывать без защиты",
@@ -1089,7 +1089,7 @@ R"HXI18N(
 "Add a shortcut to Reading line":"Добавить сочетание клавиш: Строка чтения",
 "Add a shortcut to List all matches":"Добавить сочетание клавиш: Список всех совпадений",
 )HXI18N",
-};
+nullptr};
 
 inline const char* const kNative_ru[] = {
 R"HXI18N(
@@ -1841,7 +1841,7 @@ R"HXI18N(
 R"HXI18N(
 "CONFIG IMPORTED &amp; APPLIED LIVE!":"КОНФИГУРАЦИЯ ИМПОРТИРОВАНА И ПРИМЕНЕНА!",
 )HXI18N",
-nullptrR"HXI18N(
+R"HXI18N(
 "<1/> opens without protection until you close PEROW":"<1/> открыт без защиты, пока вы не закроете PEROW",
 "Not saved: the list of sites without protection is full.":"Не сохранено: список сайтов без защиты заполнен.",
 "Websites open over a secure connection from the next page on":"Со следующей страницы сайты открываются по защищённому соединению",
@@ -1997,6 +1997,6 @@ R"HXI18N(
 "Turn on here too":"Включить и здесь",
 "Turn off here too":"Отключить и здесь",
 )HXI18N",
-};
+nullptr};
 
 } // namespace horeyeus::ui_i18n_data
