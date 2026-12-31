@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "platform.hpp"
+#include "save_later.hpp"
 
 namespace horeyeus {
 
@@ -501,12 +502,20 @@ public:
     }
 
     // Reads the file again, combines it with what changed here (see combined()) and writes the result. False, with
-    // nothing changed here or on disk, when the file cannot be read or written.
+    // nothing changed here or on disk, when the file cannot be read or written. While another window holds the folder
+    // the changes stay here and are saved later (true then).
     bool save_file(const std::filesystem::path& file) {
+        return save_later::write<bool>("site_prefs:" + file.string(), "save", [this, file]() { return save_now(file); }, true,
+                                       this, !cleared_.empty());
+    }
+
+private:
+    std::optional<bool> save_now(const std::filesystem::path& file) {
         const std::filesystem::path dir = folder_of(file);
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         const platform::FolderLock lock(dir);
+        if (save_later::must_wait(lock)) return std::nullopt;
         Entries disk;
         const auto state = read_entries(file, disk);
         if (state == site_prefs_detail::FileState::Unreadable) return false;
@@ -519,6 +528,8 @@ public:
         seen_ = {};
         return true;
     }
+
+public:
 
     // Like save_file but writes nothing: shows what other windows stored, and keeps the changes made here pending.
     void refresh(const std::filesystem::path& file) {

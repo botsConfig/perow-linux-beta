@@ -8,6 +8,7 @@
 #include "permission_defaults.hpp"
 #include "reader_look.hpp"
 #include "release_info.hpp"
+#include "save_later.hpp"
 #include "settings_follow.hpp"
 #include "tab_order.hpp"
 
@@ -1683,34 +1684,53 @@ public:
     // Every window is a process and writes the whole file, so a key this window did not change keeps what the file says.
     // The members stay as they are: live settings do not jump.
     void save(const std::string& override_path = "") const {
-        std::string p = override_path.empty() ? config_path() : override_path;
+        const std::string p = override_path.empty() ? config_path() : override_path;
+        // While another window holds the folder the change stays here, the base does not move, and it is saved later.
+        save_later::write<bool>("config:" + p, "save", [this, p]() { return save_now(p); }, true, this);
+    }
+
+private:
+    // std::nullopt: busy, nothing was written.
+    std::optional<bool> save_now(const std::string& p) const {
         std::error_code ec;
         const std::filesystem::path folder = std::filesystem::path(p).parent_path();
         std::filesystem::create_directories(folder, ec);
         const std::string own = settings_text();
         const platform::FolderLock lock(folder.empty() ? std::filesystem::path(".") : folder);  // between the read and the write
-        std::string text = own;
-        if (has_synced_) {
+        if (save_later::must_wait(lock)) return std::nullopt;
+        std::string text = own, stored;
+        bool have = false;
+        {
             std::ifstream in(p);
             std::ostringstream ss;
             // missing, unreadable or empty is not "all defaults": then everything comes from here
             if (in && ss << in.rdbuf()) {
-                UserConfig on_disk;
-                on_disk.import_config_text(ss.str());  // old spellings are normalised
-                // a folder that is gone for now (drive not mounted) is not a changed setting
-                if (on_disk.download_dir.empty()) {
-                    const auto raw = setting_values(ss.str());
-                    if (const auto it = raw.find("download_dir"); it != raw.end()) on_disk.download_dir = it->second;
-                }
-                text = merged_settings_text(own, setting_values(on_disk.settings_text()));
+                have = true;
+                stored = ss.str();
             }
         }
+        if (has_synced_ && have) {
+            UserConfig on_disk;
+            on_disk.import_config_text(stored);  // old spellings are normalised
+            // a folder that is gone for now (drive not mounted) is not a changed setting
+            if (on_disk.download_dir.empty()) {
+                const auto raw = setting_values(stored);
+                if (const auto it = raw.find("download_dir"); it != raw.end()) on_disk.download_dir = it->second;
+            }
+            text = merged_settings_text(own, setting_values(on_disk.settings_text()));
+        }
+        // A file that already says this, and that only the owner can read, is not written again.
+        using std::filesystem::perms;
+        const bool same = have && stored == text &&
+                          (std::filesystem::status(p, ec).permissions() & (perms::group_all | perms::others_all)) == perms::none;
         // The file holds a postal address, search keywords and start-up address: write it privately.
-        if (!platform::write_private_file(p, text)) return;  // the change goes out with the next save
+        if (!same && !platform::write_private_file(p, text, true)) return false;  // the change goes out with the next save
         synced_ = setting_values(own);  // own values, never the merged ones: this window still shows its old ones
         has_synced_ = true;
+        return true;
     }
 
+public:
     // ---- what another window changed ----
     struct TakenOver { std::vector<std::string> taken, held; };
     // Takes the values another window stored into this one. A key changed here and not saved yet keeps the value from

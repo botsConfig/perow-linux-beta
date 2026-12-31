@@ -6,6 +6,7 @@
 
 #include "config.hpp"
 #include "platform.hpp"
+#include "save_later.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -251,20 +252,7 @@ inline std::string read_file(const std::filesystem::path& file) {
     return text;
 }
 
-// One window at a time between reading and writing the file (a lock on the folder itself; no extra file).
-struct FolderLock {
-#if !defined(_WIN32)
-    int fd = -1;
-    explicit FolderLock(const std::string& dir) : fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) {
-        for (int i = 0; fd >= 0 && i < 50 && ::flock(fd, LOCK_EX | LOCK_NB) != 0; ++i) ::usleep(2000);  // never hangs the window
-    }
-    ~FolderLock() { if (fd >= 0) ::close(fd); }
-#else
-    explicit FolderLock(const std::string&) {}
-#endif
-    FolderLock(const FolderLock&) = delete;
-    FolderLock& operator=(const FolderLock&) = delete;
-};
+using platform::FolderLock;  // one window at a time between reading and writing the file
 
 struct Window {
     Keys keys;                                // every key this window has loaded or written
@@ -286,9 +274,16 @@ inline void remove_files(const std::string& data_root) {
     std::filesystem::remove(std::filesystem::path(path(data_root).string() + ".tmp"), ec);
 }
 
+// The name of the list in save_later.
+inline std::string store_of(const std::string& data_root) { return "downloads:" + data_root; }
+
 inline void forget(const std::string& data_root) {
-    const FolderLock lock(data_root);  // not between another window's read of the setting and its write
-    remove_files(data_root);
+    save_later::write<bool>(store_of(data_root), "", [data_root]() -> std::optional<bool> {
+        const FolderLock lock(data_root);  // not between another window's read of the setting and its write
+        if (save_later::must_wait(lock)) return std::nullopt;
+        remove_files(data_root);
+        return true;
+    }, true, nullptr, true);
 }
 
 struct Loaded {
@@ -313,11 +308,13 @@ inline Loaded load(const std::string& data_root, uint64_t first_id) {
 // Writes this window's list. With the setting off in config.ini nothing is written and the file goes. Else a row is
 // kept when the file still has it, or this window added or changed it since it last read or wrote the file; a row
 // this window removed is taken out. With add_new false (whole-browser Tor) rows are only ever taken out.
-inline bool save(const std::string& data_root, const std::vector<DownloadItemInfo>& items, const std::set<uint64_t>& private_ids,
-                 Window& w, bool add_new = true) {
+// std::nullopt: another window has the folder; nothing was written and `w` is as before.
+inline std::optional<bool> try_save(const std::string& data_root, const std::vector<DownloadItemInfo>& items,
+                                    const std::set<uint64_t>& private_ids, Window& w, bool add_new = true) {
     std::error_code ec;
     std::filesystem::create_directories(data_root, ec);
     const FolderLock lock(data_root);
+    if (save_later::must_wait(lock)) return std::nullopt;
     const std::filesystem::path file = path(data_root);
     const std::vector<Entry> rows = entries_of(items, private_ids, w.keys, platform::current_pid());
     if (!stored_setting(data_root)) {
@@ -350,6 +347,12 @@ inline bool save(const std::string& data_root, const std::vector<DownloadItemInf
     return platform::write_private_file(file, serialize(after));
 }
 
+// False also while another window has the folder.
+inline bool save(const std::string& data_root, const std::vector<DownloadItemInfo>& items, const std::set<uint64_t>& private_ids,
+                 Window& w, bool add_new = true) {
+    return try_save(data_root, items, private_ids, w, add_new).value_or(false);
+}
+
 // ==================== ONE WINDOW ====================
 // At the start of a window: the saved list comes back, or (setting off) any leftover file goes.
 inline void open(Window& w, const UserConfig& cfg, const std::string& data_root, std::vector<DownloadItemInfo>& list, uint64_t& next_id) {
@@ -367,11 +370,23 @@ inline void changed(Window& w, UserConfig& cfg, const std::string& data_root, co
     if (cfg.tor_whole_browser)
         for (const auto& d : list)
             if (!w.keys.count(d.id)) w.never.insert(d.id);
-    cfg.remember_downloads = stored_setting(data_root);  // the switch shows the truth
-    cfg.adopt("remember_downloads");
-    std::set<uint64_t> skip = private_ids;
-    skip.insert(w.never.begin(), w.never.end());
-    save(data_root, list, skip, w, may_write(cfg));
+    // A row this window knows and no longer lists: writing that is a deletion.
+    bool removes = false;
+    for (const auto& k : w.keys)
+        removes = removes || std::none_of(list.begin(), list.end(), [&](const DownloadItemInfo& d) { return d.id == k.first; });
+    Window* window = &w;
+    UserConfig* settings = &cfg;
+    const std::vector<DownloadItemInfo>* rows = &list;
+    const std::set<uint64_t>* hidden = &private_ids;
+    // All four must outlive the queue: it runs this again with the list as it is then.
+    save_later::write<bool>(store_of(data_root), "save", [window, settings, rows, hidden, data_root]() -> std::optional<bool> {
+        if (save_later::settings_waiting()) return std::nullopt;  // the switch is not in config.ini yet
+        settings->remember_downloads = stored_setting(data_root);  // the switch shows the truth
+        settings->adopt("remember_downloads");
+        std::set<uint64_t> skip = *hidden;
+        skip.insert(window->never.begin(), window->never.end());
+        return try_save(data_root, *rows, skip, *window, may_write(*settings));
+    }, true, window, removes);
 }
 
 // The switch was used in this window. Off (called before the file goes): note what other windows had removed. On:

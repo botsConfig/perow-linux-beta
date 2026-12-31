@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -164,6 +165,9 @@ public:
 
 private:
     bool persist_saved_sites_index() const;
+    void read_saved_sites();
+    bool change_saved_sites(const std::function<void()>& change, const std::function<void()>& after, bool deletion);
+    std::optional<bool> write_new_pages();  // keep_new_pages() itself; std::nullopt: the folder is busy
     std::set<std::string> all_trackers() const;  // seen since the start and saved: what "save all" writes
     // "Keep history" (history_keep.hpp).
     std::string keep_setting() const;  // as config.ini beside saved_dir_ says now

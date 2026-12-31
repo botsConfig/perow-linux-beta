@@ -12,6 +12,7 @@
 #include "copy_address.hpp"
 #include "passkeys.hpp"  // sanitize_utf8, utf8_length, utf8_truncate
 #include "platform.hpp"
+#include "save_later.hpp"
 #include "site_prefs.hpp"  // SitePrefs::host_of
 
 #include <charconv>
@@ -188,6 +189,7 @@ struct Line {
 };
 
 inline std::filesystem::path file_of(const std::string& data_dir) { return std::filesystem::path(data_dir) / "highlights.tsv"; }
+inline std::string store_of(const std::string& data_dir) { return "highlights:" + data_dir; }  // in save_later
 
 // False when the file exists but cannot be read. A missing file is an empty list.
 inline bool load(const std::string& data_dir, std::vector<Line>& out) {
@@ -272,52 +274,65 @@ inline std::string add(const std::string& data_dir, Mark mark) {
     if (data_dir.empty()) return kSaveFailedMessage;
     std::error_code ec;
     std::filesystem::create_directories(data_dir, ec);
-    const platform::FolderLock lock(data_dir);
-    std::vector<detail::Line> lines;
-    if (!detail::load(data_dir, lines)) return kUnreadableMessage;
-    size_t all = 0, here = 0;
-    detail::Line* same = nullptr;
-    for (auto& l : lines) {
-        if (!l.mark) continue;
-        if (l.mark->id == mark.id) { same = &l; continue; }
-        ++all;
-        if (l.mark->url == mark.url) ++here;
-    }
-    if (here >= kMaxPerPage) return "This page has " + std::to_string(kMaxPerPage) + " highlights, the most one page can have.";
-    if (all >= kMaxAll) return "You have " + std::to_string(kMaxAll) + " highlights, the most PEROW keeps. Delete some to add more.";
-    if (same) same->mark = std::move(mark);
-    else lines.push_back({std::move(mark), std::string()});
-    return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
+    // While another window holds the folder the checks are made and the mark is written later.
+    return save_later::write<std::string>(detail::store_of(data_dir), "", [data_dir, mark]() -> std::optional<std::string> {
+        const platform::FolderLock lock(data_dir);
+        std::vector<detail::Line> lines;
+        if (!detail::load(data_dir, lines)) return kUnreadableMessage;
+        size_t all = 0, here = 0;
+        detail::Line* same = nullptr;
+        for (auto& l : lines) {
+            if (!l.mark) continue;
+            if (l.mark->id == mark.id) { same = &l; continue; }
+            ++all;
+            if (l.mark->url == mark.url) ++here;
+        }
+        if (here >= kMaxPerPage)
+            return "This page has " + std::to_string(kMaxPerPage) + " highlights, the most one page can have.";
+        if (all >= kMaxAll)
+            return "You have " + std::to_string(kMaxAll) + " highlights, the most PEROW keeps. Delete some to add more.";
+        if (save_later::must_wait(lock)) return std::nullopt;
+        if (same) same->mark = mark;
+        else lines.push_back({mark, std::string()});
+        return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
+    }, std::string());
 }
 
 // what: "note", "color" or "missing" ("1" = not found on the page).
 inline std::string change(const std::string& data_dir, const std::string& id, const std::string& what, const std::string& value) {
     const std::string gone = "This highlight is not there any more.";
     if (data_dir.empty()) return gone;
-    const platform::FolderLock lock(data_dir);
-    std::vector<detail::Line> lines;
-    if (!detail::load(data_dir, lines)) return kUnreadableMessage;
-    for (auto& l : lines) {
-        if (!l.mark || l.mark->id != id) continue;
-        Mark& m = *l.mark;
-        if (what == "note") {
-            const std::string note = detail::clean_note(value);
-            if (passkeys::utf8_length(note) > kMaxNote) return detail::limit_note();
-            if (note == m.note) return "";
-            m.note = note;
-        } else if (what == "color") {
-            if (!is_color(value)) return "That colour is not offered.";
-            if (value == m.color) return "";
-            m.color = value;
-        } else if (what == "missing") {
-            if ((value == "1") == m.missing) return "";
-            m.missing = value == "1";
-        } else {
-            return "That cannot be changed.";
-        }
-        return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
+    if (what == "note") {
+        if (passkeys::utf8_length(detail::clean_note(value)) > kMaxNote) return detail::limit_note();
+    } else if (what == "color") {
+        if (!is_color(value)) return "That colour is not offered.";
+    } else if (what != "missing") {
+        return "That cannot be changed.";
     }
-    return gone;
+    return save_later::write<std::string>(detail::store_of(data_dir), "",
+        [data_dir, id, what, value, gone]() -> std::optional<std::string> {
+            const platform::FolderLock lock(data_dir);
+            std::vector<detail::Line> lines;
+            if (!detail::load(data_dir, lines)) return kUnreadableMessage;
+            for (auto& l : lines) {
+                if (!l.mark || l.mark->id != id) continue;
+                Mark& m = *l.mark;
+                if (what == "note") {
+                    const std::string note = detail::clean_note(value);
+                    if (note == m.note) return std::string();
+                    m.note = note;
+                } else if (what == "color") {
+                    if (value == m.color) return std::string();
+                    m.color = value;
+                } else {
+                    if ((value == "1") == m.missing) return std::string();
+                    m.missing = value == "1";
+                }
+                if (save_later::must_wait(lock)) return std::nullopt;
+                return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
+            }
+            return gone;
+        }, std::string());
 }
 
 // Stores for each of `seen` whether its text was not found on the page (its id is in `missing`): one read and one write
@@ -329,48 +344,60 @@ inline bool set_missing(const std::string& data_dir, const std::vector<Mark>& se
         if (gone != m.missing) turned[m.id] = gone;
     }
     if (turned.empty() || data_dir.empty()) return true;
-    const platform::FolderLock lock(data_dir);
-    std::vector<detail::Line> lines;
-    if (!detail::load(data_dir, lines)) return false;
-    bool differs = false;
-    for (auto& l : lines) {
-        if (!l.mark) continue;
-        const auto it = turned.find(l.mark->id);
-        if (it == turned.end() || it->second == l.mark->missing) continue;
-        l.mark->missing = it->second;
-        differs = true;
-    }
-    return !differs || detail::save(data_dir, lines);
+    return save_later::write<bool>(detail::store_of(data_dir), "", [data_dir, turned]() -> std::optional<bool> {
+        const platform::FolderLock lock(data_dir);
+        std::vector<detail::Line> lines;
+        if (!detail::load(data_dir, lines)) return false;
+        bool differs = false;
+        for (auto& l : lines) {
+            if (!l.mark) continue;
+            const auto it = turned.find(l.mark->id);
+            if (it == turned.end() || it->second == l.mark->missing) continue;
+            l.mark->missing = it->second;
+            differs = true;
+        }
+        if (!differs) return true;
+        if (save_later::must_wait(lock)) return std::nullopt;
+        return detail::save(data_dir, lines);
+    }, true);
 }
 
 // True when something was deleted. "*" empties the file, lines that cannot be read included.
 inline bool remove(const std::string& data_dir, const std::string& id) {
     if (data_dir.empty()) return false;
-    const platform::FolderLock lock(data_dir);
-    std::vector<detail::Line> lines, keep;
-    if (!detail::load(data_dir, lines)) return false;
-    if (id != "*")
-        for (auto& l : lines)
-            if (!l.mark || l.mark->id != id) keep.push_back(l);
-    return keep.size() != lines.size() && detail::save(data_dir, keep);
+    return save_later::write<bool>(detail::store_of(data_dir), "", [data_dir, id]() -> std::optional<bool> {
+        const platform::FolderLock lock(data_dir);
+        std::vector<detail::Line> lines, keep;
+        if (!detail::load(data_dir, lines)) return false;
+        if (id != "*")
+            for (auto& l : lines)
+                if (!l.mark || l.mark->id != id) keep.push_back(l);
+        if (keep.size() == lines.size()) return false;
+        if (save_later::must_wait(lock)) return std::nullopt;
+        return detail::save(data_dir, keep);
+    }, true, nullptr, true);
 }
 
-// The highlights of the site and its subdomains; returns how many went.
+// The highlights of the site and its subdomains; returns how many went (0 when that happens later).
 inline size_t forget_host(const std::string& data_dir, const std::string& host) {
     std::string site = SitePrefs::host_of(host);
     if (site.empty()) site = SitePrefs::host_of("https://" + host);
     if (site.empty() || data_dir.empty()) return 0;
-    const platform::FolderLock lock(data_dir);
-    std::vector<detail::Line> lines, keep;
-    if (!detail::load(data_dir, lines)) return 0;
-    const std::string suffix = "." + site;
-    for (auto& l : lines) {
-        const std::string h = l.mark ? SitePrefs::host_of(l.mark->url) : std::string();
-        const bool sub = h.size() > suffix.size() && h.compare(h.size() - suffix.size(), suffix.size(), suffix) == 0;
-        if (h != site && !sub) keep.push_back(l);
-    }
-    const size_t gone = lines.size() - keep.size();
-    return gone && detail::save(data_dir, keep) ? gone : 0;
+    return save_later::write<size_t>(detail::store_of(data_dir), "", [data_dir, site]() -> std::optional<size_t> {
+        const platform::FolderLock lock(data_dir);
+        std::vector<detail::Line> lines, keep;
+        if (!detail::load(data_dir, lines)) return size_t{0};
+        const std::string suffix = "." + site;
+        for (auto& l : lines) {
+            const std::string h = l.mark ? SitePrefs::host_of(l.mark->url) : std::string();
+            const bool sub = h.size() > suffix.size() && h.compare(h.size() - suffix.size(), suffix.size(), suffix) == 0;
+            if (h != site && !sub) keep.push_back(l);
+        }
+        const size_t gone = lines.size() - keep.size();
+        if (!gone) return size_t{0};
+        if (save_later::must_wait(lock)) return std::nullopt;
+        return detail::save(data_dir, keep) ? gone : size_t{0};
+    }, 0, nullptr, true);
 }
 
 // ==================== SCRIPTS ====================

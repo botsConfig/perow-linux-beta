@@ -8,6 +8,7 @@
 #include "config.hpp"
 #include "platform.hpp"
 #include "privacy_manager.hpp"
+#include "save_later.hpp"
 #include "site_modes.hpp"
 
 #include <algorithm>
@@ -300,15 +301,23 @@ inline unsigned& generation() {
     return g;
 }
 
+// The name of the kept cookies in save_later.
+inline std::string store_of(const std::string& saved_dir) { return "cookies:" + saved_dir; }
+
 // Deletes everything kept ("Clear all cookies").
 inline void remove_file(const std::string& saved_dir) {
     if (saved_dir.empty()) return;
     ++generation();
     std::error_code ec;
     if (!std::filesystem::is_directory(saved_dir, ec)) return;
-    const platform::FolderLock lock{std::filesystem::path(saved_dir)};
-    std::filesystem::remove(file_in(saved_dir), ec);
-    std::filesystem::remove(std::filesystem::path(file_in(saved_dir).string() + ".tmp"), ec);
+    save_later::write<bool>(store_of(saved_dir), "", [saved_dir]() -> std::optional<bool> {
+        const platform::FolderLock lock{std::filesystem::path(saved_dir)};
+        if (save_later::must_wait(lock)) return std::nullopt;
+        std::error_code gone;
+        std::filesystem::remove(file_in(saved_dir), gone);
+        std::filesystem::remove(std::filesystem::path(file_in(saved_dir).string() + ".tmp"), gone);
+        return true;
+    }, true, nullptr, true);
 }
 
 // Takes a site out of the file (it left the list), or keeps it as signed out (`keep_entry`).
@@ -317,16 +326,19 @@ inline void drop_cookies(const std::string& saved_dir, const std::vector<std::st
     ++generation();
     std::error_code ec;
     std::filesystem::create_directories(saved_dir, ec);
-    const platform::FolderLock lock{std::filesystem::path(saved_dir)};
-    const auto text = read_text(file_in(saved_dir));
-    if (!text) return;
-    Store store = parse(*text);
-    for (const std::string& s : which) {
-        if (keep_entry) store.sites[s].clear();
-        else store.sites.erase(s);
-    }
-    if (text->empty() && !keep_entry) return;
-    platform::write_private_file(file_in(saved_dir), serialize(store));
+    save_later::write<bool>(store_of(saved_dir), "", [saved_dir, which, keep_entry]() -> std::optional<bool> {
+        const platform::FolderLock lock{std::filesystem::path(saved_dir)};
+        if (save_later::must_wait(lock)) return std::nullopt;
+        const auto text = read_text(file_in(saved_dir));
+        if (!text) return false;
+        Store store = parse(*text);
+        for (const std::string& s : which) {
+            if (keep_entry) store.sites[s].clear();
+            else store.sites.erase(s);
+        }
+        if (text->empty() && !keep_entry) return true;
+        return platform::write_private_file(file_in(saved_dir), serialize(store));
+    }, true, nullptr, true);
 }
 
 // The cookie files of a saved session (and the unused export beside them).
@@ -363,7 +375,8 @@ inline std::optional<std::vector<std::string>> list_on_disk(const std::string& s
 }
 
 // One store of this window's cookies: the list and the file are read again under the folder lock, the merge is
-// written and `base` follows it. False when something could not be read or written.
+// written and `base` follows it. False when something could not be read or written, also while another window holds
+// the folder: the store then waits, and is dropped when something was deleted meanwhile. `base` must outlive it.
 inline bool store_now(const std::string& saved_dir, const std::string& config_path, const std::string& config_fallback,
                       const std::vector<Cookie>& live, Store& base, int64_t now) {
     if (saved_dir.empty()) return false;
@@ -373,21 +386,31 @@ inline bool store_now(const std::string& saved_dir, const std::string& config_pa
         if (ec) return false;
         std::filesystem::permissions(saved_dir, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, ec);
     }
-    const platform::FolderLock lock{std::filesystem::path(saved_dir)};
-    const auto list = list_on_disk(saved_dir, config_path, config_fallback);
-    const auto text = read_text(file_in(saved_dir));
-    if (!list || !text) return false;
-    if (list->empty() && text->empty()) return true;  // nothing is kept and nothing ever was
-    const Store mine = by_site(live, *list, now);
-    const std::string out = serialize(merge(without_expired(parse(*text), now), without_expired(base, now), mine, *list));
-    if (out != *text && !platform::write_private_file(file_in(saved_dir), out)) return false;
-    for (const std::string& s : *list) base.sites[s] = cookies_of(mine, s);
-    return true;
+    Store* kept = &base;
+    const unsigned taken = generation();
+    return save_later::write<bool>(store_of(saved_dir), "store",
+        [saved_dir, config_path, config_fallback, live, kept, now, taken]() -> std::optional<bool> {
+            if (taken != generation()) return false;
+            if (save_later::waiting("config:" + config_path)) return std::nullopt;  // the list is not written yet
+            const platform::FolderLock lock{std::filesystem::path(saved_dir)};
+            if (save_later::must_wait(lock)) return std::nullopt;
+            const auto list = list_on_disk(saved_dir, config_path, config_fallback);
+            const auto text = read_text(file_in(saved_dir));
+            if (!list || !text) return false;
+            if (list->empty() && text->empty()) return true;  // nothing is kept and nothing ever was
+            const Store mine = by_site(live, *list, now);
+            const std::string out =
+                serialize(merge(without_expired(parse(*text), now), without_expired(*kept, now), mine, *list));
+            if (out != *text && !platform::write_private_file(file_in(saved_dir), out)) return false;
+            for (const std::string& s : *list) kept->sites[s] = cookies_of(mine, s);
+            return true;
+        }, false);
 }
 
 // ==================== THE LIST ====================
 // Takes over cookie_keep_sites as config.ini has it now, without counting it as a change made in this window.
 inline void adopt_list(UserConfig& cfg, const std::string& config_path) {
+    if (save_later::waiting("config:" + config_path)) return;  // the list here is newer than the file
     const auto text = read_text(config_path);
     if (!text || text->empty()) return;
     UserConfig on_disk;
@@ -421,13 +444,15 @@ inline bool set_site(UserConfig& cfg, PrivacyManager& pm, const std::string& con
     if (on && !there) list += (list.empty() ? "" : ",") + site;
     cfg.cookie_keep_sites = UserConfig::sanitize_cookie_keep_sites(list);
     cfg.save(config_path);
-    UserConfig on_disk;
-    const auto text = read_text(config_path);
-    if (!text || text->empty()) return false;
-    on_disk.import_config_text(*text);
-    const bool saved = listed(sites(on_disk.cookie_keep_sites, {}), site) == on;
-    adopt_list(cfg, config_path);
-    if (!saved) return false;
+    if (!save_later::waiting("config:" + config_path)) {  // a list that waits to be written counts as saved
+        UserConfig on_disk;
+        const auto text = read_text(config_path);
+        if (!text || text->empty()) return false;
+        on_disk.import_config_text(*text);
+        const bool saved = listed(sites(on_disk.cookie_keep_sites, {}), site) == on;
+        adopt_list(cfg, config_path);
+        if (!saved) return false;
+    }
     if (!on) {
         for (const std::string& entry : pm.saved_sites()) {
             const bool whole = entry.rfind("*.", 0) == 0;
@@ -446,12 +471,14 @@ inline bool clear_list(UserConfig& cfg, PrivacyManager& pm, const std::string& c
     adopt_list(cfg, config_path);
     cfg.cookie_keep_sites.clear();
     cfg.save(config_path);
-    const auto text = read_text(config_path);
-    if (!text || text->empty()) return false;
-    UserConfig on_disk;
-    on_disk.import_config_text(*text);
-    if (!on_disk.cookie_keep_sites.empty()) return false;
-    adopt_list(cfg, config_path);
+    if (!save_later::waiting("config:" + config_path)) {
+        const auto text = read_text(config_path);
+        if (!text || text->empty()) return false;
+        UserConfig on_disk;
+        on_disk.import_config_text(*text);
+        if (!on_disk.cookie_keep_sites.empty()) return false;
+        adopt_list(cfg, config_path);
+    }
     pm.clear_all_saved_sites();
     remove_file(pm.saved_dir());
     return true;

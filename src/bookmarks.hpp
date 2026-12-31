@@ -88,6 +88,7 @@ public:
 
 private:
     void load();
+    std::optional<bool> save_now();  // save_pages() itself; std::nullopt: another window has the folder
     // Writes the list without losing what other windows saved (bookmark_merge.hpp). pages_ becomes the written list,
     // so pointers and references into page_bookmarks() are invalid afterwards. False when nothing could be written:
     // the changes stay here and go out with the next save.

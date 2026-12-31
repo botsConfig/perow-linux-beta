@@ -8788,11 +8788,13 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     // [data] A59: a clean exit leaves no autosave behind unless the autosave is wanted (restore_tabs on; B92 may widen it).
     if (!ui_data::autosave_wanted(app->config_)) clear_autosaves(sessions_dir());
     // "Stay signed in": the cookies of the listed sites are stored; all others go with the per-run folder.
+    save_later::run();  // the list of those sites may still wait to be written
     gtk_kept::store(app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr, app->config_,
                     app->privacy_.saved_dir(), true);
     if (app->config_.clear_cookies_on_exit) kept_cookies::remove_saved_cookie_files(app->privacy_.saved_dir());
     app->tor_.stop_managed_tor();
     app->privacy_.shutdown_and_delete_cache();
+    save_later::stop();  // what waited for another window's lock gets its last chance, 2 s in all
     gtk_main_quit();
 }
 

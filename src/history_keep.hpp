@@ -6,6 +6,7 @@
 
 #include "legacy_names.hpp"
 #include "platform.hpp"
+#include "save_later.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -112,20 +113,7 @@ inline std::vector<Entry> without(std::vector<Entry> entries, Predicate drop) {
 }
 
 // ==================== FILES ====================
-// One window at a time between reading and writing (a lock on the folder itself, as for the downloads list).
-struct FolderLock {
-#if !defined(_WIN32)
-    int fd = -1;
-    explicit FolderLock(const std::filesystem::path& dir) : fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) {
-        for (int i = 0; fd >= 0 && i < 50 && ::flock(fd, LOCK_EX | LOCK_NB) != 0; ++i) ::usleep(2000);  // never hangs the window
-    }
-    ~FolderLock() { if (fd >= 0) ::close(fd); }
-#else
-    explicit FolderLock(const std::filesystem::path&) {}
-#endif
-    FolderLock(const FolderLock&) = delete;
-    FolderLock& operator=(const FolderLock&) = delete;
-};
+using platform::FolderLock;  // one window at a time between reading and writing
 
 inline bool saved(const std::filesystem::path& dir) {
     std::error_code ec;
@@ -223,26 +211,44 @@ inline void unlink_files(const std::filesystem::path& dir) {
         std::filesystem::remove(dir / name, ec);
 }
 
+// The name of these files in save_later.
+inline std::string store_of(const std::filesystem::path& dir) { return "history:" + dir.string(); }
+
+// Deletes the files, at once or when the other window is done.
 inline void remove_files(const std::filesystem::path& dir) {
-    const FolderLock lock(dir);  // not between another window's read of the setting and its write
-    unlink_files(dir);
+    save_later::write<bool>(store_of(dir), "", [dir]() -> std::optional<bool> {
+        const FolderLock lock(dir);  // not between another window's read of the setting and its write
+        if (save_later::must_wait(lock)) return std::nullopt;
+        unlink_files(dir);
+        return true;
+    }, true, nullptr, true);
 }
 
 // Adds entries at the end. still_wanted is asked under the lock; false writes nothing. The times go first: a time
-// without its address is ignored, an address without its time would never expire.
-inline bool append(const std::filesystem::path& dir, const std::vector<Entry>& entries,
-                   const std::function<bool()>& still_wanted = {}) {
+// without its address is ignored, an address without its time would never expire. std::nullopt: another window has
+// the folder, nothing was written.
+inline std::optional<bool> try_append(const std::filesystem::path& dir, const std::vector<Entry>& entries,
+                                      const std::function<bool()>& still_wanted = {}) {
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     const FolderLock lock(dir);
+    if (save_later::must_wait(lock)) return std::nullopt;
     if (still_wanted && !still_wanted()) return false;
     return add_lines(dir / "history_times.txt", time_lines(entries)) && add_lines(dir / "history.txt", url_lines(entries));
 }
 
+// False also when another window has the folder: the caller still has the entries and tries again.
+inline bool append(const std::filesystem::path& dir, const std::vector<Entry>& entries,
+                   const std::function<bool()>& still_wanted = {}) {
+    return try_append(dir, entries, still_wanted).value_or(false);
+}
+
 // Lock, read, change, write. Nothing is written (and no folder made) when the change leaves the entries as they are;
-// an empty result removes the files.
-inline bool rewrite(const std::filesystem::path& dir, const std::function<std::vector<Entry>(std::vector<Entry>)>& change) {
+// an empty result removes the files. std::nullopt: another window has the folder, nothing was done.
+inline std::optional<bool> try_rewrite(const std::filesystem::path& dir,
+                                       const std::function<std::vector<Entry>(std::vector<Entry>)>& change) {
     const FolderLock lock(dir);
+    if (save_later::must_wait(lock)) return std::nullopt;
     const std::vector<Entry> before = read(dir);
     const std::vector<Entry> after = change(before);
     if (after == before) return true;
@@ -255,13 +261,20 @@ inline bool rewrite(const std::filesystem::path& dir, const std::function<std::v
     return replace_file(dir / "history.txt", url_lines(after)) && replace_file(dir / "history_times.txt", time_lines(after));
 }
 
+// try_rewrite, kept for later while the folder is busy (true then). `change` may run later: it must own what it uses.
+inline bool rewrite(const std::filesystem::path& dir, const std::function<std::vector<Entry>(std::vector<Entry>)>& change,
+                    bool deletion = false) {
+    return save_later::write<bool>(store_of(dir), "", [dir, change]() { return try_rewrite(dir, change); }, true, nullptr,
+                                   deletion);
+}
+
 // The choice was just made in this window: forget the files, or drop what is now too old.
 inline void apply(const std::filesystem::path& dir, const std::string& value, int64_t now) {
     if (!keeps(value)) {
         remove_files(dir);
         return;
     }
-    rewrite(dir, [&](std::vector<Entry> entries) { return prune(std::move(entries), now, value); });
+    rewrite(dir, [value, now](std::vector<Entry> entries) { return prune(std::move(entries), now, value); }, true);
 }
 
 }  // namespace horeyeus::history_keep
