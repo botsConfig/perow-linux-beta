@@ -6,6 +6,7 @@ files =
     , ("src/gtk_theme_css.hpp", "GTK3 theme CSS builders of the Linux window: base theme, beta tab layouts, reduced motion.")
     , ("src/text_helpers.hpp", "Pure string helpers of the Linux port: trim, origin, file URI, small JSON reads, cookie domains.")
     , ("src/page_js.hpp", "Page scripts of the Linux port: unsaved-input check, forced dark sheet, web-pages wrapper, site CSS.")
+    , ("src/gtk_hidden_jobs.hpp", "Invisible WebKit page load for the AI companion: job list, start and finish.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
@@ -218,10 +219,6 @@ symbols =
         ("BrowserApp::on_leave_fullscreen", "Page left fullscreen: restores the browser chrome."),
         ("BrowserApp::on_load_failed", "Handles failed loads: go:// retry, Tor blocked page, or a themed 'Page failed to load' error page."),
         ("BrowserApp::on_horeyeus_scheme", "Serves perow:// pages (home, settings, market, history, act, passwords, __api, logo) to WebKit.")
-      , ("HiddenJob", "State of one invisible page load for the AI companion: lock, result or error, offscreen view.")
-      , ("hidden_find", "Looks up a running hidden-page job by the id stored on its view; null when it already ended.")
-      , ("hidden_finish", "Ends a hidden-page job once: stores the result, frees the view and wakes the waiting agent thread.")
-      , ("hidden_start", "Starts a private offscreen WebKit view on the page, then reads its text or a screenshot.")
       , ("BrowserApp::on_ai_btn_clicked", "Toolbar AI button handler: opens or focuses the AI companion page.")
       , ("BrowserApp::open_ai_page", "Remembers the current web page, then focuses the perow://ai tab or opens one.")
       , ("BrowserApp::apply_ai_settings", "Tells the AI bridge to reload its settings after they change.")
@@ -244,5 +241,11 @@ symbols =
       , ("extract_json_string_field", "Tiny JSON helper: reads a string value for a key, with simple escapes, or empty if missing.")
       , ("extract_json_int_field", "Tiny JSON helper: reads an integer value for a key, or the fallback if missing or invalid.")
       , ("ascii_upper", "Upper-cases only the ASCII letters of a string.")
+      ])
+    , ("src/gtk_hidden_jobs.hpp",
+      [ ("HiddenJob", "State of one invisible page load for the AI companion: lock, result or error, offscreen view.")
+      , ("hidden_find", "Looks up a running hidden-page job by the id stored on its view; null when it already ended.")
+      , ("hidden_finish", "Ends a hidden-page job once: stores the result, frees the view and wakes the waiting agent thread.")
+      , ("hidden_start", "Starts a private offscreen WebKit view on the page, then reads its text or a screenshot.")
       ])
     ]
