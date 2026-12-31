@@ -84,6 +84,7 @@
 #include "page_js.hpp"
 #include "gtk_hidden_jobs.hpp"
 #include "gtk_system_helpers.hpp"
+#include "profiles_gtk.hpp"
 #include "menu_helpers.hpp"
 #include "gtk_palette_icons.hpp"
 #include "gtk_gesture_helpers.hpp"
@@ -2262,6 +2263,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     cat("New");
     add(menu_entry("New tab", key("new_tab"), "plus"), false, [this]() { open_tab(config_.new_tab_url(), true); });
     add(menu_entry("New Window", key("new_window"), "plus"), false, [this]() { run_action("new_window"); });
+    add(menu_entry(profiles_gtk::menu_label(), "", "user"), false, [this]() { open_tab("perow://profiles/", true); });
     add(menu_entry("New isolated tab", key("new_iso_tab"), "shield"), false, [this]() { open_tab("perow://home/", true, true, false); });
     add(menu_entry("New Tor tab", key("new_tor_tab"), "globe"), false, [this]() { open_tab("perow://home/", true, true, true); });
     add(menu_entry("Reopen closed tab", key("reopen_tab"), "rotate-cw"), false, [this]() { reopen_closed_tab(); });
@@ -3688,6 +3690,7 @@ void BrowserApp::build_window() {
         }));
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(win_row_), win_btns_, 0, 0, 0);
     }
+    profiles_gtk::add_row_label(win_row_);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), win_row_, 0, 1, 0);
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), tab_bar_, 0, 1, 0);
@@ -5309,7 +5312,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     }
     gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), tab->uri.c_str());
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_),
-                         (tab_page_name(*tab) + " \xE2\x80\x94 PEROW").c_str());
+                         profiles_gtk::window_title(tab_page_name(*tab) + " \xE2\x80\x94 PEROW").c_str());
     update_tab_styles();
     update_nav_buttons();
     update_security_badge();
@@ -11556,6 +11559,14 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->show_status_toast("That keyword cannot be used: it needs 1-" + std::to_string(BookmarkManager::kMaxKeywordChars) +
                                    " letters, digits or hyphens, and another bookmark may already have it.", 6000);
         }
+    } else if (trusted && msg.rfind("profile-", 0) == 0 && source_uri.rfind("perow://profiles", 0) == 0) {
+        // Create, rename, delete and open of perow://profiles (profiles_gtk.hpp).
+        const size_t colon = msg.find(':');
+        std::map<std::string, std::string> f;
+        if (colon == std::string::npos || msg.size() > 1024 || !json_string_members(msg.substr(colon + 1), f)) return;
+        const profiles_gtk::Reply reply = profiles_gtk::handle(msg.substr(0, colon), f["id"], f["name"]);
+        if (!reply.toast.empty()) app->show_status_toast(reply.toast, 4000);
+        if (reply.reload) app->load_uri_in_tab(sender, source_uri);
     } else if (trusted && msg.rfind("bookmarks-bulk:", 0) == 0 && source_uri.rfind("perow://bookmarks", 0) == 0) {
         // Many bookmarks or a whole folder at once (bookmarks_bulk.hpp): one message, one save, one reload.
         const auto request = bookmarks_bulk::parse(msg.substr(15));
@@ -11755,7 +11766,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
             app->update_tab_label(tab);
             const std::string name = tab_page_name(*tab);
             if (tab == app->current_tab_)
-                gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_), (name + " \xE2\x80\x94 PEROW").c_str());
+                gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_), profiles_gtk::window_title(name + " \xE2\x80\x94 PEROW").c_str());
             if (tab == app->split_tab_ && app->split_title_lbl_)
                 gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + name).c_str());
         }
@@ -11835,7 +11846,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
             app->update_tab_label(t.get());
             if (t.get() == app->current_tab_) {
                 gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_),
-                                     (tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
+                                     profiles_gtk::window_title(tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
             }
             if (t.get() == app->split_tab_ && app->split_title_lbl_) {
                 gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + t->title).c_str());
