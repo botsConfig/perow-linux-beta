@@ -1734,6 +1734,9 @@ R"HXI18N(
 "ALL COOKIES REMOVED (:rc): purged all cookies across every domain.":"ВСЕ ФАЙЛЫ COOKIE УДАЛЕНЫ (:rc): удалены все файлы cookie во всех доменах.",
 "ALL COOKIES REMOVED (:rc): purged all cookies across every domain (previously <1/>).":"ВСЕ ФАЙЛЫ COOKIE УДАЛЕНЫ (:rc): удалены все файлы cookie во всех доменах (раньше было: <1/>).",
 )HXI18N",
+R"HXI18N(
+"CONFIG IMPORTED &amp; APPLIED LIVE!":"КОНФИГУРАЦИЯ ИМПОРТИРОВАНА И ПРИМЕНЕНА!",
+)HXI18N",
 nullptr};
 
 } // namespace horeyeus::ui_i18n_data
