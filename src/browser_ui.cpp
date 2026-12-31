@@ -262,7 +262,6 @@ std::string build_theme_css(const UserConfig& cfg) {
     const std::string& accent = pal.accent;
     const std::string& accent_fg = pal.accent_fg;
     const std::string& ok = pal.ok;
-    const std::string& info = pal.info;
     const std::string& danger = pal.danger;
     const std::string& tor = pal.tor;
     const std::string& on_ok = pal.on_ok;
