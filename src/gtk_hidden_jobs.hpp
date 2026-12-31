@@ -5,6 +5,7 @@
 #include "gtk_committed_uri.hpp"
 #include "gtk_engine_switch.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "page_question.hpp"
 
 #include <atomic>
 #include <condition_variable>
@@ -60,6 +61,17 @@ inline void hidden_start(const std::shared_ptr<HiddenJob>& job, uintptr_t id) {
     WebKitWebContext* ctx = webkit_web_context_new_with_website_data_manager(hidden_wdm);
     job->view = reinterpret_cast<WebKitWebView*>(g_object_new(webkit_web_view_get_type(), "web-context", ctx, nullptr));
     watch_committed(job->view);
+    // Nobody sees this page: it may not put a file into the downloads folder, and a question from it gets "no" at once
+    // (the engine would show a box that cannot be answered, and the page would wait behind it).
+    horeyeus_signal_connect(ctx, "download-started", reinterpret_cast<GCallback>(+[](WebKitWebContext*, WebKitDownload* download, gpointer) {
+        webkit_download_cancel(download);
+    }), nullptr);
+    horeyeus_signal_connect(job->view, "script-dialog", reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitScriptDialog* dialog, gpointer) -> gboolean {
+        const auto kind = static_cast<page_question::Kind>(webkit_script_dialog_get_dialog_type(dialog));
+        const page_question::Reply reply = page_question::silenced(kind);
+        if (reply.set_confirmed) webkit_script_dialog_confirm_set_confirmed(dialog, reply.confirmed ? 1 : 0);
+        return 1;  // not closed here: the engine does it after the signal
+    }), nullptr);
     g_object_unref(ctx);
     g_object_unref(hidden_wdm);  // the context holds its own reference; do not leak the manager
     job->win = gtk_offscreen_window_new();
