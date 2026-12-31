@@ -2,6 +2,7 @@
 // Holds tabs, toolbar, menus, tab drag, privacy panel, the page message bridge and the perow:// built-in pages.
 #include <csignal>
 #include "go_native_linux.hpp"
+#include "gtk_net_state.hpp"
 #include "command_palette.hpp"
 #include "history_suggest.hpp"
 #include "web_suggest.hpp"
@@ -11628,13 +11629,14 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // [sugg] B86: when the failed address is what the user just typed, the page offers to search for that text instead.
     const std::string typed_for_err = sugg_typed_for_error(uri, g_sugg.last_url, g_sugg.last_raw, static_cast<long long>(std::time(nullptr)), g_sugg.last_at);
     const std::string reason = load_error_reason(error ? g_quark_to_string(error->domain) : "", error ? error->code : 0, msg);
+    const NetState net = current_net_state();
     const std::string html = typed_for_err.empty()
-        ? build_load_error_page_html(app->config_, uri, reason)
+        ? build_load_error_page_html(app->config_, uri, reason, "", "", "", net)
         : build_load_error_page_html(app->config_, uri, reason, typed_for_err, settings_engine_name(app->config_),
-                                     app->config_.search_url_for(url_encode(typed_for_err)));
+                                     app->config_.search_url_for(url_encode(typed_for_err)), net);
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));  // 2 once the error page commits
     webkit_web_view_load_html(view, html.c_str(), uri.c_str());
-    app->show_status_toast("Page did not load: " + msg);
+    app->show_status_toast(load_failed_toast(reason, msg, net));
     return 1;
 }
 
