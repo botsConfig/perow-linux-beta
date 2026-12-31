@@ -204,7 +204,7 @@ h2{font-size:16px}
 .pp-grid{overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;padding:4px 16px}
 .pp-pic{margin:0;padding:8px;min-width:0}
 .pp-pic:has(:checked){border-color:var(--accent)}
-.pp-pic:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.pp-pic:has(:focus-visible),.pp-pic:has(.pp-start:focus){outline:2px solid var(--accent);outline-offset:2px}
 .pp-img{height:120px;background:#80808A}
 img{width:100%;height:120px;object-fit:contain}
 .pp-none{background:var(--bg);color:var(--muted)}
@@ -410,7 +410,10 @@ function show(){
     cap.append(box,text);item.append(frame,cap);grid.appendChild(item);boxes.push(box);
   });
   grid.hidden=all.hidden=count.hidden=copy.hidden=save.hidden=false;
-  update();boxes[0].focus({focusVisible:true});
+  // focus set by a script draws no ring: the first picture gets one until the focus moves on
+  boxes[0].classList.add('pp-start');
+  boxes[0].addEventListener('blur',function(){boxes[0].classList.remove('pp-start');},{once:true});
+  update();boxes[0].focus();
 }
 setTimeout(function(){
   if(closed)return;
