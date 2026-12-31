@@ -234,6 +234,7 @@ inline std::string open_outside(const std::string& url, bool wants_private, cons
 #include "gtk_webkit_abi.hpp"
 #include "gtk_window_geometry.hpp"
 #include "legacy_names.hpp"
+#include "profiles.hpp"
 #include "ui_i18n.hpp"
 
 #include <algorithm>
@@ -246,6 +247,7 @@ inline std::string open_outside(const std::string& url, bool wants_private, cons
 #include <iterator>
 #include <map>
 #include <memory>
+#include <vector>
 #include <dlfcn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -275,6 +277,14 @@ inline bool start(int argc, char** argv, std::string& initial_url) {
     return true;
 }
 
+// The command line of another window of this app: in the profile of this process.
+inline std::vector<std::string> spawn_args(const std::string& exe, const std::string& url) {
+    std::vector<std::string> args{exe};
+    if (const std::string option = profiles::profile_option(profiles::active_id()); !option.empty()) args.push_back(option);
+    args.push_back("--app=" + url);
+    return args;
+}
+
 // Another window of this app (the page perow://apps: "Open"). The same way as spawn_browser_window.
 inline bool spawn(const std::string& url) {
     if (!valid_address(url)) return false;
@@ -283,15 +293,17 @@ inline bool spawn(const std::string& url) {
     if (n <= 0) return false;
     std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();
     if (::access(exe.c_str(), X_OK) != 0) return false;
-    std::string arg = "--app=" + url;
-    char* argv[] = {exe.data(), arg.data(), nullptr};
+    std::vector<std::string> args = spawn_args(exe, url);
+    std::vector<char*> argv;
+    for (std::string& arg : args) argv.push_back(arg.data());
+    argv.push_back(nullptr);
     const pid_t child = ::fork();
     if (child < 0) return false;
     if (child == 0) {
         ::setsid();
         const pid_t grand = ::fork();
         if (grand != 0) ::_exit(grand < 0 ? 1 : 0);
-        ::execv(exe.c_str(), argv);
+        ::execv(exe.c_str(), argv.data());
         ::_exit(127);
     }
     int status = 0;

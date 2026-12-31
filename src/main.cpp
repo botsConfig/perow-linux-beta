@@ -197,6 +197,9 @@ int main(int argc, char** argv) {
 #if defined(__linux__)
     static horeyeus::passkeys::LibsecretOsSecretStore keyring;  // for deleting what a profile stored there
     horeyeus::profiles::keyring_erase() = [](const std::string& id) { return keyring.erase(id); };
+    horeyeus::profiles::apps_erase() = [](const std::string& id, const std::filesystem::path& dir) {
+        return horeyeus::site_apps::remove_profile(horeyeus::site_apps::applications_dir(), dir, id);
+    };
 #endif
 #if !defined(_WIN32)
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)
