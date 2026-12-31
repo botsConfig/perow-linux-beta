@@ -962,6 +962,13 @@ inline std::string apply_bookmarks_html(const std::string& html, BookmarkManager
         if (!b.tags.empty() && seen.insert(b.url).second && !bm.find_equivalent(b.url)) tagged[b.tags].push_back(b.url);
     BookmarkStats st = add_bookmarks(bm, list, "Imported");
     for (const auto& [tags, urls] : tagged) bm.set_tags(urls, tags, TagMode::Add);
+    // SHORTCUTURL of the file, for a bookmark without a keyword, new or old. set_keyword() refuses a keyword that
+    // another bookmark has, so of two in the file the first one gets it.
+    for (const PageBookmark& b : parsed) {
+        if (b.keyword.empty()) continue;
+        const PageBookmark* at = bm.find_equivalent(b.url);
+        if (at && at->keyword.empty()) bm.set_keyword(at->url, b.keyword);
+    }
     return bookmark_stats_text(st);
 }
 

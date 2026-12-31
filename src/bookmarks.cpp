@@ -497,7 +497,9 @@ bool BookmarkManager::set_keyword(const std::string& url, const std::string& key
     return false;
 }
 
-bool BookmarkManager::set_tags(const std::vector<std::string>& urls, const std::string& tags, TagMode mode) {
+bool BookmarkManager::set_tags(const std::vector<std::string>& urls, const std::string& tags, TagMode mode,
+                               size_t* changed) {
+    if (changed) *changed = 0;
     std::string given;
     if (!bookmark_tags::normalize(tags, given)) return false;
     const std::set<std::string> wanted(urls.begin(), urls.end());
@@ -509,13 +511,14 @@ bool BookmarkManager::set_tags(const std::vector<std::string>& urls, const std::
         next.emplace_back(i, std::move(t));
     }
     if (next.empty()) return false;
-    bool changed = false;
+    size_t count = 0;
     for (auto& [i, t] : next) {
         if (pages_[i].tags == t) continue;
         pages_[i].tags = std::move(t);
-        changed = true;
+        ++count;
     }
-    if (changed) save_pages();
+    if (count) save_pages();
+    if (changed) *changed = count;
     return true;
 }
 
@@ -852,6 +855,8 @@ std::vector<PageBookmark> parse_netscape_bookmarks(const std::string& html) {
             bm.title = collapse_spaces(text);
             if (bm.title.empty()) bm.title = url;
             if (const std::string* ad = tag.attr("add_date")) bm.added_at = add_date_text(*ad);
+            if (const std::string* kw = tag.attr("shortcuturl"))
+                BookmarkManager::normalize_keyword(decode_entities(*kw), bm.keyword);  // "" stays for an invalid one
             if (const std::string* tg = tag.attr("tags")) bm.tags = bookmark_tags::clean(decode_entities(*tg));
             if (!stack.empty()) bm.folder = stack.back();
             out.push_back(std::move(bm));

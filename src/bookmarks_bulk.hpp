@@ -118,6 +118,15 @@ inline void drop_kept(const BookmarkManager& bm, std::vector<std::string>& remov
                   removed.end());
 }
 
+// What to say when no bookmark's tags changed. `n` = the listed bookmarks that exist.
+inline std::string unchanged_tags_text(const Request& r, size_t n) {
+    if (r.mode == TagMode::Set) return "Nothing was changed.";
+    const bool many = bookmark_tags::split(r.tags).size() > 1;
+    if (r.mode == TagMode::Remove) return many ? "No bookmark has these tags." : "No bookmark has this tag.";
+    if (n == 1) return many ? "This bookmark has these tags already." : "This bookmark has this tag already.";
+    return many ? "All of them have these tags already." : "All of them have this tag already.";
+}
+
 inline Outcome apply(BookmarkManager& bm, const Request& r) {
     Outcome out;
     size_t n = 0;
@@ -179,8 +188,10 @@ inline Outcome apply(BookmarkManager& bm, const Request& r) {
                 if (wanted.count(b.url)) ++n;
             if (!n) break;
             // The addresses exist and the tags were checked: what is left to refuse is an eleventh tag.
-            out.message = bm.set_tags(r.urls, r.tags, r.mode) ? "Changed the tags of " + count_text(n)
-                                                              : std::string("A bookmark can have up to 10 tags.");
+            size_t changed = 0;
+            if (!bm.set_tags(r.urls, r.tags, r.mode, &changed)) out.message = "A bookmark can have up to 10 tags.";
+            else if (changed) out.message = "Changed the tags of " + count_text(changed);
+            else out.message = unchanged_tags_text(r, n);
             return out;
         }
     }
