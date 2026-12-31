@@ -53,8 +53,6 @@ void g_list_free(GList* list);
 GList* g_list_prepend(GList* list, gpointer data);
 void g_list_free_full(GList* list, void (*free_func)(gpointer));
 GList* g_list_append(GList* list, gpointer data);
-guint g_list_length(GList* list);
-void g_strfreev(gchar** str_array);
 gboolean g_source_remove(guint tag);
 guint g_timeout_add(guint interval, GSourceFunc function, gpointer data);
 guint g_idle_add(GSourceFunc function, gpointer data);
@@ -142,32 +140,12 @@ constexpr guint GDK_KEY_Escape = 0xff1b;
 constexpr guint GDK_KEY_Return = 0xff0d;
 constexpr guint GDK_KEY_Tab = 0xff09;
 constexpr guint GDK_KEY_ISO_Left_Tab = 0xfe20;
-constexpr guint GDK_KEY_t = 0x074;
-constexpr guint GDK_KEY_w = 0x077;
-constexpr guint GDK_KEY_l = 0x06c;
-constexpr guint GDK_KEY_i = 0x069;
-constexpr guint GDK_KEY_r = 0x072;
-constexpr guint GDK_KEY_d = 0x064;
-constexpr guint GDK_KEY_f = 0x066;
-constexpr guint GDK_KEY_plus = 0x02b;
-constexpr guint GDK_KEY_equal = 0x03d;
-constexpr guint GDK_KEY_minus = 0x02d;
-constexpr guint GDK_KEY_c = 0x063;
-constexpr guint GDK_KEY_h = 0x068;
-constexpr guint GDK_KEY_j = 0x06a;
-constexpr guint GDK_KEY_m = 0x06d;
-constexpr guint GDK_KEY_p = 0x070;
-constexpr guint GDK_KEY_0 = 0x030;
 constexpr guint GDK_KEY_1 = 0x031;
 constexpr guint GDK_KEY_9 = 0x039;
 constexpr guint GDK_KEY_semicolon = 0x03b;
-constexpr guint GDK_KEY_comma = 0x02c;
-constexpr guint GDK_KEY_backslash = 0x05c;
 constexpr guint GDK_KEY_Left = 0xff51;
 constexpr guint GDK_KEY_Right = 0xff53;
-constexpr guint GDK_KEY_F5 = 0xffc2;
 constexpr guint GDK_KEY_F11 = 0xffc8;
-constexpr guint GDK_KEY_F12 = 0xffc9;
 
 typedef void* GdkAtom;
 struct GtkClipboard;
@@ -292,7 +270,6 @@ void gtk_scrolled_window_set_max_content_width(GtkScrolledWindow* sw, gint width
 GtkWidget* gtk_button_new(void);
 GtkWidget* gtk_button_new_with_label(const gchar* label);
 void gtk_button_set_label(GtkButton* button, const gchar* label);
-void gtk_button_set_image(GtkButton* button, GtkWidget* image);
 
 GtkWidget* gtk_image_new_from_pixbuf(GdkPixbuf* pixbuf);
 void gtk_image_set_from_pixbuf(GtkWidget* image, GdkPixbuf* pixbuf);
@@ -308,20 +285,6 @@ struct GtkTreeIter { gint stamp; gpointer user_data; gpointer user_data2; gpoint
 inline constexpr GType HOREYEUS_G_TYPE_STRING = 16 << 2;  // G_TYPE_STRING (fundamental 16)
 typedef gboolean (*GtkEntryCompletionMatchFunc)(GtkEntryCompletion* completion, const gchar* key, GtkTreeIter* iter,
                                                 gpointer user_data);
-GtkEntryCompletion* gtk_entry_completion_new(void);
-void gtk_entry_set_completion(GtkEntry* entry, GtkEntryCompletion* completion);
-void gtk_entry_completion_set_model(GtkEntryCompletion* completion, GtkTreeModel* model);
-void gtk_entry_completion_set_text_column(GtkEntryCompletion* completion, gint column);
-void gtk_entry_completion_set_match_func(GtkEntryCompletion* completion, GtkEntryCompletionMatchFunc func,
-                                         gpointer func_data, GDestroyNotify func_notify);
-void gtk_entry_completion_set_minimum_key_length(GtkEntryCompletion* completion, gint length);
-void gtk_entry_completion_set_inline_completion(GtkEntryCompletion* completion, gboolean inline_completion);
-void gtk_entry_completion_set_popup_completion(GtkEntryCompletion* completion, gboolean popup_completion);
-void gtk_entry_completion_set_popup_single_match(GtkEntryCompletion* completion, gboolean popup_single_match);
-GtkListStore* gtk_list_store_new(gint n_columns, ...);
-void gtk_list_store_clear(GtkListStore* list_store);
-void gtk_list_store_insert_with_values(GtkListStore* list_store, GtkTreeIter* iter, gint position, ...);
-void gtk_tree_model_get(GtkTreeModel* tree_model, GtkTreeIter* iter, ...);
 const gchar* gtk_entry_get_text(GtkEntry* entry);
 void gtk_entry_set_placeholder_text(GtkEntry* entry, const gchar* text);
 void gtk_entry_set_visibility(GtkEntry* entry, gboolean visible);
@@ -622,7 +585,6 @@ void webkit_network_proxy_settings_free(WebKitNetworkProxySettings* proxy_settin
 
 WebKitWebsiteDataManager* webkit_website_data_manager_new(const gchar* first_option_name, ...);
 WebKitWebsiteDataManager* webkit_website_data_manager_new_ephemeral(void);
-gboolean webkit_website_data_manager_is_ephemeral(WebKitWebsiteDataManager* manager);
 void webkit_website_data_manager_set_network_proxy_settings(WebKitWebsiteDataManager* manager,
                                                             WebKitNetworkProxyMode proxy_mode,
                                                             WebKitNetworkProxySettings* proxy_settings);
@@ -831,7 +793,6 @@ void webkit_web_view_reload(WebKitWebView* web_view);
 void webkit_web_view_reload_bypass_cache(WebKitWebView* web_view);  // [keys] B82
 void webkit_web_view_stop_loading(WebKitWebView* web_view);
 void webkit_web_view_set_zoom_level(WebKitWebView* web_view, double zoom_level);
-double webkit_web_view_get_zoom_level(WebKitWebView* web_view);
 WebKitSettings* webkit_web_view_get_settings(WebKitWebView* web_view);
 void webkit_settings_set_hardware_acceleration_policy(WebKitSettings* settings,
                                                       WebKitHardwareAccelerationPolicy policy);
@@ -860,7 +821,6 @@ void webkit_settings_set_media_playback_allows_inline(WebKitSettings* settings, 
 void webkit_settings_set_media_playback_requires_user_gesture(WebKitSettings* settings, gboolean enabled);
 gboolean webkit_web_view_is_playing_audio(WebKitWebView* web_view);
 void webkit_web_view_set_is_muted(WebKitWebView* web_view, gboolean muted);
-gboolean webkit_web_view_get_is_muted(WebKitWebView* web_view);
 WebKitFindController* webkit_web_view_get_find_controller(WebKitWebView* web_view);
 GtkWidget* gtk_overlay_new(void);  // [keys] A31
 void gtk_overlay_add_overlay(GtkWidget* overlay, GtkWidget* widget);  // [keys] A31 (a GtkOverlay*)
@@ -904,16 +864,13 @@ gboolean webkit_hit_test_result_context_is_selection(WebKitHitTestResult* hit_te
 gboolean webkit_hit_test_result_context_is_editable(WebKitHitTestResult* hit_test_result);
 const gchar* webkit_hit_test_result_get_link_uri(WebKitHitTestResult* hit_test_result);
 const gchar* webkit_uri_request_get_uri(WebKitURIRequest* request);
-WebKitURIResponse* webkit_response_policy_decision_get_response(WebKitResponsePolicyDecision* decision);
 gboolean webkit_response_policy_decision_is_mime_type_supported(WebKitResponsePolicyDecision* decision);
-const gchar* webkit_uri_response_get_suggested_filename(WebKitURIResponse* response);
 guint64 webkit_uri_response_get_content_length(WebKitURIResponse* response);
 void webkit_policy_decision_use(WebKitPolicyDecision* decision);
 void webkit_policy_decision_ignore(WebKitPolicyDecision* decision);
 void webkit_policy_decision_download(WebKitPolicyDecision* decision);
 
 void webkit_download_set_destination(WebKitDownload* download, const gchar* uri);
-const gchar* webkit_download_get_destination(WebKitDownload* download);
 void webkit_download_set_allow_overwrite(WebKitDownload* download, gboolean allow_overwrite);
 WebKitURIRequest* webkit_download_get_request(WebKitDownload* download);
 WebKitURIResponse* webkit_download_get_response(WebKitDownload* download);
@@ -986,7 +943,6 @@ constexpr gint WEBKIT_SNAPSHOT_REGION_VISIBLE = 0;
 constexpr gint WEBKIT_SNAPSHOT_REGION_FULL_DOCUMENT = 1;
 constexpr gint WEBKIT_SNAPSHOT_OPTIONS_NONE = 0;
 constexpr gint GDK_WINDOW_TYPE_HINT_DIALOG = 1;
-constexpr guint GDK_KEY_Shift_R = 0xffe2;
 constexpr guint GDK_KEY_Up = 0xff52;
 constexpr guint GDK_KEY_Down = 0xff54;
 constexpr guint GDK_KEY_KP_Enter = 0xff8d;
@@ -1047,12 +1003,9 @@ GtkSettings* gtk_settings_get_default(void);
 GtkWidget* gtk_switch_new(void);
 void gtk_switch_set_active(GtkSwitch* sw, gboolean is_active);
 gboolean gtk_switch_get_active(GtkSwitch* sw);
-void gtk_scrolled_window_set_min_content_height(GtkScrolledWindow* sw, gint height);
 void gtk_scrolled_window_set_max_content_height(GtkScrolledWindow* sw, gint height);
 void gtk_scrolled_window_set_min_content_width(GtkScrolledWindow* sw, gint width);
 void gtk_scrolled_window_set_propagate_natural_height(GtkScrolledWindow* sw, gboolean propagate);
-void gtk_button_set_relief(GtkButton* button, int newstyle);
-constexpr int GTK_RELIEF_NONE = 2;
 void gtk_widget_set_opacity(GtkWidget* widget, double opacity);
 GType gtk_menu_shell_get_type(void);
 gboolean g_type_check_instance_is_a(gpointer instance, GType iface_type);
@@ -1076,11 +1029,9 @@ void gtk_window_move(GtkWindow* window, gint x, gint y);
 struct GdkDisplay;
 void gtk_window_get_size(GtkWindow* window, gint* width, gint* height);
 void gtk_window_get_position(GtkWindow* window, gint* root_x, gint* root_y);
-void gtk_window_resize(GtkWindow* window, gint width, gint height);
 gint gdk_screen_get_monitor_at_point(GdkScreen* screen, gint x, gint y);
 void gdk_screen_get_monitor_workarea(GdkScreen* screen, gint monitor_num, GtkAllocation* dest);
 GdkDisplay* gdk_display_get_default(void);
-const gchar* gdk_display_get_name(GdkDisplay* display);
 struct GtkAdjustment;
 GtkAdjustment* gtk_scrolled_window_get_hadjustment(GtkScrolledWindow* sw);
 GtkAdjustment* gtk_scrolled_window_get_vadjustment(GtkScrolledWindow* sw);
@@ -1107,7 +1058,6 @@ constexpr guint GDK_ACTION_LINK = 1u << 3;
 constexpr guint GTK_DEST_DEFAULT_MOTION = 1u << 0;
 // GtkDragResult values delivered to "drag-failed".
 constexpr gint GTK_DRAG_RESULT_SUCCESS = 0;
-constexpr gint GTK_DRAG_RESULT_NO_TARGET = 1;
 constexpr gint GTK_DRAG_RESULT_USER_CANCELLED = 2;
 GtkTargetList* gtk_target_list_new(const GtkTargetEntry* targets, guint ntargets);
 void gtk_target_list_unref(GtkTargetList* list);
