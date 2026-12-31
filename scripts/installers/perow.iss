@@ -12,7 +12,7 @@
   #define AppName "PEROW"
 #endif
 #ifndef AppVersion
-  #define AppVersion "2.9.0"
+  #define AppVersion "2.10.0"
 #endif
 #ifndef AppExe
   #define AppExe "perow-launcher.exe"
