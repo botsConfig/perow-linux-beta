@@ -532,19 +532,30 @@ size_t PrivacyManager::drop_from_memory(const std::function<bool(const std::stri
 }
 
 // The file is changed on its own: it may hold pages of other windows, and with the setting session the pages of this
-// window must not get into it.
+// window must not get into it. The file first, so that a failed write leaves this window as it was. A write that waits
+// for another window counts as done.
 size_t PrivacyManager::forget_history(const std::function<bool(const std::string&, int64_t)>& drop) {
-    const size_t in_memory = drop_from_memory(drop);
+    removal_failed_ = false;
     size_t in_file = 0;
     if (!saved_dir_.empty()) {
-        for (const auto& e : history_keep::read(saved_dir_)) in_file += drop(e.url, e.time) ? 1 : 0;
-        history_keep::rewrite(saved_dir_, [this, drop](std::vector<history_keep::Entry> entries) {
-            entries = history_keep::without(std::move(entries),
-                                            [&](const history_keep::Entry& e) { return drop(e.url, e.time); });
-            return history_keep::prune(std::move(entries), static_cast<int64_t>(std::time(nullptr)), keep_setting());
-        }, true);
+        const auto counted = std::make_shared<size_t>(0);  // the write may run later: it owns what it uses
+        if (!history_keep::rewrite(saved_dir_, [this, drop, counted](std::vector<history_keep::Entry> entries) {
+                const size_t before = entries.size();
+                entries = history_keep::without(std::move(entries),
+                                                [&](const history_keep::Entry& e) { return drop(e.url, e.time); });
+                *counted = before - entries.size();
+                return history_keep::prune(std::move(entries), static_cast<int64_t>(std::time(nullptr)), keep_setting());
+            }, true)) {
+            removal_failed_ = true;
+            return 0;
+        }
+        in_file = *counted;
+        if (save_later::waiting(history_keep::store_of(saved_dir_))) {  // not written yet: counted in the file as it is
+            in_file = 0;
+            for (const auto& e : history_keep::read(saved_dir_)) in_file += drop(e.url, e.time) ? 1 : 0;
+        }
     }
-    return std::max(in_memory, in_file);
+    return std::max(drop_from_memory(drop), in_file);
 }
 
 size_t PrivacyManager::import_history(const std::vector<std::string>& urls) {
@@ -604,10 +615,11 @@ void PrivacyManager::persist_history() const {
 }
 
 void PrivacyManager::clear_history() {
+    removal_failed_ = !saved_dir_.empty() && !history_keep::remove_files(saved_dir_);
+    if (removal_failed_) return;
     history_.clear();
     history_times_.clear();
     unwritten_ = 0;
-    if (!saved_dir_.empty()) history_keep::remove_files(saved_dir_);
 }
 
 size_t PrivacyManager::clear_history_since(int64_t since_unix) {
@@ -701,19 +713,11 @@ bool PrivacyManager::remove_history_entry(const std::string& url) {
     return forget_history([url](const std::string& u, int64_t) { return u == url; }) > 0;
 }
 
-// The file first, so that a failed write leaves this window as it was. A write that waits for another window counts as
-// done, as with one address.
 bool PrivacyManager::remove_history_entries(const std::set<std::string>& urls) {
+    removal_failed_ = false;
     if (urls.empty()) return true;
-    // The write may run later: it owns what it uses.
-    if (!saved_dir_.empty() && !history_keep::rewrite(saved_dir_, [this, urls](std::vector<history_keep::Entry> entries) {
-            entries = history_keep::without(std::move(entries),
-                                            [&](const history_keep::Entry& e) { return urls.count(e.url) != 0; });
-            return history_keep::prune(std::move(entries), static_cast<int64_t>(std::time(nullptr)), keep_setting());
-        }, true))
-        return false;
-    drop_from_memory([&](const std::string& u, int64_t) { return urls.count(u) != 0; });
-    return true;
+    forget_history([urls](const std::string& u, int64_t) { return urls.count(u) != 0; });
+    return !removal_failed_;
 }
 
 // ==================== SAVED SITES INDEX ====================

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -150,6 +151,29 @@ inline std::vector<Entry> read(const std::filesystem::path& dir) {
     return out;
 }
 
+// history_times.txt names an address that history.txt does not have: what a removal leaves behind when its second write
+// failed. False while history.txt is there but cannot be read: that never means "everything removed".
+inline bool stray_times(const std::filesystem::path& dir) {
+    std::error_code ec;
+    std::ifstream in(dir / "history.txt", std::ios::binary);
+    if (!in && (std::filesystem::exists(dir / "history.txt", ec) || ec)) return false;
+    std::set<std::string> there;
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        there.insert(migrate_legacy_scheme(line));
+    }
+    if (in.bad()) return false;
+    std::ifstream tin(dir / "history_times.txt", std::ios::binary);
+    while (std::getline(tin, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        const size_t tab = line.find('\t');  // a damaged line without one counts as a whole
+        if (!there.count(migrate_legacy_scheme(line.substr(tab == std::string::npos ? 0 : tab + 1)))) return true;
+    }
+    return false;
+}
+
 inline std::string url_lines(const std::vector<Entry>& entries) {
     std::string out;
     for (const Entry& e : entries)
@@ -205,22 +229,26 @@ inline bool replace_file(const std::filesystem::path& target, const std::string&
 #endif
 }
 
-inline void unlink_files(const std::filesystem::path& dir) {
-    std::error_code ec;
-    for (const char* name : {"history.txt", "history_times.txt", "history.txt.tmp", "history_times.txt.tmp"})
+// A missing file counts as gone. False: something is still there.
+inline bool unlink_files(const std::filesystem::path& dir) {
+    bool gone = true;
+    for (const char* name : {"history.txt", "history_times.txt", "history.txt.tmp", "history_times.txt.tmp"}) {
+        std::error_code ec;
         std::filesystem::remove(dir / name, ec);
+        if (ec) gone = false;
+    }
+    return gone;
 }
 
 // The name of these files in save_later.
 inline std::string store_of(const std::filesystem::path& dir) { return "history:" + dir.string(); }
 
-// Deletes the files, at once or when the other window is done.
-inline void remove_files(const std::filesystem::path& dir) {
-    save_later::write<bool>(store_of(dir), "", [dir]() -> std::optional<bool> {
+// Deletes the files, at once or when the other window is done. False: something could not be deleted.
+inline bool remove_files(const std::filesystem::path& dir) {
+    return save_later::write<bool>(store_of(dir), "", [dir]() -> std::optional<bool> {
         const FolderLock lock(dir);  // not between another window's read of the setting and its write
         if (save_later::must_wait(lock)) return std::nullopt;
-        unlink_files(dir);
-        return true;
+        return unlink_files(dir);
     }, true, nullptr, true);
 }
 
@@ -243,19 +271,18 @@ inline bool append(const std::filesystem::path& dir, const std::vector<Entry>& e
     return try_append(dir, entries, still_wanted).value_or(false);
 }
 
-// Lock, read, change, write. Nothing is written (and no folder made) when the change leaves the entries as they are;
-// an empty result removes the files. std::nullopt: another window has the folder, nothing was done.
+// Lock, read, change, write. Nothing is written (and no folder made) when the change leaves the entries as they are and
+// no time is left over; an empty result removes the files. history.txt is written first: an address without its time
+// would never expire. False: not everything could be written; a time left over is taken out by the next rewrite.
+// std::nullopt: another window has the folder, nothing was done.
 inline std::optional<bool> try_rewrite(const std::filesystem::path& dir,
                                        const std::function<std::vector<Entry>(std::vector<Entry>)>& change) {
     const FolderLock lock(dir);
     if (save_later::must_wait(lock)) return std::nullopt;
     const std::vector<Entry> before = read(dir);
     const std::vector<Entry> after = change(before);
-    if (after == before) return true;
-    if (after.empty()) {
-        unlink_files(dir);
-        return true;
-    }
+    if (after == before && !stray_times(dir)) return true;
+    if (after.empty()) return unlink_files(dir);
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
     return replace_file(dir / "history.txt", url_lines(after)) && replace_file(dir / "history_times.txt", time_lines(after));

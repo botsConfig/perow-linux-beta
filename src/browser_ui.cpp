@@ -566,6 +566,12 @@ bool forget_visits(PrivacyManager& privacy, const std::vector<std::string>& urls
     g_history_titles.keep_only(privacy.history());
     return true;
 }
+// A removal from the history could not be written: the user is told, and the history page that sent it is loaded again,
+// so that the rows it has taken away are back.
+void history_not_changed(BrowserApp* app, BrowserTab* sender, const std::string& source_uri) {
+    app->show_status_toast("The history could not be changed.", 5000);
+    if (source_uri.rfind("perow://history", 0) == 0) app->load_uri_in_tab(sender, source_uri);
+}
 // What the user typed in the address bar: the entry text without a still-selected inline completion.
 std::string sugg_typed_text(GtkWidget* entry) {
     const gchar* txt = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(entry));
@@ -2624,7 +2630,7 @@ void BrowserApp::rename_tab(BrowserTab* tab) {
     gtk_editable_select_region(reinterpret_cast<GtkEditable*>(entry), 0, -1);
 }
 
-void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
+void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too, bool history_kept) {
     if (!tab_alive(tab)) return;
     const std::string host = PrivacyManager::extract_site_host(tab->uri);
     if (host.empty()) { show_status_toast("Open a website first: this tab has no site data."); return; }
@@ -2636,7 +2642,7 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
     const bool both = shared_too && tab->own_wdm && wdm_;
     if (!tab->own_wdm || both) gtk_kept::forget_site(config_, privacy_.saved_dir(), domain);
     // report: the pass that tells the user and reloads the tab. There is one per call.
-    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report; };
+    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report, history_kept; };
     const auto types = static_cast<WebKitWebsiteDataTypes>(0x3FFF);  // every website data type
     const GAsyncReadyCallback remove_matches = +[](GObject*, GAsyncResult* res, gpointer d) {
         std::unique_ptr<Del> del(static_cast<Del*>(d));
@@ -2656,7 +2662,9 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
         const auto types2 = static_cast<WebKitWebsiteDataTypes>(0x3FFF);
         if (match) webkit_website_data_manager_remove(del->mgr, types2, match, nullptr, nullptr, nullptr);
         if (del->report) {
-            del->app->show_status_toast("Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
+            // "Forget this site" whose history could not be removed: this toast must not hide that.
+            del->app->show_status_toast(del->history_kept ? std::string("The history could not be changed.")
+                                        : "Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
             if (del->app->tab_alive(del->tab) && del->tab->web_view) {
                 del->app->go_step_view_ = del->tab->web_view;
                 webkit_web_view_reload(del->tab->web_view);
@@ -2666,9 +2674,9 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
         g_list_free_full(all, reinterpret_cast<void (*)(gpointer)>(webkit_website_data_unref));
     };
     // The tab's own store is asked first, while the tab is certainly there; the message then comes from the normal store.
-    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false});
+    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false, false});
     WebKitWebsiteDataManager* last = both ? wdm_ : mgr;
-    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true});
+    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true, history_kept});
 }
 
 // [data] A49: "Forget this site" = history of the host and its subdomains, cookies and other site data (the existing
@@ -2698,6 +2706,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     asking = false;
     if (answer != 2 || !tab_alive(tab)) return;
     const size_t history_removed = privacy_.remove_history_for_host(site);
+    const bool history_kept = privacy_.last_removal_failed();  // the rest is forgotten all the same
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
     highlights::forget_host(UserConfig::data_root_dir(), site);
     gtk_highlights::removed().reset();  // Undo must not bring a forgotten one back
@@ -2710,8 +2719,9 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);
     closed_tabs_save();
     for (const auto& t : tabs_) if (t->web_view && t->uri.rfind("perow://history", 0) == 0) load_uri_in_tab(t.get(), "perow://history/");
-    show_status_toast("Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.", 5000);
-    delete_site_data_for_tab(tab);  // cookies, storage and cache; reloads the tab when done
+    show_status_toast(history_kept ? std::string("The history could not be changed.")
+                                   : "Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.", 5000);
+    delete_site_data_for_tab(tab, false, history_kept);  // cookies, storage and cache; reloads the tab when done
 }
 
 void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
@@ -11095,7 +11105,11 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->show_status_toast(message, 5000);
     } else if (trusted && msg.rfind("history-remove:", 0) == 0) {
         const std::string url = extract_json_string_field(msg.substr(15), "url");
-        if (!url.empty()) { app->privacy_.remove_history_entry(url); g_history_titles.keep_only(app->privacy_.history()); }  // [fix4] 3
+        if (!url.empty()) {
+            app->privacy_.remove_history_entry(url);
+            g_history_titles.keep_only(app->privacy_.history());  // [fix4] 3
+            if (app->privacy_.last_removal_failed()) history_not_changed(app, sender, source_uri);
+        }
     } else if (trusted && msg.rfind("history-remove-", 0) == 0 && source_uri.rfind("perow://history", 0) == 0) {
         // [scope] item 05: the ticked rows, or one website, of the history page. The page takes its rows away itself.
         bool gone = true;
@@ -11107,18 +11121,20 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             const auto host = history_select::parse_host(msg.substr(20));
             if (!host) return;
             app->privacy_.remove_history_for_host(*host);
-            // Asked again, it finds what is still in the file; a write that only waits for another window is no failure.
-            gone = app->privacy_.remove_history_for_host(*host) == 0 ||
-                   save_later::waiting(history_keep::store_of(app->privacy_.saved_dir()));
+            gone = !app->privacy_.last_removal_failed();
             g_history_titles.keep_only(app->privacy_.history());
         }
-        if (!gone) app->show_status_toast("The history could not be changed.", 5000);
+        if (!gone) history_not_changed(app, sender, source_uri);
     } else if (msg == "history_clear:") {
         app->privacy_.clear_history();
         g_history_titles.keep_only(app->privacy_.history());  // [fix4] 3
-        if (app->current_tab_ && app->current_tab_->uri.rfind("perow://history", 0) == 0)
-            app->load_uri_in_tab(app->current_tab_, "perow://history/");
-        app->show_status_toast("HISTORY CLEARED");
+        if (app->privacy_.last_removal_failed()) {
+            history_not_changed(app, sender, source_uri);
+        } else {
+            if (app->current_tab_ && app->current_tab_->uri.rfind("perow://history", 0) == 0)
+                app->load_uri_in_tab(app->current_tab_, "perow://history/");
+            app->show_status_toast("HISTORY CLEARED");
+        }
     } else if (trusted && msg.rfind("app-", 0) == 0 && source_uri.rfind("perow://apps", 0) == 0) {
         // ==================== WEBSITE APPS (app_window.hpp) ====================
         std::map<std::string, std::string> f;
