@@ -9,6 +9,7 @@
 //  - a text page served without a charset shows its non-ASCII letters wrongly, its bytes are exact.
 
 #include "app_alive.hpp"
+#include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "passkeys.hpp"  // passkeys::Json
 #include "platform.hpp"
@@ -193,14 +194,25 @@ inline const std::vector<user_scripts::Script>& bookmarklets(const std::string& 
     return kept;
 }
 
+// What is run for a bookmarklet. "": the page is loading (the one still shown is not the one the address bar names),
+// the shown page is not one for it, or the code is not a whole script. It asks the page again from inside: a PEROW
+// page holds the bridge token, and nothing of the bookmarklet may run there.
+inline std::string start_script(bool loading, const std::string& shown_uri, bool goudp, bool isolated, bool tor_tab,
+                                bool tor_whole_browser, const std::string& code) {
+    if (loading || !may_start(shown_uri, goudp, isolated, tor_tab, tor_whole_browser)) return std::string();
+    return only_web(code);
+}
+
 // Runs one bookmarklet once on this page. False: not on this page, or it is gone (removed in another window).
 inline bool start(WebKitWebView* view, bool goudp, bool isolated, bool tor_tab, bool tor_whole_browser,
                   const std::string& data_root, const std::string& id) {
-    const gchar* uri = view ? webkit_web_view_get_uri(view) : nullptr;
-    if (!uri || !may_start(uri, goudp, isolated, tor_tab, tor_whole_browser)) return false;
+    if (!view) return false;
     for (const user_scripts::Script& s : bookmarklets(data_root, true)) {
         if (s.id != id) continue;
-        webkit_web_view_evaluate_javascript(view, s.code.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        const std::string js = start_script(webkit_web_view_is_loading(view) != 0, committed_uri(view), goudp, isolated,
+                                            tor_tab, tor_whole_browser, s.code);
+        if (js.empty()) return false;
+        webkit_web_view_evaluate_javascript(view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         return true;
     }
     return false;
@@ -248,12 +260,12 @@ inline std::string page_type(WebKitWebView* view) {
 }
 
 inline bool page_asks(WebKitWebView* view, bool goudp, bool isolated, bool tor_tab, bool tor_whole_browser) {
-    const gchar* uri = view ? webkit_web_view_get_uri(view) : nullptr;
-    return uri && user_js_address(uri) && asks_to_add(uri, page_type(view), goudp, isolated, tor_tab, tor_whole_browser);
+    const std::string uri = committed_uri(view);
+    return user_js_address(uri) && asks_to_add(uri, page_type(view), goudp, isolated, tor_tab, tor_whole_browser);
 }
 
-// "Add", after the press: the page's own bytes are read now and stored as a new script, which is off. Neither
-// callback runs after the window is gone.
+// "Add", after the press: the page's own bytes are read now and stored as a new script, which is off. Only a user
+// script with its header: never a bookmarklet. Neither callback runs after the window is gone.
 inline void add_page(WebKitWebView* view, const std::string& data_root, std::function<void(const std::string&)> failed,
                      std::function<void()> added) {
     WebKitWebResource* resource = webkit_web_view_is_loading(view) ? nullptr : webkit_web_view_get_main_resource(view);
@@ -281,7 +293,7 @@ inline void add_page(WebKitWebView* view, const std::string& data_root, std::fun
             g_free(bytes);
             if (!ctx->alive || !ctx->alive->load()) return;
             std::string id;
-            if (problem.empty()) problem = user_scripts::add(ctx->root, text, id);
+            if (problem.empty()) problem = user_scripts::add(ctx->root, text, id, user_scripts::Take::HeaderOnly);
             if (problem.empty()) {
                 tell_windows(ctx->root);
                 ctx->added();

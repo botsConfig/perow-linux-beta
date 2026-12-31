@@ -35,6 +35,7 @@
 #include "gtk_kept_cookies.hpp"
 #include "gtk_highlights.hpp"
 #include "gtk_user_scripts.hpp"
+#include "gtk_committed_uri.hpp"
 
 #include "builtin_pages.hpp"
 #include "js_payloads.hpp"
@@ -1151,7 +1152,12 @@ void BrowserApp::run_extension_action(const std::string& payload) {
         return;
     }
     if (target != current_tab_) select_tab(target);
-    webkit_web_view_evaluate_javascript(target->web_view, act.script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (!is_web_uri(committed_uri(target->web_view))) {  // the website is still loading: the page shown is another
+        show_status_toast("Open a website first: " + act.ext->name + " works on web pages");
+        return;
+    }
+    const std::string script = only_web(act.script);
+    webkit_web_view_evaluate_javascript(target->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     g_toast_verbatim = true;  // the extension wrote both
     show_status_toast(act.ext->name + ": " + act.label, 2500);
 }
@@ -1574,7 +1580,7 @@ void BrowserApp::rebuild_user_scripts() {
 }
 
 void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) {
-    std::string script = ExtensionsManager::build_live_apply_script(ext);
+    const std::string script = never_internal(ExtensionsManager::build_live_apply_script(ext));
     for (const auto& t : tabs_) {
         if (!t->web_view || t->udp || t->uri.rfind("perow://", 0) == 0) continue;
         webkit_web_view_evaluate_javascript(t->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -1582,7 +1588,7 @@ void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) 
 }
 
 void BrowserApp::remove_extension_live_from_all_tabs(const std::string& ext_id) {
-    std::string script = ExtensionsManager::build_live_remove_script(ext_id);
+    const std::string script = never_internal(ExtensionsManager::build_live_remove_script(ext_id));
     for (const auto& t : tabs_) {
         if (!t->web_view || t->udp || t->uri.rfind("perow://", 0) == 0) continue;
         webkit_web_view_evaluate_javascript(t->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -1711,7 +1717,8 @@ void BrowserApp::toggle_save_current_site() {
     if (!current_tab_) return;
     if (current_tab_->tor_enabled || config_.tor_whole_browser) { show_status_toast("Nothing is kept while Tor is on.", 5000); return; }
     if (current_tab_->isolated) { show_status_toast("Isolated tabs always forget your sign-ins.", 5000); return; }
-    const std::string host = PrivacyManager::extract_site_host(current_tab_->uri);
+    const std::string shown = committed_uri(current_tab_->web_view);  // never the address still loading
+    const std::string host = PrivacyManager::extract_site_host(shown);
     if (host.empty()) { show_status_toast("Open a website first, then choose Stay signed in.", 5000); return; }
     const std::string site = site_modes::base_domain(host);
     WebKitCookieManager* cm = wdm_ ? webkit_website_data_manager_get_cookie_manager(wdm_) : nullptr;
@@ -1723,13 +1730,12 @@ void BrowserApp::toggle_save_current_site() {
     // Switched on: the page's local storage is copied too, as before.
     struct SaveSiteCtx { BrowserApp* app; std::string host; std::shared_ptr<std::atomic<bool>> alive; };
     auto* ctx = new SaveSiteCtx{this, host, app_alive_flag()};
+    const std::string copy = only_on(shown, "(function(){try{return JSON.stringify(localStorage||{});}catch(_){return '{}';}})()");
     webkit_web_view_evaluate_javascript(
-        current_tab_->web_view,
-        "(function(){try{return JSON.stringify(localStorage||{});}catch(_){return '{}';}})()",
-        -1, nullptr, nullptr, nullptr,
+        current_tab_->web_view, copy.c_str(), -1, nullptr, nullptr, nullptr,
         +[](GObject* src, GAsyncResult* res, gpointer data) {
             std::unique_ptr<SaveSiteCtx> c(static_cast<SaveSiteCtx*>(data));
-            std::string json = "{}";
+            std::string json;
             GError* err = nullptr;
             JSCValue* val = webkit_web_view_evaluate_javascript_finish(reinterpret_cast<WebKitWebView*>(src), res, &err);
             if (err) g_error_free(err);
@@ -1737,7 +1743,7 @@ void BrowserApp::toggle_save_current_site() {
                 gchar* s = jsc_value_to_string(val);
                 if (s) { json = s; g_free(s); }
             }
-            if (!c->alive || !c->alive->load()) return;
+            if (!c->alive || !c->alive->load() || json.empty()) return;  // empty: another page was there by then
             if (gtk_kept::is_on(c->app->config_, c->app->privacy_, site_modes::base_domain(c->host)))
                 c->app->privacy_.save_site_data(c->host, json);
         },
@@ -2024,12 +2030,8 @@ void BrowserApp::save_current_to_reading_list() {
             // not counted) so the reading page can say "N min read". Nothing is sent anywhere.
             if (current_tab_->web_view && !current_tab_->udp && !current_tab_->reader_mode) {
                 const std::string saved_url = current_tab_->uri;
-                const gchar* view_uri0 = webkit_web_view_get_uri(current_tab_->web_view);
-                const std::string view_uri = view_uri0 ? view_uri0 : "";
-                eval_js_text(current_tab_->web_view, ui_data::word_count_js(), [this, saved_url, view_uri](WebKitWebView* v, bool has, std::string text) {
-                    if (!has) return;
-                    const gchar* now_uri = webkit_web_view_get_uri(v);
-                    if (!now_uri || view_uri != now_uri) return;  // the tab moved on: that count is for another page
+                eval_js_text(current_tab_->web_view, ui_data::word_count_js(), [this, saved_url](WebKitWebView* v, bool has, std::string text) {
+                    if (!has || saved_url != committed_uri(v)) return;  // the page shown is not the saved one: not its count
                     const int words = ui_data::reading_words_clamped(std::strtod(text.c_str(), nullptr));
                     if (words > 0) reading_.set_words(saved_url, words);
                 });
@@ -2087,11 +2089,11 @@ void BrowserApp::sync_account_to_project_origins(WebKitWebView* view) {
         "}catch(_){}})();";
     auto apply_one = [&](WebKitWebView* wv) {
         if (!wv) return;
-        const char* u = webkit_web_view_get_uri(wv);
-        if (!u) return;
-        std::string org = origin_of_url(u);
-        if (org == allowed_origin || std::string(u).rfind("perow://", 0) == 0) {
-            webkit_web_view_evaluate_javascript(wv, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        const std::string u = committed_uri(wv);
+        if (u.empty()) return;
+        if (origin_of_url(u) == allowed_origin || u.rfind("perow://", 0) == 0) {
+            const std::string here = only_on(u, script);
+            webkit_web_view_evaluate_javascript(wv, here.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         }
     };
     if (view) apply_one(view);
@@ -3270,8 +3272,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         host.live = &g_download_live;
         host.refresh = [this](uint64_t id) {
             // The page patches only badge and bar of a row it has: mark this one stale so that it is built again.
-            const std::string stale = "document.querySelectorAll('#dl-list [data-dl]').forEach(function(r){if(r.dataset.id==='" +
-                                      std::to_string(id) + "')delete r.dataset.js;});";
+            const std::string stale = only_internal("document.querySelectorAll('#dl-list [data-dl]').forEach(function(r){if(r.dataset.id==='" +
+                                                    std::to_string(id) + "')delete r.dataset.js;});");
             for (const auto& t : tabs_)
                 if (t->web_view && t->uri.rfind("perow://downloads", 0) == 0)
                     webkit_web_view_evaluate_javascript(t->web_view, stale.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -3296,7 +3298,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         const gint64 now = g_get_monotonic_time();
         if (!force && now - last_push < 250000) return;
         last_push = now;
-        const std::string js = build_downloads_update_js(downloads_, &g_download_live);
+        const std::string js = only_internal(build_downloads_update_js(downloads_, &g_download_live));
         for (const auto& t : tabs_)
             if (t->web_view && t->uri.rfind("perow://downloads", 0) == 0)
                 webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -4538,6 +4540,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                      "web-context", ctx_to_use,
                      "user-content-manager", tab->content_manager,
                      nullptr));
+    watch_committed(tab->web_view);
 
     WebKitSettings* settings = webkit_web_view_get_settings(tab->web_view);
     if (settings) {
@@ -6523,8 +6526,7 @@ void BrowserApp::fill_password(const std::string& entry_id) {
         return;
     }
     if (!current_tab_ || !current_tab_->web_view) return;
-    const char* raw = webkit_web_view_get_uri(current_tab_->web_view);
-    const std::string uri = raw ? raw : "";
+    const std::string uri = committed_uri(current_tab_->web_view);  // the page shown, not the address still loading
     if (uri.rfind("https://", 0) != 0) {
         show_status_toast("Passwords are only filled on https pages.", 4000);
         return;
@@ -6626,6 +6628,7 @@ void BrowserApp::ensure_ai_panel_view() {
     BrowserTab* holder = ai_panel_tab_.get();
     holder->web_view = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "web-context", web_ctx_, "user-content-manager", holder->content_manager, nullptr));
+    watch_committed(holder->web_view);
     WebKitSettings* settings = webkit_web_view_get_settings(holder->web_view);
     if (settings) {
         apply_media_settings(settings);
@@ -6764,7 +6767,7 @@ void BrowserApp::apply_ai_settings() {
 
 void BrowserApp::push_ai_status(BrowserTab* tab, bool detailed) {
     if (!ai_bridge_ || !tab || !tab->web_view) return;
-    const std::string js = ai_bridge_->status_js(detailed);
+    const std::string js = only_internal(ai_bridge_->status_js(detailed));
     webkit_web_view_evaluate_javascript(tab->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
@@ -6772,7 +6775,9 @@ void BrowserApp::push_ai_status(BrowserTab* tab, bool detailed) {
 void BrowserApp::handle_ai_message(BrowserTab* sender, std::string msg) {
     if (!ai_bridge_ || !sender || !sender->web_view) { passkeys::secure_wipe(msg); return; }
     const std::string js = ai_bridge_->handle(std::move(msg));
-    if (!js.empty()) webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    if (js.empty()) return;
+    const std::string mine = only_internal(js);
+    webkit_web_view_evaluate_javascript(sender->web_view, mine.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 void BrowserApp::on_passwords_btn_clicked(GtkButton*, gpointer data) {
@@ -8436,7 +8441,7 @@ void BrowserApp::run_action(const std::string& id) {
     g_object_unref(gf);
     }
     else if (id == "hide_element") {
-        if (!wv || !is_web_uri(current_tab_->uri) || current_tab_->isolated || current_tab_->tor_enabled || config_.tor_whole_browser) {
+        if (!wv || !is_web_uri(committed_uri(wv)) || current_tab_->isolated || current_tab_->tor_enabled || config_.tor_whole_browser) {
             show_status_toast("Hiding elements works on normal web pages (not private or Tor tabs).", 4000);
             return;
         }
@@ -8447,30 +8452,29 @@ void BrowserApp::run_action(const std::string& id) {
         });
     }
     else if (id == "copy_text_link") {
-        if (!wv || !is_web_uri(current_tab_->uri)) return;
+        if (!wv || !is_web_uri(committed_uri(wv))) return;
         eval_js_text(wv, text_fragment_url_js(), [this](WebKitWebView*, bool has, std::string url) {
             if (has && is_web_uri(url) && url.size() < 8192) { copy_text_to_clipboard(url); show_status_toast("Link to the selected text copied", 3000); }
             else show_status_toast("Select some text on the page first.", 3500);
         });
     }
     else if (id == "print_selection") {
-        if (!wv || !is_web_uri(current_tab_->uri)) { print_current_page(); return; }
+        if (!wv || !is_web_uri(committed_uri(wv))) { print_current_page(); return; }
         eval_js_bool(wv, print_selection_js(), [this](WebKitWebView*, bool started) { if (!started) print_current_page(); });
     }
     else if (id == "copy_markdown") {
-        if (!wv || !is_web_uri(current_tab_->uri)) return;
+        if (!wv || !is_web_uri(committed_uri(wv))) return;
         eval_js_text(wv, page_to_markdown_js(), [this](WebKitWebView*, bool has, std::string md) {
             if (has && !md.empty() && md.size() < 8 * 1024 * 1024) { copy_text_to_clipboard(md); show_status_toast("Page copied as Markdown", 3000); }
             else show_status_toast("No article found on this page to copy.", 4000);
         });
     }
     else if (id == "add_search_keyword") {
-        if (!wv || !is_web_uri(current_tab_->uri)) return;
-        const std::string page = current_tab_->uri;
+        const std::string page = committed_uri(wv);
+        if (!is_web_uri(page)) return;
         eval_js_text(wv, search_form_info_js(), [this, page](WebKitWebView* view, bool has, std::string json) {
             auto no = [this]() { show_status_toast("Click into a website's search box first, then try again.", 4500); };
-            const gchar* now_uri = webkit_web_view_get_uri(view);
-            if (!has || json.size() > 8192 || !now_uri || page != now_uri) { no(); return; }
+            if (!has || json.size() > 8192 || page != committed_uri(view)) { no(); return; }
             passkeys::Json j;
             if (!passkeys::json_parse(json, j, 6) || !j.is_object()) { no(); return; }
             std::string action, method, field;
@@ -8505,8 +8509,9 @@ void BrowserApp::run_action(const std::string& id) {
     }
     else if (id == "fill_address") {
         // Only on request, only on a web page, only with address autofill on and a saved address.
-        if (!wv || !config_.autofill_enabled || config_.autofill_profile.empty() || !is_web_uri(current_tab_->uri)) return;
-        eval_js_text(wv, autofill_fill_js(config_.autofill_profile), [this](WebKitWebView*, bool has, std::string n) {
+        const std::string shown = committed_uri(wv);
+        if (!config_.autofill_enabled || config_.autofill_profile.empty() || !is_web_uri(shown)) return;
+        eval_js_text(wv, only_on(shown, autofill_fill_js(config_.autofill_profile)), [this](WebKitWebView*, bool has, std::string n) {
             show_status_toast(has && n != "0" ? "Filled " + n + (n == "1" ? " field" : " fields") + " from your address" : std::string("No address fields found on this page."), 4000);
         });
     }
@@ -9116,8 +9121,8 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             {
                 // [save] download defects: the row was built with the placeholder name and an empty path, and the page only
                 // patches the badge and bar of an existing row. Mark this row stale (the page then rebuilds it) and push.
-                const std::string stale = "document.querySelectorAll('#dl-list [data-dl]').forEach(function(r){if(r.dataset.id==='" +
-                                          std::to_string(c->id) + "')delete r.dataset.js;});";
+                const std::string stale = only_internal("document.querySelectorAll('#dl-list [data-dl]').forEach(function(r){if(r.dataset.id==='" +
+                                                        std::to_string(c->id) + "')delete r.dataset.js;});");
                 for (const auto& t : c->app->tabs_)
                     if (t->web_view && t->uri.rfind("perow://downloads", 0) == 0)
                         webkit_web_view_evaluate_javascript(t->web_view, stale.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -9301,6 +9306,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
     WebKitWebView* popup_wv = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "related-view", view, nullptr));
+    watch_committed(popup_wv);
     WebKitSettings* st = webkit_web_view_get_settings(popup_wv);
     if (st) {
         app->apply_media_settings(st);
@@ -9945,7 +9951,7 @@ void BrowserApp::palette_refill() {
                 gtk_user_scripts::add_page(current_tab_->web_view, UserConfig::data_root_dir(),
                     [this](const std::string& why) { show_status_toast(why, 6000); }, [this]() { open_tab("perow://scripts/", true); });
             });
-        if (current_tab_ && gtk_user_scripts::may_start(current_tab_->uri, current_tab_->udp != nullptr, current_tab_->isolated,
+        if (current_tab_ && gtk_user_scripts::may_start(committed_uri(current_tab_->web_view), current_tab_->udp != nullptr, current_tab_->isolated,
                                                         current_tab_->tor_enabled, config_.tor_whole_browser))
             for (const auto& b : gtk_user_scripts::bookmarklets(UserConfig::data_root_dir(), !raw || !*raw))
                 extra("Run: " + b.name, "terminal", [this, id = b.id]() {
@@ -9956,12 +9962,14 @@ void BrowserApp::palette_refill() {
                 });
         if (config_.password_manager_enabled) extra("Passwords", "lock", [this]() { open_tab("perow://passwords/", true); });
         if (current_tab_ && current_tab_->web_view && !current_tab_->udp && !current_tab_->isolated && !current_tab_->tor_enabled &&
-            !config_.tor_whole_browser && is_web_uri(current_tab_->uri))
+            !config_.tor_whole_browser && is_web_uri(committed_uri(current_tab_->web_view)))
             extra("Add this page's feed", "plus", [this]() {
                 if (!current_tab_ || !current_tab_->web_view) return;
-                const std::string page = current_tab_->uri;
-                eval_js_text(current_tab_->web_view, horeyeus::feeds::fetch::page_feed_script(), [this, page](WebKitWebView*, bool, std::string found) {
+                eval_js_text(current_tab_->web_view, horeyeus::feeds::fetch::page_feed_script(), [this](WebKitWebView* view, bool, std::string found) {
                     namespace ff = horeyeus::feeds::fetch;
+                    // The page that answered is the one committed now; its link counts only while it is still shown.
+                    const std::string page = committed_uri(view);
+                    if (!current_tab_ || current_tab_->web_view != view || !is_web_uri(page)) return;
                     const std::string link = ff::clean_address(found);  // from the page: a public page may not name a local address
                     if (link.empty() || !ff::redirect_allowed(page, link, false)) { show_status_toast(ff::kNoFeed, 5000); return; }
                     open_tab("perow://feeds/?add=" + url_encode(link), true);
@@ -10570,8 +10578,7 @@ void BrowserApp::on_script_message(WebKitUserContentManager* manager, WebKitJava
         sender = app->ai_panel_tab_.get();
     }
     if (!sender || !sender->web_view || sender->udp) return;
-    const char* source = webkit_web_view_get_uri(sender->web_view);
-    handle_page_message(app, sender, source ? source : "", std::move(msg));
+    handle_page_message(app, sender, committed_uri(sender->web_view), std::move(msg));
 }
 
 // ==================== PAGE MESSAGE HANDLER ====================
@@ -10650,7 +10657,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         ex.last_pw_ms = now_ms;
         std::string pw = generate_password(20, true);
         if (pw.size() != 20) return;  // the random source failed: never offer a weak password
-        const std::string js = "window.__horeyeusPasswordReceiver&&window.__horeyeusPasswordReceiver(" + content_scripts_detail::js_literal(pw) + ")";
+        const std::string js = only_on(source_uri, "window.__horeyeusPasswordReceiver&&window.__horeyeusPasswordReceiver(" + content_scripts_detail::js_literal(pw) + ")");
         webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         std::fill(pw.begin(), pw.end(), '\0');
         return;
@@ -11223,7 +11230,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (id.empty() || id.size() > 128) { Vault::wipe(secret); return; }
         if (!setting) {
             std::string code = app->vault_->totp_now(id, static_cast<int64_t>(std::time(nullptr)));
-            const std::string js = code.empty() ? std::string() : build_totp_code_js(id, code, totp_seconds_left(std::time(nullptr)));
+            const std::string js = code.empty() ? std::string() : only_internal(build_totp_code_js(id, code, totp_seconds_left(std::time(nullptr))));
             Vault::wipe(code);
             if (!js.empty() && sender && sender->web_view)
                 webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
@@ -11272,13 +11279,12 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         clear_account_session(UserConfig::data_root_dir());
         for (const auto& t : app->tabs_) {
             if (!t->web_view) continue;
-            const char* wu = webkit_web_view_get_uri(t->web_view);
-            std::string wo = wu ? origin_of_url(wu) : "";
-            if (wo == allowed_proj_origin || (wu && std::string(wu).rfind("perow://", 0) == 0)) {
-                webkit_web_view_evaluate_javascript(
-                    t->web_view,
-                    "try{localStorage.removeItem('horeyeus_comm_token');window.__HOREYEUS_ACCOUNT__={signedIn:false,username:'',karma:0};}catch(_){}",
-                    -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+            const std::string wu = committed_uri(t->web_view);
+            std::string wo = wu.empty() ? std::string() : origin_of_url(wu);
+            if (wo == allowed_proj_origin || wu.rfind("perow://", 0) == 0) {
+                const std::string out = only_on(wu,
+                    "try{localStorage.removeItem('horeyeus_comm_token');window.__HOREYEUS_ACCOUNT__={signedIn:false,username:'',karma:0};}catch(_){}");
+                webkit_web_view_evaluate_javascript(t->web_view, out.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
             }
         }
         app->sync_theme_to_webviews();
@@ -11333,10 +11339,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 if (!m->alive || !m->alive->load()) return 0;
                 for (const auto& t : m->app->tabs_) {  // the tab may be closed by now: only compare the pointer
                     if (t.get() != m->tab) continue;
-                    const char* uri = t->web_view ? webkit_web_view_get_uri(t->web_view) : nullptr;
-                    if (!uri || std::string(uri).rfind("perow://", 0) != 0 || t->udp) return 0;
+                    if (committed_uri(t->web_view).rfind("perow://", 0) != 0 || t->udp) return 0;
                     if (!web_suggest_wanted(m->app->config_, m->typed, t->tor_enabled) || !should_query_web_suggest(m->typed, t->tor_enabled || t->isolated)) return 0;
-                    const std::string js = home_web_suggest_reply_js(m->typed, m->web);
+                    const std::string js = only_internal(home_web_suggest_reply_js(m->typed, m->web));
                     webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
                     return 0;
                 }
@@ -11358,7 +11363,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         ex.last_pw_ms = now_ms;
         std::string pw = generate_password(static_cast<size_t>(len), symbols);
         if (pw.size() != static_cast<size_t>(len)) { app->show_status_toast("Could not make a password: no secure random source."); return; }
-        const std::string js = "window.__pwGenerated&&window.__pwGenerated(" + content_scripts_detail::js_literal(pw) + ")";
+        const std::string js = only_internal("window.__pwGenerated&&window.__pwGenerated(" + content_scripts_detail::js_literal(pw) + ")");
         webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         std::fill(pw.begin(), pw.end(), '\0');
     } else if (trusted && (msg.rfind("feed-", 0) == 0 || msg.rfind("feeds-", 0) == 0) && source_uri.rfind("perow://feeds", 0) == 0) {
@@ -11369,11 +11374,11 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (colon == std::string::npos) return;
         const std::string what = msg.substr(0, colon + 1), value = msg.substr(colon + 1);
         // The page's own reload keeps filter and scroll position and waits while something is typed into the address field.
-        static const char* kReload = "window.__feedsReload?window.__feedsReload():location.reload()";
+        static const std::string kReload = only_internal("window.__feedsReload?window.__feedsReload():location.reload()");
         static const auto reload = [](BrowserApp* a, BrowserTab* except) {
             for (const auto& t : a->tabs_)
                 if (t.get() != except && t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
-                    webkit_web_view_evaluate_javascript(t->web_view, kReload, -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+                    webkit_web_view_evaluate_javascript(t->web_view, kReload.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         };
         // Why nothing was added, or the feeds to choose from: the page reads it from its address (feeds_page.hpp).
         static const auto answer = [](BrowserApp* a, BrowserTab* t, const std::string& typed, const std::string& error,
@@ -11435,8 +11440,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                     }
                     reload(m->app, t);
                     if (t) {  // the field still holds what was just added: no waiting for it to lose the focus
-                        const std::string js = "var q=document.getElementById('fd-url');if(q&&q.value.trim()===" +
-                            content_scripts_detail::js_literal(m->typed) + ")location.reload();else " + kReload;
+                        const std::string js = only_internal("var q=document.getElementById('fd-url');if(q&&q.value.trim()===" +
+                            content_scripts_detail::js_literal(m->typed) + ")location.reload();else window.__feedsReload?window.__feedsReload():location.reload()");
                         webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
                     }
                     return 0;
@@ -11475,7 +11480,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         // A bookmarks file of another browser (Netscape HTML): read as text; data_import::apply_bookmarks_html keeps http(s)/ftp/file links in the folder "Imported" and says what it did.
         const std::string picked = choose_file_path(app->window_, "Import bookmarks", false, "", true);
         auto answer = [&](const std::string& text) {
-            const std::string js = "window.__importDone&&window.__importDone(" + content_scripts_detail::js_literal(text) + ")";
+            const std::string js = only_internal("window.__importDone&&window.__importDone(" + content_scripts_detail::js_literal(text) + ")");
             webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         };
         if (picked.empty()) { answer(""); return; }  // chooser cancelled: the page leaves its "Importing" state
@@ -11829,7 +11834,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->show_status_toast("Notes save failed");
         } else {
             // The page learns the stored revision (and what other Notes tabs saved): the sender and every other Notes tab.
-            const std::string js = ai::notes_adopt_script();
+            const std::string adopt = ai::notes_adopt_script();
+            const std::string js = adopt.empty() ? adopt : only_internal(adopt);
             if (!js.empty()) {
                 webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
                 for (const auto& t : app->tabs_)

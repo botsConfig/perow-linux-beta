@@ -2,6 +2,7 @@
 // The invisible WebKit view behind the AI companion's browse_page tool. Included by browser_ui.cpp only.
 
 #include "ai_agent.hpp"
+#include "gtk_committed_uri.hpp"
 #include "gtk_engine_switch.hpp"
 #include "gtk_webkit_abi.hpp"
 
@@ -58,6 +59,7 @@ inline void hidden_start(const std::shared_ptr<HiddenJob>& job, uintptr_t id) {
     WebKitWebsiteDataManager* hidden_wdm = webkit_website_data_manager_new_ephemeral();
     WebKitWebContext* ctx = webkit_web_context_new_with_website_data_manager(hidden_wdm);
     job->view = reinterpret_cast<WebKitWebView*>(g_object_new(webkit_web_view_get_type(), "web-context", ctx, nullptr));
+    watch_committed(job->view);
     g_object_unref(ctx);
     g_object_unref(hidden_wdm);  // the context holds its own reference; do not leak the manager
     job->win = gtk_offscreen_window_new();
@@ -78,13 +80,16 @@ inline void hidden_start(const std::shared_ptr<HiddenJob>& job, uintptr_t id) {
             auto j2 = hidden_find(p2);
             if (!j2 || !j2->view) return 0;
             j2->t_read = 0;
-            const gchar* uri = webkit_web_view_get_uri(j2->view);
-            if (!ai::is_public_http_url(uri ? uri : "", false)) {
+            // The page that is read is the one shown: an address still loading says nothing about it.
+            const std::string uri = committed_uri(j2->view);
+            if (!ai::is_public_http_url(uri, false)) {
                 hidden_finish(j2, reinterpret_cast<uintptr_t>(p2), false, "", "the page redirected to a blocked address");
                 return 0;
             }
+            const std::string read =
+                only_on(uri, "(function(){try{return document.body?document.body.innerText:'';}catch(_){return '';}})()");
             webkit_web_view_evaluate_javascript(
-                j2->view, "(function(){try{return document.body?document.body.innerText:'';}catch(_){return '';}})()", -1,
+                j2->view, read.c_str(), -1,
                 nullptr, nullptr, nullptr,
                 +[](GObject* src, GAsyncResult* res, gpointer p3) {
                     auto j3 = hidden_find(p3);

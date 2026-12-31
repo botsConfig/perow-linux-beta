@@ -22,6 +22,7 @@
 
 #if defined(__linux__)
 #include "app_alive.hpp"
+#include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
 
 #include <dlfcn.h>
@@ -216,14 +217,11 @@ using Say = std::function<void(const std::string&)>;
 
 // A page that loaded and may have highlights: not the browser's own error page under a failed address.
 inline bool web_page(WebKitWebView* view) {
-    const char* uri = webkit_web_view_get_uri(view);
-    return uri && !g_object_get_data(view, "pw-error-page") && !highlights::page_key(uri).empty();
+    return !g_object_get_data(view, "pw-error-page") && !highlights::page_key(committed_uri(view)).empty();
 }
 
-inline std::string key_of(WebKitWebView* view) {
-    const char* uri = webkit_web_view_get_uri(view);
-    return uri ? highlights::page_key(uri) : std::string();
-}
+// Of the page shown, never of the one that is loading: a highlight is stored and painted where it belongs.
+inline std::string key_of(WebKitWebView* view) { return highlights::page_key(committed_uri(view)); }
 
 // Runs a script in the highlights' own world, where the page's scripts cannot change what it uses.
 inline void run(WebKitWebView* view, const std::string& js, std::function<void(bool has, std::string)> done) {
