@@ -10,6 +10,7 @@ files =
     , ("src/gtk_system_helpers.hpp", "Linux process and file helpers: new window, xdg-open, file dialog, run a program, offline copy removal.")
     , ("src/menu_helpers.hpp", "Packs and unpacks the fields of a three-dots menu row.")
     , ("src/gtk_palette_icons.hpp", "Linux site icons, bookmark labels and the icons and addresses of palette rows.")
+    , ("src/gtk_gesture_helpers.hpp", "State of a held right-button press during a mouse gesture: drop it or replay it.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
