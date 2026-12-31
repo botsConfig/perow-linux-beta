@@ -251,6 +251,7 @@ struct UserConfig {
     bool isolate_tabs = false;
     bool tor_whole_browser = false;
     bool js_blocker_enabled = false;
+    bool hide_cookie_banners = false;  // cookie_banners.hpp: a style sheet for websites; nothing is clicked
     std::string permission_defaults;  // kinds refused for every site without asking; "" = ask for everything
     int tor_socks_port = 9050;
 
@@ -1278,6 +1279,8 @@ struct UserConfig {
                 tor_whole_browser = (v == "1" || v == "true" || v == "on");
             } else if (k == "js_blocker_enabled") {
                 js_blocker_enabled = (v == "1" || v == "true" || v == "on");
+            } else if (k == "hide_cookie_banners") {
+                hide_cookie_banners = (v == "1" || v == "true" || v == "on");
             } else if (k == "permission_defaults") {
                 permission_defaults = permission_defaults::sanitize(v);
             } else if (k == "confirm_close_tabs") {
@@ -1444,6 +1447,7 @@ private:
             << "isolate_tabs=" << (isolate_tabs ? "1" : "0") << "\n"
             << "tor_whole_browser=" << (tor_whole_browser ? "1" : "0") << "\n"
             << "js_blocker_enabled=" << (js_blocker_enabled ? "1" : "0") << "\n"
+            << "hide_cookie_banners=" << (hide_cookie_banners ? "1" : "0") << "\n"
             << "permission_defaults=" << permission_defaults::sanitize(permission_defaults) << "\n"
             << "confirm_close_tabs=" << (confirm_close_tabs ? "1" : "0") << "\n"
             << "force_dark_web=" << (force_dark_web ? "1" : "0") << "\n"

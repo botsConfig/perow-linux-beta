@@ -56,6 +56,7 @@
 #include "page_actions.hpp"
 #include "page_messages.hpp"
 #include "filter_list.hpp"
+#include "cookie_banners.hpp"
 #include "favicon_cache.hpp"
 #include "favicon_fetch.hpp"
 #include "port_common.hpp"
@@ -1386,6 +1387,7 @@ void BrowserApp::rebuild_user_scripts() {
         continue;
     webkit_user_content_manager_remove_all_filters(manager);
     if (g_filter) webkit_user_content_manager_add_filter(manager, g_filter);
+    cookie_banners::apply(manager, config_.hide_cookie_banners, {});
 
     WebKitUserScript* boot = webkit_user_script_new(
         kBootUserScript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
@@ -10798,6 +10800,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         }
         if (set.pages_changed) app->reload_reskin_pages(sender);
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) closed_tabs_save();  // [life] item 1: the closed list follows the setting at once
+        if (msg.rfind("cfg_cookie_banners:", 0) == 0) app->rebuild_user_scripts();  // open pages change at once
         if (!set.toast.empty()) app->show_status_toast(set.toast);  // the act route brings the page back redrawn
     } else if (msg.rfind("cfg_engine:", 0) == 0) {
         // ==================== MORE SETTINGS, CONFIG EXPORT AND IMPORT ====================

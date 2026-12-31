@@ -2531,6 +2531,12 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "<input id=\"cfg-filter-list\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" +
                             html_escape(UserConfig::valid_filter_list_path(cfg.filter_list_path) ? cfg.filter_list_path : std::string()) + "\" aria-label=\"Filter list file\">"
                             "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_filter_list:'+document.getElementById('cfg-filter-list').value.trim());flashSaved()\">Save</button>")
+#if defined(__linux__) && !defined(__APPLE__)
+        << settings_row("Hide cookie banners",
+                        "Hides the cookie questions of the most common providers. PEROW does not answer them. If a site stops working, turn off blocking for that site.",
+                        "hide cookie banners consent popup questions gdpr",
+                        settings_switch("cfg_cookie_banners", cfg.hide_cookie_banners, "Hide cookie banners"))
+#endif
         << settings_row("Progress and badges on the home page", "Daily streak, progress rings and badges. Counted and stored only on this computer, never sent anywhere (on by default)",
                         "engagement streak badges achievements progress rings home stats",
                         settings_switch("cfg_engage", cfg.engagement_badges_enabled, "Progress and badges on the home page"))
