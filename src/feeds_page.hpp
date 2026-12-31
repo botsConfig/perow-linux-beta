@@ -145,6 +145,9 @@ function fdOpened(r){if(!r.classList.contains('fd-unread'))return;r.classList.re
 var b=r.querySelector('.fd-new');if(b)b.remove();post('feed-read:'+JSON.stringify({url:r.dataset.feed,id:r.dataset.id}));fdReadAll();}
 function fdAsk(row,on){var b=row.querySelector('.fd-remove');row.querySelector('.confirm').classList.toggle('show',on);b.hidden=on;
 (on?row.querySelector('.fd-no'):b).focus();}
+// Remove: the page is loaded again with the focus where it is now, so it goes to the next feed first.
+function fdGone(row){var all=fdAll('.fd-feed'),i=all.indexOf(row),next=all[i+1]||all[i-1];
+if(next)fdAsk(next,false);else fdSet('fd-gone',fdNow());post('feed-remove:'+row.dataset.url);}
 window.__feedsReload=function(){var q=fdEl('fd-url');function go(){fdSave();location.reload();}
 if(q&&document.activeElement===q)q.addEventListener('blur',function(){setTimeout(go,200);},{once:true});else go();};
 document.addEventListener('DOMContentLoaded',function(){var root=fdEl('fd-root'),q=fdEl('fd-url');if(!root)return;
@@ -159,11 +162,14 @@ else if(n>ad.n){fdSet('fd-adding',null);q.value='';fdMarked=false;fdBusy(false);
 else if(fdNow()-ad.t<30){fdBusy(true);setTimeout(function(){fdSet('fd-adding',null);fdBusy(false);},(30-fdNow()+ad.t)*1000);}
 else fdSet('fd-adding',null);}
 var pick=document.querySelector('.fd-pick');
-if(pick)pick.focus();else if(given)q.focus();
+if(pick){var head=fdEl('fd-choose-t');if(head)head.focus();}else if(given||(!n&&fdNow()-(fdGet('fd-gone')||0)<60))q.focus();
 else if(st&&st.k){var f=st.k.charAt(0)==='#'?fdEl(st.k.slice(1)):fdAll('[data-k]').filter(function(x){return x.dataset.k===st.k;})[0];
 if(f)f.focus({preventScroll:true});}
+fdSet('fd-gone',null);
 if(st&&!result)window.scrollTo(0,st.y||0);
 if(given||result){try{history.replaceState(null,'','perow://feeds/');}catch(_){}}
+// Filled from the address: Enter adds nothing until the address was changed by hand.
+if(given)q.addEventListener('keydown',function(e){if(e.key==='Enter'&&q.value===given)e.preventDefault();});
 var load=fdGet('fd-load');
 var due=+root.dataset.due;
 if(load&&(result||(load.all?+root.dataset.tried>=load.since-2:!due)||fdNow()-load.since>600)){load=null;fdSet('fd-load',null);}
@@ -180,7 +186,7 @@ else if(t.classList.contains('fd-pick'))fdAdd(t.dataset.url,true);
 else if(t.classList.contains('fd-view'))fdView(t.dataset.view);
 else if(t.classList.contains('fd-remove'))fdAsk(t.closest('.fd-feed'),true);
 else if(t.classList.contains('fd-no'))fdAsk(t.closest('.fd-feed'),false);
-else if(t.classList.contains('fd-yes'))post('feed-remove:'+t.closest('.fd-feed').dataset.url);
+else if(t.classList.contains('fd-yes'))fdGone(t.closest('.fd-feed'));
 else if(t.id==='fd-showall'){fdView('all');var a=document.querySelector('.fd-view[data-view=all]');a.focus();}
 else if(t.id==='fd-more'){var k=fdShown().length;fdLimit+=100;fdApply();var r=fdShown()[k];
 if(r){var l=r.querySelector('.fd-open');if(l)l.focus();}fdSave();}
@@ -287,7 +293,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
          << "<button type=\"submit\" class=\"btn btn-primary\" id=\"fd-add\" disabled>Add</button></div>"
          << "<p id=\"fd-error\" role=\"alert\"" << (field_error ? ">" + escape_html(error) : std::string(" hidden>")) << "</p></form></div>";
     if (!choices.empty()) {
-        body << "<div class=\"card\" id=\"fd-choose\"><p>"
+        body << "<div class=\"card\" id=\"fd-choose\"><p id=\"fd-choose-t\" tabindex=\"-1\">"
              << (choices.size() == 1 ? std::string("This website has 1 feed. Choose one.")
                                      : "This website has " + std::to_string(choices.size()) + " feeds. Choose one.")
              << "</p>";

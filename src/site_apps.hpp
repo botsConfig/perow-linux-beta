@@ -13,6 +13,7 @@
 #include "platform.hpp"
 #include "profiles.hpp"
 #include "site_apps_api.hpp"
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -178,6 +179,7 @@ inline std::string clean_name(const std::string& name) {
             space = !out.empty();
             continue;
         }
+        if (turns_text(static_cast<unsigned long>(cp))) continue;  // a name never turns the text around it
         if (space) {
             if (count + 1 >= kMaxName) break;
             out.push_back(' ');

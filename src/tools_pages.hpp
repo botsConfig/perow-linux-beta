@@ -37,6 +37,8 @@ namespace horeyeus {
 
 namespace tools_pages_detail {
 
+using horeyeus::question_keys_js;  // page_style.hpp
+
 inline std::string esc(const std::string& s) { return extra_html_escape(s); }
 
 // Page-specific layout only; colours, spacing tokens and controls come from the shared page stylesheet.
@@ -65,14 +67,6 @@ inline const char* extra_css() {
            ".ck-tech>summary{cursor:pointer;color:var(--muted);font-size:13px;padding:var(--s2) 0}"
            ".ck-msg{margin:0 0 var(--s2);font-weight:500;overflow-wrap:anywhere}.ck-end{margin-top:var(--s4)}"
            ".searchrow{display:flex;gap:8px;align-items:center;margin-bottom:12px}";
-}
-
-// A question in a row (".confirm.show"): Tab and Shift+Tab stay on its buttons. Escape is each page's own.
-inline const char* question_keys_js() {
-    return "document.addEventListener('keydown',function(e){"
-           "if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||!e.target.closest)return;var c=e.target.closest('.confirm.show');if(!c)return;"
-           "var b=Array.prototype.filter.call(c.querySelectorAll('button,input,select,a[href]'),function(x){return !x.disabled&&x.offsetParent;});"
-           "if(b.length<2)return;e.preventDefault();b[(b.indexOf(e.target)+(e.shiftKey?b.length-1:1))%b.length].focus();});";
 }
 
 // Whole page: head (title, shared stylesheet, bridge helper), header with title and actions, body, footer.

@@ -8,6 +8,7 @@
 #include "passkeys.hpp"  // PasskeyStore: which keyring entry the passkey PIN of a profile uses
 #include "platform.hpp"
 #include "profiles_api.hpp"
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -67,8 +68,7 @@ inline std::string name_error(const std::string& name) {
             code = (code << 6) | (d & 0x3Fu);
         }
         // Control characters, and the ones that break a line or turn the writing direction of what follows.
-        if (code < 0x20 || (code >= 0x7F && code <= 0x9F) || (code >= 0x2028 && code <= 0x202E) || (code >= 0x2066 && code <= 0x2069))
-            return kControl;
+        if (code < 0x20 || (code >= 0x7F && code <= 0x9F) || turns_text(code)) return kControl;
         i += n;
     }
     return chars > kMaxNameChars ? "This name is too long." : "";
@@ -146,7 +146,8 @@ inline bool read_names(const std::string& base_root, Names& out, std::string* te
         at = end + 1;
         const size_t tab = line.find('\t');
         const std::string id = line.substr(0, tab);
-        const std::string name = tab == std::string::npos ? std::string() : line.substr(tab + 1);
+        // A name stored before with a direction mark is shown without it, not dropped.
+        const std::string name = tab == std::string::npos ? std::string() : without_turning(line.substr(tab + 1));
         if (valid_id(id) && name_error(name).empty()) out.push_back({id, name});
         else if (damaged && !line.empty()) *damaged = true;
     }

@@ -7,6 +7,7 @@
 #include "extensions_manager.hpp"  // js_string_literal
 #include "platform.hpp"
 #include "site_prefs.hpp"  // utf8_seq_len, read_state_file
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -142,7 +143,7 @@ inline bool parse_header(const std::string& text, Header& out) {
         const std::string key = body.substr(1, gap == std::string::npos ? std::string::npos : gap - 1);
         const std::string value = gap == std::string::npos ? std::string() : detail::trim(body.substr(gap));
         if (value.empty()) continue;
-        if (key == "name" && h.name.empty()) h.name = detail::one_line(value, kMaxName);
+        if (key == "name" && h.name.empty()) h.name = detail::trim(without_turning(detail::one_line(value, kMaxName)));
         else if (key == "version" && h.version.empty()) h.version = detail::one_line(value, 40);
         else if (key == "description" && h.description.empty()) h.description = detail::one_line(value, 1000);
         else if (key == "run-at" && h.run_at.empty()) h.run_at = value;
@@ -188,7 +189,7 @@ inline bool parse_bookmarklet(const std::string& text, std::string& name, std::s
         if (nl == std::string::npos) return false;
         const std::string body = detail::trim(rest.substr(2, nl - 2));
         if (body != "@name" && body.rfind("@name ", 0) != 0) return false;
-        named = detail::one_line(body.substr(5), kMaxName);
+        named = detail::trim(without_turning(detail::one_line(body.substr(5), kMaxName)));
         rest = detail::trim(rest.substr(nl + 1));
     }
     if (detail::lower(rest.substr(0, 11)) != "javascript:") return false;

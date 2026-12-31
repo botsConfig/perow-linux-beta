@@ -647,6 +647,7 @@ struct WebKitSecurityManager;
 struct WebKitURISchemeResponse;
 WebKitSecurityManager* webkit_web_context_get_security_manager(WebKitWebContext* context);
 void webkit_security_manager_register_uri_scheme_as_secure(WebKitSecurityManager* manager, const gchar* scheme);
+void webkit_security_manager_register_uri_scheme_as_display_isolated(WebKitSecurityManager* manager, const gchar* scheme);
 void webkit_security_manager_register_uri_scheme_as_cors_enabled(WebKitSecurityManager* manager, const gchar* scheme);
 void webkit_uri_scheme_request_finish_error(WebKitURISchemeRequest* request, GError* error);
 WebKitURISchemeResponse* webkit_uri_scheme_response_new(GInputStream* stream, gint64 stream_length);
@@ -788,6 +789,8 @@ void webkit_web_view_load_alternate_html(WebKitWebView* web_view, const gchar* c
 const gchar* webkit_web_view_get_uri(WebKitWebView* web_view);
 struct WebKitWebResource;
 WebKitWebResource* webkit_web_view_get_main_resource(WebKitWebView* web_view);
+WebKitURIResponse* webkit_web_resource_get_response(WebKitWebResource* resource);
+const gchar* webkit_web_resource_get_uri(WebKitWebResource* resource);
 void webkit_web_resource_get_data(WebKitWebResource* resource, GCancellable* cancellable, GAsyncReadyCallback callback,
                                   gpointer user_data);
 unsigned char* webkit_web_resource_get_data_finish(WebKitWebResource* resource, GAsyncResult* result, gsize* length, GError** error);
@@ -881,6 +884,7 @@ GSimpleAction* g_simple_action_new(const gchar* name, const GVariantType* parame
 WebKitContextMenuItem* webkit_context_menu_item_new_from_gaction(GAction* action, const gchar* label, GVariant* target);
 WebKitContextMenuItem* webkit_context_menu_item_new_separator(void);
 void webkit_context_menu_append(WebKitContextMenu* menu, WebKitContextMenuItem* item);
+void webkit_context_menu_remove_all(WebKitContextMenu* menu);
 gboolean webkit_hit_test_result_context_is_link(WebKitHitTestResult* hit_test_result);
 gboolean webkit_hit_test_result_context_is_selection(WebKitHitTestResult* hit_test_result);
 gboolean webkit_hit_test_result_context_is_editable(WebKitHitTestResult* hit_test_result);

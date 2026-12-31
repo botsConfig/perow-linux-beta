@@ -109,6 +109,7 @@
 #include "gtk_engine_switch.hpp"
 #include "gtk_site_blocking.hpp"
 #include "gtk_https_only.hpp"
+#include "gtk_perow_access.hpp"  // web content never reaches perow://
 #include "popup_address.hpp"
 #include "app_window.hpp"
 #include "gtk_save_later.hpp"  // the queue of waiting writes; tells when one fails
@@ -3331,6 +3332,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     apply_spell_to_context(web_ctx_, config_);
     webkit_web_context_set_cache_model(web_ctx_, WEBKIT_CACHE_MODEL_WEB_BROWSER);
     webkit_web_context_register_uri_scheme(web_ctx_, "perow", on_horeyeus_scheme, this, nullptr);
+    webkit_security_manager_register_uri_scheme_as_display_isolated(webkit_web_context_get_security_manager(web_ctx_), "perow");
     webkit_security_manager_register_uri_scheme_as_secure(webkit_web_context_get_security_manager(web_ctx_), "goudp");
     register_go_runtime_scheme(web_ctx_);
     horeyeus_signal_connect(web_ctx_, "download-started", reinterpret_cast<GCallback>(on_download_started), this);
@@ -4421,7 +4423,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
             }
             const ui_life::TabMode m = ui_life::inherited_tab_mode(src->isolated, src->tor_enabled, app->config_.tor_whole_browser);
             if (a->kind == 0 || a->kind == 1) {
-                if (!is_web_uri(a->text)) return;
+                if (!is_web_uri(a->text) && !perow_access::is_internal(a->text)) return;
                 app->open_link_tab(src, a->text, false, m.isolated || a->kind == 1, m.tor);
                 app->show_status_toast(a->kind == 1 ? "Link opened in an isolated tab." : "Link opened in a new tab.", 2500);
             } else if (a->kind == 2) {
@@ -4458,6 +4460,12 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
     // added whenever the hit test says "selection"; the text is read when the entry is used.
     const bool search = selection;
     const bool bare = !link && !editable && !search && !selection;
+    if (const gchar* to = link ? webkit_hit_test_result_get_link_uri(hit) : nullptr; to && perow_access::is_page_link(to)) {
+        // The engine's entries would copy or save an address that only works on this page of ours.
+        webkit_context_menu_remove_all(menu);
+        life_menu_add("Open Link in New Tab", 0, perow_access::linked_address(to));
+        return;
+    }
     if (link_uri.empty() && !search && !bare) return;
     webkit_context_menu_append(menu, webkit_context_menu_item_new_separator());
     if (!link_uri.empty()) {
@@ -4519,6 +4527,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         apply_spell_to_context(tab->own_ctx, config_);
         webkit_web_context_set_cache_model(tab->own_ctx, WEBKIT_CACHE_MODEL_WEB_BROWSER);
         webkit_web_context_register_uri_scheme(tab->own_ctx, "perow", on_horeyeus_scheme, this, nullptr);
+        webkit_security_manager_register_uri_scheme_as_display_isolated(webkit_web_context_get_security_manager(tab->own_ctx), "perow");
         webkit_security_manager_register_uri_scheme_as_secure(webkit_web_context_get_security_manager(tab->own_ctx), "goudp");
         register_go_runtime_scheme(tab->own_ctx);
         horeyeus_signal_connect(tab->own_ctx, "download-started", reinterpret_cast<GCallback>(on_download_started), this);
@@ -4559,6 +4568,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                      "user-content-manager", tab->content_manager,
                      nullptr));
     watch_committed(tab->web_view);
+    gtk_perow_access::watch(tab->web_view);
 
     WebKitSettings* settings = webkit_web_view_get_settings(tab->web_view);
     if (settings) {
@@ -4757,7 +4767,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         if (!g_link_bar || !g_link_lbl) return;
         if (!app->current_tab_ || app->current_tab_->web_view != v) return;
         const gchar* uri = (hit && webkit_hit_test_result_context_is_link(hit)) ? webkit_hit_test_result_get_link_uri(hit) : nullptr;
-        const std::string text = uri ? link_hover_text(uri) : std::string();
+        const std::string text = uri ? link_hover_text(perow_access::linked_address(uri)) : std::string();
         if (text.empty()) { gtk_widget_hide(g_link_bar); return; }
         gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_link_lbl), text.c_str());
         gtk_widget_show(g_link_bar);
@@ -6683,6 +6693,7 @@ void BrowserApp::ensure_ai_panel_view() {
     holder->web_view = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "web-context", web_ctx_, "user-content-manager", holder->content_manager, nullptr));
     watch_committed(holder->web_view);
+    gtk_perow_access::watch(holder->web_view);
     WebKitSettings* settings = webkit_web_view_get_settings(holder->web_view);
     if (settings) {
         apply_media_settings(settings);
@@ -6753,6 +6764,7 @@ void BrowserApp::ensure_ai_panel_view() {
     }), this);
 
     ai_panel_page_key_ = std::hash<std::string>{}(build_ai_page_html(config_, true) + config_.ui_language);
+    gtk_perow_access::loading(holder->web_view, ai_panel::kPanelUrl);
     webkit_web_view_load_uri(holder->web_view, ai_panel::kPanelUrl);
 }
 
@@ -7054,6 +7066,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
         webkit_web_view_load_alternate_html(tab->web_view, go_shell_html().c_str(), uri.c_str(),
                                             go_target_url(uri).c_str());
     } else {
+        gtk_perow_access::loading(tab->web_view, uri);
         webkit_web_view_load_uri(tab->web_view, uri.c_str());
     }
     if (tab == current_tab_) {
@@ -9319,6 +9332,14 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
 GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationAction* action, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     {
+        // [perow] A web page opens no perow:// window, by any way (perow_access.hpp).
+        WebKitURIRequest* r = action ? webkit_navigation_action_get_request(action) : nullptr;
+        const std::string want = r && webkit_uri_request_get_uri(r) ? webkit_uri_request_get_uri(r) : "";
+        const gtk_perow_access::Step step = gtk_perow_access::new_window(view, want);
+        if (step == gtk_perow_access::Step::PageLink) app->open_tab(perow_access::linked_address(want), true);
+        if (step != gtk_perow_access::Step::Pass) return nullptr;
+    }
+    {
         // [data] B50: "Open all in tabs" on the bookmarks page calls window.open once per bookmark. Those become background tabs
         // of this window (no pop-up windows, not subject to the pop-up setting); web and file addresses only, 50 per click.
         // The opener is the page shown: webkit_web_view_get_uri() would name one that is still loading.
@@ -9372,6 +9393,25 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     WebKitWebView* popup_wv = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "related-view", view, nullptr));
     watch_committed(popup_wv);
+    // [perow] The same wall as in a tab. Connected before the other handlers of this view.
+    gtk_perow_access::watch(popup_wv);
+    gtk_perow_access::inherit(popup_wv, view);
+    horeyeus_signal_connect(popup_wv, "decide-policy", reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitPolicyDecision* decision,
+                                                                                       WebKitPolicyDecisionType type, gpointer d) -> gboolean {
+        auto* app = static_cast<BrowserApp*>(d);
+        if (!app_alive_flag() || !app_alive_flag()->load()) return 0;
+        if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && type != WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) return 0;
+        WebKitNavigationAction* step_action = webkit_navigation_policy_decision_get_navigation_action(
+            reinterpret_cast<WebKitNavigationPolicyDecision*>(decision));
+        WebKitURIRequest* req = step_action ? webkit_navigation_action_get_request(step_action) : nullptr;
+        const std::string uri = req && webkit_uri_request_get_uri(req) ? webkit_uri_request_get_uri(req) : "";
+        const gtk_perow_access::Step step = gtk_perow_access::navigation(v, step_action, uri,
+                                                                         type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION);
+        if (step == gtk_perow_access::Step::Pass) return 0;
+        webkit_policy_decision_ignore(decision);
+        if (step == gtk_perow_access::Step::PageLink) app->open_tab(perow_access::linked_address(uri), true);
+        return 1;
+    }), app);
     WebKitSettings* st = webkit_web_view_get_settings(popup_wv);
     if (st) {
         app->apply_media_settings(st);
@@ -9456,7 +9496,8 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         auto* p = static_cast<PopupData*>(d);
         const std::string u = committed_uri(p->wv);  // the page the window shows, not an address only asked for
         if (u.empty()) return;                       // nothing has arrived: the window stays
-        p->app->open_tab(u, true);
+        // [perow] The browser opens a perow:// address of a pop-up only when a perow:// page is what it shows.
+        if (!perow_access::is_internal(u) || gtk_perow_access::shows_ours(p->wv)) p->app->open_tab(u, true);
         gtk_widget_destroy(p->win);
     }), pd);
     horeyeus_signal_connect(popup_wv, "ready-to-show", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) {
@@ -12485,6 +12526,30 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     const gchar* uri_c = webkit_uri_request_get_uri(req);
     if (!uri_c) return 0;
     std::string uri = uri_c;
+    // [perow] Web content never reaches perow:// (perow_access.hpp): first, before anything else looks at the address.
+    {
+        const bool new_window = type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION;
+        const gtk_perow_access::Step step = gtk_perow_access::navigation(view, action, uri, new_window);
+        if (step != gtk_perow_access::Step::Pass) webkit_policy_decision_ignore(decision);
+        if (step == gtk_perow_access::Step::Refuse) return 1;
+        if (step == gtk_perow_access::Step::PageLink) {
+            // A link on one of our own pages under a web address (load error, HTTPS-only).
+            const std::string to = perow_access::linked_address(uri);
+            const ui_life::LinkOpen lo = ui_life::link_open_mode(
+                webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED,
+                true, webkit_navigation_action_get_mouse_button(action), webkit_navigation_action_get_modifiers(action));
+            for (const auto& t : app->tabs_) {
+                if (t->web_view != view) continue;
+                if (app_window::goes_out(action, to, new_window)) app->open_tab(to, true);
+                else if (lo != ui_life::LinkOpen::Normal)
+                    app->open_link_tab(t.get(), to, lo == ui_life::LinkOpen::Foreground, t->isolated, t->tor_enabled);
+                else if (new_window) app->open_tab(to, true, t->isolated, t->tor_enabled);
+                else app->load_uri_in_tab(t.get(), to);
+                break;
+            }
+            return 1;
+        }
+    }
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
         const gchar* method = webkit_uri_request_get_http_method(req);
         gtk_tab_reload::navigating(view, uri, static_cast<int>(webkit_navigation_action_get_navigation_type(action)),
@@ -12669,6 +12734,9 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // A website app: a link that left did not load. The normal window shows that; the app's page stays (app_window.hpp).
     if (const std::string out = app_window::outside_after_failure(view); !out.empty()) { app->open_tab(out, true); return 1; }
     gtk_tab_reload::load_failed(view, uri);
+    // [perow] A perow:// address only fails when it was refused or a server redirected to it. No page is built for it here:
+    // that would be the built-in page itself, filled from whatever the address says.
+    if (perow_access::is_internal(uri)) return 1;
 
     if (app->go_step_load_ == view && (is_go_url(uri) || is_goudp_url(uri))) {
         app->go_step_load_ = nullptr;
@@ -12696,7 +12764,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
             const auto fb = http_fallback_for(uri, error ? g_quark_to_string(error->domain) : "", error ? error->code : 0, false, msg);
             if (fb && fb->rfind("http://", 0) == 0) {
                 g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));
-                webkit_web_view_load_html(view, finish_builtin_page(build_http_fallback_page_html(app->config_, uri, *fb), app->config_, false).c_str(), uri.c_str());
+                gtk_perow_access::load_html(view, finish_builtin_page(build_http_fallback_page_html(app->config_, uri, *fb), app->config_, false).c_str(), uri.c_str());
                 app->show_status_toast("The secure connection to this site failed.", 5000);
                 return 1;
             }
@@ -12711,7 +12779,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
         : build_load_error_page_html(app->config_, uri, reason, typed_for_err, settings_engine_name(app->config_),
                                      app->config_.search_url_for(url_encode(typed_for_err)), net);
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));  // 2 once the error page commits
-    webkit_web_view_load_html(view, finish_builtin_page(html, app->config_, false).c_str(), uri.c_str());
+    gtk_perow_access::load_html(view, finish_builtin_page(html, app->config_, false).c_str(), uri.c_str());
     app->show_status_toast(load_failed_toast(reason, msg, net, uri, &ui_i18n::say));
     return 1;
 }
@@ -12721,12 +12789,20 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
     auto* app = static_cast<BrowserApp*>(data);
     const gchar* raw_uri = webkit_uri_scheme_request_get_uri(request);
     std::string uri = raw_uri ? raw_uri : "perow://home/";
+    // [perow] Web content gets no answer, and only a picture or an API call may be a part of a page (perow_access.hpp).
+    const gtk_perow_access::Asked asked = gtk_perow_access::asked(webkit_uri_scheme_request_get_web_view(request), uri);
+    if (!asked.answer) {
+        GError* refused = g_error_new_literal(g_quark_from_static_string("perow-refused"), 403, "refused");
+        webkit_uri_scheme_request_finish_error(request, refused);
+        g_error_free(refused);
+        return;
+    }
     size_t q = uri.find_first_of("?#");
     std::string clean = (q == std::string::npos) ? uri : uri.substr(0, q);
     std::string rest = (clean.rfind("perow://", 0) == 0) ? clean.substr(8) : clean;
     size_t slash = rest.find('/');
     std::string host = (slash == std::string::npos) ? rest : rest.substr(0, slash);
-    if (host == "settings") {
+    if (host == "settings" && asked.main_frame) {  // never from a picture or a script of another page
         const std::string pick = ui_i18n::lang_from_uri(uri);
         if (!pick.empty() && pick != app->config_.ui_language) { app->config_.ui_language = pick; app->config_.save(); }
         const std::string corner = corners::style_from_uri(uri);
@@ -12973,9 +13049,11 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
     if (host == "forum") { send_html(build_forum_page_html(app->config_, app->account_)); return; }
     if (host == "act") {
         // Page actions routed around the message bridge (page_actions.hpp); token-checked like the bridge.
-        const page_actions::ActRequest act = page_actions::parse_act(uri, app->config_.bridge_token);
         BrowserTab* sender = nullptr;
         WebKitWebView* req_view = webkit_uri_scheme_request_get_web_view(request);
+        // [perow] The handlers get the page the view really shows, never back=, which only says where to return.
+        const std::string source = gtk_perow_access::committed(req_view);
+        const page_actions::ActRequest act = page_actions::parse_act(uri, app->config_.bridge_token, source);
         for (auto& t : app->tabs_) if (t->web_view == req_view) { sender = t.get(); break; }
         bool replay = false;
         for (const auto& n : app->recent_act_nonces_) if (!act.nonce.empty() && n == act.nonce) replay = true;
@@ -12990,7 +13068,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             const std::string early_prefix = "@internal:" + app->config_.bridge_token + ":";
             for (const auto& m : act.messages) {
                 if (!app->tab_alive(sender)) break;
-                handle_page_message(app, sender, act.back, early_prefix + m);
+                handle_page_message(app, sender, source, early_prefix + m);
             }
             applied_early = true;
         }
@@ -13001,8 +13079,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 app->recent_act_nonces_.push_back(act.nonce);
                 if (app->recent_act_nonces_.size() > 64) app->recent_act_nonces_.pop_front();
             }
-            struct Pending { BrowserApp* app; BrowserTab* tab; std::string back; std::vector<std::string> messages; };
-            auto* pending = new Pending{app, sender, act.back, {}};
+            struct Pending { BrowserApp* app; BrowserTab* tab; std::string source; std::vector<std::string> messages; };
+            auto* pending = new Pending{app, sender, source, {}};
             const std::string prefix = "@internal:" + app->config_.bridge_token + ":";
             for (const auto& m : act.messages) pending->messages.push_back(prefix + m);
             g_idle_add(+[](gpointer d) -> gboolean {
@@ -13010,7 +13088,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 if (!app_alive_flag() || !app_alive_flag()->load()) return 0;
                 for (const auto& m : p->messages) {
                     if (!p->app->tab_alive(p->tab)) break;
-                    handle_page_message(p->app, p->tab, p->back, m);
+                    handle_page_message(p->app, p->tab, p->source, m);
                 }
                 return 0;
             }, pending);

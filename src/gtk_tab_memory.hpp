@@ -1,6 +1,7 @@
 #pragma once
 // Per-view memory state, the memory saver and the rows of perow://tabs/. Included by browser_ui.cpp only.
 
+#include "gtk_perow_access.hpp"
 #include "browser_ui.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "tab_reload.hpp"
@@ -70,7 +71,10 @@ static void memory_saver_wake(BrowserTab* tab) {
                 return;
             }
     }
-    if (!tab->uri.empty()) webkit_web_view_load_uri(tab->web_view, tab->uri.c_str());
+    if (!tab->uri.empty()) {
+        gtk_perow_access::loading(tab->web_view, tab->uri);
+        webkit_web_view_load_uri(tab->web_view, tab->uri.c_str());
+    }
 }
 
 // [life] A77: the one place that unloads a view (the idle timer and the tab menu both call it): the history is kept as

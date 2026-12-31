@@ -3,6 +3,7 @@
 // the rules are in tab_reload.hpp. One timer for the window, running only while a tab reloads by itself. Every script
 // runs in a named world of its own, and its callbacks look the tab up again.
 
+#include "gtk_perow_access.hpp"
 #include "gtk_tab_memory.hpp"
 #include "gtk_icons.hpp"
 #include "gtk_theme_css.hpp"
@@ -111,7 +112,10 @@ inline void load_again(BrowserTab* tab, const tab_reload::Answer* answer) {
     const std::string url = s.url;
     // Loading the address that is shown only jumps to its #part, so such a page is reloaded (never an answer to a form).
     if (url == cur && url.find('#') != std::string::npos) webkit_web_view_reload(tab->web_view);
-    else webkit_web_view_load_uri(tab->web_view, url.c_str());
+    else {
+        gtk_perow_access::loading(tab->web_view, url);
+        webkit_web_view_load_uri(tab->web_view, url.c_str());
+    }
 }
 
 inline void answered(WebKitWebView* view, uint64_t generation, bool compare, const std::string& text) {

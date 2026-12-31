@@ -40,14 +40,14 @@ function rowOf(e){return e.closest('[data-profile]');}
 function field(){return document.getElementById('p-new');}
 function say(p,text){p.textContent=text;p.hidden=!text;}
 function problem(name,row){if(!name)return 'Enter a name.';
-if(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(name))return 'A name cannot contain control characters.';
+if(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/.test(name))return 'A name cannot contain control characters.';
 if(Array.from(name).length>40)return 'This name is too long.';
 var low=name.toLowerCase();
 if(rows().some(function(r){return r!==row&&r.dataset.name.toLowerCase()===low;}))return 'There is already a profile with this name.';
 return '';}
 // The page is loaded again after a change; its address says where the focus goes then.
-function note(q){try{history.replaceState(null,'','?'+q);}catch(_){}}
-function noteRow(r,what){note('at='+encodeURIComponent(r.dataset.id)+'&do='+what);}
+function note(q){try{history.replaceState(null,'','?'+q);sessionStorage.setItem('hy_profiles',location.search);}catch(_){}}
+function noteRow(r,what){note('at='+encodeURIComponent(r.dataset.id)+'&do='+what+'&row='+rows().indexOf(r));}
 function again(ms){setTimeout(function(){location.reload();},ms);}
 function updateCreate(){say(document.getElementById('p-new-err'),'');document.getElementById('p-create').disabled=!trim(field().value);}
 function createProfile(){var name=trim(field().value),e=problem(name,null);
@@ -73,11 +73,15 @@ noteRow(r,'del');livepost('profile-delete:'+JSON.stringify({id:r.dataset.id,name
 document.addEventListener('DOMContentLoaded',function(){var q;
 try{q=new URLSearchParams(location.search||window.__pageQuery||'');}catch(_){return;}
 var made=q.get('new'),at=q.get('at'),what=q.get('do'),f=field();
+// Only what this page noted itself before loading again: an address from elsewhere fills and focuses nothing.
+var own=false;try{own=sessionStorage.getItem('hy_profiles')===location.search;sessionStorage.removeItem('hy_profiles');}catch(_){}
+if(!own){made=null;at=null;}
 if(location.search){try{history.replaceState(null,'',location.pathname||'/');}catch(_){}}
 function focus(r,cls){var b=r&&(r.querySelector('.'+cls)||r.querySelector('button'));if(b)b.focus();return !!b;}
 if(made!==null){var n=rows().find(function(x){return x.dataset.name===made;});
 if(n)focus(n,'p-open');else{f.value=made;updateCreate();f.focus();}}
 else if(at!==null){var r=rows().find(function(x){return x.dataset.id===at;});
+if(!r&&what==='del')r=rows()[Math.min(+q.get('row')||0,rows().length-1)];  // deleted: the row in its place
 if(!focus(r,what==='ren'?'p-ren':what==='del'?'p-del':'p-open'))f.focus();}
 else if(rows().length<2)f.focus();});
 )JS";

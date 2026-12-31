@@ -3,6 +3,7 @@
 // and every string that comes out is valid UTF-8 on one line with a size limit. Standard library only.
 #pragma once
 #include "feeds_api.hpp"
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -205,6 +206,7 @@ inline std::string one_line(std::string_view s, std::size_t max) {
             gap = !out.empty();
             continue;
         }
+        if (turns_text(cp)) continue;  // a title never turns the text around it
         if (chars + (gap ? 2 : 1) > max) { out += "\xE2\x80\xA6"; return out; }
         if (gap) { out.push_back(' '); ++chars; gap = false; }
         append_utf8(out, cp);

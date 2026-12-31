@@ -106,17 +106,21 @@ function shut(row,focus){row.querySelector('.confirm').classList.remove('show');
  if(focus)row.querySelector('[data-del]').focus();}
 function ask(row){document.querySelectorAll('.confirm.show').forEach(function(c){shut(c.closest('.row'));});
  row.querySelector('.row-ctl').hidden=true;row.querySelector('.confirm').classList.add('show');row.querySelector('[data-no]').focus();}
-function yes(row){shut(row);try{sessionStorage.setItem(KEY,String(Date.now()));}catch(_){}
+function dels(){return Array.prototype.slice.call(document.querySelectorAll('[data-del]'));}
+function yes(row){shut(row);try{sessionStorage.setItem(KEY,Date.now()+' '+dels().indexOf(row.querySelector('[data-del]')));}catch(_){}
  livepost('app-remove:'+row.dataset.id);setTimeout(function(){location.reload();},900);}
 document.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var row=b.closest('.row');if(!row)return;
  if(b.hasAttribute('data-open'))livepost('app-open:'+row.dataset.id);else if(b.hasAttribute('data-del'))ask(row);
  else if(b.hasAttribute('data-no'))shut(row,true);else if(b.hasAttribute('data-yes'))yes(row);});
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var c=document.querySelector('.confirm.show');if(!c)return;
  e.preventDefault();shut(c.closest('.row'),true);});
-// After a removal the page is loaded again: the focus goes to the heading of the list.
-var t=0;try{t=+sessionStorage.getItem(KEY);sessionStorage.removeItem(KEY);}catch(_){}
-if(t&&Date.now()-t<5000)$('ap-list').focus();
+// After a removal the page is loaded again: the focus goes to the app in its place, else to the heading of the list.
+var t=[];try{t=(sessionStorage.getItem(KEY)||'').split(' ');sessionStorage.removeItem(KEY);}catch(_){}
+if(+t[0]&&Date.now()-t[0]<5000){var all=dels();(all[Math.min(+t[1]||0,all.length-1)]||$('ap-list')).focus();}
 else if(name.hasAttribute('data-focus')){name.focus();name.select();}
+// Filled from the address: Enter creates nothing until something in the form was changed by hand.
+if(url.dataset.value)form.addEventListener('keydown',function(e){
+ if(e.key==='Enter'&&e.target.tagName==='INPUT'&&name.value===name.dataset.value&&url.value===url.dataset.value)e.preventDefault();});
 })();)APJS";
 }
 
@@ -156,7 +160,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
                "<p class=\"muted\">Open a website and choose Make this website an app in the menu.</p></div>";
     for (const site_apps::App& app : apps) out << detail::row(app);
     out << "</section><footer><span>PEROW &middot; Website apps</span><span>by roman a. s. arco</span></footer></main>"
-        << "<script>const BRIDGE_PREFIX='" << (token.empty() ? std::string() : "@internal:" + token + ":") << "';" << detail::script()
+        << "<script>const BRIDGE_PREFIX='" << (token.empty() ? std::string() : "@internal:" + token + ":") << "';" << question_keys_js() << detail::script()
         << "</script></body></html>";
     return out.str();
 }

@@ -214,4 +214,12 @@ footer{margin-top:32px;padding-top:16px;border-top:1px solid var(--border);displ
     return css;
 }
 
+// A question in a row (".confirm.show"): Tab and Shift+Tab stay on its buttons. Escape is each page's own.
+inline const char* question_keys_js() {
+    return "document.addEventListener('keydown',function(e){"
+           "if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||!e.target.closest)return;var c=e.target.closest('.confirm.show');if(!c)return;"
+           "var b=Array.prototype.filter.call(c.querySelectorAll('button,input,select,a[href]'),function(x){return !x.disabled&&x.offsetParent;});"
+           "if(b.length<2)return;e.preventDefault();b[(b.indexOf(e.target)+(e.shiftKey?b.length-1:1))%b.length].focus();});";
+}
+
 } // namespace horeyeus
