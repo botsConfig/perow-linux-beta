@@ -186,6 +186,7 @@ struct UserConfig {
     bool auto_update_enabled = true;
     bool gpc_enabled = true; // Global Privacy Control: asks sites not to sell or share data (Linux)
     bool password_manager_enabled = true; // built-in "Password Manager" extension
+    std::string password_never_sites;     // hosts PEROW does not offer to save a password for: lower-case, comma separated
     bool engagement_badges_enabled = true; // home page streak, rings, badges (local only)
     // AI companion (see ai_core.hpp). Secrets are NOT kept here: they live in ai_secrets.hpp.
     std::string ai_mode = "off";        // off | local | sub | byok
@@ -452,6 +453,21 @@ struct UserConfig {
             hosts.push_back(h);
             out += (out.empty() ? "" : ",") + h;
         }
+        return out;
+    }
+    static constexpr size_t kMaxPasswordNeverSites = 500;
+    // Comma separated hosts, lower-cased; repeats and anything that is not a host dropped, at most kMaxPasswordNeverSites.
+    static std::string sanitize_password_never_sites(const std::string& raw) {
+        std::vector<std::string> hosts;
+        std::istringstream in(raw);
+        std::string h;
+        while (hosts.size() < kMaxPasswordNeverSites && std::getline(in, h, ',')) {
+            for (char& c : h) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (!h.empty() && h.size() <= 253 && h.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.-[]:") == std::string::npos &&
+                std::find(hosts.begin(), hosts.end(), h) == hosts.end()) hosts.push_back(h);
+        }
+        std::string out;
+        for (const auto& x : hosts) out += (out.empty() ? "" : ",") + x;
         return out;
     }
     // True when the cookies of this host (or its parent domain) should survive the clean-up at exit.
@@ -1262,6 +1278,8 @@ struct UserConfig {
                 smooth_media_playback = (v == "1" || v == "true" || v == "on");
             } else if (k == "password_manager_enabled") {
                 password_manager_enabled = (v == "1" || v == "true" || v == "on");
+            } else if (k == "password_never_sites") {
+                password_never_sites = sanitize_password_never_sites(v);
             } else if (k == "engagement_badges_enabled") {
                 engagement_badges_enabled = (v == "1" || v == "true" || v == "on");
             } else if (k == "ai_mode") {
@@ -1459,6 +1477,7 @@ private:
             << "auto_update_enabled=" << (auto_update_enabled ? "1" : "0") << "\n"
             << "gpc_enabled=" << (gpc_enabled ? "1" : "0") << "\n"
             << "password_manager_enabled=" << (password_manager_enabled ? "1" : "0") << "\n"
+            << "password_never_sites=" << password_never_sites << "\n"
             << "engagement_badges_enabled=" << (engagement_badges_enabled ? "1" : "0") << "\n"
             << "ai_mode=" << ai_mode << "\n"
             << "ai_onboarded_version=" << ai_onboarded_version << "\n"
@@ -1583,7 +1602,7 @@ private:
             if (key == "home_pins" || key == "hidden_top_sites")
                 return escape_config_line(combine_lists(unescape_config_line(was->second), unescape_config_line(theirs->second),
                                                         unescape_config_line(mine), '\n'));
-            if (key == "cookie_keep_sites" || key == "https_only_sites") return combine_lists(was->second, theirs->second, mine, ',');
+            if (key == "cookie_keep_sites" || key == "https_only_sites" || key == "password_never_sites") return combine_lists(was->second, theirs->second, mine, ',');
             return mine;
         };
         std::string out;
