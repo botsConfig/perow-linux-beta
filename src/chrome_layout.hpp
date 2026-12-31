@@ -90,7 +90,7 @@ inline PlusAt plus_of(const std::string& newtab_button) {
 }
 
 // ==================== TAB LOOK ====================
-// How a port draws one tab. Same looks as the GTK stylesheet (browser_ui.cpp build_beta_css).
+// How a port draws one tab. Same looks as the GTK stylesheet (gtk_theme_css.hpp build_beta_css).
 enum class Mark {
     ShortLine,  // classic: card behind the active tab, short accent line along its bottom (left edge when vertical)
     Underline,  // no card, full-width accent line under the active tab

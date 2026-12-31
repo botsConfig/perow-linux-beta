@@ -3,28 +3,30 @@ module Descriptions.LinuxUi (files, symbols) where
 files :: [(FilePath, String)]
 files =
     [ ("src/browser_ui.cpp", "Linux browser window and tabs: GTK3 + WebKitGTK UI, menus, drag, page bridge, perow:// pages.")
+    , ("src/gtk_theme_css.hpp", "GTK3 theme CSS builders of the Linux window: base theme, beta tab layouts, reduced motion.")
+    , ("src/text_helpers.hpp", "Pure string helpers of the Linux port: trim, origin, file URI, small JSON reads, cookie domains.")
+    , ("src/page_js.hpp", "Page scripts of the Linux port: unsaved-input check, forced dark sheet, web-pages wrapper, site CSS.")
+    , ("src/gtk_hidden_jobs.hpp", "Invisible WebKit page load for the AI companion: job list, start and finish.")
+    , ("src/gtk_system_helpers.hpp", "Linux process and file helpers: new window, xdg-open, file dialog, run a program, offline copy removal.")
+    , ("src/menu_helpers.hpp", "Packs and unpacks the fields of a three-dots menu row.")
+    , ("src/gtk_palette_icons.hpp", "Linux site icons, bookmark labels and the icons and addresses of palette rows.")
+    , ("src/gtk_gesture_helpers.hpp", "State of a held right-button press during a mouse gesture: drop it or replay it.")
+    , ("src/app_alive.hpp", "The shared flag that turns false when the app dies, for asynchronous callbacks.")
+    , ("src/gtk_desktop_notify.hpp", "Linux save dialog, window urgency flag and freedesktop notifications.")
+    , ("src/gtk_find_and_closed_tabs.hpp", "Linux file-scope state: closed tabs kept on disk, find bar state, per-site preferences.")
+    , ("src/gtk_permission_prompts.hpp", "Linux site permission bar: waiting requests, allow or block, remember per site.")
+    , ("src/gtk_window_geometry.hpp", "GTK glue for saving and restoring the window size, place and maximized state.")
+    , ("src/gtk_tab_memory.hpp", "Linux per-view memory state, memory saver sleep and wake, and the rows of the open-tabs page.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
 symbols =
     [ ("src/browser_ui.cpp",
       [
-        ("is_web_uri", "True when the string starts with http:// or https://."),
-        ("build_beta_css", "Extra GTK CSS for the reskin/dev beta tab style, tab position and density (non-classic only)."),
-        ("animations_enabled", "Reads GTK's animation setting or HOREYEUS_REDUCE_MOTION to decide if CSS transitions are used."),
-        ("build_theme_css", "Builds the whole GTK CSS for toolbar, tabs, menus and panels from the theme palette and UI scale."),
-        ("trim_ws", "Returns the string without leading and trailing whitespace."),
         ("clear_container", "Destroys every child widget of a GTK container, used before re-filling menus and lists."),
         ("normalize_user_input", "Turns typed address-bar text into a URL or search, via normalize_browser_input and the config."),
         ("finish_scheme_with_string", "Answers a WebKit custom-scheme request with an in-memory body and MIME type."),
         ("make_wrapped_lbl", "Creates a left-aligned GTK label that wraps at a maximum character width and has a CSS class."),
-        ("origin_of_url", "Returns scheme://host (lower case) of a URL, or empty when it has no host."),
-        ("path_to_file_uri", "Converts a filesystem path to a percent-encoded file:// URI."),
-        ("strip_ctrl_chars", "Removes control characters (below space and DEL) from a string."),
-        ("extract_json_string_field", "Tiny JSON helper: reads a string value for a key, with simple escapes, or empty if missing."),
-        ("extract_json_int_field", "Tiny JSON helper: reads an integer value for a key, or the fallback if missing or invalid."),
-        ("spawn_browser_window", "Starts another detached browser window of the same binary on a URL (double fork, Linux only)."),
-        ("app_alive_flag", "Shared flag that turns false when the app dies; async callbacks check it before touching state."),
         ("BrowserApp::BrowserApp", "Creates the app: new bridge token, Tor proxy URI, account session and the alive flag."),
         ("BrowserApp::~BrowserApp", "Shuts down passkeys, privacy cache, timers, tab contexts and Tor so the process can exit cleanly."),
         ("BrowserApp::release_tab_context", "Unrefs a tab's own content manager, web context and data manager when it has private ones."),
@@ -32,7 +34,6 @@ symbols =
         ("BrowserApp::apply_js_policy_for_tab", "Applies the JS blocker to a tab: page scripts off when blocked, perow:// pages stay on."),
         ("BrowserApp::apply_theme_css", "Rebuilds the theme CSS and installs it as the application style provider on the screen."),
         ("beta_move_into_box", "Moves a widget into a GtkBox at a position with packing, keeping it alive during the reparent."),
-        ("ascii_upper", "Upper-cases only the ASCII letters of a string."),
         ("BrowserApp::tab_label_chars", "Max characters shown in a tab title for the current tab placement (inline, left or top)."),
         ("BrowserApp::apply_beta_layout", "Applies reskin/beta layout: tab placement, new-tab button, toolbar order and tab label width."),
         ("BrowserApp::homebar_fit_hidden", "Lists toolbar buttons to hide at the current window-width tier, least used first."),
@@ -71,9 +72,6 @@ symbols =
         ("BrowserApp::check_for_updates_now", "Runs the colocated launcher with --update-only in a child process and toasts its output."),
         ("BrowserApp::open_three_dots_menu", "Rebuilds the three-dots menu content and pops it up."),
         ("BrowserApp::open_extensions_popover", "Puzzle-piece popover listing extensions with on/off switches and a Manage extensions row."),
-        ("menu_entry", "Packs a menu row (label, shortcut, icon, kind) into one string separated by 0x1f."),
-        ("MenuParts", "The four decoded fields of a packed three-dots menu row: label, key, icon, kind."),
-        ("menu_parts", "Splits a packed menu row string made by menu_entry back into its four fields."),
         ("BrowserApp::rebuild_three_dots_menu", "Builds the three-dots menu groups and rows (tabs, page, library, privacy, appearance, help)."),
         ("BrowserApp::select_menu_category", "Remembers the chosen menu category index; the menu is now one list, so little else happens."),
         ("BrowserApp::render_menu_items", "Draws the three-dots menu rows (icon, label, switch, check or shortcut) in a scrolled list."),
@@ -226,10 +224,6 @@ symbols =
         ("BrowserApp::on_leave_fullscreen", "Page left fullscreen: restores the browser chrome."),
         ("BrowserApp::on_load_failed", "Handles failed loads: go:// retry, Tor blocked page, or a themed 'Page failed to load' error page."),
         ("BrowserApp::on_horeyeus_scheme", "Serves perow:// pages (home, settings, market, history, act, passwords, __api, logo) to WebKit.")
-      , ("HiddenJob", "State of one invisible page load for the AI companion: lock, result or error, offscreen view.")
-      , ("hidden_find", "Looks up a running hidden-page job by the id stored on its view; null when it already ended.")
-      , ("hidden_finish", "Ends a hidden-page job once: stores the result, frees the view and wakes the waiting agent thread.")
-      , ("hidden_start", "Starts a private offscreen WebKit view on the page, then reads its text or a screenshot.")
       , ("BrowserApp::on_ai_btn_clicked", "Toolbar AI button handler: opens or focuses the AI companion page.")
       , ("BrowserApp::open_ai_page", "Remembers the current web page, then focuses the perow://ai tab or opens one.")
       , ("BrowserApp::apply_ai_settings", "Tells the AI bridge to reload its settings after they change.")
@@ -237,5 +231,37 @@ symbols =
       , ("BrowserApp::handle_ai_message", "Hands a checked AI page message to the AI bridge and runs the script it returns in that tab.")
       , ("BrowserApp::on_window_bar_press", "Press on the undecorated window: edge resize, title-row move, or maximize on double-click.")
       , ("BrowserApp::suggest_animated", "True when both the suggestion-animation setting and the general animation setting are on.")
+      ])
+    , ("src/gtk_theme_css.hpp",
+      [ ("is_web_uri", "True when the string starts with http:// or https://.")
+      , ("build_beta_css", "Extra GTK CSS for the reskin/dev beta tab style, tab position and density (non-classic only).")
+      , ("animations_enabled", "Reads GTK's animation setting or HOREYEUS_REDUCE_MOTION to decide if CSS transitions are used.")
+      , ("build_theme_css", "Builds the whole GTK CSS for toolbar, tabs, menus and panels from the theme palette and UI scale.")
+      ])
+    , ("src/text_helpers.hpp",
+      [ ("trim_ws", "Returns the string without leading and trailing whitespace.")
+      , ("origin_of_url", "Returns scheme://host (lower case) of a URL, or empty when it has no host.")
+      , ("path_to_file_uri", "Converts a filesystem path to a percent-encoded file:// URI.")
+      , ("strip_ctrl_chars", "Removes control characters (below space and DEL) from a string.")
+      , ("extract_json_string_field", "Tiny JSON helper: reads a string value for a key, with simple escapes, or empty if missing.")
+      , ("extract_json_int_field", "Tiny JSON helper: reads an integer value for a key, or the fallback if missing or invalid.")
+      , ("ascii_upper", "Upper-cases only the ASCII letters of a string.")
+      ])
+    , ("src/gtk_hidden_jobs.hpp",
+      [ ("HiddenJob", "State of one invisible page load for the AI companion: lock, result or error, offscreen view.")
+      , ("hidden_find", "Looks up a running hidden-page job by the id stored on its view; null when it already ended.")
+      , ("hidden_finish", "Ends a hidden-page job once: stores the result, frees the view and wakes the waiting agent thread.")
+      , ("hidden_start", "Starts a private offscreen WebKit view on the page, then reads its text or a screenshot.")
+      ])
+    , ("src/gtk_system_helpers.hpp",
+      [ ("spawn_browser_window", "Starts another detached browser window of the same binary on a URL (double fork, Linux only).")
+      ])
+    , ("src/menu_helpers.hpp",
+      [ ("menu_entry", "Packs a menu row (label, shortcut, icon, kind) into one string separated by 0x1f.")
+      , ("MenuParts", "The four decoded fields of a packed three-dots menu row: label, key, icon, kind.")
+      , ("menu_parts", "Splits a packed menu row string made by menu_entry back into its four fields.")
+      ])
+    , ("src/app_alive.hpp",
+      [ ("app_alive_flag", "Shared flag that turns false when the app dies; async callbacks check it before touching state.")
       ])
     ]
