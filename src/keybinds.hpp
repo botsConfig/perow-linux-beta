@@ -74,6 +74,8 @@ inline const std::vector<Action>& actions() {
         {"notes", "Notes", {}},
         {"tabs_page", "All open tabs", {}},
         {"recently_closed", "Recently closed tabs", {}},
+        {"scroll_top", "Go to the top of the page", {}},
+        {"scroll_bottom", "Go to the end of the page", {}},
 #endif
         {"palette", "Quick find (tabs, actions, bookmarks, history)", {"ctrl+k", "ctrl+shift+a"}},
         {"bookmark", "Bookmark page", {"ctrl+d"}},

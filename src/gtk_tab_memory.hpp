@@ -3,6 +3,7 @@
 
 #include "browser_ui.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "tab_reload.hpp"
 #include "tabs_page.hpp"
 #include "ui_i18n.hpp"
 #include "ui_life.hpp"
@@ -22,6 +23,7 @@ namespace horeyeus {
 struct TabExtra {
     std::map<std::string, int> scroll;
     bool back_forward = false;
+    tab_reload::State reload;  // "Reload by itself"; gtk_tab_reload.hpp
     // Memory saver: when the tab was last the one shown (steady-clock seconds, 0 = not yet seen), and whether its page is
     // unloaded. An unloaded view shows about:blank; `state` keeps its back/forward list for the wake-up.
     int64_t last_active = 0;
