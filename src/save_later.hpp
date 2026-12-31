@@ -33,6 +33,8 @@ struct Queue {
     unsigned long long last_id = 0;
     bool running = false;
     bool last_try = false;  // the window closes: deletions go on without the lock
+    std::function<void(const std::string&)> failed;  // tells the user that a store could not be written
+    std::set<std::string> told;                      // stores that were told and have not been written since
 };
 
 inline Queue& queue() {
@@ -55,6 +57,24 @@ inline bool waiting_for(const void* owner) {
     return false;
 }
 inline bool is_settings(const std::string& store) { return store.rfind("config:", 0) == 0; }
+
+// True while the queue runs a job: nobody reads what the job answers.
+inline bool in_queue() { return queue().running || queue().last_try; }
+
+// A write of the store really failed (a busy lock is not that). Told once, then again only after a success.
+inline void note_failure(const std::string& store) {
+    Queue& q = queue();
+    if (q.failed && q.told.insert(store).second) q.failed(store);
+}
+inline void note_success(const std::string& store) { queue().told.erase(store); }
+
+// What the user is told; "" for a store nobody is told about.
+inline std::string failure_text(const std::string& store) {
+    if (store.rfind("highlights:", 0) == 0) return "A highlight could not be saved. Check the free space on your disk.";
+    if (store.rfind("site_prefs:", 0) == 0) return "Your choice for a website could not be saved. Check the free space on your disk.";
+    if (is_settings(store)) return "Your settings could not be saved. Check the free space on your disk.";
+    return "";
+}
 // A choice in config.ini is not written yet: what depends on it on disk waits too.
 inline bool settings_waiting() {
     if (queue().last_try) return false;
