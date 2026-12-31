@@ -497,8 +497,9 @@ inline std::string amount_text(const Kind& k, const Amount& a) {
     if (a.unreadable) return "Could not be read";
     if (a.partial && a.files == 0) return "Not counted";
     std::string out = a.partial ? "more than " : "";
-    if (*k.one && a.entries > 0) out += count_text(a.entries, k.one, k.many) + ", ";
-    return out + size_text(a.bytes);
+    if (!*k.one || a.entries == 0) return out + size_text(a.bytes);
+    // Beside a count the size is a value the page does not translate, so it has no word in it: "2 feeds, 105 B".
+    return out + count_text(a.entries, k.one, k.many) + ", " + (a.bytes < 1024 ? std::to_string(a.bytes) + " B" : size_text(a.bytes));
 }
 
 inline std::string delete_question(const std::string& id, std::uint64_t files) {
@@ -542,7 +543,7 @@ inline std::string page_html(const UserConfig& cfg, const Measured& m, const std
         << "<title>Stored on this computer // PEROW</title><style>" << page_base_css(pal)
         << ".confirm{display:none;gap:var(--s2);align-items:center;flex-wrap:wrap}.confirm.show{display:flex}"
         << ".st-path{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:var(--s3) 0}.st-path code{overflow-wrap:anywhere}"
-        << ".st-n{font-weight:400;margin-left:var(--s2)}"
+        << ".st-n{font-weight:400;margin-left:var(--s2)}.st-none span+span+span::before{content:\"\\00b7\\00a0\"}"
         << ".wrap .row{flex-wrap:wrap}.wrap .row-ctl{margin-left:auto}"
         << "</style></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/private", pal.is_light, 112, 91)
@@ -567,14 +568,15 @@ inline std::string page_html(const UserConfig& cfg, const Measured& m, const std
         for (const Kind& k : kinds()) {
             if (std::string(k.group) != g.id) continue;
             const Amount a = m.of(k.id);
-            if (detail::nothing_stored(k, a)) empty += (empty.empty() ? "" : ", ") + detail::lower(k.title);
+            if (detail::nothing_stored(k, a)) empty += std::string(" <span>") + k.title + "</span>";
             else rows += detail::row_html(k, a);
         }
         if (const Amount a = m.of("profiles"); std::string(g.id) == "collected" && (a.files > 0 || a.partial || a.unreadable))
             rows += detail::row_html(profiles_kind(), a);
         out << "<section class=\"card\" id=\"" << g.id << "\"><h2>" << g.title << "</h2>" << rows;
         if (!empty.empty())
-            out << "<p class=\"muted\" style=\"margin:" << (rows.empty() ? "0" : "12px 0 0") << "\">Nothing stored: " << empty << ".</p>";
+            // Any mix of kinds can be empty: each name is a text of its own, the dots between them are drawn by the style.
+            out << "<p class=\"muted st-none\" style=\"margin:" << (rows.empty() ? "0" : "12px 0 0") << "\"><span>Nothing stored:</span>" << empty << "</p>";
         out << "</section>";
     }
     out << "<footer><span>PEROW &middot; Stored on this computer</span><span>by roman a. s. arco</span></footer></main>"

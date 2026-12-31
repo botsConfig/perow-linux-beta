@@ -96,7 +96,7 @@ inline std::string row_html(const profiles::Profile& p) {
                                  : "";
     std::ostringstream r;
     r << "<div class=\"row p-row\" data-profile data-id=\"" << extra_html_escape(p.id) << "\" data-name=\"" << name << "\">"
-      << "<div><div class=\"p-head\"><strong class=\"row-title\" translate=\"no\">" << name << "</strong>"
+      << "<div><div class=\"p-head\"><strong class=\"row-title\"" << (main && p.name == profiles::kMainName ? "" : " translate=\"no\"") << ">" << name << "</strong>"
       << (p.active ? "<span class=\"badge badge-acc\">This window</span>" : "") << "</div>";
     if (*why) r << "<span class=\"row-desc\">" << why << "</span>";
     if (!main)

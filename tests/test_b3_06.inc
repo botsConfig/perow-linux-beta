@@ -79,11 +79,12 @@ static int run_b3_06_tests() {
         const std::string page = sp::page_html(cfg, m, "");
         CHECK(has(page, ">0 bytes</strong> <span class=\"muted\">in 0 files</span>"), "b3-06: the sum of an empty folder");
         CHECK(count(page, "<div class=\"row\" data-kind=") == 0, "b3-06: no rows without data");
-        CHECK(has(page, "Nothing stored: user scripts, website apps, settings, shortcuts, ") && has(page, "notes, highlights, feeds, passwords"),
+        CHECK(has(page, "<span>Nothing stored:</span> <span>User scripts</span> <span>Website apps</span> <span>Settings</span>") &&
+                  has(page, "<span>Notes</span> <span>Highlights</span> <span>Feeds</span> <span>Passwords</span>"),
               "b3-06: the new kinds are named among the empty ones");
-        CHECK(has(page, "Nothing stored: history, recently closed tabs, tabs for the next start, saved sessions, list of downloads, "
-                        "saved session data and cookies.") &&
-                  has(page, "Nothing stored: exported files, crash log, website icons.") && has(page, "Nothing stored: everything else."),
+        CHECK(has(page, "<span>Nothing stored:</span> <span>History</span> <span>Recently closed tabs</span> <span>Tabs for the next start</span>") &&
+                  has(page, "<span>Nothing stored:</span> <span>Exported files</span> <span>Crash log</span> <span>Website icons</span></p>") &&
+                  has(page, "<span>Nothing stored:</span> <span>Everything else</span></p>") && count(page, "Nothing stored:") == 5,
               "b3-06: empty groups are one line");
     }
 
@@ -162,7 +163,7 @@ static int run_b3_06_tests() {
                   has(row(page, "exports"), "Delete 2 files?"),
               "b3-06: the exported files row");
         CHECK(has(row(page, "crash-log"), ">300 bytes<") && has(row(page, "crash-log"), "Delete the crash log?"), "b3-06: the crash log row");
-        CHECK(has(row(page, "icons"), "2 icons, 15 bytes") && has(row(page, "icons"), "Delete 2 icons?"), "b3-06: the icons row");
+        CHECK(has(row(page, "icons"), "2 icons, 15 B") && has(row(page, "icons"), "Delete 2 icons?"), "b3-06: the icons row");
         CHECK(!has(row(page, "other"), "<a ") && !has(row(page, "other"), "<button"), "b3-06: no button for everything else");
         CHECK(has(row(page, "next-tabs"), "aria-label=\"Open setting: tabs for the next start\"") &&
                   has(row(page, "closed-tabs"), "aria-label=\"Open list: recently closed tabs\""),
@@ -213,7 +214,7 @@ static int run_b3_06_tests() {
 
         put(dir / "exports" / "one.ini", std::string(500, 'x'));
         CHECK(sp::delete_kind(dir.string(), "exports").message == "1 exported file deleted (500 bytes).", "b3-06: one file");
-        CHECK(sp::page_html(cfg, sp::measure(dir.string()), "").find("Nothing stored: exported files, crash log, website icons.") != std::string::npos,
+        CHECK(sp::page_html(cfg, sp::measure(dir.string()), "").find("<span>Nothing stored:</span> <span>Exported files</span> <span>Crash log</span> <span>Website icons</span></p>") != std::string::npos,
               "b3-06: deleted kinds are collected in the empty line");
     }
 
