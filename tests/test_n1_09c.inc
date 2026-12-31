@@ -47,7 +47,7 @@ static int run_n1_09c_tests() {
         const hy::LoadErrorInfo e = hy::classify_load_error(r.reason, r.net);
         CHECK(e.cause == r.cause && e.hint == r.hint, std::string("n1-09c: cause and hint, ") + r.what);
         const std::string toast = hy::load_failed_toast(r.reason, "raw text", r.net);
-        CHECK(toast == (r.net == Net::Offline ? "You appear to be offline." : "Page did not load: raw text"), std::string("n1-09c: toast, ") + r.what);
+        CHECK(toast == (r.net == Net::Offline ? "You appear to be offline." : "Page did not load: " + e.heading), std::string("n1-09c: toast, ") + r.what);
     }
 
     // ---- a timeout and a certificate error do not depend on the network ----
@@ -57,11 +57,11 @@ static int run_n1_09c_tests() {
             const hy::LoadErrorInfo a = hy::classify_load_error(reason), b = hy::classify_load_error(reason, net);
             CHECK(a.cause == b.cause && a.heading == b.heading && a.text == b.text && a.hint == b.hint && a.art == b.art,
                   "n1-09c: same page in state " + n + ": " + reason);
-            CHECK(hy::load_failed_toast(reason, "raw text", net) == "Page did not load: raw text", "n1-09c: same toast in state " + n + ": " + reason);
+            CHECK(hy::load_failed_toast(reason, "raw text", net) == "Page did not load: " + a.heading, "n1-09c: same toast in state " + n + ": " + reason);
         }
     }
     CHECK(hy::classify_load_error("Connection refused", Net::Offline).cause == "refused" &&
-              hy::load_failed_toast("Connection refused", "raw text", Net::Offline) == "Page did not load: raw text",
+              hy::load_failed_toast("Connection refused", "raw text", Net::Offline) == "Page did not load: The site refused the connection",
           "n1-09c: only a failed lookup is retold as offline");
 
     // ---- the page ----
