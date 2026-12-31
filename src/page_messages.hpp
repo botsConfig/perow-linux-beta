@@ -14,6 +14,13 @@ enum Ports : unsigned { kLinux = 1, kMac = 2, kWindows = 4, kAll = 7,
                         // it yet. The wiring change flips an entry to kLinux in the same commit as its handler.
                         kPending = 0 };
 
+// The messages of perow://highlights/ are handled where gtk_highlights.hpp is part of the Linux build.
+#if __has_include("gtk_highlights.hpp")
+inline constexpr unsigned kHighlightPorts = kLinux;
+#else
+inline constexpr unsigned kHighlightPorts = kPending;
+#endif
+
 // A name ending in ':' carries a payload. `ports` lists the ports that must handle it.
 struct Message { const char* name; unsigned ports; };
 
@@ -86,6 +93,9 @@ inline const std::vector<Message>& all() {
         {"totp-refresh:", kAll}, {"totp-set:", kAll}, {"history-export:", kAll}, {"download-retry:", kAll},
         {"hide-element:", kAll}, {"gesture:", kPending},  // [fix] item 1: no page posts it and no port handles it; Linux recognises mouse gestures in the host
         {"blocked-hosts:", kLinux},  // the script of blocked_report.hpp: hosts of elements that failed to load
+        {"highlight-note:", kHighlightPorts}, {"highlight-color:", kHighlightPorts}, {"highlight-delete:", kHighlightPorts},
+        {"highlight-undo:", kHighlightPorts}, {"highlight-show:", kHighlightPorts}, {"highlight-export", kHighlightPorts},
+        {"highlight-delete-all", kHighlightPorts},
         {"vault-export", kAll}, {"import-bookmarks-html", kAll},
         {"set-default-browser", kAll},  // all ports: the Windows and macOS handlers are added next to the Linux one
         {"cfg_startup_url:", kAll}, {"cfg_spell_langs:", kAll}, {"cfg_filter_list:", kAll},

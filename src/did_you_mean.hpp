@@ -40,6 +40,7 @@ inline const std::vector<InternalPage>& internal_pages() {
 #endif
             {"notes", "Notes", "Notes, checklists and mind maps on one board."},
 #if defined(__linux__)
+            {"highlights", "Highlights", "Passages you marked on websites, with your notes."},
             {"sessions", "Saved sessions", "Groups of tabs you saved to open again."},
             {"recently-closed", "Recently closed tabs", "Tabs you closed, ready to open again."},
             {"tabs", "All open tabs", "Search, close and save the tabs of this window."},
