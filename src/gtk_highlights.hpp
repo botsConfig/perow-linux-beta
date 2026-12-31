@@ -122,6 +122,17 @@ inline std::string check_answer(const std::string& json, Selection& out) {
     return std::string();
 }
 
+// The id of a new highlight, made before it is stored so that "Add a note" opens exactly this entry; "" when the system
+// gives no random bytes (the store then makes one).
+inline std::string new_id() {
+    unsigned char bytes[8] = {};
+    if (!platform::secure_random_bytes(bytes, sizeof bytes)) return std::string();
+    static const char* const hex = "0123456789abcdef";
+    std::string out;
+    for (const unsigned char b : bytes) { out.push_back(hex[b >> 4]); out.push_back(hex[b & 15]); }
+    return out;
+}
+
 // Reads the answer of highlights::show_script(): a JSON list of the ids that are not on the page.
 inline bool missing_ids(const std::string& json, std::set<std::string>& out) {
     passkeys::Json list;
@@ -321,6 +332,7 @@ inline void add_selection(WebKitWebView* view, const std::string& data_dir, Stil
         const std::string refused = has ? check_answer(answer, s) : std::string(kSelectFirst);
         if (!refused.empty()) { say(refused); return; }
         highlights::Mark mark;
+        mark.id = new_id();
         mark.url = key;
         const char* title = webkit_web_view_get_title(view);
         mark.title = first_characters(one_line(passkeys::sanitize_utf8(title ? title : "")), kMaxTitle);
@@ -331,10 +343,7 @@ inline void add_selection(WebKitWebView* view, const std::string& data_dir, Stil
         mark.at = static_cast<int64_t>(std::time(nullptr));
         const std::string problem = highlights::add(data_dir, mark);
         if (!problem.empty()) { say(problem); return; }
-        std::string id;
-        for (const auto& m : marks_of(data_dir, key))
-            if (m.text == s.text && m.before == s.before && m.after == s.after) id = m.id;
-        added(id);
+        added(mark.id);
     });
 }
 #endif

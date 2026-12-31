@@ -46,6 +46,10 @@ static int run_n1_05b_tests() {
               horeyeus::filter_list_detail::valid_utf8(s.text) && s.before == " x" && s.after == "y ",
           "n1-05b: only valid UTF-8 reaches the store, and a cut half character is dropped from the surroundings");
 
+    const std::string id = gh::new_id();
+    CHECK(id.size() == 16 && id.find_first_not_of("0123456789abcdef") == std::string::npos && id != gh::new_id(),
+          "n1-05b: a new highlight gets an id of its own before it is stored");
+
     std::set<std::string> gone;
     CHECK(gh::missing_ids(R"(["a1","b2",7])", gone) && gone.size() == 2 && gone.count("a1") && gone.count("b2"),
           "n1-05b: the list of highlights not on the page is read");
