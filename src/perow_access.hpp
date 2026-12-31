@@ -45,6 +45,13 @@ inline std::string host_of(const std::string& url) {
     return host;
 }
 
+// Is the request for the page itself? It names the address the view names (the browser's own loads), or the one of the
+// load that has just started: after a link the view still names the old page. A frame or a part starts no load.
+inline bool is_the_page(const std::string& shown, const std::string& starting, const std::string& request) {
+    const std::string bare = without_fragment(request);
+    return without_fragment(shown) == bare || starting == bare;
+}
+
 struct Asking {
     std::string committed;  // the address of the page the view shows, "" for none
     bool ours;              // that page is one of the browser's own, shown under a web address

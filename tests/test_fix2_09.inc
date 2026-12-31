@@ -48,6 +48,13 @@ static int run_fix2_09_tests() {
               !pa::own_page("data:text/html,x", true, 0) && !pa::own_page("about:blank", true, 0),
           "fix2-09: a page from a server never counts as one of our own");
 
+    CHECK(pa::is_the_page("perow://home/", "perow://settings/", "perow://settings/#x") && pa::is_the_page("perow://home/#a", "", "perow://home/") &&
+              !pa::is_the_page("perow://home/", "", "perow://settings/?lang=fr") && !pa::is_the_page("perow://home/", "perow://home/x", "perow://help/"),
+          "fix2-09: a link on a built-in page loads the page itself, a frame does not");
+    CHECK(has(source("gtk_perow_access.hpp"), "if (event == WEBKIT_LOAD_STARTED) {") &&
+              has(source("gtk_perow_access.hpp"), "a.main_frame = perow_access::is_the_page("),
+          "fix2-09: the load that has started tells the handler which request is the page");
+
     // ---- our own pages under a web address ----
     const horeyeus::UserConfig cfg;
     // The error page links its start page, the HTTPS-only page goes there from its "Go back" button.
