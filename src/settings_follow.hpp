@@ -180,7 +180,7 @@ inline std::string weaker_name(const std::string& key, const std::string& before
     };
     if (key == "adblock_enabled") return off ? "blocking off" : "";
     if (key == "filter_list_path") return !before.empty() && after.empty() ? "blocking off" : "";
-    if (key == "strict_tracker_block_on_start") return off ? "strict tracker blocking off" : "";
+    if (key == "strict_tracker_block_on_start") return off ? "blocking of cookies from other sites off" : "";
     if (key == "strip_tracking_params") return off ? "tracking parameter removal off" : "";
     if (key == "https_only") return off ? "secure connections only off" : "";
     if (key == "https_only_sites") return lacks(before, after) ? "a site without a secure connection allowed" : "";
