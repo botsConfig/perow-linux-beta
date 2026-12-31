@@ -8,6 +8,7 @@
 #include "permission_defaults.hpp"
 #include "reader_look.hpp"
 #include "release_info.hpp"
+#include "settings_follow.hpp"
 #include "tab_order.hpp"
 
 #include <algorithm>
@@ -1682,6 +1683,78 @@ public:
         if (!platform::write_private_file(p, text)) return;  // the change goes out with the next save
         synced_ = setting_values(own);  // own values, never the merged ones: this window still shows its old ones
         has_synced_ = true;
+    }
+
+    // ---- what another window changed ----
+    struct TakenOver { std::vector<std::string> taken, held; };
+    // Takes the values another window stored into this one. A key changed here and not saved yet keeps the value from
+    // here. Held, and left as they are: Tor (and its port while Tor is on here) and, unless `weaker_too`, a change that
+    // protects less. A missing, empty or unreadable file changes nothing.
+    TakenOver take_over(bool weaker_too, const std::string& path = "") {
+        TakenOver out;
+        if (!has_synced_) return out;
+        std::ifstream in(path.empty() ? config_path() : path);
+        std::ostringstream ss;
+        if (!in || !(ss << in.rdbuf())) return out;
+        const auto raw = setting_values(ss.str());
+        UserConfig on_disk;
+        on_disk.import_config_text(ss.str());  // as save() reads it
+        if (on_disk.download_dir.empty())
+            if (const auto it = raw.find("download_dir"); it != raw.end()) on_disk.download_dir = it->second;
+        const std::string their_text = on_disk.settings_text();
+        const auto theirs = setting_values(their_text);
+        const auto own = setting_values(settings_text());
+        const auto unsaved = [&](const std::string& key) {
+            const auto was = synced_.find(key);
+            const auto now = own.find(key);
+            return was == synced_.end() || now == own.end() || now->second != was->second;
+        };
+        const auto in_file = [&](const std::string& key) {
+            const auto it = raw.find(key);
+            return it != raw.end() && it->second != kAbsent;
+        };
+        std::string lines;
+        const auto look_at = [&](const std::string& key) {
+            const auto t = theirs.find(key);
+            const auto m = own.find(key);
+            if (t == theirs.end() || !in_file(key)) return;
+            const std::string mine = m == own.end() ? std::string(kAbsent) : m->second;
+            if (t->second == mine) return;
+            // one setting in two keys
+            const bool bar = key == "bookmarks_bar_mode" || key == "bookmarks_bar_enabled";
+            if (bar ? unsaved("bookmarks_bar_mode") || unsaved("bookmarks_bar_enabled") : m != own.end() && unsaved(key)) return;
+            if (key == "tor_whole_browser" || (key == "tor_socks_port" && tor_whole_browser) ||
+                (!weaker_too && !settings_follow::weaker_name(key, mine, t->second).empty())) {
+                out.held.push_back(key);
+                return;
+            }
+            out.taken.push_back(key);
+            lines += key + "=" + t->second + "\n";
+        };
+        look_at("custom_theme_code");  // first: the theme line may select it
+        std::istringstream each(their_text);
+        for (std::string line; std::getline(each, line);) {
+            const std::string key = line.substr(0, line.find('='));
+            if (key.size() < line.size() && key != "custom_theme_code") look_at(key);
+        }
+        // colours of one's own that another window removed (a reset): left here, the next save would write them again
+        if (has_custom_theme && !on_disk.has_custom_theme && in_file("theme") && !unsaved("custom_theme_code")) {
+            has_custom_theme = false;
+            out.taken.push_back("custom_theme_code");
+        }
+        if (out.taken.empty()) return out;
+        // a text without the mode would set it from the switch alone
+        if (lines.find("bookmarks_bar_mode=") == std::string::npos) lines += "bookmarks_bar_mode=" + bookmarks_bar_mode_effective() + "\n";
+        const auto before = synced_;
+        import_config_text(lines);
+        synced_ = before;
+        // everything the lines changed is what the file says, not a choice made here
+        for (const auto& [key, value] : setting_values(settings_text())) {
+            const auto was = own.find(key);
+            if (was == own.end() || was->second != value ||
+                std::find(out.taken.begin(), out.taken.end(), key) != out.taken.end()) synced_[key] = value;
+        }
+        return out;
     }
 
     // ---- what counts as changed here ----
