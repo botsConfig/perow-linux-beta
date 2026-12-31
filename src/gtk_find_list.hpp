@@ -168,10 +168,16 @@ inline void choose(int i, bool again = false) {
     const unsigned seq = g_list.seq;
     std::string js = find_list::go_script(g_list.result.rows[g_list.current].index);
     if (again) js = find_list::search_script(entry_text(), options_now()) + ";\n" + js;
-    eval_in_world(view, js, [view, seq, again, line = g_list.current](bool has, std::string answer) {
+    eval_in_world(view, js, [view, seq, again, line = g_list.current,
+                             index = g_list.result.rows[g_list.current].index](bool has, std::string answer) {
         if (!has || seq != g_list.seq || !is_open() || g_list.host.view() != view) return;
         if (answer == "lost" && !again) choose(line, true);
         else if (answer == "gone") search_now();
+        else if (answer == "ok" && !own_matches() && g_find.counted && view == g_find.last_view) {
+            // The page's selection is on this match now, and the bar's next step starts there: its number follows.
+            g_find.current = find_list::bar_number(index, g_find.total);
+            find_ui_refresh();
+        }
     });
 }
 

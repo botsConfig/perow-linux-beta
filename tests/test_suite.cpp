@@ -200,6 +200,7 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_fix_06.inc"
 #include "test_fix_07.inc"
 #include "test_fix_10.inc"
+#include "test_fix_13.inc"
 #include "test_fix_09.inc"
 
 // ==================== TEST MAIN ====================
@@ -3395,6 +3396,7 @@ int main(int argc, char** argv) {
     if (run_fix_06_tests() != 0) return 1;
     if (run_fix_07_tests() != 0) return 1;
     if (run_fix_10_tests() != 0) return 1;
+    if (run_fix_13_tests() != 0) return 1;
     if (run_fix_09_tests() != 0) return 1;
 
     std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
