@@ -245,6 +245,7 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_fix2_18.inc"
 #include "test_fix2_19.inc"
 #include "test_fix2_20.inc"
+#include "test_fix2_24.inc"
 #include "test_fix_22.inc"
 #include "test_fix_23.inc"
 
@@ -3494,6 +3495,7 @@ int main(int argc, char** argv) {
     if (run_fix2_18_tests() != 0) return 1;
     if (run_fix2_19_tests() != 0) return 1;
     if (run_fix2_20_tests() != 0) return 1;
+    if (run_fix2_24_tests() != 0) return 1;
     if (run_fix_22_tests() != 0) return 1;
     if (run_fix_23_tests() != 0) return 1;
 

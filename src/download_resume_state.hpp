@@ -193,6 +193,9 @@ inline std::string server_of(const std::string& url) {
     return out;
 }
 
+// The answer to "Start again" or "Try again" that becomes a download.
+inline bool becomes_download(int status) { return status >= 200 && status <= 299; }
+
 // Whether Continue may ask `next` after `from` ("" for the first address). secure_only: "Only secure connections" holds
 // for `next`. Web addresses only, and never from https on to http.
 inline bool hop_allowed(const std::string& from, const std::string& next, bool secure_only) {

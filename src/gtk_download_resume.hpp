@@ -5,7 +5,8 @@
 // breaks. A second name (hard link) "<destination>.<8 hex>.perow-part", made when the first data arrives, keeps what was
 // loaded. Continue asks for the missing part with a hidden view in the context the download came from, turns only a
 // matching 206 answer into a download, puts that rest behind the part and renames the part to the final name. Each
-// address asked, redirects too, passes the rules of a normal download. Every part has a line in downloads-paused.tsv
+// address asked, redirects too, passes the rules of a normal download. "Start again" and "Try again" ask for the whole
+// file with such a hidden view under the same rules. Every part has a line in downloads-paused.tsv
 // from before it is made until it is gone, and only files named there are ever removed.
 // Rules of the states and of that file: download_resume_state.hpp. Checks of the server's headers: download_resume.hpp.
 
@@ -59,6 +60,10 @@ struct DownloadResumeHost {
     // One reference to a private session, held while a download may need it.
     std::function<std::shared_ptr<void>(WebKitWebContext*)> hold = [](WebKitWebContext* ctx) {
         return std::shared_ptr<void>(g_object_ref(ctx), [](void* p) { g_object_unref(p); });
+    };
+    // The hidden view that asks `url`, in that context.
+    std::function<WebKitWebView*(WebKitWebContext*, const std::string& url)> hidden_view = [](WebKitWebContext* ctx, const std::string&) {
+        return reinterpret_cast<WebKitWebView*>(g_object_new(webkit_web_view_get_type(), "web-context", ctx, nullptr));
     };
 };
 
@@ -151,6 +156,8 @@ public:
     // on_download_started: every download is watched for the first data.
     void watch(WebKitDownload* dl, uint64_t id, WebKitWebContext* from, bool is_private) {
         if (!items_.count(id)) {
+            Item begun;
+            const bool again = take_over(webkit_download_get_web_view(dl), begun);
             Item it;
             if (WebKitURIRequest* req = webkit_download_get_request(dl)) {
                 if (const gchar* u = webkit_uri_request_get_uri(req)) it.url = u;
@@ -162,12 +169,19 @@ public:
             it.private_ = is_private;
             if (is_private) keep_session(it, from);
             it.tor_whole = host_.tor_whole && host_.tor_whole();
-            if (WebKitWebView* view = webkit_download_get_web_view(dl)) {
+            if (again) {  // the view is the hidden one: website and choices are those of the download it replaces
+                it.site = begun.site;
+                it.allowed = begun.allowed;
+                it.view = begun.view;
+                it.window = begun.window;
+            } else if (WebKitWebView* view = webkit_download_get_web_view(dl)) {
                 if (host_.site) it.site = host_.site(view);
                 // What "Continue" without protection allowed in that private view counts for this download too.
                 if (is_private || it.tor_whole) it.allowed = gtk_https_only::allowed_hosts(view, true);
             }
+            if (it.tor_whole) tor_rows_.insert(id);
             items_[id] = std::move(it);
+            if (again && begun.cancel_wanted) webkit_download_cancel(dl);  // removed before it began
         }
         Item& it = items_[id];
         it.dl = dl;
@@ -299,6 +313,7 @@ public:
         if (!download_log::parse_number(id_text, id)) return false;
         DownloadItemInfo* row = row_of(id);
         if (!row) return false;
+        end_again(id);
         const auto found = items_.find(id);
         if (found == items_.end()) {
             // "Remove" on a row of an earlier run, or one that came back without its part.
@@ -361,6 +376,21 @@ public:
             if (!row_of(id)) gone.push_back(id);
         for (uint64_t id : gone) forget(id);
         if (!gone.empty()) save();
+        std::vector<uint64_t> asked;
+        for (const auto& [id, it] : again_)
+            if (!row_of(id)) asked.push_back(id);
+        for (uint64_t id : asked) end_again(id);
+    }
+
+    // "Try again" of a failed row that has nothing of its own any more: the whole file, asked for like "Start again".
+    // Its website is not known, so the filter list applies by default.
+    void try_again(uint64_t id) {
+        const DownloadItemInfo* row = row_of(id);
+        if (shut_ || !row || again_.count(id)) return;
+        Item from;
+        from.url = row->url;
+        from.tor_whole = tor_rows_.count(id) || (host_.tor_whole && host_.tor_whole());
+        if (may_load_again(from)) ask_whole(id, from);
     }
 
     // The list as "remember downloads" stores it. Kept here: a write that has to wait reads it later.
@@ -397,6 +427,13 @@ public:
             if (it.state.phase != Phase::Dead) it.have = 0;
         }
         if (!ids.empty()) save();
+        std::vector<uint64_t> asked;
+        for (const auto& [id, it] : again_)
+            if (it.own_ctx.get() == ctx) asked.push_back(id);
+        for (uint64_t id : asked) {
+            again_[id].own_ctx.reset();
+            end_again(id);
+        }
         // Redrawn on the next turn of the loop: a tab being closed still holds the pointer to its destroyed view here.
         if (!ids.empty())
             on_main([ids]() {
@@ -414,6 +451,8 @@ public:
         }
         save();  // after the files: a line stays as long as its part
         for (auto& [id, it] : items_) it.own_ctx.reset();
+        for (auto& [id, it] : again_) drop_view(it);
+        again_.clear();
         if (timer_) g_source_remove(timer_);
         timer_ = 0;
         shut_ = true;
@@ -426,6 +465,7 @@ public:
 
 private:
     friend struct DownloadResumeProbe;  // the tests put items in and look at them
+    friend struct DownloadAgainProbe;
 
     struct Item {
         dl_pause::State state;
@@ -439,6 +479,7 @@ private:
         int hops = 0;
         bool all_there = false;                  // being named: `target` is the name it gets
         uint64_t have = 0, total = 0;
+        bool whole = false;                      // the hidden view asks for the whole file
         bool continued = false;                  // this transfer loads the rest, not the whole file
         bool ranges = false;                     // the server offered parts: a broken transfer reads "Stopped"
         bool checked = false, linked = false;    // first data seen; the running transfer has its second name
@@ -452,6 +493,8 @@ private:
 
     DownloadResumeHost host_;
     std::map<uint64_t, Item> items_;
+    std::map<uint64_t, Item> again_;             // "Start again" and "Try again" while the hidden view asks
+    std::set<uint64_t> tor_rows_;                // loaded through Tor for the whole browser: never loaded without it
     std::vector<DownloadItemInfo> logged_;
     dl_pause::Views views_;                      // private sessions that still have a view
     platform::FileStamp mark_;                   // downloads-paused.cleared as last seen
@@ -532,6 +575,7 @@ private:
         if (!rest.empty()) remove_one(rest + ".wkdownload");
     }
     void forget(uint64_t id) {
+        end_again(id);
         const auto found = items_.find(id);
         if (found == items_.end()) return;
         drop_view(found->second);
@@ -715,17 +759,63 @@ private:
         Item& it = found->second;
         using dl_pause::Phase;
         if (it.dl || (it.state.phase != Phase::Paused && it.state.phase != Phase::Stopped && it.state.phase != Phase::Dead)) return;
-        if (!may_load_again(it) || download_log::clean_address(it.url).empty()) return;
-        const std::string url = it.url;
-        WebKitWebContext* ctx = context_of(it);
-        if (!ctx) return;
-        const std::shared_ptr<void> session = it.own_ctx;  // forget() drops the item's reference; the load still needs it
-        forget(id);
-        if (host_.live) host_.live->erase(id);
-        erase_row(id);  // the new attempt takes its place
-        save();
-        refresh(id);
-        webkit_web_context_download_uri(ctx, url.c_str());
+        if (again_.count(id) || !may_load_again(it)) return;  // a second press while it asks does nothing
+        ask_whole(id, it);
+    }
+
+    // ==================== THE WHOLE FILE AGAIN ====================
+    // Asked for with a hidden view like a Continue, without a range. The row stays as it is until a download begins.
+    void ask_whole(uint64_t id, const Item& from) {
+        Item it;
+        it.whole = true;
+        it.url = from.url;
+        it.referer = from.referer;
+        it.agent = from.agent;
+        it.site = from.site;
+        it.allowed = from.allowed;
+        it.private_ = from.private_;
+        it.tor_whole = from.tor_whole;
+        it.own_ctx = from.own_ctx;  // a private session lives while it is asked
+        if (!may_ask(it, "", it.url) || !context_of(it)) {
+            toast("The download could not be continued.");
+            return;
+        }
+        Item& asked = again_[id] = std::move(it);
+        asked.timer = after_30s(id);
+        load(id, asked, asked.url);
+    }
+
+    // The asking for a whole file ends and nothing is loaded. tell: the person is told.
+    void end_again(uint64_t id, bool tell = false) {
+        const auto found = again_.find(id);
+        if (found == again_.end()) return;
+        Item& it = found->second;
+        if (it.answered && it.timer) {  // the download is about to begin: it is cancelled then
+            it.cancel_wanted = true;
+            return;
+        }
+        drop_view(it);
+        again_.erase(found);
+        if (tell) toast("The download could not be continued.");
+    }
+
+    // The download that came out of the asking view begins: only now the old row goes.
+    bool take_over(const WebKitWebView* view, Item& begun) {
+        if (!view) return false;
+        for (const auto& entry : again_) {
+            if (entry.second.view != view || !entry.second.answered) continue;
+            const uint64_t id = entry.first;
+            begun = std::move(again_[id]);
+            again_.erase(id);
+            stop_timer(begun);
+            forget(id);
+            if (host_.live) host_.live->erase(id);
+            erase_row(id);
+            save();
+            refresh(id);
+            return true;
+        }
+        return false;
     }
 
     // The length to go on from, for a part that is `size` long and has `have` bytes saved. What is behind them is cut,
@@ -747,27 +837,50 @@ private:
             return;
         }
         it.hops = 0;
-        it.timer = g_timeout_add(
-            30000,
-            +[](gpointer p) -> gboolean {
-                if (!app_alive_flag()->load()) return 0;
-                const auto found = instance().items_.find(id_of(p));
-                if (found != instance().items_.end()) found->second.timer = 0;
-                instance().no_answer(id_of(p), nullptr);
-                return 0;
-            },
-            as_data(id));
+        it.timer = after_30s(id);
         load(id, it, it.url);
     }
 
-    bool is_view(uint64_t id, WebKitWebView* view) const {
+    static guint after_30s(uint64_t id) {
+        return g_timeout_add(
+            30000,
+            +[](gpointer p) -> gboolean {
+                if (app_alive_flag()->load()) instance().timed_out(id_of(p));
+                return 0;
+            },
+            as_data(id));
+    }
+    void timed_out(uint64_t id) {
+        const auto asked = again_.find(id);
+        if (asked != again_.end()) {
+            asked->second.timer = 0;
+            end_again(id, !asked->second.answered);
+            return;
+        }
         const auto found = items_.find(id);
-        return found != items_.end() && found->second.view == view;
+        if (found != items_.end()) found->second.timer = 0;
+        no_answer(id, nullptr);
     }
 
-    // A new hidden view asks for `url`. Referer and If-Range go to the first address's server only.
+    // The item whose hidden view this is; nullptr for a view already left behind.
+    Item* asking(uint64_t id, const WebKitWebView* view) {
+        const auto again = again_.find(id);
+        if (again != again_.end() && again->second.view == view) return &again->second;
+        const auto found = items_.find(id);
+        return found != items_.end() && found->second.view == view ? &found->second : nullptr;
+    }
+    // May a redirect to `next` be followed? The rules of the first address, and not more than kMaxHops of them.
+    bool may_follow(Item& it, const std::string& next) {
+        if (++it.hops > dl_pause::kMaxHops || !may_ask(it, it.hop, next)) return false;
+        return true;
+    }
+
+    // A new hidden view asks for `url`. Referer and If-Range go to the first address's server only; a whole file is
+    // asked for without Range and If-Range.
     void load(uint64_t id, Item& it, const std::string& url) {
-        it.view = reinterpret_cast<WebKitWebView*>(g_object_new(webkit_web_view_get_type(), "web-context", context_of(it), nullptr));
+        it.hop = url;
+        it.view = host_.hidden_view ? host_.hidden_view(context_of(it), url) : nullptr;
+        if (!it.view) return;  // the 30 seconds end it
         it.window = gtk_offscreen_window_new();
         gtk_container_add(reinterpret_cast<GtkContainer*>(it.window), reinterpret_cast<GtkWidget*>(it.view));
         gtk_widget_show_all(it.window);
@@ -784,23 +897,23 @@ private:
                                 }),
                                 as_data(id));
         horeyeus_signal_connect(it.view, "authenticate", reinterpret_cast<GCallback>(+[](WebKitWebView* v, void*, gpointer p) -> gboolean {
-                                    if (app_alive_flag()->load() && instance().is_view(id_of(p), v)) instance().no_answer(id_of(p), dl_pause::kRefused);
+                                    if (app_alive_flag()->load() && instance().asking(id_of(p), v)) instance().no_answer(id_of(p), dl_pause::kRefused);
                                     return 1;
                                 }),
                                 as_data(id));
         horeyeus_signal_connect(it.view, "load-failed",
                                 reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitLoadEvent, gchar*, GError*, gpointer p) -> gboolean {
                                     // ignored once answered, and for the view of an address already left behind
-                                    if (app_alive_flag()->load() && instance().is_view(id_of(p), v)) instance().no_answer(id_of(p), nullptr);
+                                    if (app_alive_flag()->load() && instance().asking(id_of(p), v)) instance().no_answer(id_of(p), nullptr);
                                     return 1;
                                 }),
                                 as_data(id));
-        it.hop = url;
         WebKitURIRequest* request = webkit_uri_request_new(url.c_str());
         if (SoupMessageHeaders* h = webkit_uri_request_get_http_headers(request)) {
-            soup_message_headers_replace(h, "Range", download_resume::range_header(it.have).c_str());
+            if (!it.whole) soup_message_headers_replace(h, "Range", download_resume::range_header(it.have).c_str());
             if (dl_pause::server_of(url) == dl_pause::server_of(it.url)) {
-                soup_message_headers_replace(h, "If-Range", it.validator.c_str());  // WebKit drops it; the answer is checked here
+                // WebKit drops If-Range; the answer is checked here
+                if (!it.whole) soup_message_headers_replace(h, "If-Range", it.validator.c_str());
                 if (!it.referer.empty()) soup_message_headers_replace(h, "Referer", it.referer.c_str());
             }
         }
@@ -808,14 +921,16 @@ private:
         g_object_unref(request);
     }
 
-    // The hidden view's answer: only the matching missing part becomes a download, nothing else is loaded.
+    // The hidden view's answer: only the matching missing part, or for a whole file an answer of success, becomes a
+    // download. Nothing else is loaded.
     gboolean answer(uint64_t id, WebKitWebView* view, WebKitPolicyDecision* decision, WebKitPolicyDecisionType type) {
-        const auto found = items_.find(id);
-        if (found == items_.end() || found->second.view != view) {
+        Item* asked = asking(id, view);
+        if (!asked) {
             webkit_policy_decision_ignore(decision);
             return 1;
         }
-        Item& it = found->second;
+        Item& it = *asked;
+        const bool waiting = !it.answered && (it.whole || it.state.phase == dl_pause::Phase::Asking);
         if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
             WebKitNavigationAction* action = webkit_navigation_policy_decision_get_navigation_action(
                 reinterpret_cast<WebKitNavigationPolicyDecision*>(decision));
@@ -825,8 +940,8 @@ private:
             const std::string next = uri ? uri : "";
             // The engine follows no redirect by itself: the decision is always "ignore". It is said after the view was
             // left, so that the view's "load-failed" means nothing any more.
-            if (!it.answered && it.state.phase == dl_pause::Phase::Asking) {
-                if (++it.hops > dl_pause::kMaxHops || !may_ask(it, it.hop, next)) {
+            if (waiting) {
+                if (!may_follow(it, next)) {
                     no_answer(id, dl_pause::kBlocked);
                 } else {
                     close_view(it);
@@ -836,13 +951,23 @@ private:
             webkit_policy_decision_ignore(decision);
             return 1;
         }
-        if (type != WEBKIT_POLICY_DECISION_TYPE_RESPONSE || it.answered || it.state.phase != dl_pause::Phase::Asking) {
+        if (type != WEBKIT_POLICY_DECISION_TYPE_RESPONSE || !waiting) {
             webkit_policy_decision_ignore(decision);
             return 1;
         }
         WebKitURIResponse* response = webkit_response_policy_decision_get_response(reinterpret_cast<WebKitResponsePolicyDecision*>(decision));
         const int status = response ? static_cast<int>(webkit_uri_response_get_status_code(response)) : 0;
         std::map<std::string, std::string> h = headers_of(response);
+        if (it.whole) {
+            if (dl_pause::becomes_download(status) && row_of(id)) {
+                it.answered = true;  // the timer runs on until the download begins
+                webkit_policy_decision_download(decision);
+                return 1;
+            }
+            webkit_policy_decision_ignore(decision);
+            end_again(id, true);
+            return 1;
+        }
         if (download_resume::accept_answer(status, h["content-range"], it.have, it.total) &&
             dl_pause::same_file(it.validator, h["etag"], h["last-modified"], h["content-encoding"])) {
             stop_timer(it);
@@ -858,8 +983,14 @@ private:
         return 1;
     }
 
-    // Continue got no missing part. reason: it cannot be continued any more; nullptr: it may be tried again.
+    // The hidden view got nothing. reason: it cannot be continued any more; nullptr: it may be tried again. For a whole
+    // file the row stays as it was.
     void no_answer(uint64_t id, const char* reason) {
+        const auto asked = again_.find(id);
+        if (asked != again_.end()) {
+            if (!asked->second.answered) end_again(id, true);  // a download that was accepted "fails" to load here
+            return;
+        }
         const auto found = items_.find(id);
         DownloadItemInfo* row = row_of(id);
         if (found == items_.end() || !row || found->second.state.phase != dl_pause::Phase::Asking) return;
