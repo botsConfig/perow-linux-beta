@@ -6,6 +6,7 @@
 #include "platform.hpp"
 #include "privacy_manager.hpp"
 #if defined(__linux__)
+  #include "app_window.hpp"
   #include "gtk_a11y_guard.hpp"
   #include "gtk_save_later.hpp"
   #include "gtk_webkit_abi.hpp"
@@ -190,6 +191,10 @@ int main(int argc, char** argv) {
 
 #if defined(__linux__)
     horeyeus::gtk_save_later::start();  // from here on a write waits while another window holds the folder
+#endif
+
+#if defined(__linux__)
+    if (!horeyeus::app_window::start(argc, argv, initial_url)) return 2;  // "--app=<address>": a website in a window of its own
 #endif
 
     horeyeus::PrivacyManager privacy;

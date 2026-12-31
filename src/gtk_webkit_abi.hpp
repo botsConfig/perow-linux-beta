@@ -220,6 +220,8 @@ void gtk_main_quit(void);
 
 GtkWidget* gtk_window_new(GtkWindowType type);
 void gtk_window_set_title(GtkWindow* window, const gchar* title);
+void gtk_window_set_icon(GtkWindow* window, GdkPixbuf* icon);
+void g_set_prgname(const gchar* prgname);  // the program name a window manager matches (app windows)
 void gtk_window_set_default_size(GtkWindow* window, gint width, gint height);
 void gtk_window_set_icon_name(GtkWindow* window, const gchar* name);
 gboolean gtk_window_set_icon_from_file(GtkWindow* window, const gchar* filename, GError** err);
@@ -856,6 +858,7 @@ JSCValue* webkit_web_view_evaluate_javascript_finish(WebKitWebView* web_view,
 
 WebKitNavigationAction* webkit_navigation_policy_decision_get_navigation_action(WebKitNavigationPolicyDecision* decision);
 WebKitURIRequest* webkit_navigation_action_get_request(WebKitNavigationAction* navigation);
+gboolean webkit_navigation_action_is_redirect(WebKitNavigationAction* navigation);
 gboolean webkit_navigation_action_is_user_gesture(WebKitNavigationAction* navigation);
 WebKitNavigationType webkit_navigation_action_get_navigation_type(WebKitNavigationAction* navigation);
 // [life] A43: the mouse button (1 left, 2 middle, 0 none) and the GdkModifierType bits of the click that started a navigation.
