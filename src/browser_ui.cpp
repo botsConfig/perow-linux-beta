@@ -6848,7 +6848,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
         // timed-out connection can offer the plain http address instead (never for a typed https:// or a link).
         const bool chosen = browser_chose_https(uri, raw_url, g_sugg.last_raw, g_sugg.last_url,
                                                 static_cast<long long>(std::time(nullptr)) - g_sugg.last_at);
-        auto* mark = new std::string(chosen ? uri : std::string());
+        auto* mark = new std::string(chosen ? as_loaded(uri) : std::string());
         g_object_set_data_full(tab->web_view, "pw-https-chosen", mark, +[](gpointer p) { delete static_cast<std::string*>(p); });
     }
     apply_js_policy_for_tab(tab);

@@ -13,6 +13,14 @@ static int run_fix_10_tests() {
     CHECK(browser.find("gtk_blocking::dress_popup(popup_wv, g_filter,") != std::string::npos, "fix 10: a pop-up window gets the filter and the sheet");
     CHECK(https.find("now.js_blocker_enabled ? ui_i18n::page_script(now.ui_language)") != std::string::npos,
           "fix 10: the HTTPS-only page of a pop-up is translated with the JavaScript blocker on");
+    // What the address bar makes of the text, and what WebKit calls the same address when the load fails.
+    const horeyeus::UserConfig plain;
+    for (const auto& [typed, reported] : {std::pair<const char*, const char*>{"shop.example", "https://shop.example/"},
+                                          {"SHOP.example", "https://shop.example/"}, {"shop.example?q=A", "https://shop.example/?q=A"},
+                                          {"shop.example/A", "https://shop.example/A"}})
+        CHECK(horeyeus::as_loaded(horeyeus::normalize_browser_input(typed, plain)) == reported, std::string("fix 10: the mark compares with the failed address: ") + typed);
+    CHECK(horeyeus::as_loaded("https://Me:Pw@Shop.example#x") == "https://Me:Pw@shop.example/#x" && horeyeus::as_loaded("about:blank") == "about:blank",
+          "fix 10: only the host changes");
     using horeyeus::browser_chose_https;
     const std::string shop = "https://shop.example/";
     CHECK(browser_chose_https(shop, "shop.example") && !browser_chose_https(shop, shop), "fix 10: https chosen by the browser, called with a bare address");

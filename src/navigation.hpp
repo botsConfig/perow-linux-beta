@@ -444,6 +444,17 @@ inline std::string https_first(const std::string& typed_url) {
     return typed_url;
 }
 
+// The address as WebKit reports it later: the host in lower case and a "/" behind it, so that the two can be compared.
+inline std::string as_loaded(const std::string& url) {
+    const size_t scheme = url.find("://");
+    if (scheme == std::string::npos) return url;
+    const size_t begin = scheme + 3, end = std::min(url.find_first_of("/?#", begin), url.size());
+    std::string host = url.substr(begin, end - begin);
+    for (size_t i = host.rfind('@') + 1; i < host.size(); ++i)  // a name and password in front keep their letters
+        host[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(host[i])));
+    return url.substr(0, begin) + host + (end == url.size() || url[end] != '/' ? "/" : "") + url.substr(end);
+}
+
 // True when the browser, not the user, chose https for `url`. asked is what the load was called with. A typed address
 // arrives there already completed, so what was typed last counts too: typed is that text, typed_url what it became.
 inline bool browser_chose_https(const std::string& url, const std::string& asked, const std::string& typed = {},
