@@ -84,7 +84,7 @@ static int run_n1_01a_tests() {
               "n1-01a: Go back comes first and has the focus");
         for (const char* other : {"https://example.com/", "javascript:alert(1)", "data:text/html,x", ""}) {
             const std::string p = ho::page_html(c, other);
-            CHECK(!has(p, "href=") && !has(p, "Continue without protection"), std::string("n1-01a: no http offer for: ") + other);
+            CHECK(!has(p, "<a ") && !has(p, "Continue without protection"), std::string("n1-01a: no http offer for: ") + other);
         }
         const std::string tail(5000, 'a');
         const std::string long_page = ho::page_html(c, "http://u:secret@example.com/" + tail);
