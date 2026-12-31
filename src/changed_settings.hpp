@@ -124,6 +124,7 @@ inline const std::vector<Known>& all_known() {
         row("gpc_enabled", "Tell websites not to sell or share my data", kPrivacy, "cfg_gpc", Kind::Switch, "", kLinuxOnly);
         row("adblock_enabled", "Block ads and trackers with a filter list", kPrivacy, "cfg_adblock");
         add("filter_list_path", "Filter list file", kPrivacy, "cfg_filter_list:", "#cfg-filter-list", Kind::Text);
+        row("hide_cookie_banners", "Hide cookie banners", kPrivacy, "cfg_cookie_banners", Kind::Switch, "", kLinuxOnly);
         row("engagement_badges_enabled", "Progress and badges on the home page", kPrivacy, "cfg_engage");
         if (kAiCompanionAvailable) row("debug_logs_enabled", "Send debug logs and install debug triggers", kPrivacy, "cfg_debuglogs");
         add("isolate_tabs", "Isolate tabs", kPrivacy, "", msg("priv_isolate_toggle"));

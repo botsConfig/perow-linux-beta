@@ -89,7 +89,7 @@ inline const std::vector<Message>& all() {
         {"set-default-browser", kAll},  // all ports: the Windows and macOS handlers are added next to the Linux one
         {"cfg_startup_url:", kAll}, {"cfg_spell_langs:", kAll}, {"cfg_filter_list:", kAll},
         {"cfg_startup_pages:", kLinux}, {"startup-from-tabs", kLinux},
-        {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_spell:", kAll},
+        {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kLinux}, {"cfg_spell:", kAll},
         {"cfg_remember_downloads:", kLinux},
         {"cfg_history_keep:", kLinux},
         {"cfg_smooth_scroll:", kAll}, {"cfg_min_font:", kAll}, {"cfg_bmbar_mode:", kAll}, {"reload_tabs", kAll},

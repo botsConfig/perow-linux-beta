@@ -260,6 +260,10 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         try { cfg.page_text_size = std::clamp(std::stoi(msg.substr(14)), 80, 150); } catch (...) { return r; }
         cfg.save();
         r.pages_changed = true;
+    } else if (is("cfg_cookie_banners:")) {
+        cfg.hide_cookie_banners = msg.substr(19) == "1";
+        cfg.chosen("hide_cookie_banners");  // so save() writes it
+        cfg.save();
     } else if (is("cfg_reader:")) {
         // The look of Reader mode. The Settings page shows it in its sample, so no page is loaded again.
         const std::string choice = msg.substr(11);
