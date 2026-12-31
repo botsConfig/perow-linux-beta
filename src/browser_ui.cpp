@@ -10504,8 +10504,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 else open_path_detached(dest.string());
             }
         }
-    } else if (trusted && DownloadResume::instance().handle_message(msg)) {
-        // download-pause:, download-resume:, and "Start again" for a download that had a part.
+    } else if (trusted && (msg.rfind("download-pause:", 0) == 0 || msg.rfind("download-resume:", 0) == 0 ||
+                           msg.rfind("download-retry:", 0) == 0) && DownloadResume::instance().handle_message(msg)) {
+        // Pause, Continue, and "Start again" for a download that had a part; any other "Try again" goes on below.
     } else if (trusted && msg.rfind("download-retry:", 0) == 0) {
         // Starts a failed download again from its stored address. The id must be one of our own failed entries.
         const std::string id = msg.substr(15);
