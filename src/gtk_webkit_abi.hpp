@@ -878,6 +878,12 @@ double webkit_download_get_estimated_progress(WebKitDownload* download);
 guint64 webkit_download_get_received_data_length(WebKitDownload* download);
 void webkit_download_cancel(WebKitDownload* download);
 WebKitDownload* webkit_web_context_download_uri(WebKitWebContext* context, const gchar* uri);
+// Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). GPtrArray has GLib's public layout.
+struct GPtrArray { gpointer* pdata; guint len; };
+struct WebKitFormSubmissionRequest;
+gboolean webkit_form_submission_request_list_text_fields(WebKitFormSubmissionRequest* request, GPtrArray** field_names,
+                                                         GPtrArray** field_values);
+void webkit_form_submission_request_submit(WebKitFormSubmissionRequest* request);
 
 // ==================== SITE-MODE BAR, SHORTCUTS, TAB MENU, TAB SWITCHER ====================
 // by roman a. s. arco
