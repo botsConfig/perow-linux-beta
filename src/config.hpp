@@ -262,6 +262,12 @@ struct UserConfig {
     // Friendlier defaults and start page tidy-up
     bool confirm_close_tabs = true;   // ask before closing a window that has several tabs
     bool force_dark_web = false;      // experimental: draw websites dark (Settings -> Tabs and browsing)
+    bool aid_contrast = false;        // reading aids for websites (reading_aids.hpp): strong colours
+    bool aid_spacing = false;         // more space in text
+    bool aid_links = false;           // underline links
+    bool aid_focus = false;           // a clear ring where the keyboard is
+    bool aid_motion = false;          // less motion
+    std::string aid_skip_sites;       // hosts without the aids (and their subdomains): lower-case, comma separated
     std::string hidden_top_sites;     // start page tiles the user removed: lower-case hosts, one per line (no www.)
     std::string home_pins;            // the user's own start page tiles, one per line: address TAB name (start_tiles.hpp)
     std::string home_sites = "bookmarks";  // what fills the other tiles: bookmarks | visited | own (top_sites.hpp)
@@ -412,14 +418,15 @@ struct UserConfig {
 
     static constexpr size_t kMaxCookieKeepSites = 100;
     // "A.com, www.b.org;c.net d.io" -> "a.com,b.org,c.net,d.io": hosts only, repeats and bad entries dropped, at most kMaxCookieKeepSites.
-    static std::string sanitize_cookie_keep_sites(const std::string& raw) {
+    static constexpr size_t kMaxAidSkipSites = 200;
+    static std::string sanitize_cookie_keep_sites(const std::string& raw, size_t cap = kMaxCookieKeepSites) {
         std::vector<std::string> hosts;
         std::string cur;
         auto flush = [&]() {
             if (cur.empty()) return;
             const std::string h = normalize_top_site_host(cur);
             cur.clear();
-            if (!h.empty() && h.find('.') != std::string::npos && hosts.size() < kMaxCookieKeepSites && std::find(hosts.begin(), hosts.end(), h) == hosts.end()) hosts.push_back(h);
+            if (!h.empty() && h.find('.') != std::string::npos && hosts.size() < cap && std::find(hosts.begin(), hosts.end(), h) == hosts.end()) hosts.push_back(h);
         };
         for (char c : raw) {
             if (c == ',' || c == ';' || c == '\n' || c == '\r' || c == ' ' || c == '\t') flush();
@@ -1339,6 +1346,18 @@ struct UserConfig {
                 confirm_close_tabs = !(v == "0" || v == "false" || v == "off");
             } else if (k == "force_dark_web") {
                 force_dark_web = (v == "1" || v == "true" || v == "on");
+            } else if (k == "aid_contrast") {
+                aid_contrast = (v == "1" || v == "true" || v == "on");
+            } else if (k == "aid_spacing") {
+                aid_spacing = (v == "1" || v == "true" || v == "on");
+            } else if (k == "aid_links") {
+                aid_links = (v == "1" || v == "true" || v == "on");
+            } else if (k == "aid_focus") {
+                aid_focus = (v == "1" || v == "true" || v == "on");
+            } else if (k == "aid_motion") {
+                aid_motion = (v == "1" || v == "true" || v == "on");
+            } else if (k == "aid_skip_sites") {
+                aid_skip_sites = sanitize_cookie_keep_sites(v, kMaxAidSkipSites);
             } else if (k == "hidden_top_sites") {
                 hidden_top_sites = sanitize_hidden_top_sites(unescape_config_line(v));
             } else if (k == "home_pins") {
@@ -1507,6 +1526,12 @@ private:
             << "permission_defaults=" << permission_defaults::sanitize(permission_defaults) << "\n"
             << "confirm_close_tabs=" << (confirm_close_tabs ? "1" : "0") << "\n"
             << "force_dark_web=" << (force_dark_web ? "1" : "0") << "\n"
+            << "aid_contrast=" << (aid_contrast ? "1" : "0") << "\n"
+            << "aid_spacing=" << (aid_spacing ? "1" : "0") << "\n"
+            << "aid_links=" << (aid_links ? "1" : "0") << "\n"
+            << "aid_focus=" << (aid_focus ? "1" : "0") << "\n"
+            << "aid_motion=" << (aid_motion ? "1" : "0") << "\n"
+            << "aid_skip_sites=" << aid_skip_sites << "\n"
             << "hidden_top_sites=" << escape_config_line(hidden_top_sites) << "\n"
             << "home_pins=" << escape_config_line(home_pins) << "\n"
             << "home_sites=" << home_sites << "\n"
@@ -1603,6 +1628,7 @@ private:
                 return escape_config_line(combine_lists(unescape_config_line(was->second), unescape_config_line(theirs->second),
                                                         unescape_config_line(mine), '\n'));
             if (key == "cookie_keep_sites" || key == "https_only_sites" || key == "password_never_sites") return combine_lists(was->second, theirs->second, mine, ',');
+            if (key == "aid_skip_sites") return combine_lists(was->second, theirs->second, mine, ',');
             return mine;
         };
         std::string out;

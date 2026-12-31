@@ -15,6 +15,7 @@
 #include "page_actions.hpp"
 #include "platform.hpp"
 #include "reader_look.hpp"
+#include "reading_aids.hpp"
 #include "search_presets.hpp"
 #include "session_edit.hpp"
 #include "site_modes.hpp"
@@ -276,6 +277,11 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         cfg.reader_colors = look.colors;
         cfg.chosen("reader_" + choice.substr(0, choice.find('=')));  // so save() writes it
         cfg.save();
+    } else if (is("cfg_aid:") || is("cfg_aid_skip:") || is("cfg_aid_skip_remove:")) {
+        // Reading aids for websites. A switch shows at once in the card's sample; the list is redrawn.
+        if (!reading_aids::apply_message(cfg, msg, r.toast)) return r;
+        cfg.save();
+        r.pages_changed = !is("cfg_aid:");
     } else if (is("cfg_motion:")) {
         cfg.page_animations = msg.substr(11) == "1";
         cfg.save();

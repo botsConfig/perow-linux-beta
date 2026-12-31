@@ -121,11 +121,12 @@ static int run_b3_08_tests() {
         {"extensions_store_url", "https://example.org/ext"}, {"forum_url", "https://example.org/forum"},
         // Settings that other parts of this release add
         {"tab_links_open", "end"}, {"tab_after_close", "next"}, {"reader_size", "4"}, {"reader_width", "0"},
-        {"reader_font", "sans"}, {"reader_colors", "sepia"},
+        {"reader_font", "sans"}, {"reader_colors", "sepia"}, {"aid_contrast", "1"}, {"aid_spacing", "1"}, {"aid_links", "1"},
+        {"aid_focus", "1"}, {"aid_motion", "1"}, {"aid_skip_sites", "example.org"},
         {"hide_cookie_banners", "1"}};
     const std::set<std::string> show_only = {"custom_search_url", "ui_language", "startup_pages", "search_keywords",
         "remember_downloads", "history_keep", "corner_style", "custom_theme_code", "home_sites", "home_sites_count",
-        "home_background_image", "isolate_tabs", "tor_whole_browser", "js_blocker_enabled", "cookie_keep_sites"};
+        "home_background_image", "isolate_tabs", "tor_whole_browser", "js_blocker_enabled", "cookie_keep_sites", "aid_skip_sites"};
     const fs::path profile_config = fresh.config_path();
     std::string profile_before;
     const bool had_config = fs::exists(profile_config);
@@ -334,7 +335,8 @@ static int run_b3_08_tests() {
             {"cfg_remember_downloads:", "remember_downloads"}, {"cfg_home_bg_image:", "home_background_image"},
             {"cfg_home_sites:", "home_sites"}, {"cfg_home_sites_count:", "home_sites_count"}, {"cfg_cookie_keep:", "cookie_keep_sites"},
             {"priv_isolate_toggle", "isolate_tabs"}, {"priv_tor_browser_toggle", "tor_whole_browser"},
-            {"priv_js_toggle", "js_blocker_enabled"}};
+            {"priv_js_toggle", "js_blocker_enabled"}, {"cfg_aid_skip:", "aid_skip_sites"},
+            {"cfg_aid_skip_remove:", "aid_skip_sites"}};
         const std::set<std::string> actions = {"cfg_export", "cfg_import:", "cfg_reset_defaults", "cfg_beta_preset:"};
         for (const std::string& name : horeyeus::page_messages::posted_by(settings_page(c))) {
             if (name.rfind("cfg_", 0) != 0 && name.rfind("priv_", 0) != 0) continue;

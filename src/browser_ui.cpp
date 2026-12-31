@@ -100,6 +100,7 @@
 #include "gtk_https_only.hpp"
 #include "gtk_save_login.hpp"
 #include "gtk_video_tools.hpp"
+#include "gtk_reading_aids.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1231,6 +1232,15 @@ void BrowserApp::sync_theme_to_webviews() {
         webkit_web_view_evaluate_javascript(ai_panel_tab_->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         refresh_ai_panel_if_stale();  // the panel page has its colours baked in
     }
+    sync_reading_aids();
+}
+
+// The reading aids' style sheet on every tab. `fresh` is the content manager of a tab that is being made.
+void BrowserApp::sync_reading_aids(WebKitUserContentManager* fresh) {
+    std::vector<WebKitUserContentManager*> managers;
+    for (const auto& t : tabs_)
+        if (t->content_manager) managers.push_back(t->content_manager);
+    reading_aids_apply(config_, !config_.palette().is_light, managers, fresh);
 }
 
 void BrowserApp::sync_popup_setting_to_webviews() {
@@ -4331,6 +4341,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     webkit_user_content_manager_register_script_message_handler(tab->content_manager, "horeyeus");
     horeyeus_signal_connect(tab->content_manager, "script-message-received::horeyeus", reinterpret_cast<GCallback>(on_script_message), this);
     if (passkeys_) passkeys_->attach(tab->content_manager);
+    sync_reading_aids(tab->content_manager);
     // Only goudp:// pages get this handler registered, see load_uri_in_tab.
     horeyeus_signal_connect(tab->content_manager, "script-message-received::horeyeusgoudp",
         reinterpret_cast<GCallback>(+[](WebKitUserContentManager* manager, WebKitJavascriptResult* res, gpointer data) {
@@ -8116,8 +8127,16 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         if (app->is_window_fullscreen_) { app->toggle_browser_fullscreen(); return 1; }
         if (gtk_widget_is_visible(app->cmd_bar_)) { app->close_command_prompt(); return 1; }
         if (gtk_widget_is_visible(app->find_bar_)) { app->close_find_bar(); return 1; }
+        if (app->current_tab_ && reading_line_on(app->current_tab_->web_view)) { reading_line_set(app->current_tab_->web_view, false); return 1; }
         if (app->current_tab_ && app->current_tab_->web_view) webkit_web_view_stop_loading(app->current_tab_->web_view);
         return 0;
+    }
+
+    // While the reading line is on, Alt+Up and Alt+Down move it.
+    if (alt && !ctrl && !shift && !super && (keyval == GDK_KEY_Up || keyval == GDK_KEY_Down) && app->current_tab_ &&
+        reading_line_on(app->current_tab_->web_view)) {
+        reading_line_run(app->current_tab_->web_view, reading_aids::line_step_script(keyval == GDK_KEY_Up ? -1 : 1));
+        return 1;
     }
 
     // Rebindable shortcuts (Settings > Shortcuts).
@@ -8442,6 +8461,15 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
     else if (id == "question_bar") { if (!capture_focus_bar()) show_status_toast("There is no question right now."); }
     else if (id == "fullscreen") toggle_browser_fullscreen();
+    else if (id == "reading_line") {
+        if (!wv || current_tab_->udp || !(is_web_uri(current_tab_->uri) || current_tab_->uri.rfind("file://", 0) == 0)) {
+            show_status_toast("The reading line works on websites and files.");
+            return;
+        }
+        const bool on = !reading_line_on(wv);
+        reading_line_set(wv, on);
+        if (on) show_status_toast("Reading line on. Alt+Up and Alt+Down move it, Escape ends it.");
+    }
     // Everyday commands (keybinds.hpp).
     else if (id == "home") on_home_clicked(nullptr, this);
     else if (id == "open_file") open_file_dialog();
@@ -9520,6 +9548,20 @@ void BrowserApp::palette_refill() {
         extra("Share page", "share", [this]() { share_current_url(); });
         extra("PEROW AI", "sparkles", [this]() { open_ai_page(); });
         extra("Passkeys", "key", [this]() { open_tab("perow://passkeys/", true); });
+        const std::string aid_host = current_tab_ && !current_tab_->udp && is_web_uri(current_tab_->uri)
+            ? reading_aids::host_of(current_tab_->uri) : std::string();
+        if (!aid_host.empty()) {
+            const bool skipped = reading_aids::site_skipped(config_, aid_host);
+            extra(skipped ? "Turn reading aids on for this site" : "Turn reading aids off for this site", "contrast", [this, aid_host, skipped]() {
+                if (!reading_aids::any(config_)) { open_tab("perow://settings/?tab=browsing#reading-aids", true); return; }
+                if (skipped) reading_aids::allow_site(config_, aid_host);
+                else if (!reading_aids::add_site(config_, aid_host)) { show_status_toast("The list of sites without reading aids is full."); return; }
+                config_.save();
+                sync_reading_aids();
+                reload_reskin_pages(nullptr);
+                show_status_toast(std::string(skipped ? "Reading aids on for " : "Reading aids off for ") + aid_host);
+            });
+        }
         extra("Check for updates", "rotate-cw", [this]() { check_for_updates_now(); });
     }
 
@@ -11023,6 +11065,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (set.pages_changed) app->reload_reskin_pages(sender);
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) closed_tabs_save();  // [life] item 1: the closed list follows the setting at once
         if (msg.rfind("cfg_cookie_banners:", 0) == 0) app->rebuild_user_scripts();  // open pages change at once
+        if (msg.rfind("cfg_aid", 0) == 0) app->sync_reading_aids();
         if (!set.toast.empty()) app->show_status_toast(set.toast);  // the act route brings the page back redrawn
     } else if (msg.rfind("cfg_engine:", 0) == 0) {
         // ==================== MORE SETTINGS, CONFIG EXPORT AND IMPORT ====================
