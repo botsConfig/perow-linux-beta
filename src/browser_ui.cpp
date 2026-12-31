@@ -30,6 +30,7 @@
 #include "bookmarks_bulk.hpp"
 #include "gtk_bookmark_pop.hpp"
 #include "gtk_kept_cookies.hpp"
+#include "gtk_highlights.hpp"
 
 #include "builtin_pages.hpp"
 #include "js_payloads.hpp"
@@ -2625,7 +2626,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
     GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings and its recently closed tabs are deleted. Bookmarks stay.").c_str());
+    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay.").c_str());
     gtk_label_set_line_wrap(reinterpret_cast<GtkLabel*>(lbl), 1);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
     gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
@@ -2638,6 +2639,9 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     if (answer != 2 || !tab_alive(tab)) return;
     const size_t history_removed = privacy_.remove_history_for_host(site);
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
+    highlights::forget_host(UserConfig::data_root_dir(), site);
+    gtk_highlights::removed().reset();  // Undo must not bring a forgotten one back
+    for (const auto& t : tabs_) if (t->web_view && t->uri.rfind("perow://highlights", 0) == 0) load_uri_in_tab(t.get(), "perow://highlights/");
     if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // also subdomains only another window stored
     for (const auto& h : ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
     perm_end_once(site, true);
@@ -4214,6 +4218,11 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
                 app->run_action(a->kind == 3 ? "view_source" : "page_info");
                 return;
             }
+            if (a->kind == 5) {
+                app->select_tab(src);
+                app->run_action("highlight");
+                return;
+            }
             const ui_life::TabMode m = ui_life::inherited_tab_mode(src->isolated, src->tor_enabled, app->config_.tor_whole_browser);
             if (a->kind == 0 || a->kind == 1) {
                 if (!is_web_uri(a->text)) return;
@@ -4265,6 +4274,9 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
         // A copy of the selection, asked for without waiting, in case the page clears it before the entry is used.
         eval_js_text(view, ui_fix4::selection_js(), [pre](WebKitWebView*, bool has, std::string text) { if (has) *pre = ui_life::clean_selection(text); });
     }
+    if (search && !editable && gtk_highlights::web_page(view) &&
+        gtk_highlights::refusal(src->isolated || src->tor_enabled || app->config_.tor_whole_browser, true).empty())
+        life_menu_add("Highlight", 5, "");
     if (bare) {
         life_menu_add("View Page Source", 3, "");
         life_menu_add("Page Info", 4, "");
@@ -8457,6 +8469,21 @@ void BrowserApp::run_action(const std::string& id) {
         copy_text_to_clipboard(copy.text);  // an empty text leaves the clipboard alone
         show_status_toast(copy.message, 3000);
     }
+    else if (id == "highlight") {
+        if (!wv) return;
+        BrowserTab* tab = current_tab_;
+        const std::string no = gtk_highlights::refusal(tab->isolated || tab->tor_enabled || config_.tor_whole_browser,
+                                                       !tab->udp && gtk_highlights::web_page(wv));
+        if (!no.empty()) { show_status_toast(no, 4000); return; }
+        const gtk_highlights::Still still = [this, tab, wv]() { return tab_alive(tab) && tab->web_view == wv; };
+        const gtk_highlights::Say say = [this](const std::string& text) { show_status_toast(text, 5000); };
+        gtk_highlights::add_selection(wv, UserConfig::data_root_dir(), still, say, [this, tab, wv, still, say](const std::string& mark) {
+            gtk_highlights::colour_page(wv, tab->content_manager, UserConfig::data_root_dir(), "",
+                                        [tab]() { return !tab->reader_mode; }, still, say);
+            show_status_toast_action("Highlighted", "Add a note",
+                                     [this, mark]() { open_tab("perow://highlights/?id=" + url_encode(mark), true); }, 7000);
+        });
+    }
     else if (id == "reading_list") open_reading_list();
     else if (id == "notes") open_tab("perow://notes/", true);
     else if (id == "tabs_page") show_tabs_page(this, tabs_);
@@ -10264,6 +10291,42 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->update_downloads_button();
         if (g_downloads_push) g_downloads_push(true);
         webkit_web_context_download_uri(app->web_ctx_, old.url.c_str());
+    } else if (trusted && msg.rfind("highlight-", 0) == 0 && source_uri.rfind("perow://highlights", 0) == 0) {
+        // The page of the highlights. After a failure the page is built again, so that it shows what is stored.
+        const std::string dir = UserConfig::data_root_dir();
+        std::string problem;
+        bool again = false;
+        if (msg.rfind("highlight-note:", 0) == 0 || msg.rfind("highlight-color:", 0) == 0) {
+            const bool note = msg.rfind("highlight-note:", 0) == 0;
+            std::map<std::string, std::string> f;
+            if (!json_string_members(msg.substr(note ? 15 : 16), f, 32 * 1024) || !f.count("id") || !f.count("value")) return;
+            problem = highlights::change(dir, f["id"], note ? "note" : "color", f["value"]);
+        } else if (msg.rfind("highlight-delete:", 0) == 0) {
+            if (!gtk_highlights::remove_one(dir, msg.substr(17))) problem = gtk_highlights::kNotSaved;
+        } else if (msg.rfind("highlight-undo:", 0) == 0) {
+            problem = gtk_highlights::undo(dir, msg.substr(15));
+        } else if (msg.rfind("highlight-show:", 0) == 0) {
+            const std::string mark = msg.substr(15);
+            const std::string url = gtk_highlights::url_of(dir, mark);
+            if (url.empty()) again = true;  // deleted in another window
+            else if (BrowserTab* opened = app->open_tab(url, true)) {
+                if (app->config_.tor_whole_browser) app->show_status_toast(gtk_highlights::kPrivateTab, 5000);
+                else if (opened->web_view) gtk_highlights::show_later(opened->web_view, mark);
+            }
+        } else if (msg == "highlight-export") {
+            const std::string name = gtk_highlights::export_file(dir);
+            app->show_status_toast(name.empty() ? std::string(gtk_highlights::kNotSaved) : "Saved as " + name, 5000);
+        } else if (msg == "highlight-delete-all") {
+            if (highlights::remove(dir, "*")) {
+                gtk_highlights::removed().reset();
+                app->show_status_toast("All highlights deleted", 4000);
+                again = true;
+            } else {
+                problem = gtk_highlights::kNotSaved;
+            }
+        }
+        if (!problem.empty()) { app->show_status_toast(problem, 5000); again = true; }
+        if (again) webkit_web_view_reload(sender->web_view);
     } else if (trusted && (msg.rfind("site-pref-set:", 0) == 0 || msg.rfind("site-pref-clear:", 0) == 0) &&
                (source_uri.rfind("perow://site-settings", 0) == 0 ||
                 (msg.rfind("site-pref-set:", 0) == 0 && source_uri.rfind("perow://page-info", 0) == 0))) {
@@ -11522,6 +11585,13 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                     webkit_web_view_evaluate_javascript(view, rjs.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
                 }
             }
+            // The highlights stored for this page: never in an isolated or Tor tab.
+            if (!tab->isolated && !tab->tor_enabled && !app->config_.tor_whole_browser && gtk_highlights::web_page(view))
+                gtk_highlights::colour_page(
+                    view, tab->content_manager, UserConfig::data_root_dir(), gtk_highlights::take_show(view),
+                    [tab]() { return !tab->reader_mode; },
+                    [app, tab, view]() { return app->tab_alive(tab) && tab->web_view == view; },
+                    [app](const std::string& text) { app->show_status_toast(text, 5000); });
         }
     }
     if (tab == app->current_tab_) {
@@ -11923,6 +11993,18 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             }
             g_object_unref(c->req);
         }, new Ctx{request, app, cm, app_alive_flag()});
+        return;
+    }
+    if (host == "highlights") {
+        // The stored highlights. Its messages keep the real bridge: a reload would take the typed note and the Undo away.
+        const std::string dir = UserConfig::data_root_dir();
+        const std::string open_id = page_actions::first(page_actions::parse_query(uri), "id").substr(0, 128);
+        finish_scheme_with_string(
+            request,
+            finish_builtin_page(highlights::page_html(app->config_, highlights::read(dir), open_id, highlights::readable(dir)),
+                                app->config_, false) +
+                page_actions::route_script(app->config_.bridge_token, {"highlight-"}),
+            html_mime);
         return;
     }
     if (host == "privacy-report") {
