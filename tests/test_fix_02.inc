@@ -49,6 +49,7 @@ static std::vector<Fix02Page> fix_02_pages(const Fix02Names& u, int64_t now) {
                    {"These {1} bookmarks open the same page", "Folder menu: {1}", "Edit bookmark: {1}"}});
 
     BookmarkManager bm;
+    bm.init(test_tmp_path("fix02-bookmarks-" + u[0]).string());  // without a folder it writes into the current one
     for (size_t i = 0; i < u.size(); ++i) bm.add_or_update_page("https://s" + std::to_string(i) + ".example/", u[i]);
     PrivacyManager pm;
     EngagementStats eng;
