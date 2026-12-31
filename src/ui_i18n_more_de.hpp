@@ -2204,7 +2204,7 @@ R"HXI18N(
 "key:Left Shift":"Umschalt links",
 "key:Right Ctrl":"Strg rechts",
 "key:Left Ctrl":"Strg links",
-"key:Right Alt":"AltGr",
+"key:Right Alt":"Alt Gr",
 "key:Left Alt":"Alt links",
 "key:Right Super":"Super rechts",
 "No secure connection // PEROW":"Keine sichere Verbindung // PEROW",
