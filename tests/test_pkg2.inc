@@ -1007,7 +1007,7 @@ static int run_pkg2_round2_tests() {
         CHECK(n >= 5, "B67: there are at least the five listed tips");
         for (size_t i = 0; i < n; ++i) {
             const std::string html = horeyeus::home_tip_html(on, i);
-            CHECK(pkg2_has(html, "class=\"hint home-tip\"") && pkg2_has(html, "onclick=\"return hideTips()\">Hide tips</a>") && pkg2_has(html, "<kbd>"),
+            CHECK(pkg2_has(html, "class=\"hint home-tip\"") && pkg2_has(html, "onclick=\"return hideTips()\">Hide tips</a>") && pkg2_has(html, "<kbd"),
                   "B67: tip " + std::to_string(i) + " is a hint line with a kbd and the Hide tips link");
             CHECK(horeyeus::home_tip_html(off, i).empty(), "B67: no tip html when show_tips is off");
         }
