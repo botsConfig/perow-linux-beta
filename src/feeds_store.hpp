@@ -1,6 +1,6 @@
 #pragma once
 // The feeds on this computer (by roman a. s. arco): <data root>/feeds/list.tsv and one <hash>.tsv with the entries of
-// each feed. Owner-only files, written new, synced and renamed under a lock on the folder. Every change reads the
+// each feed. Its first line names the feed; another address with the same hash gets <hash>-2.tsv. Owner-only files, written new, synced and renamed under a lock on the folder. Every change reads the
 // files again under that lock, so two windows never lose a feed or a read mark. A file that cannot be read is never
 // written over. Everything stored comes from a stranger: one line per field, limited in size, links http(s) only.
 
@@ -25,6 +25,8 @@ constexpr size_t kMaxFeeds = 100, kMaxEntries = 200;
 constexpr size_t kMaxAddress = 2000;                              // bytes of an address
 constexpr size_t kMaxId = 500, kMaxTitle = 300, kMaxText = 300;  // characters
 constexpr std::uintmax_t kMaxFileBytes = 4 * 1024 * 1024;
+constexpr int kMaxNames = 16;             // feeds whose addresses give one hash
+constexpr int64_t kDaySeconds = 24 * 60 * 60;
 
 // An http or https address with a host, without spaces or control characters.
 inline bool web_address(const std::string& url) {
@@ -80,8 +82,29 @@ inline bool number(const std::string& s, int64_t& out) {
 
 inline fs::path folder(const std::string& data_root) { return fs::path(data_root) / "feeds"; }
 inline fs::path list_file(const std::string& data_root) { return folder(data_root) / "list.tsv"; }
+// The file that names `url` in its first line, else the first free name; empty when all of them are taken. <hash>.tsv
+// without such a line was written by an older version: it is taken and gets the line when it is written next.
 inline fs::path entries_file(const std::string& data_root, const std::string& url) {
-    return folder(data_root) / (favicon_cache::hash_name(url) + ".tsv");
+    const std::string hash = favicon_cache::hash_name(url);
+    fs::path free;
+    for (int i = 1; i <= kMaxNames; ++i) {
+        const fs::path file = folder(data_root) / (hash + (i == 1 ? std::string() : "-" + std::to_string(i)) + ".tsv");
+        std::error_code ec;
+        if (fs::status(file, ec).type() == fs::file_type::not_found) {
+            if (free.empty()) free = file;
+            continue;
+        }
+        std::ifstream in(file, std::ios::binary);
+        std::string first;
+        std::getline(in, first);
+        if (!first.empty() && first.back() == '\r') first.pop_back();
+        if (first.rfind("@feed\t", 0) == 0) {
+            if (first.compare(6, std::string::npos, url) == 0) return file;
+        } else if (i == 1) {
+            return file;  // also one that cannot be read: reading it fails, and it is not written over
+        }
+    }
+    return free;
 }
 
 // False when the file is there but cannot be read. A missing file has no lines.
@@ -156,8 +179,8 @@ inline bool load_entries(const fs::path& file, std::vector<Saved>& out) {
     return true;
 }
 
-inline std::string entries_text(const std::vector<Saved>& list) {
-    std::string out;
+inline std::string entries_text(const std::string& url, const std::vector<Saved>& list) {
+    std::string out = "@feed\t" + url + "\n";
     for (const Saved& s : list)
         out += s.entry.id + '\t' + std::to_string(s.entry.time) + '\t' + std::to_string(s.seen) + '\t' + (s.entry.read ? "1" : "0") + '\t' +
                s.entry.link + '\t' + s.entry.title + '\t' + s.entry.text + '\n';
@@ -165,8 +188,9 @@ inline std::string entries_text(const std::vector<Saved>& list) {
 }
 
 // The new answer joined with what the file holds: read marks stay, entries the feed no longer lists stay too, the
-// newest come first and only kMaxEntries are kept.
+// newest come first and only kMaxEntries are kept. A date more than one day ahead is unknown: it cannot stay on top.
 inline std::vector<Saved> merged(const std::vector<Entry>& got, const std::vector<Saved>& old, int64_t now) {
+    const auto dated = [now](int64_t time) { return time > 0 && time <= now + kDaySeconds ? time : int64_t{0}; };
     std::map<std::string, const Saved*> known;
     for (const Saved& s : old) known.emplace(s.entry.id, &s);
     std::vector<Saved> out;
@@ -178,20 +202,23 @@ inline std::vector<Saved> merged(const std::vector<Entry>& got, const std::vecto
         s.entry.text = one_line(e.text, kMaxText);
         s.entry.id = one_line(!e.id.empty() ? e.id : !s.entry.link.empty() ? s.entry.link : s.entry.title, kMaxId);
         if (s.entry.id.empty() || !taken.insert(s.entry.id).second) continue;
-        s.entry.time = e.time > 0 ? e.time : 0;
+        s.entry.time = dated(e.time);
         s.entry.read = e.read;
         s.seen = now;
         const auto before = known.find(s.entry.id);
         if (before != known.end()) {
             s.entry.read = s.entry.read || before->second->entry.read;
-            if (s.entry.time == 0) s.entry.time = before->second->entry.time;
+            if (s.entry.time == 0) s.entry.time = dated(before->second->entry.time);
             s.seen = before->second->seen;
         }
         out.push_back(std::move(s));
         if (out.size() == 4 * kMaxEntries) break;  // an answer of 2 MB cannot make the work grow without end
     }
     for (const Saved& s : old)
-        if (!taken.count(s.entry.id)) out.push_back(s);
+        if (!taken.count(s.entry.id)) {
+            out.push_back(s);
+            out.back().entry.time = dated(s.entry.time);
+        }
     std::stable_sort(out.begin(), out.end(), [](const Saved& a, const Saved& b) { return a.when() > b.when(); });
     if (out.size() > kMaxEntries) out.resize(kMaxEntries);
     return out;
@@ -295,8 +322,8 @@ inline void store(const std::string& data_root, const std::string& url, const Pa
         if (!title.empty()) feed.title = title;
         const std::filesystem::path file = d::entries_file(data_root, url);
         std::vector<Saved> old;
-        if (d::load_entries(file, old))
-            platform::write_private_file(file, d::entries_text(d::merged(got.entries, old, now)), true);
+        if (!file.empty() && d::load_entries(file, old))
+            platform::write_private_file(file, d::entries_text(url, d::merged(got.entries, old, now)), true);
     }
     d::save_list(data_root, list);
 }
@@ -318,7 +345,7 @@ inline void mark_read(const std::string& data_root, const std::string& url, cons
             if (s.entry.read || (!id.empty() && s.entry.id != id)) continue;
             s.entry.read = changed = true;
         }
-        if (changed) platform::write_private_file(file, d::entries_text(entries), true);
+        if (changed) platform::write_private_file(file, d::entries_text(l.feed->url, entries), true);
     }
 }
 

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -23,6 +24,8 @@
   #endif
   #include <windows.h>
 #else
+  #include <poll.h>
+  #include <signal.h>
   #include <sys/wait.h>
   #include <unistd.h>
 #endif
@@ -309,8 +312,10 @@ inline std::string find_json_string_for_key(const std::string& json, const std::
 }
 
 // ==================== CHILD PROCESS RUNNER ====================
-inline bool run_argv(const std::vector<std::string>& args, std::string* captured_out = nullptr, int* exit_code = nullptr) {
-    if (args.empty()) return false;
+// `stop`: once another thread sets it, the program is killed (or not started).
+inline bool run_argv(const std::vector<std::string>& args, std::string* captured_out = nullptr, int* exit_code = nullptr,
+                     const std::atomic<bool>* stop = nullptr) {
+    if (args.empty() || (stop && stop->load())) return false;
 #if defined(_WIN32)
     std::string cmdline;
     for (size_t i = 0; i < args.size(); ++i) {
@@ -345,12 +350,20 @@ inline bool run_argv(const std::vector<std::string>& args, std::string* captured
     if (captured_out && rd) {
         char buf[1024];
         DWORD n = 0;
-        while (ReadFile(rd, buf, sizeof(buf), &n, nullptr) && n > 0) {
+        for (;;) {
+            if (stop) {
+                DWORD waiting = 0;
+                if (stop->load() || !PeekNamedPipe(rd, nullptr, 0, nullptr, &waiting, nullptr)) break;
+                if (waiting == 0) { Sleep(20); continue; }
+            }
+            if (!ReadFile(rd, buf, sizeof(buf), &n, nullptr) || n == 0) break;
             captured_out->append(buf, n);
             if (captured_out->size() > 2 * 1024 * 1024) break;
         }
         CloseHandle(rd);
     }
+    while (stop && WaitForSingleObject(pi.hProcess, 20) == WAIT_TIMEOUT)
+        if (stop->load()) { TerminateProcess(pi.hProcess, 1); break; }
     WaitForSingleObject(pi.hProcess, 120000);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
@@ -383,14 +396,26 @@ inline bool run_argv(const std::vector<std::string>& args, std::string* captured
         ::close(pipefd[1]);
         char buf[2048];
         ssize_t n = 0;
-        while ((n = ::read(pipefd[0], buf, sizeof(buf))) > 0) {
+        for (;;) {
+            if (stop) {
+                if (stop->load()) break;  // killed below
+                pollfd p{pipefd[0], POLLIN, 0};
+                if (::poll(&p, 1, 20) <= 0) continue;
+            }
+            if ((n = ::read(pipefd[0], buf, sizeof(buf))) <= 0) break;
             captured_out->append(buf, static_cast<size_t>(n));
             if (captured_out->size() > 2 * 1024 * 1024) break;
         }
         ::close(pipefd[0]);
     }
     int status = 0;
-    if (::waitpid(pid, &status, 0) < 0) return false;
+    pid_t ended = 0;
+    while (stop && (ended = ::waitpid(pid, &status, WNOHANG)) == 0) {
+        if (stop->load()) { ::kill(pid, SIGKILL); break; }
+        ::usleep(20000);
+    }
+    if (ended == 0) ended = ::waitpid(pid, &status, 0);
+    if (ended < 0) return false;
     int code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     if (exit_code) *exit_code = code;
     return code == 0;
