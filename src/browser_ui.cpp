@@ -12558,7 +12558,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // data (including vault passwords), so it must never be shown on an error page.
     if (uri.rfind("perow://act", 0) == 0) return 1;
     // A website app: a link that left did not load. The normal window shows that; the app's page stays (app_window.hpp).
-    if (const std::string out = app_window::outside_after_failure(view, uri); !out.empty()) { app->open_tab(out, true); return 1; }
+    if (const std::string out = app_window::outside_after_failure(view); !out.empty()) { app->open_tab(out, true); return 1; }
     gtk_tab_reload::load_failed(view, uri);
 
     if (app->go_step_load_ == view && (is_go_url(uri) || is_goudp_url(uri))) {

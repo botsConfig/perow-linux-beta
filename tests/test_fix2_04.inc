@@ -19,61 +19,58 @@ static int fix2_04_test_app_links() {
           "fix2 04: addresses of PEROW go out at once");
 
     // A link in a frame: no load of the page, a response that is not the main one.
-    aw::OnWay n{out, false};
+    aw::OnWay n{out, true};
     CHECK(aw::answered(n, false, true, app, app, out).empty() && n.url == out, "fix2 04: a frame's link stays in its frame");
 
-    // A link of the page (or target=_top): the page starts to load it, and the response is the main one.
-    n = {out, false};
-    aw::page_started(n, out);
+    // The note of a link whose load the page has started (a link of the page, or target=_top).
+    const auto loading = [&]() {
+        aw::OnWay w{out, true};
+        aw::page_started(w);
+        return w;
+    };
+    n = loading();
     CHECK(n.started && n.url == out, "fix2 04: the page's own load is seen");
+    CHECK(aw::answered(n, false, true, app, app, out).empty() && n.url == out, "fix2 04: a frame answering meanwhile");
     CHECK(aw::answered(n, true, true, app, app, out) == out && n.url.empty(), "fix2 04: a link of the page leaves");
 
-    n = {out, false};
-    aw::page_started(n, out);
+    n = loading();
     CHECK(aw::answered(n, true, true, app, app, "http://localhost:8765/moved.html") == out,
           "fix2 04: redirected further outside: the address clicked is opened");
-    n = {out, false};
-    aw::page_started(n, out);
+    n = loading();
     CHECK(aw::answered(n, true, true, app, app, "http://127.0.0.1:8765/back.html").empty() && n.url.empty(),
           "fix2 04: redirected back into the app's website: it stays");
-    n = {out, false};
-    aw::page_started(n, out);
+    n = loading();
     CHECK(aw::answered(n, true, false, app, app, out).empty() && n.url.empty(), "fix2 04: a file from another host downloads");
 
-    // HTTPS-only mode asks for the https form.
-    n = {"http://example.org/a", false};
-    aw::page_started(n, "https://example.org/a");
-    CHECK(n.started, "fix2 04: the https form of the noted address is the same load");
-
-    // Any other load of the page clears the note.
-    n = {out, false};
-    aw::page_started(n, "http://127.0.0.1:8765/two.html");
-    CHECK(n.url.empty(), "fix2 04: another load of the page clears the note");
-    n = {out, false};
-    aw::page_started(n, out);
-    aw::page_started(n, "http://127.0.0.1:8765/two.html");
-    CHECK(n.url.empty(), "fix2 04: a load that follows the noted one clears it");
-    CHECK(aw::answered(n, true, true, app, app, "http://login.example.net/").empty(), "fix2 04: and the next response stays");
-    n = {out, false};
+    // A response that comes before the page starts the noted load belongs to an earlier one.
+    n = {out, true};
+    CHECK(aw::answered(n, true, true, app, app, "http://login.example.net/").empty() && n.url == out,
+          "fix2 04: an earlier load's response is left alone");
     aw::page_finished(n);
     CHECK(n.url == out, "fix2 04: the page shown finishing late keeps the note");
-    aw::page_started(n, out);
+
+    // Any other load of the page clears the note.
+    n = {out, true};
+    aw::other_asked(n);  // a frame's link was followed by a navigation of the page
+    aw::page_started(n);
+    CHECK(n.url.empty(), "fix2 04: the load of a later navigation clears the note");
+    n = loading();
+    aw::page_started(n);
+    CHECK(n.url.empty(), "fix2 04: a load that follows the noted one clears it");
+    n = loading();
     aw::page_finished(n);
     CHECK(n.url.empty(), "fix2 04: the noted load ended");
 
     // Did not load at all.
-    n = {out, false};
-    aw::page_started(n, out);
-    CHECK(aw::failed(n, "http://localhost:8765/redirected") == out && n.url.empty(),
-          "fix2 04: a link that did not load is opened outside");
-    n = {out, false};
-    CHECK(aw::failed(n, "http://127.0.0.1:8765/app.html").empty() && n.url == out,
-          "fix2 04: another failure is the window's own");
+    n = loading();
+    CHECK(aw::failed(n) == out && n.url.empty(), "fix2 04: a link that did not load is opened outside");
+    n = {out, true};
+    CHECK(aw::failed(n).empty() && n.url == out, "fix2 04: another failure is the window's own");
 
     const std::string ui = fix2_04_source("browser_ui.cpp");
     CHECK(ui.find("!app_window::hold(view, action, uri,") != std::string::npos &&
               ui.find("app_window::outside_at_response(view, resp)") != std::string::npos &&
-              ui.find("app_window::outside_after_failure(view, uri)") != std::string::npos,
+              ui.find("app_window::outside_after_failure(view)") != std::string::npos,
           "fix2 04: the window asks at the navigation, the response and the failure");
     CHECK(ui.find("app_window::outside_at_response(view, resp)") < ui.find("gtk_https_only::refuse_response(") &&
               ui.find("app_window::outside_at_response(view, resp)") < ui.find("is_mime_type_supported(resp)"),

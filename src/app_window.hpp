@@ -152,7 +152,8 @@ inline bool leaves(const std::string& app_url, const std::string& shown, const s
 // goes on: the response, or the failure of the load, tells.
 struct OnWay {
     std::string url;       // the address that was clicked; "" = none
-    bool started = false;  // the page itself has started to load it
+    bool latest = false;   // no other navigation has been asked for since
+    bool started = false;  // the page itself, not a frame, is loading it
 };
 
 // False: it goes out at once (a new window, a Ctrl or middle click, an address of PEROW).
@@ -160,16 +161,14 @@ inline bool waits(const std::string& target, bool new_window, bool other_tab_cli
     return !new_window && !other_tab_click && web(target).ok;
 }
 
-// The same request, whether it goes over http or https (HTTPS-only mode upgrades).
-inline bool same_request(const std::string& a, const std::string& b) {
-    const Web x = web(a), y = web(b);
-    return x.ok && y.ok && a.substr(x.scheme.size()) == b.substr(y.scheme.size());
-}
+// Another navigation was asked for, of the page or of a frame.
+inline void other_asked(OnWay& n) { n.latest = false; }
 
-// The page (never a frame) starts a load. Any load but the noted one clears the note.
-inline void page_started(OnWay& n, const std::string& url) {
+// The page (never a frame) starts a load. WebKitGTK still names the page shown then, so the order decides: it is the noted
+// link when nothing else was asked for in between. Any other load clears the note.
+inline void page_started(OnWay& n) {
     if (n.url.empty()) return;
-    if (!n.started && same_request(n.url, url)) n.started = true;
+    if (!n.started && n.latest) n.started = true;
     else n = OnWay{};
 }
 inline void page_finished(OnWay& n) {
@@ -180,15 +179,15 @@ inline void page_finished(OnWay& n) {
 // its way out. "" = the response stays here (a frame, back in the app's website, or a download).
 inline std::string answered(OnWay& n, bool main_frame, bool can_show, const std::string& app_url, const std::string& shown,
                             const std::string& response_url) {
-    if (n.url.empty() || !main_frame) return "";
+    if (!n.started || !main_frame) return "";
     const std::string clicked = n.url;
     n = OnWay{};
     return can_show && leaves(app_url, shown, response_url, Nav::Link, false) ? clicked : std::string();
 }
 
 // The load of the page failed. Returns the address a normal window is to open instead of an error page ("" = none).
-inline std::string failed(OnWay& n, const std::string& failing_url) {
-    if (n.url.empty() || (!n.started && !same_request(n.url, failing_url))) return "";
+inline std::string failed(OnWay& n) {
+    if (!n.started) return "";
     const std::string clicked = n.url;
     n = OnWay{};
     return clicked;
@@ -443,8 +442,7 @@ inline void watch(const LinePtr& line, WebKitWebView* view) {
     // After the browser's own handlers (flag 1): they mark the error page of a failed load.
     listen(view, "load-changed", reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitLoadEvent event, gpointer d) {
         if (event == WEBKIT_LOAD_STARTED) {
-            const gchar* u = webkit_web_view_get_uri(v);
-            page_started(of(d).on_way, u ? u : "");
+            page_started(of(d).on_way);
         } else if (event == WEBKIT_LOAD_FINISHED) {
             page_finished(of(d).on_way);
         } else if (event == WEBKIT_LOAD_COMMITTED) {
@@ -602,6 +600,7 @@ inline bool goes_out(WebKitNavigationAction* action, const std::string& target, 
     if (webkit_navigation_action_is_redirect(action)) nav = Nav::Redirect;
     else if (type == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED && webkit_navigation_action_is_user_gesture(action)) nav = Nav::Link;
     else if (type == WEBKIT_NAVIGATION_TYPE_FORM_SUBMITTED || type == WEBKIT_NAVIGATION_TYPE_FORM_RESUBMITTED) nav = Nav::Form;
+    if (!new_window && nav != Nav::Redirect && main_line()) other_asked(main_line()->on_way);  // hold() notes anew
     return leaves(state().address, main_line() ? main_line()->shown : std::string(), target, nav, new_window);
 }
 
@@ -612,7 +611,7 @@ inline bool hold(WebKitWebView* view, WebKitNavigationAction* action, const std:
     const bool other_tab = ui_life::link_open_mode(true, true, webkit_navigation_action_get_mouse_button(action),
                                                    webkit_navigation_action_get_modifiers(action)) != ui_life::LinkOpen::Normal;
     if (!waits(target, new_window, other_tab)) return false;
-    line->on_way = OnWay{target, false};
+    line->on_way = OnWay{target, true, false};
     return true;
 }
 
@@ -626,7 +625,7 @@ inline bool redirected_on_way(WebKitWebView* view, WebKitNavigationAction* actio
 // to open that address. A refusal leaves the page shown as it is.
 inline std::string outside_at_response(WebKitWebView* view, WebKitResponsePolicyDecision* decision) {
     const LinePtr line = main_line();
-    if (!line || line->view != view || line->on_way.url.empty()) return "";
+    if (!line || line->view != view || !line->on_way.started) return "";
     using MainFn = gboolean (*)(WebKitResponsePolicyDecision*);
     static const auto is_main = reinterpret_cast<MainFn>(
         dlsym(RTLD_DEFAULT, "webkit_response_policy_decision_is_main_frame_main_resource"));
@@ -643,9 +642,9 @@ inline std::string outside_at_response(WebKitWebView* view, WebKitResponsePolicy
 }
 
 // load-failed (the page, never a frame). An address = the link did not load: a normal window is to show that.
-inline std::string outside_after_failure(WebKitWebView* view, const std::string& failing_url) {
+inline std::string outside_after_failure(WebKitWebView* view) {
     const LinePtr line = main_line();
-    return line && line->view == view ? failed(line->on_way, failing_url) : std::string();
+    return line && line->view == view ? failed(line->on_way) : std::string();
 }
 
 // ==================== KEYBOARD ====================
