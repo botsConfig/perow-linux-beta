@@ -367,6 +367,8 @@ public:
            << "    var host = String(location.hostname || '').toLowerCase();\n"
            << match_site_js(ext)
            << "    var id = " << js_string_literal(ext.id) << ";\n"
+           // a website where nothing of the user's extensions runs does not learn that there are any
+           << "    if (!window.__horeyeusExtensions && !matchSite()) return;\n"
            << "    window.__horeyeusExtCleanup = window.__horeyeusExtCleanup || {};\n"
            << "    window.__horeyeusExtensions = window.__horeyeusExtensions || {};\n"
            << "    if (typeof window.__horeyeusExtCleanup[id] === 'function') {\n"

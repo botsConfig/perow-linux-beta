@@ -52,6 +52,10 @@ for (const [name, p] of Object.entries(pages)) {
     vm.runInContext(read("sign-out.js"), w);
     console.log(name + " off: " + seen(w));
     w = page(...p);
+    w.document = { querySelectorAll: () => [], createElement: () => ({ setAttribute() {} }), head: { appendChild() {} } };
+    vm.runInContext(read("apply.js"), w);
+    console.log(name + " apply: " + Object.getOwnPropertyNames(w).filter((n) => /horeyeusExt/i.test(n)).length);
+    w = page(...p);
     vm.runInContext(read("ext.js"), w);
     console.log(name + " ext: " + (w.__HOREYEUS_SKIN__ ? "skin" : "-"));
 }
@@ -82,12 +86,12 @@ change("switch-on.js");
 console.log("boot switched on: " + colon());
 )JS";
 
-static void run_fix_23_runtime_tests(const horeyeus::UserConfig& cfg, const horeyeus::AccountSession& account) {
+static int run_fix_23_runtime_tests(const horeyeus::UserConfig& cfg, const horeyeus::AccountSession& account) {
 #if defined(__linux__)
     namespace pi = horeyeus::page_identity;
     if (std::system("node --version >/dev/null 2>&1") != 0) {
         std::cout << "[skip] fix 23: no node here, the page scripts are not run\n";
-        return;
+        return 0;
     }
     const fs::path dir = test_tmp_path("fix23-scripts");
     fs::create_directories(dir);
@@ -108,6 +112,7 @@ static void run_fix_23_runtime_tests(const horeyeus::UserConfig& cfg, const hore
     put("ext.js", "(function(){try{var href=String(location.href||''),on=false;\non = on || (function(){\n" +
                       horeyeus::ExtensionsManager::match_site_js(ext) +
                       "return matchSite();\n})();\nif(on){window.__HOREYEUS_SKIN__={source:'browser'};}\n}catch(_){}})();");
+    put("apply.js", horeyeus::ExtensionsManager::build_live_apply_script(ext));
     put("boot.js", pi::boot_script(horeyeus::kBootUserScript, cfg));
     put("switch-off.js", pi::switches_changed_script(off));
     put("switch-on.js", pi::switches_changed_script(cfg));
@@ -139,6 +144,8 @@ static void run_fix_23_runtime_tests(const horeyeus::UserConfig& cfg, const hore
     }
     CHECK(has("site ext: skin") && has("frame ext: skin"), "fix 23: an extension's own website gets the skin" + said);
     CHECK(has("project ext: -") && has("look-alike ext: -") && has("perow ext: -"), "fix 23: no skin where no extension is active" + said);
+    CHECK(has("site apply: 2") && has("project apply: 0") && has("look-alike apply: 0"),
+          "fix 23: a website without an active extension learns nothing of the extensions" + said);
     CHECK(has("boot on: prompt false false"), "fix 23: the boot script has the switches, the page does not" + said);
     CHECK(has("boot switched off: none"), "fix 23: an open page learns that vim mode was switched off" + said);
     CHECK(has("boot switched on: prompt"), "fix 23: an open page learns that vim mode was switched on" + said);
@@ -146,6 +153,7 @@ static void run_fix_23_runtime_tests(const horeyeus::UserConfig& cfg, const hore
     (void)cfg;
     (void)account;
 #endif
+    return 0;
 }
 
 static int run_fix_23_tests() {
@@ -205,6 +213,5 @@ static int run_fix_23_tests() {
     CHECK(horeyeus::ExtensionsManager::build_live_remove_script("a").find("delete window.__HOREYEUS_SKIN__") != std::string::npos,
           "fix 23: removing the last extension of a page takes the skin along");
 
-    run_fix_23_runtime_tests(cfg, account);
-    return 0;
+    return run_fix_23_runtime_tests(cfg, account);
 }
