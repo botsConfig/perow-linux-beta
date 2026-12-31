@@ -99,6 +99,7 @@ inline const std::vector<Message>& all() {
         {"cfg_reader:", kLinux},
         {"cfg_clear_cookies_exit:", kAll}, {"cfg_cookie_keep:", kAll},
         {"cfg_perm_default:", kLinux},
+        {"cfg_https_only:", kLinux}, {"cfg_https_only_remove:", kLinux},
     };
     return list;
 }

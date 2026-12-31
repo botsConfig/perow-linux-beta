@@ -10,6 +10,7 @@
 #include "external_links.hpp"
 #include "extensions_manager.hpp"
 #include "history_keep.hpp"
+#include "https_only.hpp"
 #include "keybinds.hpp"
 #include "page_actions.hpp"
 #include "platform.hpp"
@@ -300,6 +301,18 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         if (eq == std::string::npos || !permission_defaults::set(cfg.permission_defaults, kv.substr(0, eq), kv.substr(eq + 1))) return r;
         cfg.save();
         r.toast = permission_defaults::blocked(cfg.permission_defaults, kv.substr(0, eq)) ? "Sites will be refused without asking" : "Sites can ask again";
+#if defined(__linux__)
+    } else if (is("cfg_https_only:")) {
+        const std::string v = msg.substr(15);
+        if (v != "1" && v != "0") return r;
+        cfg.https_only = (v == "1");
+        cfg.save();
+        r.toast = cfg.https_only ? "Websites open over a secure connection from the next page on" : "Secure connections are no longer required";
+    } else if (is("cfg_https_only_remove:")) {
+        if (!https_only::forget(cfg, msg.substr(22))) return r;
+        cfg.save();
+        r.toast = "Removed from the list";
+#endif
     } else if (is("cfg_email_links:")) {
         if (!external_links::apply_choice(msg.substr(16), cfg.email_links, cfg.email_links_url)) return r;
         cfg.save();
