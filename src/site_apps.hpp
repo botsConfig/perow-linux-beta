@@ -14,6 +14,7 @@
 #include "profiles.hpp"
 #include "site_apps_api.hpp"
 #include "text_util.hpp"
+#include "updater.hpp"  // sha256_string
 
 #include <algorithm>
 #include <cstddef>
@@ -142,21 +143,25 @@ inline std::string host_name(const std::string& url) {
     return detail::split(url, a) ? a.host : std::string();
 }
 
-// "<host>-<16 hex digits>": small letters, digits and '-' only. The digits come from the address for Main, and from the
-// profile and the address for every other one.
-inline std::string id_for(const std::string& url, const std::string& profile) {
-    const std::string full = canonical_url(url);
-    if (full.empty()) return "";
+// The host as part of a file name: small letters, digits and single '-', at most 30.
+inline std::string slug_of(const std::string& host) {
     std::string slug;
-    for (char c : host_name(full)) {
+    for (char c : host) {
         const bool keep = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
         if (keep) slug.push_back(c);
         else if (!slug.empty() && slug.back() != '-') slug.push_back('-');
         if (slug.size() >= 30) break;
     }
     while (!slug.empty() && slug.back() == '-') slug.pop_back();
-    if (slug.empty()) slug = "app";
-    return slug + "-" + favicon_cache::hash_name(profile == profiles::kMainId ? full : profile + "\n" + full);
+    return slug.empty() ? "app" : slug;
+}
+
+// "<host>-<16 hex digits>": small letters, digits and '-' only. The digits come from the address for Main, and from the
+// profile and the address for every other one. Two addresses can have the same one: id_in() tells them apart.
+inline std::string id_for(const std::string& url, const std::string& profile) {
+    const std::string full = canonical_url(url);
+    if (full.empty()) return "";
+    return slug_of(host_name(full)) + "-" + favicon_cache::hash_name(profile == profiles::kMainId ? full : profile + "\n" + full);
 }
 
 inline std::string id_for_url(const std::string& url) { return id_for(url, profiles::active_id()); }
@@ -344,6 +349,130 @@ inline std::vector<App> list_in(const std::filesystem::path& apps, const std::st
     return out;
 }
 
+// The app of this address in this profile. The full address in the entry is compared, never the id alone.
+inline bool find_in(const std::filesystem::path& apps, const std::string& url, const std::string& profile, App& out) {
+    const std::string full = canonical_url(url);
+    if (full.empty()) return false;
+    App there;
+    if (read_entry(apps, id_for(full, profile), there) && there.profile == profile && canonical_url(there.url) == full) {
+        out = there;
+        return true;
+    }
+    for (const App& app : list_in(apps, profile))
+        if (canonical_url(app.url) == full) {
+            out = app;
+            return true;
+        }
+    return false;
+}
+
+// The id of the app of this address: the one it has, else the first that no other entry uses ("<id>", "<id>-2", ...).
+// "" when the address is not valid or all of them are taken.
+inline std::string id_in(const std::filesystem::path& apps, const std::string& url, const std::string& profile = profiles::active_id()) {
+    const std::string base = id_for(url, profile);
+    if (base.empty() || apps.empty()) return base;
+    App there;
+    if (find_in(apps, url, profile, there)) return there.id;
+    for (int n = 1; n <= 9; ++n) {
+        const std::string id = n == 1 ? base : base + "-" + std::to_string(n);
+        std::error_code ec;
+        // A file that is not an entry of ours keeps its id: create_in() refuses to replace it.
+        if (!std::filesystem::exists(std::filesystem::symlink_status(apps / file_name(id), ec)) || !read_entry(apps, id, there))
+            return id;
+    }
+    return "";
+}
+
+// ==================== THE FOLDER OF AN APP'S WINDOW ====================
+// <data>/app-windows/<16 hex digits> keeps the size of one app's window. Its name never tells the website: a hash of the
+// address over random bytes of this profile, which stay in <data>/app-windows/key. "" = there is none (`make` asks for one).
+inline std::string window_key(const std::filesystem::path& data, bool make) {
+    if (data.empty()) return "";
+    const std::filesystem::path dir = data / "app-windows", file = dir / "key";
+    auto read = [&file]() {
+        std::error_code ec;
+        std::string key(33, '\0');
+        if (std::filesystem::symlink_status(file, ec).type() != std::filesystem::file_type::regular) return std::string();
+        std::ifstream in(file, std::ios::binary);
+        in.read(key.data(), static_cast<std::streamsize>(key.size()));
+        key.resize(static_cast<std::size_t>(in.gcount()));
+        return key.size() == 32 && key.find_first_not_of("0123456789abcdef") == std::string::npos ? key : std::string();
+    };
+    std::string key = read();
+    if (!key.empty() || !make || !platform::ensure_private_dir(dir)) return key;
+    const platform::FolderLock lock(dir);  // two windows that start at once agree on one key
+    if (lock.busy()) return "";
+    if (key = read(); !key.empty()) return key;
+    unsigned char bytes[16];
+    if (!platform::secure_random_bytes(bytes, sizeof(bytes))) return "";
+    for (const unsigned char b : bytes) {
+        key.push_back("0123456789abcdef"[b >> 4]);
+        key.push_back("0123456789abcdef"[b & 15]);
+    }
+    return platform::write_private_file(file, key, true) ? key : std::string();
+}
+
+inline std::filesystem::path window_folder(const std::filesystem::path& data, const std::string& url, bool make) {
+    const std::string full = canonical_url(url), key = full.empty() ? std::string() : window_key(data, make);
+    if (key.empty()) return {};
+    return data / "app-windows" / updater::sha256_string(key + "\n" + full).substr(0, 16);
+}
+
+// Only a real folder, never a link; an empty path is none.
+inline void remove_folder(const std::filesystem::path& dir) {
+    std::error_code ec;
+    if (std::filesystem::symlink_status(dir, ec).type() == std::filesystem::file_type::directory) std::filesystem::remove_all(dir, ec);
+}
+
+// What is kept about the window of one app: its folder, and the one of an earlier version, named "<id>" after the website.
+inline void remove_window(const std::filesystem::path& data, const std::string& url, const std::string& id) {
+    if (data.empty()) return;
+    remove_folder(window_folder(data, url, false));
+    if (valid_id(id)) remove_folder(data / "app-windows" / id);
+}
+
+// Where the window of the app at `url` keeps its size; "" = it keeps nothing: the address is no made app, or `no_trace`
+// (Tor for the whole browser). The folder of an earlier version is renamed or removed here.
+inline std::filesystem::path window_place(const std::filesystem::path& apps, const std::filesystem::path& data,
+                                          const std::string& url, const std::string& profile, bool no_trace) {
+    App app;
+    const std::filesystem::path place =
+        !no_trace && find_in(apps, url, profile, app) ? window_folder(data, url, true) : std::filesystem::path();
+    const std::string old_id = id_for(url, profile);
+    if (data.empty() || old_id.empty()) return place;
+    const std::filesystem::path old = data / "app-windows" / old_id;
+    std::error_code ec;
+    if (!place.empty() && !std::filesystem::exists(place, ec) &&
+        std::filesystem::symlink_status(old, ec).type() == std::filesystem::file_type::directory)
+        std::filesystem::rename(old, place, ec);
+    remove_folder(old);
+    return place;
+}
+
+// "Forget this site" (`site` is a host without "www."): the window folders of this profile's apps on it and its
+// subdomains, and the folders of earlier versions named after it. The apps stay.
+inline void forget_windows(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& site,
+                           const std::string& profile = profiles::active_id()) {
+    if (data.empty() || site.empty()) return;
+    auto ends = [](const std::string& s, const std::string& tail) {
+        return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0;
+    };
+    for (const App& app : list_in(apps, profile)) {
+        const std::string host = host_name(app.url);
+        if (host == site || ends(host, "." + site)) remove_window(data, app.url, app.id);
+    }
+    const std::string slug = slug_of(site);
+    std::vector<std::filesystem::path> named;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(data / "app-windows", ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.size() < 18 || name[name.size() - 17] != '-') continue;  // "<host>-<16 hex digits>"
+        const std::string host = name.substr(0, name.size() - 17);
+        if (host == slug || ends(host, "-" + slug)) named.push_back(it->path());
+    }
+    for (const auto& dir : named) remove_folder(dir);
+}
+
 inline bool is_png(const std::string& bytes) {
     return bytes.size() > 8 && bytes.size() <= favicon_cache::kMaxIconBytes && bytes.compare(0, 8, "\x89PNG\r\n\x1a\n", 8) == 0;
 }
@@ -363,28 +492,31 @@ inline std::string store_icon(const std::filesystem::path& data, const std::stri
     return detail::plain_text(path) ? path : "perow";
 }
 
-// Writes the entry (a second one for the same address and profile replaces the first). "" for success, else the sentence
-// for the user; nothing is written then. `data` is the data folder of `profile`.
+// Writes the entry (a second one for the same address and profile replaces the first, and `updated` says so). "" for
+// success, else the sentence for the user; nothing is written then. `data` is the data folder of `profile`.
 inline std::string create_in(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& name,
                              const std::string& url, const std::string& icon_png, std::string& id_out,
-                             const std::string& profile = profiles::active_id()) {
+                             const std::string& profile = profiles::active_id(), bool* updated = nullptr) {
     id_out.clear();
+    if (updated) *updated = false;
     const std::string shown = clean_name(name);
     if (shown.empty()) return kNoName;
     const std::size_t a = url.find_first_not_of(" \t\r\n"), b = url.find_last_not_of(" \t\r\n");
     const std::string full = a == std::string::npos ? std::string() : canonical_url(url.substr(a, b - a + 1));
     if (full.empty()) return kBadAddress;
-    const std::string id = id_for(full, profile);
     if (apps.empty() || !profiles::valid_id(profile)) return kNotWritten;
     std::error_code ec;
     std::filesystem::create_directories(apps, ec);
+    const std::string id = id_in(apps, full, profile);
+    if (id.empty()) return kNotWritten;
     const std::filesystem::path file = apps / file_name(id);
     App there;
-    if (std::filesystem::exists(std::filesystem::symlink_status(file, ec)) &&
-        !(read_entry(apps, id, there) && there.profile == profile))
+    const bool exists = std::filesystem::exists(std::filesystem::symlink_status(file, ec));
+    if (exists && !(read_entry(apps, id, there) && there.profile == profile && canonical_url(there.url) == full))
         return kNotWritten;
     if (!platform::write_private_file(file, desktop_entry(id, shown, full, store_icon(data, id, full, icon_png), profile), true))
         return kNotWritten;
+    if (updated) *updated = exists;
     id_out = id;
     return "";
 }
@@ -400,19 +532,20 @@ inline void remove_icon(const std::filesystem::path& data, const std::string& id
     if (std::filesystem::symlink_status(file, ec).type() == std::filesystem::file_type::regular) std::filesystem::remove(file, ec);
 }
 
-// Removes the entry and its icon copy, nothing else. An entry that is already gone is a success; a file PEROW did not
-// write or that belongs to another profile stays, and so does the icon then.
+// Removes the entry, its icon copy and what is kept about its window. An entry that is already gone is a success; a file
+// PEROW did not write or that belongs to another profile stays, and so does the rest then.
 inline std::string remove_in(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& id,
                              const std::string& profile = profiles::active_id()) {
     if (apps.empty() || !valid_id(id)) return kNotRemoved;
     const std::filesystem::path file = apps / file_name(id);
     std::error_code ec;
+    App there;
     if (std::filesystem::symlink_status(file, ec).type() != std::filesystem::file_type::not_found) {
-        App there;
         if (!read_entry(apps, id, there) || there.profile != profile || !std::filesystem::remove(file, ec) || ec)
             return kNotRemoved;
     }
     remove_icon(data, id);
+    remove_window(data, there.url, id);
     return "";
 }
 
@@ -432,8 +565,10 @@ inline bool remove_profile(const std::filesystem::path& apps, const std::filesys
 // ==================== WHAT THE BROWSER CALLS ====================
 inline std::vector<App> list() { return list_in(applications_dir()); }
 
-inline std::string create(const std::string& name, const std::string& url, const std::string& icon_png, std::string& id_out) {
-    return create_in(applications_dir(), std::filesystem::path(UserConfig::data_root_dir()), name, url, icon_png, id_out);
+inline std::string create(const std::string& name, const std::string& url, const std::string& icon_png, std::string& id_out,
+                          bool* updated) {
+    return create_in(applications_dir(), std::filesystem::path(UserConfig::data_root_dir()), name, url, icon_png, id_out,
+                     profiles::active_id(), updated);
 }
 
 inline std::string remove(const std::string& id) {

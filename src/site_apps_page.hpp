@@ -65,7 +65,7 @@ inline std::string esc(const std::string& s) { return escape_html(s); }
 inline std::string row(const site_apps::App& app) {
     const std::string name = esc(app.name);
     std::ostringstream out;
-    out << "<div class=\"row\" data-id=\"" << esc(app.id) << "\"><div class=\"ap-what\"><span class=\"row-title\" translate=\"no\">" << name
+    out << "<div class=\"row\" data-id=\"" << esc(app.id) << "\" data-url=\"" << esc(app.url) << "\"><div class=\"ap-what\"><span class=\"row-title\" translate=\"no\">" << name
         << "</span><span class=\"row-desc\" translate=\"no\">" << esc(app.url) << "</span></div>"
         << "<div class=\"row-ctl\"><button type=\"button\" class=\"btn btn-sm\" data-open aria-label=\"Open " << name << "\">Open</button>"
         << "<button type=\"button\" class=\"btn btn-del btn-sm\" data-del aria-label=\"Remove " << name << "\">Remove</button></div>"
@@ -83,7 +83,8 @@ inline const char* css() {
            "#ap-form .actions{margin-top:16px}"
            ".wrap .row{flex-wrap:wrap}.ap-what{flex:1 1 240px;min-width:0}.ap-what span{overflow-wrap:anywhere}.wrap .row-ctl{margin-left:auto}"
            ".confirm{display:none;gap:8px;align-items:center;flex-wrap:wrap;width:100%}.confirm.show{display:flex}"
-           ".confirm span{overflow-wrap:anywhere}[hidden]{display:none!important}";
+           ".confirm span{overflow-wrap:anywhere}[hidden]{display:none!important}"
+           "#ap-again{display:block;margin:6px 0 0}";
 }
 
 inline const char* script() {
@@ -96,6 +97,15 @@ function $(id){return document.getElementById(id);}
 var form=$('ap-form'),name=$('ap-name'),url=$('ap-url'),go=$('ap-go');
 name.value=name.dataset.value;url.value=url.dataset.value;
 function err(field,text){$(field.id+'-err').textContent=text;field.setAttribute('aria-invalid',text?'true':'false');}
+// The same cleaning of an address as site_apps::canonical_url: an address that is already an app is told before Create.
+function clean(u){var m=/^(https?):\/\/([^\/\\?#]*)([\s\S]*)$/i.exec(u.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g,''));if(!m)return'';
+ var a=m[2].slice(m[2].lastIndexOf('@')+1),i=a.charAt(0)==='['?a.indexOf(']')+1:a.indexOf(':');if(i<0)i=a.length;
+ var host=a.slice(0,i).replace(/[A-Z]+/g,function(c){return c.toLowerCase();}),port=a.slice(i),rest=m[3];if(!host)return'';
+ if(!rest||rest.charAt(0)==='?'||rest.charAt(0)==='#')rest='/'+rest;
+ return m[1].toLowerCase()+'://'+host+(port===':'?'':port)+rest;}
+function again(){var u=clean(url.value);$('ap-again').hidden=!(u&&Array.prototype.some.call(document.querySelectorAll('.row[data-url]'),
+ function(r){return clean(r.dataset.url)===u;}));}
+url.addEventListener('input',again);again();
 form.addEventListener('submit',function(e){e.preventDefault();if(go.disabled)return;
  var n=name.value.trim(),u=url.value.trim();err(name,'');err(url,'');
  if(!n){err(name,'Enter a name.');name.focus();return;}
@@ -150,6 +160,8 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
         << "<label class=\"ap-label\" for=\"ap-url\">Address</label>"
         << "<input class=\"input\" type=\"text\" inputmode=\"url\" id=\"ap-url\" spellcheck=\"false\" aria-describedby=\"ap-url-err\" data-value=\""
         << detail::esc(add) << "\"><p class=\"ap-err\" id=\"ap-url-err\" role=\"alert\"></p>"
+        << "<div role=\"status\"><span class=\"row-desc\" id=\"ap-again\" hidden>This website is already an app. "
+           "Create updates its name and icon.</span></div>"
         << "<label class=\"ap-tick\"><input type=\"checkbox\" id=\"ap-keep\" aria-describedby=\"ap-keep-help\">"
         << "<span>Keep me signed in on this website</span></label>"
         << "<span class=\"row-desc\" id=\"ap-keep-help\">Without this you are signed out when you close the app.</span>"

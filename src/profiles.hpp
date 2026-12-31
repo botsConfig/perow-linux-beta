@@ -279,9 +279,9 @@ inline std::string take_env_profile() {
 }
 // The option that makes a browser started by this one use the profile `id`; "" for Main.
 inline std::string profile_option(const std::string& id) { return id == kMainId ? std::string() : "--profile=" + id; }
-// The command line of another window of this profile.
-inline std::vector<std::string> window_args(const std::string& exe, const std::string& url) {
-    std::vector<std::string> args{exe, url};
+// The command line of another window of this profile. The address it opens is never on it (start_url.hpp).
+inline std::vector<std::string> window_args(const std::string& exe) {
+    std::vector<std::string> args{exe};
     if (active_id() != kMainId) args.push_back(profile_option(active_id()));
     return args;
 }
@@ -448,7 +448,7 @@ inline std::string remove(const std::string& base_root, const std::string& id) {
         std::filesystem::remove_all(path, ec);
         if (ec) all = false;
     }
-    if (!all) return "Not everything of this profile could be deleted.";
+    if (!all || (!keys && !menu)) return "Not everything of this profile could be deleted.";
     if (!keys) return "The profile was deleted, but its key could not be removed from the system keyring.";
     return menu ? "" : "The profile was deleted, but its apps are still in the program menu.";
 }

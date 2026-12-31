@@ -208,7 +208,7 @@ static int run_n2_07a_tests() {
                   page.find("&lt;script&gt;alert(1)") != std::string::npos, "n2-07a: names and code are escaped");
         CHECK(page.find("Runs on all websites") != std::string::npos && page.find(us::kNoSites) != std::string::npos &&
                   page.find(" disabled aria-describedby=\"why-") != std::string::npos &&
-                  page.find("Runs when you start it") != std::string::npos && page.find("press Ctrl+K and type its name.") != std::string::npos,
+                  page.find("Runs when you start it") != std::string::npos && page.find("press Ctrl+K and type the script&#39;s name.") != std::string::npos,
               "n2-07a: the three kinds of rows");
         const auto posted = horeyeus::page_messages::posted_by(page);
         for (const char* m : {"script-add:", "script-on:", "script-off:", "script-remove:"})

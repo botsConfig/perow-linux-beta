@@ -14,11 +14,11 @@ static int run_n2_01b_tests() {
     CHECK(pg::menu_label_for("main", "Main") == "Profiles", "n2_01b menu entry in Main");
     CHECK(pg::menu_label_for("work", "Work") == "Profiles (Work)", "n2_01b menu entry names the profile");
 
-    const std::vector<std::string> fresh = pg::child_args("/opt/perow/perow", "work", false);
-    CHECK((fresh == std::vector<std::string>{"/opt/perow/perow", "--profile=work"}), "n2_01b a closed profile starts as its settings say");
-    const std::vector<std::string> open = pg::child_args("/opt/perow/perow", "work", true);
-    CHECK((open == std::vector<std::string>{"/opt/perow/perow", "--profile=work", "perow://home/"}), "n2_01b an open profile gets the start page");
+    const std::vector<std::string> args = pg::child_args("/opt/perow/perow", "work");
+    CHECK((args == std::vector<std::string>{"/opt/perow/perow", "--profile=work"}) && pg::child_url(false).empty(),
+          "n2_01b a closed profile starts as its settings say");
+    CHECK(pg::child_url(true) == "perow://home/", "n2_01b an open profile gets the start page, not on the command line");
     // Main is asked for by name too: the child inherits the environment of this profile.
-    CHECK(pg::child_args("/opt/perow/perow", "main", false)[1] == "--profile=main", "n2_01b Main is named on the command line");
+    CHECK(pg::child_args("/opt/perow/perow", "main")[1] == "--profile=main", "n2_01b Main is named on the command line");
     return 0;
 }

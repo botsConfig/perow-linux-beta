@@ -72,8 +72,8 @@ inline std::string row_html(const Info& info, const std::string& palette_keys, b
     o += "</span>";
     if (s.by_hand) {
         o += "<span class=\"badge\">Runs when you start it</span><span class=\"row-desc\">" +
-             escape_html(palette_keys.empty() ? std::string("Open a website, open Quick find and type its name.")
-                                              : "Open a website, press " + palette_keys + " and type its name.") +
+             escape_html(palette_keys.empty() ? std::string("Open a website, open Quick find and type the script's name.")
+                                              : "Open a website, press " + palette_keys + " and type the script's name.") +
              "</span>";
     } else if (nowhere) {
         o += "<span class=\"row-desc\" id=\"why-" + id + "\">" + kNoSites + "</span>";

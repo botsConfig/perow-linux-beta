@@ -10,10 +10,10 @@
 #if defined(__linux__)
 #include "gtk_webkit_abi.hpp"
 #include "legacy_names.hpp"
+#include "start_url.hpp"
 #include "ui_i18n.hpp"
 
 #include <dlfcn.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
@@ -33,13 +33,11 @@ inline std::string menu_label_for(const std::string& id, const std::string& name
     return "Profiles (" + name + ")";
 }
 
-// The command line of a new window of a profile. A profile that is not open starts as its own settings say (reopened
-// tabs, start pages, first start); one that is open already gets a window with the start page, so no tab comes twice.
-inline std::vector<std::string> child_args(const std::string& exe, const std::string& id, bool in_use) {
-    std::vector<std::string> args{exe, "--profile=" + id};
-    if (in_use) args.emplace_back("perow://home/");
-    return args;
-}
+// The command line of a new window of a profile, and the address it is handed (start_url.hpp: never on the command
+// line). A profile that is not open starts as its own settings say (reopened tabs, start pages, first start); one that
+// is open already gets a window with the start page, so no tab comes twice.
+inline std::vector<std::string> child_args(const std::string& exe, const std::string& id) { return {exe, "--profile=" + id}; }
+inline std::string child_url(bool in_use) { return in_use ? "perow://home/" : ""; }
 
 #if defined(__linux__)
 // ==================== THIS WINDOW ====================
@@ -88,29 +86,13 @@ inline std::string menu_label() {
 }
 
 // ==================== ANOTHER PROFILE'S WINDOW ====================
-// Detached like spawn_browser_window (double fork). Only async-signal-safe calls run between the forks.
+// Detached like spawn_browser_window.
 inline bool open_window(const std::string& id, bool in_use) {
     char buf[4096];
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n <= 0) return false;
     const std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();  // an update may have replaced it
-    if (::access(exe.c_str(), X_OK) != 0) return false;
-    std::vector<std::string> args = child_args(exe, id, in_use);
-    std::vector<char*> argv;
-    for (std::string& a : args) argv.push_back(a.data());
-    argv.push_back(nullptr);
-    const pid_t child = ::fork();
-    if (child < 0) return false;
-    if (child == 0) {
-        ::setsid();
-        const pid_t grand = ::fork();
-        if (grand != 0) ::_exit(grand < 0 ? 1 : 0);
-        ::execv(exe.c_str(), argv.data());
-        ::_exit(127);
-    }
-    int status = 0;
-    if (::waitpid(child, &status, 0) < 0) return false;
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    return start_url::spawn_detached(exe, child_args(exe, id), child_url(in_use));
 }
 
 // ==================== THE PAGE'S BUTTONS ====================

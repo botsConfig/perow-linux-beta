@@ -24,7 +24,7 @@
     X(kCannotRam, kOnPage, "This computer cannot run the free local AI: needs about {1} GB free RAM, you have {2} GB.")         \
     X(kCannotDisk, kOnPage, "This computer cannot run the free local AI: needs about {1} GB free disk space.")                  \
     X(kOllamaNotRunningInstall, kOnPage, "Ollama is not running. Install it from ollama.com and start it.")                     \
-    X(kModelMissing, kOnPage, "The local model is not downloaded yet. Press Download in AI settings.")                          \
+    X(kModelMissing, kOnPage, "The local model is not downloaded yet. Press Set up in AI settings.")                          \
     X(kSubInactive, kOnPage, "Subscription is not active. Open AI settings to subscribe or sign in.")                           \
     X(kNoKey, kOnPage, "No API key saved. Paste your Anthropic key in AI settings.")                                            \
     X(kAiOff, kOnPage, "AI is turned off. Choose a mode in AI settings.")                                                       \
