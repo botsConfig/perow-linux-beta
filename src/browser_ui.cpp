@@ -2317,8 +2317,10 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("New tab", key("new_tab"), "plus"), false, [this]() { open_new_tab(); });
     add(menu_entry("New Window", key("new_window"), "plus"), false, [this]() { run_action("new_window"); });
     add(menu_entry(profiles_gtk::menu_label(), "", "user"), false, [this]() { open_tab("perow://profiles/", true); });
-    add(menu_entry("New isolated tab", key("new_iso_tab"), "shield"), false, [this]() { open_tab("perow://home/", true, true, false); });
-    add(menu_entry("New Tor tab", key("new_tor_tab"), "globe"), false, [this]() { open_tab("perow://home/", true, true, true); });
+    if (!app_window::active()) {  // an app window opens neither
+        add(menu_entry("New isolated tab", key("new_iso_tab"), "shield"), false, [this]() { open_tab("perow://home/", true, true, false); });
+        add(menu_entry("New Tor tab", key("new_tor_tab"), "globe"), false, [this]() { open_tab("perow://home/", true, true, true); });
+    }
     add(menu_entry("Reopen closed tab", key("reopen_tab"), "rotate-cw"), false, [this]() { reopen_closed_tab(); });
     add(menu_entry("Reopen closed window", key("reopen_window"), "rotate-cw"), false, [this]() { run_action("reopen_window"); });
     add(menu_entry("Recently closed", key("recently_closed"), "clock"), false, [this]() { open_tab("perow://recently-closed/", true); });
@@ -3463,7 +3465,12 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     std::vector<std::string> reopen;
     for (const auto& st : session) reopen.push_back(st.url);
     if (!initial_url.empty()) {
-        open_tab(initial_url, true);
+        // A website app follows its site's rule "always over Tor" or "always isolated" from its first request. A normal
+        // window with an address does not: the rules are for typed addresses there (navigate_typed).
+        const std::string mode = app_window::active()
+            ? site_modes::mode_for_address(site_rules_, initial_url, account_.api_origin, config_.tor_whole_browser)
+            : std::string();
+        open_tab(initial_url, true, mode == "iso", mode == "tor");
     } else if (!reopen.empty()) {  // Settings -> Reopen last tabs
         life_lazy_open_ = true;  // [life] A76: the first tab loads, the others start unloaded and load when first selected
         std::vector<uint64_t> restored_ids;  // [tabs] A55: tab groups come back by position
@@ -4437,8 +4444,9 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
             const ui_life::TabMode m = ui_life::inherited_tab_mode(src->isolated, src->tor_enabled, app->config_.tor_whole_browser);
             if (a->kind == 0 || a->kind == 1) {
                 if (!is_web_uri(a->text) && !perow_access::is_internal(a->text)) return;
-                app->open_link_tab(src, a->text, false, m.isolated || a->kind == 1, m.tor);
-                app->show_status_toast(a->kind == 1 ? "Link opened in an isolated tab." : "Link opened in a new tab.", 2500);
+                // No tab: an app window, which has said what it did instead.
+                if (app->open_link_tab(src, a->text, false, m.isolated || a->kind == 1, m.tor))
+                    app->show_status_toast(a->kind == 1 ? "Link opened in an isolated tab." : "Link opened in a new tab.", 2500);
             } else if (a->kind == 2) {
                 // [fix4] 1: the selection is read now (async, no nested main loop); the new tab takes the mode of the source tab.
                 BrowserTab* st = src;
@@ -4483,7 +4491,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
     webkit_context_menu_append(menu, webkit_context_menu_item_new_separator());
     if (!link_uri.empty()) {
         life_menu_add("Open Link in New Tab", 0, link_uri);
-        life_menu_add("Open Link in Isolated Tab", 1, link_uri);
+        if (!app_window::active()) life_menu_add("Open Link in Isolated Tab", 1, link_uri);
     }
     if (search) {
         auto pre = std::make_shared<std::string>();
@@ -7129,13 +7137,8 @@ void BrowserApp::navigate_typed(const std::string& raw_input) {
         g_sugg.last_at = static_cast<long long>(std::time(nullptr));
     }
     const std::string host = site_modes::host_of_url(url);
-    // The project's own site (account, forum, extensions market) shares the account session with the browser. In an
-    // isolated or Tor tab that session is not there, so sign-in and the browser-only pages fail: a site rule or the
-    // "how to open" question never applies to it.
-    const std::string own_host = site_modes::host_of_url(account_.api_origin.empty() ? "https://horeyeus.com" : account_.api_origin);
-    const bool own_site = !host.empty() && !own_host.empty() && site_modes::base_domain(host) == site_modes::base_domain(own_host);
-    if (!host.empty() && !own_site && current_tab_ && !config_.tor_whole_browser) {
-        const std::string mode = site_rules_.mode_for(host);
+    if (current_tab_ && site_modes::rules_apply(url, account_.api_origin, config_.tor_whole_browser)) {
+        const std::string mode = site_modes::mode_for_address(site_rules_, url, account_.api_origin, config_.tor_whole_browser);
         if (mode.empty() && site_rules_.ask && !host_in_history(host)) { show_site_mode_bar(url, host); return; }
         if (!mode.empty() && !apply_site_mode_to_tab(current_tab_, mode, url)) return;
         if (mode == "iso" || mode == "tor") return;  // the rebuilt tab already loads the URL
@@ -8208,8 +8211,10 @@ void BrowserApp::render_privacy_panel() {
                 [this]() { toggle_active_tab_isolation(); });
     }
 
-    add_btn("+ OPEN NEW ISOLATED TAB", "",
-            [this]() { open_tab("perow://home/", true, true, false); });
+    if (!app_window::active()) {
+        add_btn("+ OPEN NEW ISOLATED TAB", "",
+                [this]() { open_tab("perow://home/", true, true, false); });
+    }
 
     if (!app_window::active()) {  // no switch in an app window
         add_btn(config_.tor_whole_browser ? "WHOLE-BROWSER TOR: ON (Click to Turn OFF)" : "WHOLE-BROWSER TOR: OFF (Route All Tabs)",
@@ -8223,8 +8228,10 @@ void BrowserApp::render_privacy_panel() {
                 [this]() { toggle_active_tab_tor(); });
     }
 
-    add_btn("+ OPEN NEW TOR TAB", "",
-            [this]() { open_tab("perow://home/", true, true, true); });
+    if (!app_window::active()) {
+        add_btn("+ OPEN NEW TOR TAB", "",
+                [this]() { open_tab("perow://home/", true, true, true); });
+    }
 
     add_btn(config_.js_blocker_enabled ? "JS BLOCKER: ON (Click to Turn OFF)" : "JS BLOCKER: OFF (Block Site JS)",
             config_.js_blocker_enabled ? "toggle-warn" : "",
@@ -10069,7 +10076,7 @@ void BrowserApp::palette_refill() {
         };
         auto bound = [&](const std::string& id) {
             const keybinds::Action* a = keybinds::find_action(id);
-            if (!a) return;
+            if (!a || (app_window::active() && (id == "new_iso_tab" || id == "new_tor_tab"))) return;
             PaletteRow r;
             r.kind = PaletteKind::Action;
             r.label = ui_i18n::say(a->label);
@@ -11301,7 +11308,12 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                     icon = app_window::icon_png(t->web_view, app->privacy_.cache_dir());
         }
         app_window::PageStep step = app_window::page_message(msg, f, icon);
-        if (!step.keep_url.empty() && !app->config_.tor_whole_browser) {  // the list of "Stay signed in"
+        // The app of a website with the rule "iso" or "tor" keeps no sign-in: the website is not put on the keep list.
+        const std::string rule = site_modes::mode_for_address(app->site_rules_, step.keep_url, app->account_.api_origin,
+                                                              app->config_.tor_whole_browser);
+        if (rule == "iso" || rule == "tor") {
+            step.toast = "Isolated tabs always forget your sign-ins.";
+        } else if (!step.keep_url.empty() && !app->config_.tor_whole_browser) {  // the list of "Stay signed in"
             const std::string site = site_modes::base_domain(PrivacyManager::extract_site_host(step.keep_url));
             const std::string said = gtk_kept::set_site(app->config_, app->privacy_, app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr, site, true);
             if (!gtk_kept::is_on(app->config_, app->privacy_, site)) step.toast = said;  // not kept: say so
@@ -12167,13 +12179,11 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         // ==================== PRIVACY BUTTONS, BOOKMARKS AND TRACKER REPORTS ====================
         app->toggle_tab_isolation_mode();
     } else if (msg == "priv_new_iso_tab") {
-        app->open_tab("perow://home/", true, true, false);
-        app->show_status_toast("OPENED NEW ISOLATED TAB [ISO]");
+        if (app->open_tab("perow://home/", true, true, false)) app->show_status_toast("OPENED NEW ISOLATED TAB [ISO]");
     } else if (msg == "priv_tor_browser_toggle") {
         app->toggle_tor_whole_browser();
     } else if (msg == "priv_new_tor_tab") {
-        app->open_tab("perow://home/", true, true, true);
-        app->show_status_toast("OPENED NEW TOR TAB [TOR]");
+        if (app->open_tab("perow://home/", true, true, true)) app->show_status_toast("OPENED NEW TOR TAB [TOR]");
     } else if (msg == "priv_js_toggle") {
         app->toggle_js_blocker();
     } else if (msg.rfind("priv_scale:", 0) == 0) {
@@ -13135,7 +13145,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         return;
     }
     if (host == "tor-blocked") {
-        send_html(build_tor_blocked_page_html(app->config_)); return;
+        send_html(build_tor_blocked_page_html(app->config_, !app_window::active())); return;
     }
     if (host == "home" || host.empty()) {
         const EngagementStats eng_stats = engagement_open_home(app->config_);

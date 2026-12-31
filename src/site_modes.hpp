@@ -194,4 +194,21 @@ private:
     bool base_ask_ = true;
 };
 
+// ==================== THE RULE OF AN ADDRESS ====================
+// True: the rules (and the "how should it open" question) count for this address. Not while the whole browser uses Tor,
+// not without a host, and not for the project's own site (`own_origin`, "" = horeyeus.com): it shares the account session
+// with the browser, which an isolated or Tor tab does not have, so sign-in and the browser-only pages would fail there.
+inline bool rules_apply(const std::string& url, const std::string& own_origin, bool tor_everywhere) {
+    const std::string host = host_of_url(url);
+    if (host.empty() || tor_everywhere) return false;
+    const std::string own = host_of_url(own_origin.empty() ? "https://horeyeus.com" : own_origin);
+    return own.empty() || base_domain(host) != base_domain(own);
+}
+
+// The mode the rules give an address: "iso", "tor", "std", or "" for none.
+inline std::string mode_for_address(const Rules& rules, const std::string& url, const std::string& own_origin,
+                                    bool tor_everywhere) {
+    return rules_apply(url, own_origin, tor_everywhere) ? rules.mode_for(host_of_url(url)) : std::string();
+}
+
 } // namespace horeyeus::site_modes

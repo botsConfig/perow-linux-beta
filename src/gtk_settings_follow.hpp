@@ -3,6 +3,7 @@
 // process: the data folder is watched (the files are written by renaming), and looked at again when the window gets the
 // focus. settings_follow.hpp says what a change needs. Included by browser_ui.cpp only, after the other gtk_ headers.
 
+#include "app_window.hpp"
 #include "browser_ui.hpp"
 #include "changed_settings.hpp"
 #include "gtk_user_scripts.hpp"
@@ -205,7 +206,8 @@ inline void check() {
         notice += (notice.empty() ? "" : ". ") + say(settings_follow::tor_notice(on));
         BrowserApp* app = h.app;
         UserConfig* config = h.config;
-        app->show_status_toast_action(notice, settings_follow::tor_button(on), [app, config, on]() {
+        if (app_window::active()) app->show_status_toast(notice, 12000);  // an app window has no switch: no button
+        else app->show_status_toast_action(notice, settings_follow::tor_button(on), [app, config, on]() {
             if (config->tor_whole_browser != on) app->toggle_tor_whole_browser();
         }, 12000);
     } else if (!notice.empty()) {
