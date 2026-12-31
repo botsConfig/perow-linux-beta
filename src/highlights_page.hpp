@@ -195,9 +195,13 @@ inline std::string page_html(const UserConfig& cfg, const std::vector<Mark>& mar
     namespace pd = page_detail;
     std::ostringstream body;
     std::string actions;
+    const std::string keys = first_keys(saved_keymap(), "highlight");
     const std::string empty_text =
-        "<p class=\"empty-title\">No highlights yet</p><p class=\"muted\">Select text on a website and press Ctrl+Alt+G, or choose "
-        "Highlight in the page menu.</p></div>";
+        "<p class=\"empty-title\">No highlights yet</p><p class=\"muted\">" +
+        (keys.empty() ? std::string("Select text on a website and choose Highlight in the page menu.")
+                      : keys_sentence("Select text on a website and press " + extra_html_escape(shortcut_text(keys)) +
+                                          ", or choose Highlight in the page menu.", {keys})) +
+        "</p></div>";
     body << "<style>" << pd::style_css() << "</style>";
     if (!readable) {
         body << "<div class=\"empty\" id=\"hl-unreadable\"><p class=\"empty-title\">Your highlights could not be read</p>"

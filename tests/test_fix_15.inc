@@ -13,9 +13,10 @@ static int f15_checkup() {
         CHECK(f15_has(js, "chkKeep();post('" + it.message + "');setTimeout(()=>location.reload(),150)"),
               std::string("fix15-1: the card button loads Settings again after ") + msg);
     }
+    bool all = true;
     for (const auto& it : pc::items(cfg))
-        if (!it.message.empty())
-            CHECK(f15_has(pc::detail::button_action(it), "location.reload()"), "fix15-1: every card button loads the page again: " + it.id);
+        if (!it.message.empty()) all = all && f15_has(pc::detail::button_action(it), "location.reload()");
+    CHECK(all, "fix15-1: every card button loads the page again");
 #if defined(__linux__)
     const std::string card = pc::card_html(cfg);
     for (const char* sel : {"[data-post=cfg_https_only]", "[data-post=cfg_strict_trk]", "[data-post=cfg_cleantrack]", "[data-post=cfg_adblock]",
@@ -27,7 +28,58 @@ static int f15_checkup() {
     return 0;
 }
 
+// D-D5: a text that names a shortcut says the key the keymap has, and none without one.
+static int f15_keys() {
+    using horeyeus::keybinds::Keymap;
+    Keymap keys;
+    CHECK(horeyeus::first_keys(keys, "downloads") == "Ctrl+J" && horeyeus::with_keys("Downloads", "Ctrl+J") == "Downloads (Ctrl+J)" &&
+              horeyeus::with_keys("Downloads", "") == "Downloads",
+          "fix15-3: the key stands in a bracket, and there is none without a key");
+    keys.remove("palette", "ctrl+k");
+    keys.remove("palette", "ctrl+shift+a");
+    keys.add("reopen_tab", "ctrl+alt+u");
+    keys.remove("reopen_tab", "ctrl+shift+t");
+    std::string tips;
+    for (const auto& t : horeyeus::home_tips(false, keys)) tips += t + "\n";
+    CHECK(!f15_has(tips, "Quick find") && f15_has(tips, ">U</kbd> reopens the tab") && !f15_has(tips, ">T</kbd>") &&
+              horeyeus::home_tips(false, keys).size() == horeyeus::home_tips(false, Keymap{}).size() - 1,
+          "fix15-3: the tips name the keys of now, and a tip without a key is left out");
+
+    // The pages read the keymap file.
+    const std::string root = horeyeus::UserConfig::data_root_dir();
+    const fs::path file = Keymap::path(root), kept = fs::path(file.string() + ".f15");
+    std::error_code ec;
+    fs::create_directories(root, ec);
+    fs::remove(kept, ec);
+    fs::rename(file, kept, ec);
+    const auto write = [&](const char* text) { std::ofstream(file, std::ios::binary | std::ios::trunc) << text; };
+    write("downloads=ctrl+shift+l\nbookmark=ctrl+alt+b\nsplit=\nbookmarks_bar=\ndevtools=f8\nhighlight=alt+h\n");
+    const std::string dl = horeyeus::downloads_empty_text(), bm = horeyeus::build_bookmarks_page_html(std::vector<horeyeus::BookmarkPageRow>{}, horeyeus::UserConfig{}),
+                      row = horeyeus::settings_keys_text("See saved files and progress", "downloads"),
+                      split = horeyeus::settings_keys_text("View two tabs side by side", "split"),
+                      bar = horeyeus::settings_bookmarks_bar_text(), tools = horeyeus::settings_inspector_text();
+    write("downloads=\nbookmark=\ndevtools=\nhighlight=\n");
+    const std::string no_dl = horeyeus::downloads_empty_text(), no_bm = horeyeus::build_bookmarks_page_html(std::vector<horeyeus::BookmarkPageRow>{}, horeyeus::UserConfig{}),
+                      no_tools = horeyeus::settings_inspector_text();
+    const std::string hl = horeyeus::highlights::page_html(horeyeus::UserConfig{}, {}, "", true);
+    fs::remove(file, ec);
+    fs::rename(kept, file, ec);
+    CHECK(f15_has(dl, "appear here (Ctrl+Shift+L).") && f15_has(dl, "data-keys=\"Ctrl+Shift+L\""), "fix15-3: the empty downloads page: " + dl);
+    CHECK(f15_has(bm, "Press Ctrl+Alt+B or click the star") && f15_has(bm, "data-keys=\"Ctrl+Alt+B\""), "fix15-3: the empty bookmarks page");
+    CHECK(f15_has(row, "progress (Ctrl+Shift+L)") && split == "View two tabs side by side" &&
+              bar == "Show your bookmarks in a row under the toolbar.",
+          "fix15-3: the rows of Settings: " + row + " | " + split + " | " + bar);
+    CHECK(f15_has(tools, "active tab (F8)") && no_tools == "Inspect DOM, network and console on the active tab",
+          "fix15-3: the developer tools row: " + tools);
+    CHECK(no_dl == "Files you download appear here." && f15_has(no_bm, "<p class=\"muted\">Click the star to save a page.</p>"),
+          "fix15-3: without a key the pages say no key");
+    CHECK(f15_has(hl, "Select text on a website and choose Highlight in the page menu.") && !f15_has(hl, "Ctrl+Alt+G"),
+          "fix15-3: the highlights page without a key");
+    return 0;
+}
+
 static int run_fix_15_tests() {
     if (f15_checkup() != 0) return 1;
+    if (f15_keys() != 0) return 1;
     return 0;
 }

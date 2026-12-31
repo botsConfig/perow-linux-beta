@@ -1711,7 +1711,8 @@ void BrowserApp::toggle_mute_tab(BrowserTab* tab) {
     webkit_web_view_set_is_muted(tab->web_view, tab->muted ? 1 : 0);
     update_tab_audio(tab);
     // The shortcut acts on the current tab, so only that one gets the hint.
-    show_status_toast(!tab->muted ? "TAB UNMUTED" : tab == current_tab_ ? "TAB MUTED (Ctrl+M to unmute)" : "TAB MUTED", 3000);
+    const std::string mute_keys = shown_keys("mute");
+    show_status_toast(!tab->muted ? "TAB UNMUTED" : tab == current_tab_ && !mute_keys.empty() ? "TAB MUTED (" + mute_keys + " to unmute)" : std::string("TAB MUTED"), 3000);
 }
 
 void BrowserApp::duplicate_current_tab() {
@@ -2009,7 +2010,7 @@ void BrowserApp::update_downloads_button() {
     }
     GtkStyleContext* sc = gtk_widget_get_style_context(downloads_btn_);
     auto* badge = static_cast<GtkWidget*>(g_object_get_data(downloads_btn_, "badge"));
-    std::string tip = "Downloads (Ctrl+J)";
+    std::string tip = with_keys("Downloads", shown_keys("downloads"));
     if (active_cnt > 0) {
         gtk_style_context_add_class(sc, "dl-active");
         if (badge) { gtk_label_set_text(reinterpret_cast<GtkLabel*>(badge), std::to_string(active_cnt).c_str()); gtk_widget_show(badge); }
@@ -3560,6 +3561,7 @@ void BrowserApp::build_window() {
                     else webkit_web_view_evaluate_javascript(t->web_view, force_dark_remove_js().c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
                 }
             if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
+            apply_shortcut_tips();  // another window may have changed a shortcut
         },
         [this](BrowserTab* t, bool zoom) {
             if (zoom) {
@@ -3620,7 +3622,7 @@ void BrowserApp::build_window() {
         gtk_widget_set_name(new_tab_btn_, "new-tab-btn");
         gtk_widget_set_halign(new_tab_btn_, GTK_ALIGN_START);
     }
-    gtk_widget_set_tooltip_text(new_tab_btn_, ui_i18n::say("New Tab (Ctrl+T)").c_str());
+    gtk_widget_set_tooltip_text(new_tab_btn_, ui_i18n::say("New Tab").c_str());  // the key: apply_shortcut_tips()
     horeyeus_signal_connect(new_tab_btn_, "clicked", reinterpret_cast<GCallback>(on_new_tab_clicked), this);
     // [tabs] A45: right click on the + button lists the recently closed tabs.
     g_signal_connect_data(new_tab_btn_, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, GdkEvent* ev, gpointer d) -> gboolean {
@@ -3641,7 +3643,7 @@ void BrowserApp::build_window() {
         gtk_container_add(reinterpret_cast<GtkContainer*>(sbtn), sbox);
         gtk_widget_set_name(sbtn, "tab-search-btn");
         gtk_widget_set_halign(sbtn, GTK_ALIGN_START);
-        gtk_widget_set_tooltip_text(sbtn, ui_i18n::say("Search tabs (Ctrl+Shift+E)").c_str());
+        gtk_widget_set_tooltip_text(sbtn, ui_i18n::say("Search tabs").c_str());
         horeyeus_signal_connect(sbtn, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             if (!app_alive_flag() || !app_alive_flag()->load()) return;
             static_cast<BrowserApp*>(d)->toggle_tab_search();
@@ -3727,9 +3729,9 @@ void BrowserApp::build_window() {
         return b;
     };
 
-    back_btn_ = make_plain("arrow-left", "Back (Alt+Left)", reinterpret_cast<GCallback>(on_back_clicked), this);
-    forward_btn_ = make_plain("arrow-right", "Forward (Alt+Right)", reinterpret_cast<GCallback>(on_forward_clicked), this);
-    reload_btn_ = make_plain("rotate-cw", "Reload / stop (Ctrl+R)", reinterpret_cast<GCallback>(on_reload_clicked), this);
+    back_btn_ = make_plain("arrow-left", "Back", reinterpret_cast<GCallback>(on_back_clicked), this);
+    forward_btn_ = make_plain("arrow-right", "Forward", reinterpret_cast<GCallback>(on_forward_clicked), this);
+    reload_btn_ = make_plain("rotate-cw", "Reload / stop", reinterpret_cast<GCallback>(on_reload_clicked), this);
     home_btn_ = make_plain("house", "Home", reinterpret_cast<GCallback>(on_home_clicked), this);
 
     sec_badge_ = gtk_label_new(ui_i18n::say("Local").c_str());
@@ -3810,11 +3812,11 @@ void BrowserApp::build_window() {
         horeyeus_signal_connect(url_entry_, "focus-out-event", reinterpret_cast<GCallback>(on_url_focus_out), this);
     }
 
-    bookmark_btn_ = make_plain("bookmark", "Bookmark this page (Ctrl+D)",
+    bookmark_btn_ = make_plain("bookmark", "Bookmark this page",
                                reinterpret_cast<GCallback>(on_bookmark_clicked), this);
 
     // Hidden until the first download exists (update_downloads_button shows it).
-    downloads_btn_ = make_icon_badge_btn("download", "downloads-btn", "Downloads (Ctrl+J)",
+    downloads_btn_ = make_icon_badge_btn("download", "downloads-btn", "Downloads",
                                          reinterpret_cast<GCallback>(on_downloads_btn_clicked), this);
     gtk_widget_set_no_show_all(downloads_btn_, 1);
     gtk_widget_hide(downloads_btn_);
@@ -3837,7 +3839,7 @@ void BrowserApp::build_window() {
     cmd_toggle_btn_ = make_plain("#:", "Open command prompt (optional setting)",
                                  reinterpret_cast<GCallback>(on_cmd_btn_clicked), this);
 
-    settings_btn_ = make_plain("sliders", "Settings (Ctrl+,)",
+    settings_btn_ = make_plain("sliders", "Settings",
                                reinterpret_cast<GCallback>(on_settings_btn_clicked), this);
 
     extensions_btn_ = make_plain("puzzle", "Extensions", reinterpret_cast<GCallback>(on_extensions_btn_clicked), this);
@@ -3871,13 +3873,13 @@ void BrowserApp::build_window() {
     gtk_event_box_set_visible_window(g_zoom_box, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(g_zoom_box), g_zoom_chip);
     gtk_widget_add_events(g_zoom_box, GDK_BUTTON_PRESS_MASK);
-    gtk_widget_set_tooltip_text(g_zoom_box, ui_i18n::say("Zoom level: click to reset (Ctrl+0)").c_str());
     g_signal_connect_data(g_zoom_box, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer, gpointer d) -> gboolean {
         static_cast<BrowserApp*>(d)->run_action("zoom_reset");
         return 1;
     }), this, nullptr, 0);
     gtk_widget_set_no_show_all(g_zoom_box, 1);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), g_zoom_box, 0, 0, 0);
+    apply_shortcut_tips();
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), bookmark_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), downloads_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), share_btn_, 0, 0, 0);
@@ -6395,7 +6397,7 @@ void BrowserApp::update_nav_buttons() {
     gtk_widget_set_sensitive(forward_btn_, webkit_web_view_can_go_forward(current_tab_->web_view));
     gtk_icons::set(static_cast<GtkWidget*>(g_object_get_data(reload_btn_, "icon")), page_is_loading_ ? "x" : "rotate-cw");
     // [keys] B34 / B82: the tooltip follows the button's role (the icon switch above already exists)
-    gtk_widget_set_tooltip_text(reload_btn_, ui_i18n::say(page_is_loading_ ? "Stop loading (Esc)" : "Reload (Ctrl+R), Shift+click to bypass cache").c_str());
+    gtk_widget_set_tooltip_text(reload_btn_, ui_i18n::say(reload_tip()).c_str());
 }
 
 // ==================== PASSWORDS AND PDF ====================
@@ -7707,7 +7709,9 @@ void BrowserApp::rebuild_bookmarks_bar() {
     const int side = static_cast<int>(std::lround(16 * sc));
     const auto& all = bookmarks_.page_bookmarks();
     if (all.empty()) {
-        GtkWidget* empty = gtk_label_new(ui_i18n::say("Bookmark a page with Ctrl+D and it shows up here").c_str());
+        const std::string keys = shown_keys("bookmark");
+        GtkWidget* empty = gtk_label_new(ui_i18n::say(keys.empty() ? std::string("Bookmark a page and it shows up here")
+                                                                   : "Bookmark a page with " + keys + " and it shows up here").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(empty), "bm-empty");
         gtk_widget_set_margin_start(empty, 4);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(bm_bar_), empty, 0, 0, 0);
@@ -8026,7 +8030,7 @@ void BrowserApp::render_privacy_panel() {
     add_btn("SPLIT-SCREEN TABS", "", [this]() { toggle_split_screen(); });
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl(ui_i18n::say("All settings & site data controls are built into Settings (Ctrl+,)."), "panel-meta"), 0, 1, 4);
+                       make_wrapped_lbl(ui_i18n::say(with_keys("All settings & site data controls are built into Settings", shown_keys("settings")) + "."), "panel-meta"), 0, 1, 4);
 
     {   // [gaps] A48: the top 3 blocked trackers and the top 3 kept from storing cookies of this session (memory only) as
         // plain rows, and a link row to the full page
@@ -8601,6 +8605,40 @@ void BrowserApp::finish_shortcut_recording(const std::string& combo) {
     if (note.empty()) return;
     show_status_toast(note, 8000);
     reload_shortcuts_pages();
+    apply_shortcut_tips();
+}
+
+// ==================== TOOLTIPS THAT NAME A SHORTCUT ====================
+// The key is the one the keymap has now, its name in the user's language; without a shortcut no key is said.
+std::string BrowserApp::shown_keys(const char* action) const {
+    const std::string keys = first_keys(keymap_, action);
+    return keys.empty() ? keys : ui_i18n::say_keys(keys);
+}
+
+// English, for say(). Esc stops a load whatever the keymap holds, and Shift+click is the mouse's.
+std::string BrowserApp::reload_tip() const {
+    return page_is_loading_ ? std::string("Stop loading (Esc)") : with_keys("Reload", shown_keys("reload")) + ", Shift+click to bypass cache";
+}
+
+// When the window is made, and after every change of the keymap.
+void BrowserApp::apply_shortcut_tips() {
+    auto tip = [this](GtkWidget* w, const char* name, const char* action) {
+        if (w) gtk_widget_set_tooltip_text(w, ui_i18n::say(with_keys(name, shown_keys(action))).c_str());
+    };
+    tip(new_tab_btn_, "New Tab", "new_tab");
+    if (tab_row_) tip(static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")), "Search tabs", "tab_search");
+    tip(back_btn_, "Back", "back");
+    tip(forward_btn_, "Forward", "forward");
+    if (current_tab_) gtk_widget_set_tooltip_text(reload_btn_, ui_i18n::say(reload_tip()).c_str());
+    else tip(reload_btn_, "Reload / stop", "reload");
+    tip(bookmark_btn_, "Bookmark this page", "bookmark");
+    tip(settings_btn_, "Settings", "settings");
+    tip(g_zoom_box, "Zoom level: click to reset", "zoom_reset");
+    update_downloads_button();
+    // The line of an empty bookmarks bar names a key too.
+    if (bm_bar_scroll_ && gtk_widget_get_visible(bm_bar_scroll_) && bookmarks_.page_bookmarks().empty()) {
+        rebuild_bookmarks_bar();
+    }
 }
 
 void BrowserApp::reload_shortcuts_pages() {
@@ -11149,6 +11187,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) closed_tabs_save();  // [life] item 1: the closed list follows the setting at once
         if (msg.rfind("cfg_cookie_banners:", 0) == 0) app->rebuild_user_scripts();  // open pages change at once
         if (msg.rfind("cfg_aid", 0) == 0) app->sync_reading_aids();
+        if (msg.rfind("kb_", 0) == 0) app->apply_shortcut_tips();
         if (!set.toast.empty()) app->show_status_toast(set.toast);  // the act route brings the page back redrawn
     } else if (msg.rfind("cfg_engine:", 0) == 0) {
         // ==================== MORE SETTINGS, CONFIG EXPORT AND IMPORT ====================
