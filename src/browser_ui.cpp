@@ -9692,10 +9692,12 @@ void BrowserApp::palette_refill() {
                 gtk_user_scripts::add_page(current_tab_->web_view, UserConfig::data_root_dir(),
                     [this](const std::string& why) { show_status_toast(why, 6000); }, [this]() { open_tab("perow://scripts/", true); });
             });
-        if (current_tab_ && gtk_user_scripts::may_start(current_tab_->uri, current_tab_->udp != nullptr))
+        if (current_tab_ && gtk_user_scripts::may_start(current_tab_->uri, current_tab_->udp != nullptr, current_tab_->isolated,
+                                                        current_tab_->tor_enabled, config_.tor_whole_browser))
             for (const auto& b : gtk_user_scripts::bookmarklets(UserConfig::data_root_dir(), !raw || !*raw))
                 extra("Run: " + b.name, "terminal", [this, id = b.id]() {
-                    if (!current_tab_ || !gtk_user_scripts::start(current_tab_->web_view, current_tab_->udp != nullptr,
+                    if (!current_tab_ || !gtk_user_scripts::start(current_tab_->web_view, current_tab_->udp != nullptr, current_tab_->isolated,
+                                                                  current_tab_->tor_enabled, config_.tor_whole_browser,
                                                                   UserConfig::data_root_dir(), id))
                         show_status_toast("This does not work on this page.");
                 });

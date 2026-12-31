@@ -1,6 +1,8 @@
 // Tests of item n2_07b. Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/gtk_user_scripts.hpp"
 
+#include <sys/stat.h>
+
 namespace test_n2_07b_detail {
 struct Manager {};
 struct Tab {
@@ -92,14 +94,30 @@ static int run_n2_07b_tests() {
         hollow.code.clear();
         const std::vector<Script> got = us::by_hand({page, mark, hollow});
         CHECK(got.size() == 1 && got[0].id == "s2", "n2_07b: starting a bookmarklet");
-        CHECK(us::may_start("http://127.0.0.1:8765/page.html", false), "n2_07b: starting a bookmarklet");
-        CHECK(us::may_start("https://example.org/", false), "n2_07b: starting a bookmarklet");
-        CHECK(!us::may_start("https://example.org/", true), "n2_07b: starting a bookmarklet");
-        CHECK(!us::may_start("perow://home/", false), "n2_07b: starting a bookmarklet");
-        CHECK(!us::may_start("file:///home/x/a.html", false), "n2_07b: starting a bookmarklet");
-        CHECK(!us::may_start("goudp://chat", false), "n2_07b: starting a bookmarklet");
-        CHECK(!us::may_start("about:blank", false), "n2_07b: starting a bookmarklet");
-        CHECK(!us::may_start("", false), "n2_07b: starting a bookmarklet");
+        CHECK(us::may_start("http://127.0.0.1:8765/page.html", false, false, false, false), "n2_07b: starting a bookmarklet");
+        // Not in a goudp, isolated or Tor tab, and not while Tor is on for the whole browser: all combinations.
+        for (int bits = 0; bits < 16; ++bits)
+            CHECK(us::may_start("https://example.org/", (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0) ==
+                      (bits == 0), "n2_07b: starting a bookmarklet");
+        for (const char* uri : {"perow://home/", "file:///home/x/a.html", "goudp://chat", "about:blank", ""})
+            CHECK(!us::may_start(uri, false, false, false, false), "n2_07b: starting a bookmarklet");
+    }
+
+    // The other windows are told: a new file in the watched data folder after every change.
+    {
+        const std::filesystem::path root = test_tmp_path("n2_07b_windows");
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+        const std::filesystem::path mark = us::changed_mark(root.string());
+        CHECK(mark.parent_path() == root, "n2_07b: telling other windows");  // the watch does not look into folders
+        CHECK(!std::filesystem::exists(mark), "n2_07b: telling other windows");
+        // As the watcher sees it (gtk_settings_follow.hpp): every call leaves another file there.
+        struct stat first {}, again {};
+        us::tell_windows(root.string());
+        CHECK(::stat(mark.c_str(), &first) == 0 && first.st_size > 0, "n2_07b: telling other windows");
+        us::tell_windows(root.string());
+        CHECK(::stat(mark.c_str(), &again) == 0 && (again.st_ino != first.st_ino || again.st_mtim.tv_nsec != first.st_mtim.tv_nsec ||
+                                                    again.st_mtim.tv_sec != first.st_mtim.tv_sec), "n2_07b: telling other windows");
     }
 
     // When the question "add it?" is shown.

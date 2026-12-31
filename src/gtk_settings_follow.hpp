@@ -5,6 +5,7 @@
 
 #include "browser_ui.hpp"
 #include "changed_settings.hpp"
+#include "gtk_user_scripts.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "settings_follow.hpp"
 #include "ui_i18n.hpp"
@@ -187,6 +188,8 @@ inline void check() {
         if (h.rules->serialize() != before) any = true;
     }
     if (follow_sites(effects)) any = true;
+    // User scripts another window switched or removed: WebKit is handed them anew, for the next page load.
+    if (changed(gtk_user_scripts::changed_mark(root))) effects |= settings_follow::kScripts;
 
     if (any || effects) {
         apply(effects);

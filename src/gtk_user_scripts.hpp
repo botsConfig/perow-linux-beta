@@ -11,10 +11,12 @@
 #include "app_alive.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "passkeys.hpp"  // passkeys::Json
+#include "platform.hpp"
 #include "user_scripts_api.hpp"
 
 #include <cstddef>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -44,8 +46,10 @@ bool manager_may_run(const Tabs& tabs, const Manager* manager, bool tor_whole_br
 
 inline bool web_address(const std::string& uri) { return uri.rfind("http://", 0) == 0 || uri.rfind("https://", 0) == 0; }
 
-// A bookmarklet starts on a website only. It is a press of the user, so the kind of tab does not matter.
-inline bool may_start(const std::string& uri, bool goudp) { return !goudp && web_address(uri); }
+// A bookmarklet: the same kinds of tab as a user script, and a website. Asked when it is listed and when it is run.
+inline bool may_start(const std::string& uri, bool goudp, bool isolated, bool tor_tab, bool tor_whole_browser) {
+    return may_run(goudp, isolated, tor_tab, tor_whole_browser) && web_address(uri);
+}
 
 // ==================== WHAT WEBKIT IS GIVEN ====================
 // Only "http://..." and "https://..." patterns; "<all_urls>" and "*://" are written out, WebKit does not know the first.
@@ -119,6 +123,16 @@ private:
     std::vector<WebKitUserScript*> made_;
 };
 
+// ==================== OTHER WINDOWS ====================
+// Every window is a process and watches the data folder, not the folders in it (gtk_settings_follow.hpp). After a
+// change of the scripts this file is renamed into place there, and every window hands WebKit its scripts anew.
+inline std::filesystem::path changed_mark(const std::string& data_root) {
+    return std::filesystem::path(data_root) / "userscripts.changed";
+}
+inline void tell_windows(const std::string& data_root) {
+    platform::write_private_file(changed_mark(data_root), "1\n", true);
+}
+
 // ==================== PAGE MESSAGES ====================
 struct Request {
     enum Kind { None, Add, On, Off, Remove };
@@ -152,15 +166,16 @@ inline Request parse_message(const std::string& msg) {
 
 // "" for success, else the sentence for the user.
 inline std::string apply(const std::string& data_root, const Request& r) {
-    std::string id;
+    std::string id, why;
     switch (r.kind) {
-        case Request::Add: return user_scripts::add(data_root, r.arg, id);
-        case Request::On: return user_scripts::set_on(data_root, r.arg, true);
-        case Request::Off: return user_scripts::set_on(data_root, r.arg, false);
-        case Request::Remove: return user_scripts::remove(data_root, r.arg);
-        case Request::None: break;
+        case Request::Add: why = user_scripts::add(data_root, r.arg, id); break;
+        case Request::On: why = user_scripts::set_on(data_root, r.arg, true); break;
+        case Request::Off: why = user_scripts::set_on(data_root, r.arg, false); break;
+        case Request::Remove: why = user_scripts::remove(data_root, r.arg); break;
+        case Request::None: return std::string();
     }
-    return std::string();
+    if (why.empty()) tell_windows(data_root);
+    return why;
 }
 
 // ==================== BOOKMARKLETS ====================
@@ -178,11 +193,12 @@ inline const std::vector<user_scripts::Script>& bookmarklets(const std::string& 
     return kept;
 }
 
-// Runs one bookmarklet once on this page. False: not on this page.
-inline bool start(WebKitWebView* view, bool goudp, const std::string& data_root, const std::string& id) {
+// Runs one bookmarklet once on this page. False: not on this page, or it is gone (removed in another window).
+inline bool start(WebKitWebView* view, bool goudp, bool isolated, bool tor_tab, bool tor_whole_browser,
+                  const std::string& data_root, const std::string& id) {
     const gchar* uri = view ? webkit_web_view_get_uri(view) : nullptr;
-    if (!uri || !may_start(uri, goudp)) return false;
-    for (const user_scripts::Script& s : bookmarklets(data_root, false)) {
+    if (!uri || !may_start(uri, goudp, isolated, tor_tab, tor_whole_browser)) return false;
+    for (const user_scripts::Script& s : bookmarklets(data_root, true)) {
         if (s.id != id) continue;
         webkit_web_view_evaluate_javascript(view, s.code.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         return true;
@@ -266,8 +282,12 @@ inline void add_page(WebKitWebView* view, const std::string& data_root, std::fun
             if (!ctx->alive || !ctx->alive->load()) return;
             std::string id;
             if (problem.empty()) problem = user_scripts::add(ctx->root, text, id);
-            if (problem.empty()) ctx->added();
-            else ctx->failed(problem);
+            if (problem.empty()) {
+                tell_windows(ctx->root);
+                ctx->added();
+            } else {
+                ctx->failed(problem);
+            }
         },
         new Ctx{app_alive_flag(), data_root, std::move(failed), std::move(added)});
 }
