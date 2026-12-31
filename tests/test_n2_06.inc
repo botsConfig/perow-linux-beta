@@ -84,24 +84,24 @@ static int n2_06_test_website_and_forms() {
           "n2-06: a failed load over Tor keeps the choice and the address");
 
     tr::State f;
-    tr::navigating(f, "http://example.com/sent", 1);
+    tr::navigating(f, "http://example.com/sent", 1, "POST");
     tr::load_committed(f, "http://example.com/sent", false);
     CHECK(f.form_answer, "n2-06: the answer to a sent form is known");
-    tr::navigating(f, "http://example.com/plain", 0);
+    tr::navigating(f, "http://example.com/plain", 0, "GET");
     tr::load_committed(f, "http://example.com/plain", false);
     CHECK(!f.form_answer, "n2-06: a followed link is no form answer");
-    tr::navigating(f, "http://example.com/sent", 2);
+    tr::navigating(f, "http://example.com/sent", 2, "GET");
     tr::load_committed(f, "http://example.com/sent", false);
     CHECK(f.form_answer, "n2-06: Back to a form answer is still one");
-    tr::navigating(f, "http://example.com/frame", 1);
+    tr::navigating(f, "http://example.com/frame", 1, "POST");
     tr::load_committed(f, "http://example.com/plain", false);
     CHECK(!f.form_answer, "n2-06: a form of a frame does not mark the page");
-    for (int i = 0; i < 50; ++i) tr::navigating(f, "http://example.com/" + std::to_string(i), 4);
+    for (int i = 0; i < 50; ++i) tr::navigating(f, "http://example.com/" + std::to_string(i), 4, "POST");
     CHECK(f.form_next.size() == tr::kKeptForms, "n2-06: remembered form addresses are limited");
 
     tr::State on;
     tr::choose(on, 30, "http://example.com/a", 0);
-    tr::navigating(on, "http://example.com/sent", 1);
+    tr::navigating(on, "http://example.com/sent", 1, "POST");
     CHECK(tr::load_committed(on, "http://example.com/sent", false) == tr::Stop::Form && on.seconds == 0,
           "n2-06: a sent form ends the reload");
     return 0;

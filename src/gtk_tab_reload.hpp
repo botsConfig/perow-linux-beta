@@ -64,7 +64,7 @@ inline std::string pick_js() {
 // The answer tab_reload::parse_answer reads: state, scroll position and check value of the visible text in one number.
 inline std::string ask_js() {
     return std::string("(function(){try{var typed=") + memory_saver_unsaved_js() + ";" + pick_js() +
-           "var playing=Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){return !m.paused&&!m.ended;});"
+           "var playing=" + tab_reload::playing_js() + ";"
            "var sel=String(window.getSelection()||'').length>0;var part=pick();"
            "var y=Math.min(99999999,Math.max(0,Math.round(part.scrollTop)||0));"
            "var t=(document.body?document.body.innerText||'':'').slice(0,2000000),h=2166136261;"
@@ -224,8 +224,8 @@ inline void choose(BrowserTab* tab, int seconds) {
 }
 
 // ==================== HOOKS OF THE WINDOW ====================
-inline void navigating(WebKitWebView* view, const std::string& url, int type) {
-    tab_reload::navigating(tab_extra(view).reload, url, type);
+inline void navigating(WebKitWebView* view, const std::string& url, int type, const std::string& method) {
+    tab_reload::navigating(tab_extra(view).reload, url, type, method);
 }
 inline void load_failed(WebKitWebView* view, const std::string& url) { tab_reload::load_failed(tab_extra(view).reload, url); }
 // The load under way was started by the reload: it is no visit.

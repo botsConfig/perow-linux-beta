@@ -70,6 +70,15 @@ inline bool blocked(const Facts& f) {
     return f.loading || f.typed || f.playing || f.fullscreen || f.selected || f.find_bar || f.form_answer;
 }
 
+// A script expression: true while something plays that a reload would cut. A silent video that runs by itself (a picture
+// in the background: it loops, or it started by itself and has no controls) does not count.
+inline std::string playing_js() {
+    return "Array.prototype.some.call(document.querySelectorAll('video,audio'),function(m){"
+           "if(m.paused||m.ended)return false;"
+           "if(!/^video$/i.test(m.tagName)||!(m.muted||m.volume===0))return true;"
+           "return !(m.loop||(m.autoplay&&!m.controls));})";
+}
+
 // ==================== THE ANSWER OF THE PAGE ====================
 // One number of 19 digits: what the page is busy with (1 free and the page scrolls, 5 free and a part of it scrolls,
 // 2 typed text, 3 playing, 4 selected text), 8 digits of scroll position, 10 digits of check value of the visible text.
@@ -140,10 +149,21 @@ inline bool has_address(const std::vector<std::string>& list, const std::string&
     return std::find(list.begin(), list.end(), url) != list.end();
 }
 
-// A navigation is being decided (main page or frame). type: WebKitNavigationType.
-inline void navigating(State& s, const std::string& url, int type) {
-    const bool sent = type == 1 || type == 4;  // form submitted, form resubmitted
-    if (sent || (type == 2 && has_address(s.form_seen, url))) keep_address(s.form_next, url);
+inline void drop_address(std::vector<std::string>& list, const std::string& url) {
+    list.erase(std::remove(list.begin(), list.end(), url), list.end());
+}
+
+// A navigation is being decided (main page or frame). type: WebKitNavigationType; method: of the request ("" = GET).
+// Only what was sent with POST must not be asked for again. A GET of that address later is an ordinary page.
+inline void navigating(State& s, const std::string& url, int type, const std::string& method) {
+    const bool post = method == "POST";
+    const bool sent = post && (type == 1 || type == 4);  // form submitted, form resubmitted
+    if (sent || (type == 2 && has_address(s.form_seen, url))) {
+        keep_address(s.form_next, url);
+    } else if (!post && type != 2) {  // also the page a sent form redirects to
+        drop_address(s.form_next, url);
+        drop_address(s.form_seen, url);
+    }
 }
 
 // The events of the main page. error_page: the view loads the browser's own "did not load" page.

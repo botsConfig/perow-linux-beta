@@ -12365,6 +12365,8 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     auto* app = static_cast<BrowserApp*>(data);
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
         auto* resp = reinterpret_cast<WebKitResponsePolicyDecision*>(decision);
+        // A website app: a link that left with the page is answered here. Before HTTPS-only mode: the normal window asks.
+        if (const std::string out = app_window::outside_at_response(view, resp); !out.empty()) { app->open_tab(out, true); return 1; }
         // HTTPS-only mode: the second check, a main page over http that was not allowed is refused.
         for (const auto& t : app->tabs_)
             if (t->web_view == view && !t->udp &&
@@ -12392,8 +12394,11 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     const gchar* uri_c = webkit_uri_request_get_uri(req);
     if (!uri_c) return 0;
     std::string uri = uri_c;
-    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION)
-        gtk_tab_reload::navigating(view, uri, static_cast<int>(webkit_navigation_action_get_navigation_type(action)));
+    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
+        const gchar* method = webkit_uri_request_get_http_method(req);
+        gtk_tab_reload::navigating(view, uri, static_cast<int>(webkit_navigation_action_get_navigation_type(action)),
+                                   method ? method : "");
+    }
     const bool browser_step = app->go_step_view_ == view;
     if (browser_step) app->go_step_view_ = nullptr;
     // Remember that this navigation is a back/forward step: the page opens at the scroll position it was left at.
@@ -12413,6 +12418,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     // Per-site settings (user agent, pop-ups, autoplay, camera) for the site this navigation goes to. Script-started
     // loads without a user gesture are skipped: they are mostly frames and ads, which must not change the page's settings.
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION && is_web_uri(uri) && !app_leaves &&
+        !app_window::redirected_on_way(view, action) &&
         (webkit_navigation_action_get_navigation_type(action) != WEBKIT_NAVIGATION_TYPE_OTHER ||
          webkit_navigation_action_is_user_gesture(action))) {
         for (const auto& t : app->tabs_)
@@ -12436,7 +12442,6 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
             webkit_user_content_manager_unregister_script_message_handler(t->content_manager, "horeyeusgoudp");
             set_link_hints(view, true);
             set_media_stream(view, false);
-        set_media_stream(view, false);
             app->rebuild_user_scripts();
         }
     }
@@ -12478,8 +12483,13 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
         }
         return 1;
     }
-    // A website app: a link the user follows out of the app's website opens a normal window (app_window.hpp).
-    if (app_leaves) { webkit_policy_decision_ignore(decision); app->open_tab(uri, true); return 1; }
+    // A website app: a link the user follows out of the app's website opens a normal window (app_window.hpp). An http(s)
+    // link in this window goes on first: it may only move a frame, which the response tells.
+    if (app_leaves && !app_window::hold(view, action, uri, type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION)) {
+        webkit_policy_decision_ignore(decision);
+        app->open_tab(uri, true);
+        return 1;
+    }
     if (is_go_url(uri) || is_goudp_url(uri)) {
         // Only a click or similar may open a go:// page: an iframe or script must not take over the tab.
         // The browser's own back/forward/reload carry no page gesture but were asked for by the user.
@@ -12565,6 +12575,8 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // An action that reloads its page interrupts the perow://act/ load. Its URL carries the action
     // data (including vault passwords), so it must never be shown on an error page.
     if (uri.rfind("perow://act", 0) == 0) return 1;
+    // A website app: a link that left did not load. The normal window shows that; the app's page stays (app_window.hpp).
+    if (const std::string out = app_window::outside_after_failure(view); !out.empty()) { app->open_tab(out, true); return 1; }
     gtk_tab_reload::load_failed(view, uri);
 
     if (app->go_step_load_ == view && (is_go_url(uri) || is_goudp_url(uri))) {
