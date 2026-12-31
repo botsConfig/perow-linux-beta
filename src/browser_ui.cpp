@@ -88,6 +88,7 @@
 #include "gtk_permission_prompts.hpp"
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
+#include "gtk_engine_switch.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1247,6 +1248,9 @@ void BrowserApp::apply_media_settings(WebKitSettings* settings) {
         settings,
         config_.hardware_acceleration ? WEBKIT_HARDWARE_ACCELERATION_POLICY_ALWAYS
                                       : WEBKIT_HARDWARE_ACCELERATION_POLICY_ON_DEMAND);
+    // Global Privacy Control: this view, and the open pop-up windows with it.
+    g_gpc_available = engine_switch(settings, "GlobalPrivacyControl", config_.gpc_enabled);
+    for (WebKitWebView* popup : engine_popups()) engine_switch(webkit_web_view_get_settings(popup), "GlobalPrivacyControl", config_.gpc_enabled);
 }
 
 void BrowserApp::sync_media_settings_to_webviews() {
@@ -8844,6 +8848,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         webkit_settings_set_javascript_can_open_windows_automatically(st, 1);
         webkit_settings_set_enable_javascript(st, app->config_.js_blocker_enabled ? 0 : 1);
     }
+    follow_popup(popup_wv);
     GtkWidget* pwin = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(pwin, "horeyeus-window");
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(pwin), "PEROW POP-UP");
@@ -10796,6 +10801,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             for (const auto& t : app->tabs_) app->update_tab_label(t.get());
             app->sync_theme_to_webviews();
         }
+        if (msg.rfind("cfg_gpc:", 0) == 0) app->sync_media_settings_to_webviews();  // every view's switch, now
         if (set.pages_changed) app->reload_reskin_pages(sender);
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) closed_tabs_save();  // [life] item 1: the closed list follows the setting at once
         if (!set.toast.empty()) app->show_status_toast(set.toast);  // the act route brings the page back redrawn

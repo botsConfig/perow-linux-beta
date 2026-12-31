@@ -109,6 +109,7 @@ static int run_b3_08_tests() {
         {"page_text_size", "125"}, {"min_font_size", "12"}, {"page_animations", "0"}, {"ui_scale", "1.25"},
         {"suggestion_animation_enabled", "0"}, {"web_suggestions_enabled", "0"}, {"linux_window_buttons", "0"},
         {"strict_tracker_block_on_start", "1"}, {"strip_tracking_params", "1"}, {"adblock_enabled", "1"},
+        {"gpc_enabled", "0"},
         {"engagement_badges_enabled", "0"}, {"debug_logs_enabled", "1"}, {"isolate_tabs", "1"}, {"tor_whole_browser", "1"},
         {"js_blocker_enabled", "1"}, {"tor_socks_port", "9150"}, {"permission_defaults", "camera,location"},
         {"clear_cookies_on_exit", "1"}, {"cookie_keep_sites", "example.org,example.com"}, {"allow_popups", "0"},

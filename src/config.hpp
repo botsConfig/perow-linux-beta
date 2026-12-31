@@ -182,6 +182,7 @@ struct UserConfig {
     bool auto_fullscreen_videos = false;
     bool smooth_media_playback = true;
     bool auto_update_enabled = true;
+    bool gpc_enabled = true; // Global Privacy Control: asks sites not to sell or share data (Linux)
     bool password_manager_enabled = true; // built-in "Password Manager" extension
     bool engagement_badges_enabled = true; // home page streak, rings, badges (local only)
     // AI companion (see ai_core.hpp). Secrets are NOT kept here: they live in ai_secrets.hpp.
@@ -1263,6 +1264,8 @@ struct UserConfig {
                 tab_after_close = tab_order::valid_after_close(v) ? v : "opener";
             } else if (k == "auto_update_enabled") {
                 auto_update_enabled = (v == "1" || v == "true" || v == "on");
+            } else if (k == "gpc_enabled") {
+                gpc_enabled = (v == "1" || v == "true" || v == "on");
             } else if (k == "update_manifest_url" && !v.empty()) {
                 v = migrate_legacy_url(v);
                 if (v.rfind("https://", 0) == 0) update_manifest_url = v;
@@ -1418,6 +1421,7 @@ private:
             << "auto_fullscreen_videos=" << (auto_fullscreen_videos ? "1" : "0") << "\n"
             << "smooth_media_playback=" << (smooth_media_playback ? "1" : "0") << "\n"
             << "auto_update_enabled=" << (auto_update_enabled ? "1" : "0") << "\n"
+            << "gpc_enabled=" << (gpc_enabled ? "1" : "0") << "\n"
             << "password_manager_enabled=" << (password_manager_enabled ? "1" : "0") << "\n"
             << "engagement_badges_enabled=" << (engagement_badges_enabled ? "1" : "0") << "\n"
             << "ai_mode=" << ai_mode << "\n"

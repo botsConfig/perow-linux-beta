@@ -275,6 +275,9 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         cfg.page_animations = msg.substr(11) == "1";
         cfg.save();
         r.pages_changed = true;
+    } else if (is("cfg_gpc:")) {
+        cfg.gpc_enabled = msg.substr(8) == "1";
+        cfg.save();
     } else if (is("cfg_release_seen:")) {
         // What is new was seen (About page, or "Hide this card" on the start page). Only the id of this build counts, and
         // neither page is loaded again.
