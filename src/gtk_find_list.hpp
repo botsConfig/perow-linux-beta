@@ -126,6 +126,10 @@ inline void clear_lines() {
 }
 
 inline void search_now();
+inline void stop_timer() {
+    if (g_list.timer) g_source_remove(g_list.timer);
+    g_list.timer = 0;
+}
 
 // Jumps to the match of line i; when the page changed since the search, the list is renewed once.
 inline void choose(int i) {
@@ -172,7 +176,11 @@ inline gboolean on_line_key(GtkWidget* line, GdkEvent* event, gpointer) {
 }
 
 inline void fill(find_list::Result result) {
+    // A renewal must not leave the keyboard nowhere: from a line that goes away it returns to the find field.
+    const GtkWidget* focused = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(g_list.host.window));
+    const bool in_list = std::find(g_list.lines.begin(), g_list.lines.end(), focused) != g_list.lines.end();
     clear_lines();
+    if (in_list) gtk_widget_grab_focus(g_list.host.entry);
     g_list.result = std::move(result);
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_list.title), find_list::title(g_list.result).c_str());
     gtk_widget_set_tooltip_text(g_list.title, find_list::title(g_list.result).c_str());
@@ -215,11 +223,6 @@ inline void fill(find_list::Result result) {
     }
     if (g_list.children.empty()) gtk_widget_hide(g_list.scroll);
     else gtk_widget_show(g_list.scroll);
-}
-
-inline void stop_timer() {
-    if (g_list.timer) g_source_remove(g_list.timer);
-    g_list.timer = 0;
 }
 
 inline void search_now() {
@@ -399,6 +402,13 @@ inline void build(Host host, GtkWidget* root_box, GtkWidget* prev, GtkWidget* ne
     gtk_widget_show_all(g_list.scroll);
     gtk_widget_set_no_show_all(g_list.panel, 1);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(root_box), g_list.panel, 0, 1, 0);
+    horeyeus_signal_connect(g_list.panel, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) {
+        stop_timer();  // the window goes away: nothing here may be touched afterwards
+        ++g_list.seq;
+        g_list.panel = nullptr;
+        g_list.children.clear();
+        g_list.lines.clear();
+    }), nullptr);
 
     // PREV, NEXT and "Aa" run the bar's own search first; these run after it.
     horeyeus_signal_connect(prev, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) {

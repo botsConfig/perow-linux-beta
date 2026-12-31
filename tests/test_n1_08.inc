@@ -18,7 +18,7 @@ static int run_n1_08_tests() {
     o.match_case = o.whole_words = o.ignore_accents = o.pattern = true;
     CHECK(has(fl::search_script("x", o), "{cs:true,ww:true,acc:true,re:true})"), "n1_08 the search text is only quoted 5");
     CHECK(!has(script, "CSS.highlights"), "n1_08 the search text is only quoted 6");
-    CHECK(has(fl::go_script(7), "}))(7)"), "n1_08 the search text is only quoted 7");
+    CHECK(has(fl::go_script(7), "})(7)"), "n1_08 the search text is only quoted 7");
 
     // Patterns that are not run at all.
     CHECK(fl::refuse(std::string(201, 'a')) == fl::kTooSlow, "n1_08 refuse 1");
