@@ -88,6 +88,7 @@
 #include "gtk_permission_prompts.hpp"
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
+#include "gtk_video_tools.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -7983,6 +7984,8 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
             gtk_popover_popdown(reinterpret_cast<GtkPopover*>(app->menu_popover_));
             return 1;
         }
+        // A video that fills the tab goes back first.
+        if (app->current_tab_ && video_tools::leave(app->current_tab_->web_view)) return 1;
         if (app->is_auto_media_fullscreen_) { app->leave_media_fullscreen(true); return 1; }
         if (app->is_html_fullscreen_) { return 0; }
         if (app->is_window_fullscreen_) { app->toggle_browser_fullscreen(); return 1; }
@@ -8294,6 +8297,9 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "save_pdf") save_page_pdf();
     else if (id == "screenshot") take_screenshot(false);
     else if (id == "screenshot_full") take_screenshot(true);
+    else if (id == "video_fill" || id == "video_repeat" || id == "video_frame")
+        video_tools::run(id, wv, current_tab_ && !current_tab_->udp ? current_tab_->uri : std::string(),
+                         config_.download_folder(platform::downloads_dir()), [this](const std::string& text) { show_status_toast(text); });
     else if (id == "read_later") save_current_to_reading_list();
     else if (id == "settings") open_settings("general");
     else if (id == "menu") open_three_dots_menu();
@@ -11269,6 +11275,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
     // The page the view committed to: its own site settings, and nothing may still wait for an answer of the old page.
     if (ev == WEBKIT_LOAD_COMMITTED) {
         tab->reader_mode = false;  // a new document never has the simple reader
+        video_tools::forget(view);  // the video that filled the tab belongs to the old document
         perm_drop_view(view);
         if (cur_uri && !tab->udp)
             apply_site_view_settings(view, cur_uri, tab->isolated, tab->tor_enabled || app->config_.tor_whole_browser,
