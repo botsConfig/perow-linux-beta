@@ -299,7 +299,8 @@ inline std::string add_date(const std::string& added_at) {
     return t > 0 ? std::to_string(static_cast<long long>(t)) : std::string();
 }
 
-// The list in the HTML form every browser can import: folders as headings, tags in TAGS (the attribute of Firefox).
+// The list in the HTML form every browser can import: folders as headings, the keyword in SHORTCUTURL and the tags in
+// TAGS (the attributes of Firefox).
 inline std::string export_html(const std::vector<PageBookmark>& list) {
     std::vector<std::string> folders = {""};  // top level first, then by first appearance
     std::map<std::string, std::string> links;
@@ -310,6 +311,7 @@ inline std::string export_html(const std::vector<PageBookmark>& list) {
         out += "<DT><A HREF=\"" + html_text(b.url) + "\"";
         const std::string date = add_date(b.added_at);
         if (!date.empty()) out += " ADD_DATE=\"" + date + "\"";
+        if (!b.keyword.empty()) out += " SHORTCUTURL=\"" + html_text(b.keyword) + "\"";
         if (!b.tags.empty()) out += " TAGS=\"" + html_text(b.tags) + "\"";
         out += ">" + html_text(b.title) + "</A>\n";
     }
