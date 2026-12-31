@@ -98,7 +98,7 @@ inline const char* style_css() {
            ".fd-list .row,.fd-feeds .row,#fd-choose .row{flex-wrap:wrap}"
            ".fd-list .row-title{font-weight:400}.fd-list .fd-unread .row-title{font-weight:600}a.row-title{color:var(--fg)}"
            ".fd-list .fd-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}"
-           ".fd-reason{color:var(--danger)}";
+           ".fd-reason{color:var(--danger)}#fd-more,#fd-done,#fd-none-one,#fd-none-all{margin-bottom:16px}";
 }
 
 inline const char* script() {
