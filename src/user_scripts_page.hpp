@@ -158,7 +158,8 @@ document.addEventListener('click',function(e){var b=e.target.closest('button');i
 document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var c=document.querySelector('#sc-list .confirm.show');
  if(!c)return;e.preventDefault();shut(c.closest('[data-id]'),true);});
 document.addEventListener('change',function(e){var r=e.target.closest('#sc-list [data-id]');if(!r)return;
- var act=e.target.checked?'on':'off';el('sc-said').textContent='';keep({act:act,id:r.dataset.id});post('script-'+act+':'+r.dataset.id);});
+ var act=e.target.checked?'on':'off';el('sc-said').textContent='';keep({act:act,id:r.dataset.id});
+ if(act==='on')post('script-on:'+r.dataset.id);else post('script-off:'+r.dataset.id);});
 // The browser loads the page again after each change: say what happened and put the focus back.
 function back(){var s=null;try{s=JSON.parse(sessionStorage.getItem(KEY));sessionStorage.removeItem(KEY);}catch(_){}
  if(!s||Date.now()-s.t>15000)return;

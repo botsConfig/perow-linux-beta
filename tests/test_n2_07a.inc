@@ -30,7 +30,7 @@ static int run_n2_07a_tests() {
         const auto match = [](const char* p) { return us::patterns_of(p, false); };
         const auto include = [](const char* p) { return us::patterns_of(p, true); };
         CHECK((match("*://*.example.org/*") == Patterns{"http://*.example.org/*", "https://*.example.org/*"}), "n2-07a: any scheme is http and https");
-        CHECK(match("https://Example.org/a*") == Patterns{"https://example.org/a*"}, "n2-07a: a path pattern stays");
+        CHECK((match("https://Example.org/a*") == Patterns{"https://example.org/a*"}), "n2-07a: a path pattern stays");
         CHECK((match("<all_urls>") == Patterns{"http://*/*", "https://*/*"} && match("*://*/*") == match("<all_urls>")), "n2-07a: all websites");
         CHECK(match("file:///*").empty() && match("perow://*/*").empty() && match("goudp://x/*").empty() && include("file:///*").empty() &&
                   include("perow://*").empty(), "n2-07a: no other scheme comes out");
@@ -43,27 +43,27 @@ static int run_n2_07a_tests() {
         CHECK(match("https:///x").empty() && match("https://*./x").empty() && match("https://*../x").empty() &&
                   match("https://a.example").empty() && match("https://a.example:8080/*").empty() && match("https://u@a.example/*").empty() &&
                   match("https://a example/*").empty(), "n2-07a: broken hosts give nothing");
-        CHECK(include("https://a.example") == Patterns{"https://a.example/"} && include("http://*") == Patterns{"http://*/*"} &&
-                  match("http://127.0.0.1/*") == Patterns{"http://127.0.0.1/*"}, "n2-07a: short forms and addresses");
-        CHECK(us::patterns_of("https://a.example/*?print=1", false, true) == Patterns{"https://a.example/*"} &&
-                  us::patterns_of("https://a.example/x?print=1", false, true) == Patterns{"https://a.example/x*"},
+        CHECK((include("https://a.example") == Patterns{"https://a.example/"} && include("http://*") == Patterns{"http://*/*"} &&
+               match("http://127.0.0.1/*") == Patterns{"http://127.0.0.1/*"}), "n2-07a: short forms and addresses");
+        CHECK((us::patterns_of("https://a.example/*?print=1", false, true) == Patterns{"https://a.example/*"} &&
+               us::patterns_of("https://a.example/x?print=1", false, true) == Patterns{"https://a.example/x*"}),
               "n2-07a: an exclusion with a query excludes more, never less");
     }
 
     // ==================== ONE SCRIPT ====================
     {
         us::Info i;
-        CHECK(us::read_info(n2_07a_script("// @match *://*.example.org/*\n// @include https://b.example/*\n// @exclude-match https://b.example/no\n"
+        CHECK((us::read_info(n2_07a_script("// @match *://*.example.org/*\n// @include https://b.example/*\n// @exclude-match https://b.example/no\n"
                                           "// @exclude https://b.example/never*\n// @grant none\n// @grant GM_setValue\n"
                                           "// @require https://cdn.example/x.js\n// @resource i https://cdn.example/i.png\n"), i) &&
                   i.script.allow.size() == 3 && i.script.block.size() == 2 && i.hosts == Patterns{"example.org", "b.example"} && !i.all_sites &&
-                  i.needs == Patterns{"GM_setValue", "@require", "@resource"} && !i.script.at_start && !i.script.by_hand,
+                  i.needs == Patterns{"GM_setValue", "@require", "@resource"} && !i.script.at_start && !i.script.by_hand),
               "n2-07a: websites, exclusions and what is missing");
         CHECK(i.script.code.rfind("(function(){\n", 0) == 0 && i.script.code.find("return 1;") != std::string::npos,
               "n2-07a: a script runs as a function of its own");
-        CHECK(us::needs_text({"GM_setValue"}) == "Needs GM_setValue, which PEROW does not have." &&
-                  us::needs_text(i.needs) == "Needs GM_setValue and 2 more things PEROW does not have.", "n2-07a: what is missing, in words");
-        CHECK(us::runs_on_text({"a", "b"}) == "Runs on a, b" && us::runs_on_text({"a", "b", "c", "d", "e", "f"}) == "Runs on a, b and 4 more",
+        CHECK((us::needs_text({"GM_setValue"}) == "Needs GM_setValue, which PEROW does not have." &&
+               us::needs_text(i.needs) == "Needs GM_setValue and 2 more things PEROW does not have."), "n2-07a: what is missing, in words");
+        CHECK((us::runs_on_text({"a", "b"}) == "Runs on a, b" && us::runs_on_text({"a", "b", "c", "d", "e", "f"}) == "Runs on a, b and 4 more"),
               "n2-07a: many websites are counted");
 
         std::string name, code;
@@ -139,7 +139,7 @@ static int run_n2_07a_tests() {
     {
         const fs::path dir = test_tmp_path("n2-07a-page");
         const std::string root = dir.string();
-        UserConfig cfg;
+        horeyeus::UserConfig cfg;
         std::string page = us::page_html(cfg, root, "Ctrl+K");
         CHECK(page.find("No scripts yet") != std::string::npos && page.find("id=\"sc-add\" disabled") != std::string::npos,
               "n2-07a: the empty page");
@@ -165,7 +165,7 @@ static int run_n2_07a_tests() {
               !us::is_request("https://scripts/"), "n2-07a: the address of the page");
 #if defined(__linux__)
     {
-        const std::string page = horeyeus::build_load_error_page_html(UserConfig(), "perow://scripts", "unknown");
+        const std::string page = horeyeus::build_load_error_page_html(horeyeus::UserConfig(), "perow://scripts", "unknown");
         CHECK(us::is_request("perow://scripts/") && page.find("id=\"sc-list\"") != std::string::npos, "n2-07a: perow://scripts is this page");
         bool listed = false;
         for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "scripts";
