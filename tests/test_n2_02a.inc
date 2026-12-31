@@ -104,19 +104,19 @@ static int run_n2_02a_tests() {
               "n2-02a: the words of a paused row, without speed");
         const std::string p = hy::build_download_row_html(paused, &can_resume);
         CHECK(has(p, "<div class=\"muted dl-line\"><span>Paused, 4.2 MB of 18 MB</span></div>"), "n2-02a: the paused line");
-        CHECK(has(p, "data-act=\"resume\" data-id=\"7\" aria-label=\"Continue big.bin\">Continue</button>") &&
+        CHECK(has(p, "data-act=\"resume\" data-id=\"7\" aria-label=\"Resume big.bin\">Resume</button>") &&
                   p.find("data-act=\"resume\"") < p.find("data-act=\"cancel\"") && !has(p, "<details"),
-              "n2-02a: Continue and Cancel");
+              "n2-02a: Resume and Cancel");
         CHECK(has(p, "class=\"pbar dl-still\"") && has(p, "aria-valuenow=\"25\"") && has(p, "aria-valuetext=\"Paused\""),
               "n2-02a: the bar stands still");
 
         const std::string s = hy::build_download_row_html(item("stopped", 4404020), &can_resume);
-        CHECK(has(s, "<span class=\"dl-bad\">Stopped, 4.2 MB of 18 MB</span>") && has(s, ">Continue</button>") &&
+        CHECK(has(s, "<span class=\"dl-bad\">Stopped, 4.2 MB of 18 MB</span>") && has(s, ">Resume</button>") &&
                   has(s, "class=\"pbar dl-still\"") && !has(s, "aria-valuetext"),
               "n2-02a: a stopped row that can be continued");
 
         const std::string lost = hy::build_download_row_html(item("stopped", 0));
-        CHECK(has(lost, "<span class=\"dl-bad\">Stopped</span>") && !has(lost, "pbar") && !has(lost, ">Continue</button>") &&
+        CHECK(has(lost, "<span class=\"dl-bad\">Stopped</span>") && !has(lost, "pbar") && !has(lost, ">Resume</button>") &&
                   has(lost, "data-act=\"again\" data-id=\"7\" aria-label=\"Start big.bin again\">Start again</button>") &&
                   has(lost, "data-act=\"cancel\" data-id=\"7\">Remove</button>"),
               "n2-02a: the part is gone: Start again and Remove, no amount");
