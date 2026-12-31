@@ -101,6 +101,7 @@
 #include "gtk_capture_bar.hpp"
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
+#include "gtk_tab_reload.hpp"
 #include "gtk_engine_switch.hpp"
 #include "gtk_site_blocking.hpp"
 #include "gtk_https_only.hpp"
@@ -821,6 +822,7 @@ void BrowserApp::fit_tabs_to_window() {
             // Pinned: no close button. Horizontal strip: only the website icon (no title, no speaker), fixed width.
             // Side strip: the title stays and the pin marker shows.
             gtk_widget_hide(t->close_btn);
+            gtk_tab_reload::fit_mark(t.get(), false);
             if (t->pin_icon) gtk_widget_set_visible(t->pin_icon, vertical);
             if (vertical) {
                 gtk_widget_show(t->tab_label);
@@ -852,6 +854,8 @@ void BrowserApp::fit_tabs_to_window() {
         const int buttons = (t->mute_btn && gtk_widget_get_visible(t->mute_btn) ? px(24) : 0) + (active || !only_active ? px(44) : 0);
         // 68 is what an inactive tab has left when its close button first appears (112 - 44), so the title stays then.
         const bool show_title = vertical || (active ? fit.active : fit.tab) - buttons >= px(active ? 72 : 68);
+        // The reload mark takes about 20 px: only in a tab with a title, and where 48 px stay for it, so the close button stays.
+        gtk_tab_reload::fit_mark(t.get(), show_title && (vertical || (active ? fit.active : fit.tab) - buttons >= px(68)));
         if (show_title) gtk_widget_show(t->tab_label); else gtk_widget_hide(t->tab_label);
         gtk_widget_set_halign(t->tab_title_box, show_title ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
         int want = -1;
@@ -2728,6 +2732,15 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
     item(menu, "Rename tab...", [](BrowserApp* app, BrowserTab* t) { app->rename_tab(t); });
     if (!tab->custom_title.empty())
         item(menu, "Use the page title again", [](BrowserApp* app, BrowserTab* t) { t->custom_title.clear(); app->update_tab_label(t); });
+    if (gtk_tab_reload::offered(tab)) {
+        GtkWidget* every = submenu(tab_reload::kMenuLabel);
+        const int now_s = gtk_tab_reload::seconds_of(tab);
+        auto entry = [&](int s, const char* label) {
+            item(every, (now_s == s ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + ui_i18n::say(label), [s](BrowserApp*, BrowserTab* t) { gtk_tab_reload::choose(t, s); });
+        };
+        entry(0, tab_reload::kOffLabel);
+        for (const auto& c : tab_reload::kChoices) entry(c.seconds, c.menu);
+    }
     sep(menu);
     item(menu, tab->tor_enabled ? "Tor for this tab: turn OFF" : "Tor for this tab: turn ON [TOR]",
          [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_tor(); });
@@ -3215,6 +3228,13 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     if (reskin::consume_seed_file(config_, UserConfig::data_root_dir())) config_.save();
     if (ui_i18n::consume_language_seed(config_, UserConfig::data_root_dir())) config_.save();
     ui_i18n::ui_language_source() = &config_.ui_language;  // the texts GTK draws follow it
+    gtk_tab_reload::host() = {
+        [this]() { std::vector<BrowserTab*> out; for (const auto& t : tabs_) out.push_back(t.get()); return out; },
+        [this](const BrowserTab* t) { return t == current_tab_ || t == split_tab_; },
+        [this](const BrowserTab* t) { return t->web_view == fullscreen_view_; },
+        [this](const BrowserTab* t) { return t == current_tab_ && find_bar_ && gtk_widget_get_visible(find_bar_); },
+        [this](BrowserTab* t) { update_tab_label(t); },
+        [this](const std::string& text) { show_status_toast(text, 4000); }};
     site_rules_.load(UserConfig::data_root_dir());
     keymap_.load(UserConfig::data_root_dir());
     closed_tabs_load(UserConfig::data_root_dir(), config_);
@@ -4256,6 +4276,7 @@ void BrowserApp::build_window() {
             TabExtra& ex = tab_extra(t->web_view);
             if (t.get() == app->current_tab_) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(t.get()); }
             if (ex.last_active == 0) ex.last_active = now;
+            if (ex.reload.seconds > 0) continue;  // a tab that reloads by itself stays loaded
             if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
             // Never: goudp:// tabs, isolated and Tor tabs (their session lives only in the view), built-in pages, a page that is
             // loading, the split-screen pane or a view in full screen.
@@ -4954,7 +4975,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         const BrowserTab* t = tc->tab;
         const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), t->uri);  // [gaps] B51: "title - address"
         if (text.empty()) return 0;
-        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text).c_str());
+        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t)).c_str());
         return 1;
     }), new TabClick{this, raw}, +[](gpointer d, void*) { delete static_cast<TabClick*>(d); }, 0);
     gtk_widget_set_has_tooltip(raw->tab_btn, 1);
@@ -5305,6 +5326,7 @@ void BrowserApp::update_tab_label(BrowserTab* tab) {
     // [tabs] B51: the tooltip (full title and address, plain text) is built by the tab button's query-tooltip handler,
     // so it is always current; a pinned tab shows only its icon in a horizontal strip, so the title lives there.
     if (tab->tab_btn) gtk_widget_set_has_tooltip(tab->tab_btn, 1);
+    if (gtk_tab_reload::label(tab)) fit_tabs_to_window();
 }
 
 // Speaker button: shown while the tab plays audio, and on a muted tab so it can be unmuted there.
@@ -5357,6 +5379,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (!tab) return;
     gtk_find_list::tab_selected(tab->web_view);
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
+    gtk_tab_reload::seen(tab);
     if (tab == split_tab_) { swap_split_tabs(); return; }
     if (current_tab_ && current_tab_ != tab) capture_tab_thumb(current_tab_);  // preview for the tab switcher
     // Memory saver: the tab being left starts its idle time now; an unloaded tab comes back when it is selected.
@@ -6311,6 +6334,7 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
         gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(hl), static_cast<gint>(ui_gaps::kTabAddressChars));  // [gaps] B51
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), hl, 0, 0, 0);
     }
+    gtk_tab_reload::card_lines(tab, hover_box_);
     if (tab->web_view && uitabs::hover_snapshot_allowed(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser)) {
         const auto age = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - tab->last_thumb).count();
         if (tab->thumb && uitabs::hover_snapshot_fresh(age)) {
@@ -8675,6 +8699,8 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "notes") open_tab("perow://notes/", true);
     else if (id == "tabs_page") show_tabs_page(this, tabs_);
     else if (id == "recently_closed") open_tab("perow://recently-closed/", true);
+    else if (id == "scroll_top") gtk_tab_reload::go_to(current_tab_, false);
+    else if (id == "scroll_bottom") gtk_tab_reload::go_to(current_tab_, true);
     else if (id == "devtools") execute_command("devtools");
 }
 
@@ -9937,6 +9963,12 @@ void BrowserApp::palette_refill() {
             });
         }
         extra("Check for updates", "rotate-cw", [this]() { check_for_updates_now(); });
+        if (!q.text.empty() && gtk_tab_reload::offered(current_tab_)) {  // only for typed words: the empty list does not grow
+            for (const auto& c : tab_reload::kChoices)
+                extra(c.find, "rotate-cw", [this, s = c.seconds]() { gtk_tab_reload::choose(current_tab_, s); });
+            if (gtk_tab_reload::seconds_of(current_tab_))
+                extra(tab_reload::kStopLabel, "x", [this]() { gtk_tab_reload::choose(current_tab_, 0); });
+        }
     }
 
     // 3. Bookmarks and visited pages: the same sources and ranking the address bar uses (suggest_combined over
@@ -12095,6 +12127,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         set_media_stream(view, false);
         app->rebuild_user_scripts();
     }
+    gtk_tab_reload::load_changed(tab, ev, cur_uri);  // "Reload by itself": the clock, failures, another website
     // Passkeys: track the committed origin + navigation generation; any navigation start, redirect or
     // commit closes an open passkey prompt of this view (its result is never delivered afterwards).
     if (app->passkeys_) app->passkeys_->on_load_event(view, ev);
@@ -12119,8 +12152,9 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                     offline_copy = fix3::is_offline_copy_uri(tab->uri, off.string()) ||
                                    fix3::is_offline_copy_uri(tab->uri, fs::weakly_canonical(off, oec).string());
                 }
-                if (should_record_history(tab->uri, false) && !offline_copy) app->privacy_.record_history(tab->uri);
-                engagement_note_page(app->config_, tab->uri);
+                const bool own = gtk_tab_reload::own_load(view);  // a reload by itself is no new visit
+                if (should_record_history(tab->uri, false) && !offline_copy && !own) app->privacy_.record_history(tab->uri);
+                if (!own) engagement_note_page(app->config_, tab->uri);
             }
             if (app->privacy_.is_site_saved(tab->uri)) {
                 std::string restore_js = app->privacy_.build_site_storage_restore_script(tab->uri);
@@ -12282,6 +12316,8 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     const gchar* uri_c = webkit_uri_request_get_uri(req);
     if (!uri_c) return 0;
     std::string uri = uri_c;
+    if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION)
+        gtk_tab_reload::navigating(view, uri, static_cast<int>(webkit_navigation_action_get_navigation_type(action)));
     const bool browser_step = app->go_step_view_ == view;
     if (browser_step) app->go_step_view_ = nullptr;
     // Remember that this navigation is a back/forward step: the page opens at the scroll position it was left at.
@@ -12453,6 +12489,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // An action that reloads its page interrupts the perow://act/ load. Its URL carries the action
     // data (including vault passwords), so it must never be shown on an error page.
     if (uri.rfind("perow://act", 0) == 0) return 1;
+    gtk_tab_reload::load_failed(view, uri);
 
     if (app->go_step_load_ == view && (is_go_url(uri) || is_goudp_url(uri))) {
         app->go_step_load_ = nullptr;
