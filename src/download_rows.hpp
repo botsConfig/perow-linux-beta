@@ -68,7 +68,7 @@ inline bool is_unfinished(const std::string& kind) { return kind == "downloading
 inline bool must_start_again(const DownloadState& st) {
     if (st.kind != "failed") return false;
     for (const char* reason : {"The file on the server changed.", "The parts could not be put together.", "The part that was loaded is gone.",
-                               "The website did not send the file. Sign in there and start again."})
+                               "The website did not send the file. Sign in there and start again.", "The download could not be continued."})
         if (st.reason == reason) return true;
     return false;
 }

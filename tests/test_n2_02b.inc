@@ -64,8 +64,8 @@ static int run_n2_02b_tests() {
 
     {   // Names and joining on the disk
         namespace sfs = std::filesystem;
-        const std::string part = dl_pause::part_name("/d/a.zip", 1);
-        CHECK(part == "/d/a.zip.perow-part" && dl_pause::part_name("/d/a.zip", 2) == "/d/a.zip.2.perow-part", "part names");
+        const std::string part = "/d/a.zip.perow-part";  // the old form of a name, still read
+        CHECK(dl_pause::part_name("/d/a.zip", "0a1b2c3d") == "/d/a.zip.0a1b2c3d.perow-part", "part names");
         CHECK(dl_pause::rest_name(part) == "/d/a.zip.perow-rest" && dl_pause::keep_name(part) == "/d/a.zip.perow-keep", "rest and second name");
         CHECK(dl_pause::rest_name("/d/a.zip").empty(), "only for part files");
         const auto taken = [](const std::string& p) { return p == "/d/a.zip" || p == "/d/a (2).zip"; };

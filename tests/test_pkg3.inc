@@ -62,7 +62,7 @@ static int run_pkg3_tests() {
     // ---- B37 honest heading, folder note ----
     {
         const std::string page = hy::build_downloads_page_html({}, cfg, "/home/u/My <Files>");
-        CHECK(has(page, "This list clears when PEROW closes. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
+        CHECK(has(page, "This list clears when PEROW closes. Paused downloads stay. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
         CHECK(!has(page, "Session downloads") && has(page, "<h2>Downloads ("), "downloads heading no longer says Session");
         CHECK(has(hy::build_downloads_page_html({}, cfg), "Your files stay in your Downloads folder."), "downloads note without a folder");
     }
@@ -188,15 +188,15 @@ static int run_pkg3_tests() {
 
     // ---- B45 live download details ----
     {
-        CHECK(hy::download_progress_text(4404019, 18874368, 1205000) == "4.2 MB of 18 MB, 1.1 MB/s, about 12 s left", "progress text: " + hy::download_progress_text(4404019, 18874368, 1205000));
-        CHECK(hy::download_progress_text(4404019, 18874368, 0) == "4.2 MB of 18 MB", "no speed: size of total only");
+        CHECK(hy::download_progress_text(4404020, 18874368, 1205000) == "4.2 MB of 18 MB, 1.1 MB/s, about 12 s left", "progress text: " + hy::download_progress_text(4404020, 18874368, 1205000));
+        CHECK(hy::download_progress_text(4404020, 18874368, 0) == "4.2 MB of 18 MB", "no speed: size of total only");
         CHECK(hy::download_progress_text(4404019, 0, 1205000) == "4.2 MB, 1.1 MB/s", "no total: size and speed, no time left");
         CHECK(hy::download_progress_text(4404019, 0, 0).empty(), "nothing known: empty (the plain size is shown)");
         CHECK(hy::download_progress_text(1000, 10000000, 100).find("about 28 h left") != std::string::npos, "hours: " + hy::download_progress_text(1000, 10000000, 100));
         CHECK(hy::download_time_text(0.2) == "1 s" && hy::download_time_text(90) == "2 min" && hy::download_time_text(7200) == "2 h", "time left rounding");
         CHECK(hy::download_human_bytes(512) == "512 B" && hy::download_human_bytes(1536) == "1.5 KB" && hy::download_human_bytes(10240) == "10 KB" && hy::download_human_bytes(2048) == "2 KB",
               "human bytes");
-        hy::DownloadItemInfo d{5, "big.iso", "https://e.org/big.iso", "/d/big.iso", "downloading", 0.23, 4404019};
+        hy::DownloadItemInfo d{5, "big.iso", "https://e.org/big.iso", "/d/big.iso", "downloading", 0.23, 4404020};
         hy::DownloadLiveMap live;
         live[5] = {18874368, 1205000};
         const std::string row = hy::build_download_row_html(d, &live[5]);

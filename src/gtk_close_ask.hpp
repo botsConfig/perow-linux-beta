@@ -2,6 +2,14 @@
 // The Linux (GTK3) question before a window with running downloads closes. The texts come from close_guard.hpp.
 
 #include <string>
+
+namespace horeyeus {
+
+// The question's title. Without a detail line nothing is running (close_guard.hpp): only paused downloads would be lost.
+inline const char* close_title(const std::string& detail) { return detail.empty() ? "Paused downloads" : "Downloads still running"; }
+
+}  // namespace horeyeus
+
 #if !defined(_WIN32) && !defined(__APPLE__)
 #include "gtk_webkit_abi.hpp"
 #include "ui_i18n.hpp"
@@ -14,7 +22,7 @@ inline bool close_anyway(GtkWidget* window, const std::string& heading, const st
     GtkWidget* dlg = window ? gtk_dialog_new() : nullptr;
     if (!dlg) return true;
     gtk_widget_set_name(dlg, "ext-dialog");  // the theme's panel colors: the heading is unreadable on a plain dialog
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), horeyeus::ui_i18n::say("Downloads still running").c_str());
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), horeyeus::ui_i18n::say(close_title(detail)).c_str());
     gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(window));
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     // The window can go while the question is open (a signal ends the program). The question goes with it:

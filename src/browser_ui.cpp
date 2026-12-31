@@ -662,7 +662,7 @@ void BrowserApp::release_tab_context(BrowserTab* tab) {
     if (!tab) return;
     if (tab->web_view) perm_drop_view(tab->web_view);  // nothing may answer a prompt of a view that is going away
     if (tab->content_manager) { g_object_unref(tab->content_manager); tab->content_manager = nullptr; }
-    DownloadResume::instance().context_gone(tab->own_ctx);  // its downloads can no longer be continued
+    DownloadResume::instance().view_closed(tab->own_ctx);  // with its last view its downloads can no longer be continued
     if (tab->own_ctx) { g_object_unref(tab->own_ctx); tab->own_ctx = nullptr; }
     if (tab->own_wdm) { g_object_unref(tab->own_wdm); tab->own_wdm = nullptr; }
 }
@@ -3290,10 +3290,19 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             if (g_downloads_push) g_downloads_push(true);
         };
         host.toast = [this](const std::string& text) { show_status_toast(text, 6000); };
-        host.tab_of = [this](WebKitWebContext* ctx) -> uint64_t {
+        host.config = &config_;
+        host.site = [this](WebKitWebView* view) {
             for (const auto& t : tabs_)
-                if (ctx && t->own_ctx == ctx) return t->tab_id;
-            return 0;
+                if (t->web_view == view) return SitePrefs::host_of(t->uri);
+            const gchar* u = webkit_web_view_get_uri(view);  // a pop-up
+            return SitePrefs::host_of(u ? u : "");
+        };
+        host.blocked = [](const std::string& url, const std::string& site, bool private_tab) {
+            return gtk_blocking::wants_filter(g_filter != nullptr, private_tab, g_site_prefs.blocking_off(site)) &&
+                   g_filter_hosts.covers(SitePrefs::host_of(url));
+        };
+        host.dress = [](WebKitWebView* view, const std::string& site, bool private_tab) {
+            gtk_blocking::dress_popup(view, g_filter, false, private_tab, g_site_prefs.blocking_off(site));
         };
         host.shared = [this]() { return web_ctx_; };
         host.tor_whole = [this]() { return config_.tor_whole_browser; };
@@ -4516,6 +4525,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         register_go_runtime_scheme(tab->own_ctx);
         horeyeus_signal_connect(tab->own_ctx, "download-started", reinterpret_cast<GCallback>(on_download_started), this);
         ctx_to_use = tab->own_ctx;
+        DownloadResume::instance().view_opened(tab->own_ctx);
     }
 
     tab->content_manager = webkit_user_content_manager_new();
@@ -9332,6 +9342,8 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
     follow_popup(popup_wv);
     page_question_gtk::attach(popup_wv, true);
+    for (const auto& t : app->tabs_)  // a pop-up of an isolated or Tor tab keeps that session like a tab does
+        if (t->web_view == view && t->own_ctx) DownloadResume::instance().popup_opened(popup_wv, t->own_ctx);
     {
         // A pop-up view gets a content manager of its own and is no tab: the filter list and the sheet against cookie
         // banners go there once, by the rule of the page that opened it.
@@ -11075,9 +11087,10 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             closed_tabs_save();
         }
         if (what.count("downloads")) {
-            // The list keeps no times: finished, failed and cancelled rows go whatever the range; running ones stay.
-            port::drop_finished_downloads(app->downloads_);
-            DownloadResume::instance().forget_removed();
+            // The list keeps no times: all rows but the running ones go whatever the range, paused and stopped downloads
+            // with their part files.
+            port::drop_deleted_downloads(app->downloads_);
+            DownloadResume::instance().delete_held();
             app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
         }

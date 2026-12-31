@@ -504,11 +504,12 @@ inline DownloadState download_state(const std::string& status) {
 struct DownloadLive { uint64_t total = 0; double speed = 0; bool pausable = false; bool resumable = false; };
 using DownloadLiveMap = std::map<uint64_t, DownloadLive>;
 
-// 4.2 MB, 18 MB, 512 KB, 12 B (1024 based; one decimal below 10, none above). The page script has a twin: dlHuman.
-inline std::string download_human_bytes(double b) {
+// 4.2 MB, 18 MB, 512 KB, 12 B (1024 based; one decimal below 10, none above). down: never more than b.
+inline std::string download_human_bytes(double b, bool down = false) {
     static const char* units[] = {"B", "KB", "MB", "GB", "TB"};
     int u = 0;
     while (b >= 1024.0 && u < 4) { b /= 1024.0; ++u; }
+    if (down) b = u > 0 && b < 10.0 ? std::floor(b * 10.0) / 10.0 : std::floor(b);
     std::ostringstream o;
     o << std::fixed << std::setprecision(u == 0 || b >= 10.0 ? 0 : 1);
     std::string v;
@@ -516,6 +517,21 @@ inline std::string download_human_bytes(double b) {
     v = o.str();
     if (v.size() > 2 && v.compare(v.size() - 2, 2, ".0") == 0) v.resize(v.size() - 2);
     return v + " " + units[u];
+}
+
+// The loaded part in "loaded of total": rounded down, and it reads like the total only when all bytes are there.
+inline std::string download_loaded_bytes(uint64_t bytes, uint64_t total) {
+    if (bytes >= total) return download_human_bytes(static_cast<double>(bytes));
+    const std::string full = download_human_bytes(static_cast<double>(total));
+    std::string out = download_human_bytes(static_cast<double>(bytes), true);
+    double unit = 1.0;
+    while (static_cast<double>(bytes) >= unit * 1024.0 && unit < 1024.0 * 1024.0 * 1024.0 * 1024.0) unit *= 1024.0;
+    // A total such as 20.4 MB reads "20 MB" as 20.1 MB does: then the loaded one is shown a step lower.
+    for (double less = static_cast<double>(bytes); out == full && less > 0.0;) {
+        less -= unit > 1.0 && less < 10.0 * unit ? unit / 10.0 : unit;
+        out = download_human_bytes(std::max(less, 0.0), true);
+    }
+    return out;
 }
 
 // "12 s", "3 min", "2 h" (rounded; at least 1 s). Twin: dlLeft.
@@ -529,8 +545,8 @@ inline std::string download_time_text(double secs) {
 // Twin: dlProgress in the page script.
 inline std::string download_progress_text(uint64_t bytes, uint64_t total, double speed) {
     if (total == 0 && speed <= 0.0) return "";
-    std::string t = download_human_bytes(static_cast<double>(bytes));
     const bool known_total = total > 0 && total >= bytes;
+    std::string t = known_total ? download_loaded_bytes(bytes, total) : download_human_bytes(static_cast<double>(bytes));
     if (known_total) t += " of " + download_human_bytes(static_cast<double>(total));
     if (speed > 0.0) {
         t += ", " + download_human_bytes(speed) + "/s";
@@ -704,6 +720,8 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
     if (cfg.remember_downloads)
         note = cfg.tor_whole_browser ? "Nothing new is remembered while Tor is on. Your files stay in "
                                      : "Downloads stay in this list until you clear them. Your files stay in ";
+    else if (!cfg.tor_whole_browser)  // paused downloads of normal tabs come back without that switch
+        note = "This list clears when PEROW closes. Paused downloads stay. Your files stay in ";
     keep = std::string("<div style=\"display:flex;align-items:center;gap:8px;margin-top:8px\">"
                        "<label class=\"switch\"><input type=\"checkbox\" role=\"switch\" id=\"dl-keep\" aria-labelledby=\"dl-keep-l\"") +
            (cfg.remember_downloads ? " checked" : "") +

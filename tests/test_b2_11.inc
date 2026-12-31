@@ -59,7 +59,7 @@ static int run_b2_11_tests() {
         hy::DownloadLive live;
         live.total = 18874368;
         live.speed = 1205000;
-        auto run = item(1, "a.zip", url, "/d/a.zip", "downloading", 0.23, 4404019);
+        auto run = item(1, "a.zip", url, "/d/a.zip", "downloading", 0.23, 4404020);
         CHECK(dr::second_line(run, &live) == "4.2 MB of 18 MB, 1.1 MB/s, about 12 s left", "b2-11: running with numbers");
         CHECK(dr::second_line(run) == "4.2 MB, from example.org", "b2-11: running without numbers");
         hy::DownloadLive nothing;
@@ -90,7 +90,7 @@ static int run_b2_11_tests() {
         item(3, "big.iso", "https://example.net/big.iso", "", "canceled", 0.0, 0),
         item(4, "setup.sh", "https://example.net/setup.sh", "/srv/files/setup.sh", "completed", 1.0, 2048),
         item(5, "tool.deb", "https://example.net/tool.deb", "/srv/files/tool.deb", "completed", 1.0, 2048),
-        item(6, "movie.mkv", "https://example.net/movie.mkv", "/srv/files/movie.mkv", "downloading", 0.23, 4404019),
+        item(6, "movie.mkv", "https://example.net/movie.mkv", "/srv/files/movie.mkv", "downloading", 0.23, 4404020),
     };
     {
         for (const auto& d : all) {
