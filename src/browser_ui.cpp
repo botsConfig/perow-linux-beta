@@ -91,6 +91,7 @@
 #include "gtk_desktop_notify.hpp"
 #include "gtk_page_pictures.hpp"  // "Pictures on this page"
 #include "gtk_find_and_closed_tabs.hpp"
+#include "gtk_find_list.hpp"
 #include "gtk_permission_prompts.hpp"
 #include "gtk_capture_bar.hpp"
 #include "gtk_window_geometry.hpp"
@@ -4046,6 +4047,12 @@ void BrowserApp::build_window() {
         app->find_in_page(t ? t : "", true, false);  // the options changed: a fresh search
     }), this);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), g_find.case_btn, 0, 0, 0);
+    gtk_find_list::build({window_, find_bar_, find_entry_, g_find.case_btn,
+        [this]() { return current_tab_ ? current_tab_->web_view : nullptr; },
+        [this]() { return current_tab_ && current_tab_->udp; },
+        [this]() { open_find_bar(); },
+        [this]() { const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(find_entry_)); find_in_page(t ? t : "", true, false); }},
+        root_box_, fprev, fnext);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), fcls, 0, 0, 0);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(root_box_), find_bar_, 0, 1, 0);
 
@@ -5214,6 +5221,7 @@ void BrowserApp::update_tab_icon(BrowserTab* tab, bool reset) {
 
 void BrowserApp::select_tab(BrowserTab* tab) {
     if (!tab) return;
+    gtk_find_list::tab_selected(tab->web_view);
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
     if (tab == split_tab_) { swap_split_tabs(); return; }
     if (current_tab_ && current_tab_ != tab) capture_tab_thumb(current_tab_);  // preview for the tab switcher
@@ -7003,6 +7011,7 @@ void BrowserApp::open_find_bar() {
 }
 
 void BrowserApp::close_find_bar() {
+    if (gtk_find_list::closing_bar()) return;  // Escape: the list first, then the bar
     gtk_widget_hide(find_bar_);
     g_find.last_text.clear();
     g_find.current = g_find.total = 0;
@@ -8424,6 +8433,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "forward") { if (wv) { go_step_view_ = wv; webkit_web_view_go_forward(wv); } }
     else if (id == "find") open_find_bar();
     else if (id == "find_next" || id == "find_prev") {  // F3 / Shift+F3: the focus stays where it is
+        if (gtk_find_list::walk(id == "find_prev")) return;
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(find_entry_));
         const find_seed::Step step = find_seed::step_for(id, t && *t);
         if (step == find_seed::Step::OpenBar) open_find_bar();
@@ -8478,6 +8488,7 @@ void BrowserApp::run_action(const std::string& id) {
     }
     else if (id == "bookmarks_page") open_tab("perow://bookmarks/", true);
     else if (id == "reader") toggle_reader_mode();
+    else if (id == "find_list") gtk_find_list::open();
     else if (id == "duplicate_tab") duplicate_current_tab();
     else if (id == "close_other_tabs" || id == "close_tabs_right") {
         // As in the tab menu: pinned tabs stay. With nothing to close the user is told why.
@@ -9981,6 +9992,7 @@ gboolean BrowserApp::on_cmd_key_press(GtkWidget*, GdkEvent* event, gpointer data
 }
 
 void BrowserApp::on_find_changed(GtkEntry* entry, gpointer data) {
+    if (gtk_find_list::typed()) return;
     if (g_find.seeding) return;  // filled from the selection: open_find_bar searches
     g_find.from_selection = false;
     const gchar* t = gtk_entry_get_text(entry);
@@ -9992,6 +10004,7 @@ gboolean BrowserApp::on_find_key_press(GtkWidget*, GdkEvent* event, gpointer dat
     guint keyval = 0, state = 0;
     gdk_event_get_keyval(event, &keyval);
     gdk_event_get_state(event, &state);
+    if (gtk_find_list::key(keyval, state)) return 1;
     if (keyval == GDK_KEY_Escape) { app->close_find_bar(); return 1; }
     if (keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter) {
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(app->find_entry_));
@@ -11543,6 +11556,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
     }
     // The page the view committed to: its own site settings, and nothing may still wait for an answer of the old page.
     if (ev == WEBKIT_LOAD_COMMITTED) {
+        gtk_find_list::page_changed(view);
         tab->reader_mode = false;  // a new document never has the simple reader
         video_tools::forget(view);  // the video that filled the tab belongs to the old document
         perm_drop_view(view);

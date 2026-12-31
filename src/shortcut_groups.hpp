@@ -28,7 +28,7 @@ inline const std::vector<Group>& groups() {
                   "pin_tab", "mute", "split", "new_iso_tab", "new_tor_tab"}},
         {"Windows", {"new_window", "close_window", "reopen_window", "fullscreen", "quit_app"}},
         {"Moving around", {"focus_url", "back", "forward", "home", "reload", "hard_reload", "open_file"}},
-        {"On the page", {"find", "find_next", "find_prev", "reader", "page_info", "question_bar", "zoom_in", "zoom_out", "zoom_reset", "print",
+        {"On the page", {"find", "find_next", "find_prev", "find_list", "reader", "page_info", "question_bar", "zoom_in", "zoom_out", "zoom_reset", "print",
                          "print_selection", "save_page", "save_pdf", "pictures", "screenshot", "screenshot_full", "video_fill", "video_repeat", "video_frame",
                          "copy_text_link", "highlight", "copy_address",
                          "copy_clean_address", "copy_markdown", "hide_element", "caret_browsing", "reading_line", "view_source", "save_password"}},
