@@ -92,14 +92,14 @@ static int run_n2_02a_tests() {
     can_pause.pausable = true;
     can_resume.resumable = true;
     {
-        const auto run = item("downloading", 4404019);
+        const auto run = item("downloading", 4404020);
         const std::string yes = hy::build_download_row_html(run, &can_pause), no = hy::build_download_row_html(run, &live);
         CHECK(has(yes, "class=\"btn btn-sm\" data-act=\"pause\" data-id=\"7\" aria-label=\"Pause big.bin\">Pause</button>") &&
                   yes.find("data-act=\"pause\"") < yes.find("data-act=\"cancel\"") && has(yes, "data-can=\"pause\""),
               "n2-02a: a running download that can be continued shows Pause before Cancel");
         CHECK(!has(no, "data-act=\"pause\"") && has(no, "data-act=\"cancel\"") && !has(no, "data-can="), "n2-02a: without that only Cancel");
 
-        const auto paused = item("paused", 4404019);
+        const auto paused = item("paused", 4404020);
         CHECK(dr::state_text(hy::download_state("paused")) == "Paused" && dr::second_line(paused, &can_resume) == "4.2 MB of 18 MB",
               "n2-02a: the words of a paused row, without speed");
         const std::string p = hy::build_download_row_html(paused, &can_resume);
@@ -110,7 +110,7 @@ static int run_n2_02a_tests() {
         CHECK(has(p, "class=\"pbar dl-still\"") && has(p, "aria-valuenow=\"25\"") && has(p, "aria-valuetext=\"Paused\""),
               "n2-02a: the bar stands still");
 
-        const std::string s = hy::build_download_row_html(item("stopped", 4404019), &can_resume);
+        const std::string s = hy::build_download_row_html(item("stopped", 4404020), &can_resume);
         CHECK(has(s, "<span class=\"dl-bad\">Stopped, 4.2 MB of 18 MB</span>") && has(s, ">Continue</button>") &&
                   has(s, "class=\"pbar dl-still\"") && !has(s, "aria-valuetext"),
               "n2-02a: a stopped row that can be continued");
@@ -153,7 +153,7 @@ static int run_n2_02a_tests() {
 
         hy::DownloadLiveMap now;
         now[7] = can_resume;
-        const std::string json = hy::build_downloads_rows_json({item("paused", 4404019)}, &now);
+        const std::string json = hy::build_downloads_rows_json({item("paused", 4404020)}, &now);
         CHECK(has(json, "\"status\":\"paused\"") && has(json, "\"lead\":\"Paused, 4.2 MB of 18 MB\",\"line2\":\"\"") &&
                   has(json, "\"can\":\"resume\""),
               "n2-02a: the script gets the same texts and buttons");

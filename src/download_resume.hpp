@@ -73,9 +73,25 @@ inline bool accept_answer(int status, const std::string& content_range, uint64_t
     return got == "bytes " + std::to_string(have) + "-" + std::to_string(total - 1) + "/" + std::to_string(total);
 }
 
+// Gives a whole part its final name, without ever replacing a file; the part name goes. False: nothing was changed.
+inline bool publish_part(const std::string& part, const std::string& final_path) {
+    namespace fs = std::filesystem;
+    if (final_path.empty()) return false;
+    std::error_code ec;
+    // A second name fails when the final name is taken; a rename would replace that file.
+    fs::create_hard_link(part, final_path, ec);
+    if (!ec) {
+        fs::remove(part, ec);
+        return true;
+    }
+    if (fs::exists(fs::symlink_status(final_path, ec))) return false;
+    fs::rename(part, final_path, ec);  // a file system without hard links
+    return !ec;
+}
+
 // Appends `second` to `first` and gives the result the name `final_path`; `second` is then removed. "" = done, else the
-// message. Nothing is changed unless the two sizes add up to `total`, an existing file is never overwritten, and after a
-// failure both parts are as before.
+// message. Nothing is changed unless the two sizes add up to `total` and `first` has one name only, an existing file is
+// never overwritten, and after a failure both parts are as before. A part that already holds everything is not cut.
 inline std::string join_parts(const std::string& first, const std::string& second, const std::string& final_path, uint64_t total) {
     namespace fs = std::filesystem;
     const std::string failed = "The parts could not be put together.";
@@ -83,7 +99,7 @@ inline std::string join_parts(const std::string& first, const std::string& secon
     std::error_code ec;
     if (!fs::is_regular_file(head, ec) || !fs::is_regular_file(tail, ec) || fs::equivalent(head, tail, ec) || ec) return failed;
     const auto head_size = fs::file_size(head, ec);
-    if (ec) return failed;
+    if (ec || fs::hard_link_count(head, ec) != 1 || ec) return failed;
     const auto tail_size = fs::file_size(tail, ec);
     if (ec || head_size > total || tail_size != total - head_size) return failed;
     if (fs::exists(fs::symlink_status(whole, ec))) return failed;
@@ -103,20 +119,10 @@ inline std::string join_parts(const std::string& first, const std::string& secon
         }
     }
     ok = ok && fs::file_size(head, ec) == total && !ec;
-    if (ok) {
-        // A second name fails when the final name is taken; a rename would replace that file.
-        fs::create_hard_link(head, whole, ec);
-        if (!ec) {
-            fs::remove(head, ec);
-        } else if (!fs::exists(fs::symlink_status(whole, ec))) {  // a file system without hard links
-            fs::rename(head, whole, ec);
-            ok = !ec;
-        } else {
-            ok = false;
-        }
-    }
+    ok = ok && publish_part(first, final_path);
     if (!ok) {
-        fs::resize_file(head, head_size, ec);
+        const auto now = fs::file_size(head, ec);
+        if (!ec && now != total && fs::hard_link_count(head, ec) == 1) fs::resize_file(head, head_size, ec);
         return failed;
     }
     fs::remove(tail, ec);

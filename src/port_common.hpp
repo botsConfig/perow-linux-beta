@@ -713,6 +713,13 @@ inline void drop_finished_downloads(std::vector<DownloadItemInfo>& list) {
                }), list.end());
 }
 
+// "Delete browsing data: Downloads": paused and stopped downloads go too, only running ones stay.
+inline void drop_deleted_downloads(std::vector<DownloadItemInfo>& list) {
+    list.erase(std::remove_if(list.begin(), list.end(), [](const DownloadItemInfo& d) {
+                   return d.status != "downloading" && d.status != "finishing";
+               }), list.end());
+}
+
 // ==================== BACK AND FORWARD LIST ====================
 // For ports whose engine does not keep the built-in pages in its own history (Windows). Addresses of one tab in order.
 class TabTrail {

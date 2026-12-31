@@ -297,7 +297,7 @@ static int run_b1_08_tests() {
         const auto has = [](const std::string& s, const char* what) { return s.find(what) != std::string::npos; };
         horeyeus::UserConfig cfg;
         std::string page = horeyeus::build_downloads_page_html({}, cfg, "/srv/files");
-        CHECK(has(page, "This list clears when PEROW closes. Your files stay in /srv/files."), "note with the setting off");
+        CHECK(has(page, "This list clears when PEROW closes. Paused downloads stay. Your files stay in /srv/files."), "note with the setting off");
 #if defined(__linux__) && !defined(__APPLE__)
         CHECK(has(page, "id=\"dl-keep\" aria-labelledby=\"dl-keep-l\" onchange=") && has(page, "Remember downloads after closing"),
               "the switch is on the downloads page, off");

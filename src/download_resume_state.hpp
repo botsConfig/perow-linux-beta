@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
+#include <random>
 #include <set>
 #include <string>
 #include <system_error>
@@ -23,6 +25,7 @@ inline constexpr const char* kChanged = "failed: The file on the server changed.
 inline constexpr const char* kRefused = "failed: The website did not send the file. Sign in there and start again.";
 inline constexpr const char* kGone = "failed: The part that was loaded is gone.";
 inline constexpr const char* kNotJoined = "failed: The parts could not be put together.";
+inline constexpr const char* kBlocked = "failed: The download could not be continued.";  // an address that may not be asked
 
 enum class Phase {
     Running,   // data flows (the whole file, or the missing rest)
@@ -127,7 +130,9 @@ inline bool cancel_removes_row(const State& s) { return s.phase == Phase::Dead |
 inline bool held_status(const std::string& status) { return status == "paused" || status == "stopped"; }
 
 // A reason after which a download can only be started again or removed.
-inline bool ended_status(const std::string& status) { return status == kChanged || status == kRefused || status == kGone || status == kNotJoined; }
+inline bool ended_status(const std::string& status) {
+    return status == kChanged || status == kRefused || status == kGone || status == kNotJoined || status == kBlocked;
+}
 
 // What the list of "remember downloads" stores: a paused or stopped download as cancelled, one being put together as
 // still running (it reads as interrupted if the browser ends first).
@@ -148,12 +153,81 @@ inline bool same_file(const std::string& validator, const std::string& etag, con
     return !validator.empty() && (etag == validator || last_modified == validator);
 }
 
+// ==================== PRIVATE SESSIONS ====================
+// How many views (the tab and its pop-ups) each private session still has. The pointer is only a key.
+struct Views {
+    std::map<const void*, int> open;
+    void add(const void* ctx) {
+        if (ctx) ++open[ctx];
+    }
+    bool remove(const void* ctx) {  // true: that was the last one
+        const auto found = open.find(ctx);
+        if (found == open.end() || --found->second > 0) return false;
+        open.erase(found);
+        return true;
+    }
+    bool alive(const void* ctx) const { return open.count(ctx) != 0; }
+};
+
+// ==================== THE ADDRESSES ASKED AGAIN ====================
+inline constexpr int kMaxHops = 20;
+
+inline bool starts_lower(const std::string& url, const char* head) {
+    size_t i = 0;
+    for (; head[i]; ++i)
+        if (i >= url.size() || (url[i] >= 'A' && url[i] <= 'Z' ? static_cast<char>(url[i] - 'A' + 'a') : url[i]) != head[i]) return false;
+    return true;
+}
+
+// Host and port of a web address: lower case, without a user name and without the usual port.
+inline std::string server_of(const std::string& url) {
+    const bool https = starts_lower(url, "https://");
+    if (!https && !starts_lower(url, "http://")) return "";
+    const size_t from = https ? 8 : 7, end = url.find_first_of("/?#\\", from);
+    std::string out = url.substr(from, end == std::string::npos ? std::string::npos : end - from);
+    out.erase(0, out.rfind('@') + 1);
+    for (char& c : out)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    const std::string usual = https ? ":443" : ":80";
+    if (out.size() > usual.size() && out.compare(out.size() - usual.size(), usual.size(), usual) == 0) out.resize(out.size() - usual.size());
+    return out;
+}
+
+// Whether Continue may ask `next` after `from` ("" for the first address). secure_only: "Only secure connections" holds
+// for `next`. Web addresses only, and never from https on to http.
+inline bool hop_allowed(const std::string& from, const std::string& next, bool secure_only) {
+    const bool https = starts_lower(next, "https://");
+    if (server_of(next).empty()) return false;
+    return https || (!secure_only && !starts_lower(from, "https://"));
+}
+
 // ==================== PART FILES ====================
-// Only files with these endings are ever removed or cut.
+// Only files the state file names are ever removed or cut; their names end like this.
 inline const std::string kPartEnd = ".perow-part";
 
-// "<target>.perow-part", then "<target>.2.perow-part" while another download holds the name.
-inline std::string part_name(const std::string& target, int n) { return target + (n > 1 ? "." + std::to_string(n) : "") + kPartEnd; }
+// "<target>.<8 hex>.perow-part". The random piece is this download's own: a late worker of a cancelled one never meets
+// the files of a new one with the same target.
+inline std::string part_name(const std::string& target, const std::string& tag) { return target + "." + tag + kPartEnd; }
+
+inline std::string new_tag() {
+    std::random_device random;
+    uint32_t v = static_cast<uint32_t>(random());
+    std::string out(8, '0');
+    for (char& c : out) {
+        c = "0123456789abcdef"[v & 15];
+        v >>= 4;
+    }
+    return out;
+}
+
+// A file is cut only while it has this one name and is not the whole file of `total` bytes (0: unknown).
+inline bool may_cut(const std::string& path, uint64_t total) {
+    std::error_code ec;
+    const auto names = std::filesystem::hard_link_count(path, ec);
+    if (ec || names != 1) return false;
+    const auto size = std::filesystem::file_size(path, ec);
+    return !ec && (total == 0 || size != total);
+}
 
 inline bool is_part_name(const std::string& path) {
     return path.size() > kPartEnd.size() && path.compare(path.size() - kPartEnd.size(), kPartEnd.size(), kPartEnd) == 0;
@@ -174,14 +248,18 @@ inline std::string free_name(const std::string& target, const std::function<bool
     return "";
 }
 
-// Puts `from` behind the first `have` bytes of `into` (anything after them is cut first, so a repeated call after a
-// broken one is safe). False when something failed; `into` is then cut back to `have`.
-inline bool append_file(const std::string& into, const std::string& from, uint64_t have) {
+// Puts `from` behind the first `have` bytes of `into`: `have` is the saved length, and anything after it is cut first, so
+// a repeated call after a broken one is safe. A file that may not be cut (may_cut) stays as it is. False when something
+// failed; `into` is then cut back to `have`.
+inline bool append_file(const std::string& into, const std::string& from, uint64_t have, uint64_t total = 0) {
     std::error_code ec;
     const auto size = std::filesystem::file_size(into, ec);
     if (ec || size < have) return false;
-    std::filesystem::resize_file(into, have, ec);
-    if (ec) return false;
+    if (size > have) {
+        if (!may_cut(into, total)) return false;
+        std::filesystem::resize_file(into, have, ec);
+        if (ec) return false;
+    }
     bool ok = false;
     {
         std::ifstream in(from, std::ios::binary);
@@ -196,7 +274,7 @@ inline bool append_file(const std::string& into, const std::string& from, uint64
             ok = in.eof() && static_cast<bool>(out);
         }
     }
-    if (!ok) std::filesystem::resize_file(into, have, ec);
+    if (!ok && may_cut(into, total)) std::filesystem::resize_file(into, have, ec);
     return ok;
 }
 
@@ -206,10 +284,13 @@ inline constexpr size_t kMaxSaved = 100;
 inline constexpr size_t kMaxSavedBytes = 1u << 20;
 inline constexpr int64_t kKeepSeconds = 30 * 24 * 3600;  // older parts are removed at start
 
+// Every part has a line from before it is made until it is gone. status: "running" (the first transfer writes into it),
+// "continued" (it holds `have` bytes while the rest is loaded), "paused", "stopped", "joining" (all bytes are there and
+// `target` is the name it gets), "private" (isolated and Tor: only the process and the part, nothing about the download).
 struct Saved {
     long long pid = 0;  // the window that holds it
     int64_t when = 0;   // seconds since 1970 of the last change
-    std::string status;  // "paused" or "stopped"
+    std::string status;
     uint64_t have = 0, total = 0;
     std::string validator, url, target, part;
 };
@@ -217,15 +298,18 @@ struct Saved {
 // A line of the file may have been damaged or edited: only a web address, our own part name beside an absolute target
 // and a validator that can go into a request header are taken.
 inline bool usable(const Saved& s) {
-    if (s.status != "paused" && s.status != "stopped") return false;
+    if (s.part.size() > 4096 || !is_part_name(s.part) || !std::filesystem::path(s.part).is_absolute()) return false;
+    if (s.status == "private") return true;
+    if (s.status != "running" && s.status != "continued" && s.status != "paused" && s.status != "stopped" && s.status != "joining")
+        return false;
     if (s.total == 0 || s.have > s.total) return false;
     if (s.validator.empty() || s.validator.size() > 512) return false;
     for (unsigned char c : s.validator)
         if (c < 0x20 || c == 0x7f) return false;
     if (s.url.empty() || download_log::clean_address(s.url) != s.url) return false;
-    if (s.target.size() > 4096 || s.part.size() > 4096 || !is_part_name(s.part)) return false;
+    if (s.target.size() > 4096) return false;
     const std::filesystem::path target(s.target), part(s.part);
-    return target.is_absolute() && part.is_absolute() && target.parent_path() == part.parent_path();
+    return target.is_absolute() && target.parent_path() == part.parent_path();
 }
 
 inline std::string serialize(const std::vector<Saved>& list) {
@@ -233,9 +317,12 @@ inline std::string serialize(const std::vector<Saved>& list) {
     size_t count = 0;
     for (const auto& s : list) {
         if (!usable(s) || count >= kMaxSaved) continue;
-        const std::string line = std::to_string(s.pid) + "\t" + std::to_string(s.when) + "\t" + s.status + "\t" + std::to_string(s.have) + "\t" +
-                                 std::to_string(s.total) + "\t" + download_log::escape(s.validator) + "\t" + download_log::escape(s.url) + "\t" +
-                                 download_log::escape(s.target) + "\t" + download_log::escape(s.part) + "\n";
+        const std::string line =
+            s.status == "private"
+                ? std::to_string(s.pid) + "\tprivate\t" + download_log::escape(s.part) + "\n"
+                : std::to_string(s.pid) + "\t" + std::to_string(s.when) + "\t" + s.status + "\t" + std::to_string(s.have) + "\t" +
+                      std::to_string(s.total) + "\t" + download_log::escape(s.validator) + "\t" + download_log::escape(s.url) + "\t" +
+                      download_log::escape(s.target) + "\t" + download_log::escape(s.part) + "\n";
         if (out.size() + line.size() > kMaxSavedBytes) break;
         out += line;
         ++count;
@@ -259,9 +346,16 @@ inline std::vector<Saved> parse(const std::string& text) {
             if (tab == std::string::npos) break;
             from = tab + 1;
         }
-        if (f.size() != 9) continue;
         Saved s;
         uint64_t pid = 0, when = 0;
+        if (f.size() == 3 && f[1] == "private" && download_log::parse_number(f[0], pid)) {
+            s.pid = static_cast<long long>(pid);
+            s.status = f[1];
+            s.part = download_log::unescape(f[2]);
+            if (usable(s)) out.push_back(std::move(s));
+            continue;
+        }
+        if (f.size() != 9 || f[2] == "private") continue;
         if (!download_log::parse_number(f[0], pid) || !download_log::parse_number(f[1], when) || !download_log::parse_number(f[3], s.have) ||
             !download_log::parse_number(f[4], s.total))
             continue;
