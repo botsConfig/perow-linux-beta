@@ -45,6 +45,7 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"sessions", "Saved sessions", "Groups of tabs you saved to open again."},
             {"recently-closed", "Recently closed tabs", "Tabs you closed, ready to open again."},
             {"tabs", "All open tabs", "Search, close and save the tabs of this window."},
+            {"apps", "Website apps", "Websites that open in a window of their own."},
 #endif
             {"settings", "Settings", "Everything you can change in PEROW."},
 #if defined(__linux__)
