@@ -3,13 +3,17 @@
 
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "notice_rule.hpp"
 #include "site_prefs.hpp"
 #include "ui_i18n.hpp"
+#include "ui_data.hpp"
 
 #include <algorithm>
 #include <deque>
+#include <fstream>
 #include <iterator>
 #include <set>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +42,30 @@ inline GtkWidget* g_perm_bar = nullptr;
 inline GtkWidget* g_perm_lbl = nullptr;
 inline GtkWidget* g_perm_remember = nullptr;
 
+// Ends the one-time Allows of a host (Block or Ask chosen for it, or its settings reset); with_subdomains: of a removed site.
+inline void perm_end_once(const std::string& host, bool with_subdomains = false) {
+    notice_end_once(g_notif_session_allow, [&](const std::string& h) {
+        return with_subdomains ? ui_data::site_host_matches(h, host) : h == host;
+    });
+}
+
+// True when the page of this view may still show a notification. Read at the time of the message, so that a choice made
+// since the question (here or in another window) counts.
+inline bool perm_notice_allowed(WebKitWebView* view, const std::string& host, const std::string& own_defaults,
+                                const std::string& config_path) {
+    if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // choices made in other windows
+    const Perm stored = g_site_prefs.permission(host, "notifications");
+    const bool once = g_notif_session_allow.count({view, host}) != 0;
+    bool never = permission_defaults::blocked(own_defaults, "notifications");
+    if (!never && once && stored == Perm::Ask) {  // only then does it matter what another window saved
+        std::ifstream in(config_path);
+        std::ostringstream text;
+        text << in.rdbuf();
+        never = notice_never_in(text.str());
+    }
+    return notice_allowed(stored, once, never);
+}
+
 inline void perm_call(const char* fn, gpointer request) {
     using Fn = void (*)(gpointer);
     const auto f = reinterpret_cast<Fn>(dlsym(RTLD_DEFAULT, fn));
@@ -61,8 +89,12 @@ inline void perm_answer_front(bool allow) {
     if (g_perm_queue.empty()) return;
     PermPending p = std::move(g_perm_queue.front());
     g_perm_queue.pop_front();
-    if (allow && std::find(p.kinds.begin(), p.kinds.end(), "notifications") != p.kinds.end())
-        g_notif_session_allow.insert({p.view, p.host});  // [fix3] 3
+    if (std::find(p.kinds.begin(), p.kinds.end(), "notifications") != p.kinds.end()) {
+        if (allow) g_notif_session_allow.insert({p.view, p.host});  // [fix3] 3
+        else if (p.can_remember && g_perm_remember && gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton*>(g_perm_remember)))
+            perm_end_once(p.host);  // blocked for the site: every page of it
+        else g_notif_session_allow.erase({p.view, p.host});
+    }
     if (allow && p.can_remember && g_perm_remember && gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton*>(g_perm_remember))) {
         for (const auto& k : p.kinds) g_site_prefs.set_permission(p.host, k, Perm::Allow);
         site_prefs_save();

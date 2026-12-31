@@ -2602,6 +2602,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
     if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // also subdomains only another window stored
     for (const auto& h : ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
+    perm_end_once(site, true);
     site_prefs_save();
     g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);
     closed_tabs_save();
@@ -4433,9 +4434,9 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         const auto body_fn = reinterpret_cast<const gchar* (*)(gpointer)>(dlsym(RTLD_DEFAULT, "webkit_notification_get_body"));
         const gchar* uri = webkit_web_view_get_uri(view);
         const std::string host = uri ? SitePrefs::host_of(uri) : std::string();
-        // [fix3] 3: allowed = the stored site choice OR an Allow click for this page (not remembered, or an isolated tab).
-        if (host.empty() || (g_site_prefs.permission(host, "notifications") != Perm::Allow &&
-                             !g_notif_session_allow.count({view, host}))) return 1;
+        // [fix3] 3: allowed = the stored site choice, or an Allow click for this page (not remembered, or an isolated tab)
+        // while the choice is still Ask and the default is not "Never". Block always wins (notice_rule.hpp).
+        if (host.empty() || !perm_notice_allowed(view, host, app->config_.permission_defaults, app->config_.config_path())) return 1;
         // [save] A66: a desktop notification for a site set to Allow (title cut at 80, body at 200 characters, plain text, only the
         // host, no links). A click presents the window and selects the tab. Isolated and Tor tabs get the toast only; so does
         // everything when the notification service is not there.
@@ -10147,6 +10148,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         std::string what_changed;
         if (clearing) {
             g_site_prefs.clear(host);
+            perm_end_once(host);
             what_changed = "cleared";
         } else {
             const std::string kind = f.count("kind") ? f["kind"] : std::string();
@@ -10160,6 +10162,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                        kind == "popups" || kind == "autoplay") {
                 if (value != "ask" && value != "allow" && value != "block") return;
                 g_site_prefs.set_permission(host, kind, value == "allow" ? Perm::Allow : value == "block" ? Perm::Block : Perm::Ask);
+                if (kind == "notifications" && value != "allow") perm_end_once(host);
             } else if (kind == "user_agent") {
                 if (value == "default") g_site_prefs.set_user_agent(host, "");
                 else if (const UaPreset* up = find_ua_preset(value)) g_site_prefs.set_user_agent(host, up->ua);
@@ -10388,6 +10391,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             const std::string host = trim_ws(msg.substr(on ? 10 : 12));
             if (host.empty()) return;
             message = gtk_kept::set_site(app->config_, app->privacy_, cm, site_modes::base_domain(host), on);
+            if (!on) perm_end_once(site_modes::base_domain(host), true);
         }
         if (app->privacy_panel_ && gtk_widget_is_visible(app->privacy_panel_)) app->render_privacy_panel();
         if (app->current_tab_ && app->current_tab_->uri.rfind("perow://settings", 0) == 0)
