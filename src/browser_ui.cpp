@@ -99,6 +99,7 @@
 #include "gtk_engine_switch.hpp"
 #include "gtk_site_blocking.hpp"
 #include "gtk_https_only.hpp"
+#include "popup_address.hpp"
 #include "gtk_save_login.hpp"
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
@@ -9143,7 +9144,8 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
                                         gtk_https_only::announce(app, app->config_, host, private_tab);
                                     });
     }
-    GtkWidget* purl = gtk_label_new(req_uri.empty() ? ui_i18n::say("POP-UP WINDOW").c_str() : req_uri.c_str());
+    // No address before a page has arrived: the one asked for may never answer (popup_address.hpp).
+    GtkWidget* purl = gtk_label_new(ui_i18n::say("POP-UP WINDOW").c_str());
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(purl), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(purl), 0.0f);
     GtkWidget* dock_btn = gtk_button_new_with_label(ui_i18n::say("OPEN IN TAB").c_str());
@@ -9153,8 +9155,21 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(pbox), pbar, 0, 1, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(pbox), reinterpret_cast<GtkWidget*>(popup_wv), 1, 1, 0);
 
-    struct PopupData { BrowserApp* app; GtkWidget* win; GtkWidget* bar; WebKitWebView* wv; GtkWidget* url_lbl; };
+    struct PopupData { BrowserApp* app; GtkWidget* win; GtkWidget* bar; WebKitWebView* wv; GtkWidget* url_lbl; std::string shown{}; };
     auto* pd = new PopupData{app, pwin, pbar, popup_wv, purl};
+    static const auto show_address = +[](PopupData* p, bool arrived) {
+        const gchar* u = webkit_web_view_get_uri(p->wv);
+        const std::string next = popup_address::shown(p->shown, u ? u : "", arrived);
+        if (next == p->shown) return;
+        p->shown = next;
+        gtk_label_set_text(reinterpret_cast<GtkLabel*>(p->url_lbl), next.c_str());
+    };
+    horeyeus_signal_connect(popup_wv, "load-changed", reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitLoadEvent ev, gpointer d) {
+        if (app_alive_flag() && app_alive_flag()->load() && ev == WEBKIT_LOAD_COMMITTED) show_address(static_cast<PopupData*>(d), true);
+    }), pd);
+    horeyeus_signal_connect(popup_wv, "notify::uri", reinterpret_cast<GCallback>(+[](GObject*, void*, gpointer d) {
+        if (app_alive_flag() && app_alive_flag()->load()) show_address(static_cast<PopupData*>(d), false);
+    }), pd);
     horeyeus_signal_connect(popup_wv, "enter-fullscreen", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) -> gboolean {
         auto* p = static_cast<PopupData*>(d);
         if (p->bar) gtk_widget_hide(p->bar);
@@ -9183,8 +9198,6 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         auto* p = static_cast<PopupData*>(d);
         const gchar* t = webkit_web_view_get_title(reinterpret_cast<WebKitWebView*>(obj));
         if (t && *t) gtk_window_set_title(reinterpret_cast<GtkWindow*>(p->win), (std::string(t) + " — PEROW POP-UP").c_str());
-        const gchar* u = webkit_web_view_get_uri(reinterpret_cast<WebKitWebView*>(obj));
-        if (u && *u) gtk_label_set_text(reinterpret_cast<GtkLabel*>(p->url_lbl), u);
     }), pd);
     g_signal_connect_data(pwin, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) {}),
                           pd, +[](gpointer d, void*) { delete static_cast<PopupData*>(d); }, 0);

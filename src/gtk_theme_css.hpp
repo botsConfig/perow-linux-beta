@@ -311,7 +311,8 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#sec-badge { margin: 0px " << px(2) << "px 0px " << px(4) << "px; }\n"
         << ".sec-https { color: " << muted << "; }\n"
         << ".sec-local { color: " << muted << "; }\n"
-        << ".sec-http { color: " << on_danger << "; background-color: " << danger << "; }\n"
+        // With the name in front: "#sec-badge" alone would win over a class, and "Not secure" would stay grey.
+        << "#sec-badge.sec-http { color: " << best_text_on(danger) << "; background-color: " << danger << "; }\n"
         << "#url-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent << "; border: 1px solid " << border << "; border-radius: 999px; padding: 0px " << px(16) << "px; min-height: " << px(34) << "px; }\n"
         // Focus ring: the one accent on the address bar.
         << "#url-entry:focus { border-color: " << accent << "; background-color: " << bg << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
