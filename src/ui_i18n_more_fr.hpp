@@ -2574,7 +2574,7 @@ R"HXI18N(
 "The file on the server changed.":"Le fichier a changé sur le serveur.",
 "The library libcurl is not installed.":"La bibliothèque libcurl n’est pas installée.",
 "The list, and paused or stopped downloads. Finished files stay. Always the whole list, whatever the time range.":"La liste, ainsi que les téléchargements en pause ou arrêtés. Les fichiers terminés sont conservés. Toujours toute la liste, quelle que soit la période.",
-"The local model is not downloaded yet. Press Download in AI settings.":"Le modèle local n’est pas encore téléchargé. Appuyez sur Télécharger dans les paramètres de l’IA.",
+"The local model is not downloaded yet. Press Set up in AI settings.":"Le modèle local n’est pas encore téléchargé. Appuyez sur Configurer dans les paramètres de l’IA.",
 "The model is downloaded.":"Le modèle est téléchargé.",
 "The model is not downloaded yet.":"Le modèle n’est pas encore téléchargé.",
 "The network could not be started.":"Impossible de démarrer le réseau.",
@@ -3739,6 +3739,12 @@ R"HXI18N(
 "Wait for the AI to finish first.":"Attendez d’abord que l’IA ait terminé.",
 "Your choice for a website could not be saved. Check the free space on your disk.":"Impossible d’enregistrer votre choix pour un site web. Vérifiez l’espace libre sur votre disque.",
 "Your settings could not be saved. Check the free space on your disk.":"Impossible d’enregistrer vos paramètres. Vérifiez l’espace libre sur votre disque.",
+"Changed the tags of <1/> bookmarks":"Étiquettes de <1/> favoris modifiées",
+"Profile <1/> created.":"Le profil <1/> a été créé.",
+"Profile <1/> deleted.":"Le profil <1/> a été supprimé.",
+"Profile: <1/>":"Profil : <1/>",
+"Profiles (<1/>)":"Profils (<1/>)",
+"Run: <1/>":"Exécuter : <1/>",
 )HXI18N",
 nullptr};
 

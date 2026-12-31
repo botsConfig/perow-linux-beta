@@ -2662,7 +2662,7 @@ R"HXI18N(
 "The file on the server changed.":"服务器上的文件已更改。",
 "The library libcurl is not installed.":"未安装 libcurl 库。",
 "The list, and paused or stopped downloads. Finished files stay. Always the whole list, whatever the time range.":"下载列表，以及已暂停或已停止的下载。已完成的文件会保留。无论选择什么时间范围，都是整个列表。",
-"The local model is not downloaded yet. Press Download in AI settings.":"本地模型尚未下载。请在 AI 设置中点击“下载”。",
+"The local model is not downloaded yet. Press Set up in AI settings.":"本地模型尚未下载。请在 AI 设置中点击“安装配置”。",
 "The model is downloaded.":"模型已下载。",
 "The model is not downloaded yet.":"模型尚未下载。",
 "The network could not be started.":"无法启动网络连接。",
@@ -3807,6 +3807,12 @@ R"HXI18N(
 "Wait for the AI to finish first.":"请等 AI 完成后再试。",
 "Your choice for a website could not be saved. Check the free space on your disk.":"无法保存你对某个网站的选择。请检查磁盘剩余空间。",
 "Your settings could not be saved. Check the free space on your disk.":"无法保存你的设置。请检查磁盘剩余空间。",
+"Changed the tags of <1/> bookmarks":"已更改 <1/> 个书签的标签",
+"Profile <1/> created.":"已创建配置文件 <1/>。",
+"Profile <1/> deleted.":"已删除配置文件 <1/>。",
+"Profile: <1/>":"配置文件：<1/>",
+"Profiles (<1/>)":"配置文件 (<1/>)",
+"Run: <1/>":"运行：<1/>",
 )HXI18N",
 nullptr};
 

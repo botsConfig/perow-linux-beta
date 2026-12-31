@@ -2687,7 +2687,7 @@ R"HXI18N(
 "The file on the server changed.":"Файл на сервере изменился.",
 "The library libcurl is not installed.":"Библиотека libcurl не установлена.",
 "The list, and paused or stopped downloads. Finished files stay. Always the whole list, whatever the time range.":"Список, а также приостановленные и остановленные загрузки. Готовые файлы остаются. Всегда весь список, какой бы период ни был выбран.",
-"The local model is not downloaded yet. Press Download in AI settings.":"Локальная модель ещё не скачана. Нажмите «Скачать» в настройках ИИ.",
+"The local model is not downloaded yet. Press Set up in AI settings.":"Локальная модель ещё не скачана. Нажмите «Настроить» в настройках ИИ.",
 "The model is downloaded.":"Модель скачана.",
 "The model is not downloaded yet.":"Модель ещё не скачана.",
 "The network could not be started.":"Не удалось запустить сетевое соединение.",
@@ -3868,6 +3868,12 @@ R"HXI18N(
 )HXI18N",
 R"HXI18N(
 "Your settings could not be saved. Check the free space on your disk.":"Не удалось сохранить ваши настройки. Проверьте, есть ли свободное место на диске.",
+"Changed the tags of <1/> bookmarks":"Изменены метки закладок: <1/>",
+"Profile <1/> created.":"Профиль <1/> создан.",
+"Profile <1/> deleted.":"Профиль <1/> удалён.",
+"Profile: <1/>":"Профиль: <1/>",
+"Profiles (<1/>)":"Профили (<1/>)",
+"Run: <1/>":"Запустить: <1/>",
 )HXI18N",
 nullptr};
 
