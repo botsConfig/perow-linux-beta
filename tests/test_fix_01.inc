@@ -153,7 +153,7 @@ static int run_fix_01_tests() {
     bool carried = true, unchanged = true;
     for (const std::string& page : {error, fallback, only}) {
         carried = carried && horeyeus::finish_builtin_page(page, de, false).find(forced) != std::string::npos;
-        unchanged = unchanged && horeyeus::finish_builtin_page(page, en, false) == page;
+        unchanged = unchanged && horeyeus::finish_builtin_page(page, en, false) == horeyeus::corners::apply_to_page(page, en.corner_style);  // corners only
     }
     CHECK(browser.find("finish_builtin_page(build_http_fallback_page_html(app->config_, uri, *fb), app->config_, false)") != std::string::npos &&
               carried && unchanged,
