@@ -225,6 +225,26 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_n2_07b.inc"
 #include "test_n2_08a.inc"
 #include "test_n2_08b.inc"
+#include "test_fix2_01.inc"
+#include "test_fix2_02.inc"
+#include "test_fix2_03.inc"
+#include "test_fix2_04.inc"
+#include "test_fix2_05.inc"
+#include "test_fix2_06.inc"
+#include "test_fix2_07.inc"
+#include "test_fix2_08.inc"
+#include "test_fix2_09.inc"
+#include "test_fix2_10.inc"
+#include "test_fix2_11.inc"
+#include "test_fix2_12.inc"
+#include "test_fix2_13.inc"
+#include "test_fix2_14.inc"
+#include "test_fix2_15.inc"
+#include "test_fix2_16.inc"
+#include "test_fix2_17.inc"
+#include "test_fix2_18.inc"
+#include "test_fix2_19.inc"
+#include "test_fix2_20.inc"
 
 // ==================== TEST MAIN ====================
 // Code under test saves to the default profile path, so point that at a throwaway folder: a test run must never
@@ -3452,6 +3472,26 @@ int main(int argc, char** argv) {
     if (run_n2_07b_tests() != 0) return 1;
     if (run_n2_08a_tests() != 0) return 1;
     if (run_n2_08b_tests() != 0) return 1;
+    if (run_fix2_01_tests() != 0) return 1;
+    if (run_fix2_02_tests() != 0) return 1;
+    if (run_fix2_03_tests() != 0) return 1;
+    if (run_fix2_04_tests() != 0) return 1;
+    if (run_fix2_05_tests() != 0) return 1;
+    if (run_fix2_06_tests() != 0) return 1;
+    if (run_fix2_07_tests() != 0) return 1;
+    if (run_fix2_08_tests() != 0) return 1;
+    if (run_fix2_09_tests() != 0) return 1;
+    if (run_fix2_10_tests() != 0) return 1;
+    if (run_fix2_11_tests() != 0) return 1;
+    if (run_fix2_12_tests() != 0) return 1;
+    if (run_fix2_13_tests() != 0) return 1;
+    if (run_fix2_14_tests() != 0) return 1;
+    if (run_fix2_15_tests() != 0) return 1;
+    if (run_fix2_16_tests() != 0) return 1;
+    if (run_fix2_17_tests() != 0) return 1;
+    if (run_fix2_18_tests() != 0) return 1;
+    if (run_fix2_19_tests() != 0) return 1;
+    if (run_fix2_20_tests() != 0) return 1;
 
     std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
     return 0;
