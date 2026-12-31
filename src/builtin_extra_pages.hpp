@@ -14,6 +14,7 @@
 #include "extensions_manager.hpp"
 #include "kept_cookies.hpp"
 #include "navigation.hpp"
+#include "net_state.hpp"
 #include "page_style.hpp"
 #include "passkeys.hpp"
 #include "privacy_manager.hpp"
@@ -158,7 +159,7 @@ struct LoadErrorInfo {
     std::string hint;     // one thing to try
 };
 
-inline LoadErrorInfo classify_load_error(const std::string& reason) {
+inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net = NetState::Unknown) {
     std::string low = reason;
     for (auto& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     const auto has = [&low](const char* needle) { return low.find(needle) != std::string::npos; };
@@ -210,6 +211,11 @@ inline LoadErrorInfo classify_load_error(const std::string& reason) {
     return e;
 }
 
+// The toast beside the error page.
+inline std::string load_failed_toast(const std::string& reason, const std::string& message, NetState net) {
+    return "Page did not load: " + message;
+}
+
 // The system writes the error message in its own language. When the words above do not tell the cause, the GError's
 // domain and code do: the English words go in front, the system's message follows in brackets.
 inline std::string load_error_reason(const std::string& domain, int code, const std::string& message) {
@@ -245,7 +251,7 @@ inline std::string load_error_page_css() {
 // search address for it. With the "address not found" cause they add a "Search for ... with ..." link. search_url must be http(s).
 inline std::string build_load_error_page_html(const UserConfig& cfg, const std::string& url, const std::string& reason,
                                               const std::string& typed_text = "", const std::string& engine_name = "",
-                                              const std::string& search_url = "") {
+                                              const std::string& search_url = "", NetState net = NetState::Unknown) {
     if (is_pages_request(url)) return pages_html(cfg);  // perow://pages/ reaches this builder like any unknown page
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
     if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
