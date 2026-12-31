@@ -35,7 +35,7 @@ constexpr size_t kMaxTitle = 300;         // characters of a page title
 constexpr size_t kMaxAnswer = 64 * 1024;  // bytes of a page's answer
 
 constexpr const char* kSelectFirst = "Select some text first.";
-constexpr const char* kTooLong = "A highlight can be at most 2000 characters.";
+constexpr const char* kTooLong = "Not highlighted: one highlight can hold 2000 characters at most.";
 constexpr const char* kNotSaved = "Could not save. Try again.";
 constexpr const char* kTextGone = "This text is not on the page any more.";
 constexpr const char* kPrivateTab = "Highlights are not kept in isolated or Tor tabs.";
@@ -47,8 +47,8 @@ inline std::string refusal(bool private_tab, bool web_page) {
     return web_page ? std::string() : std::string("Highlights work on websites only.");
 }
 
-// One line of valid UTF-8 text: every run of white space (what \s means to a page script) becomes one space, the other
-// control characters are left out.
+// One line of valid UTF-8 text: every run of white space (what \s means to a page script) and of ASCII control
+// characters becomes one space, as the page's scripts read the text.
 inline std::string one_line(const std::string& in) {
     std::string out;
     for (size_t i = 0; i < in.size();) {
@@ -57,11 +57,11 @@ inline std::string one_line(const std::string& in) {
         if (i + len > in.size()) break;
         unsigned cp = len == 1 ? c : c & (0xFFu >> (len + 1));
         for (size_t k = 1; k < len; ++k) cp = (cp << 6) | (static_cast<unsigned char>(in[i + k]) & 0x3Fu);
-        const bool space = cp == 0x20 || (cp >= 0x09 && cp <= 0x0D) || cp == 0xA0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) ||
+        const bool space = cp <= 0x20 || cp == 0x7F || cp == 0xA0 || cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) ||
                            cp == 0x2028 || cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000 || cp == 0xFEFF;
         if (space) {
             if (out.empty() || out.back() != ' ') out.push_back(' ');
-        } else if (cp >= 0x20 && cp != 0x7F) {
+        } else {
             out.append(in, i, len);
         }
         i += len;

@@ -16,7 +16,8 @@ static int run_n1_05b_tests() {
     CHECK(gh::check_answer(R"({"text":" word ","before":"a","after":"b"})", s).empty() && s.text == "word" && s.before == "a " &&
               s.after == " b",
           "n1-05b: spaces at the ends of the selection move to the surroundings");
-    CHECK(gh::check_answer("{\"text\":\"a\\u0001b\\u007fc\"}", s).empty() && s.text == "abc", "n1-05b: control characters are left out");
+    CHECK(gh::check_answer("{\"text\":\"a\\u0001b\\u007f c\"}", s).empty() && s.text == "a b c",
+          "n1-05b: control characters count as spaces, as in the page's scripts");
 
     CHECK(gh::check_answer("", s) == gh::kSelectFirst && gh::check_answer("null", s) == gh::kSelectFirst &&
               gh::check_answer("[\"text\"]", s) == gh::kSelectFirst && gh::check_answer("{\"text\":5}", s) == gh::kSelectFirst &&

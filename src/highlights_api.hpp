@@ -1,6 +1,4 @@
 #pragma once
-// Highlights and notes on web pages: the interface between the store with its page and the browser (by roman a. s. arco).
-
 #include "config.hpp"
 
 #include <cstddef>
