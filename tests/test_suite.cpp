@@ -1143,6 +1143,10 @@ int main(int argc, char** argv) {
                 std::ifstream shared(src / "port_common.hpp");
                 code.append(std::istreambuf_iterator<char>(shared), std::istreambuf_iterator<char>());
             }
+            if (code.find("app_window::page_message(") != std::string::npos) {  // app-...: the branch hands them over
+                std::ifstream apps(src / "app_window.hpp");
+                code.append(std::istreambuf_iterator<char>(apps), std::istreambuf_iterator<char>());
+            }
             for (const auto& m : pmsg::all()) {
                 if (!(m.ports & bit)) continue;
                 const bool by_command = !pmsg::data_command(m.name).empty() && code.find("page_messages::data_command(") != std::string::npos;

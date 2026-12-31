@@ -11155,7 +11155,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         namespace fd = horeyeus::feeds;
         const std::string root = UserConfig::data_root_dir();
         const size_t colon = msg.find(':');
-        const std::string what = msg.substr(0, colon), value = colon == std::string::npos ? std::string() : msg.substr(colon + 1);
+        if (colon == std::string::npos) return;
+        const std::string what = msg.substr(0, colon + 1), value = msg.substr(colon + 1);
         // The page's own reload keeps filter and scroll position and waits while something is typed into the address field.
         static const char* kReload = "window.__feedsReload?window.__feedsReload():location.reload()";
         static const auto reload = [](BrowserApp* a, BrowserTab* except) {
@@ -11175,14 +11176,14 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         };
         // Everything the page posts is checked again here.
         const bool address = !fd::fetch::clean_address(value).empty();
-        if (what == "feed-remove") {
+        if (what == "feed-remove:") {
             if (!address) return;
             const std::string error = fd::remove(root, value);
             if (!error.empty()) app->show_status_toast(error, 5000);
             reload(app, nullptr);
             return;
         }
-        if (what == "feed-read") {  // {"url":..,"id":..}
+        if (what == "feed-read:") {  // {"url":..,"id":..}
             std::map<std::string, std::string> f;
             if (!json_string_members(value, f, 16384)) return;
             const std::string url = f["url"], id = f["id"];
@@ -11190,13 +11191,13 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             fd::mark_read(root, url, id);
             return;
         }
-        if (what == "feed-read-all") {  // one feed's address, or nothing for all feeds
+        if (what == "feed-read-all:") {  // one feed's address, or nothing for all feeds
             if (!value.empty() && !address) return;
             fd::mark_read(root, value, std::string());
             reload(app, nullptr);
             return;
         }
-        if (what != "feed-add" && !(what == "feeds-refresh" && (value == "auto" || value == "now"))) return;
+        if (what != "feed-add:" && !(what == "feeds-refresh:" && (value == "auto" || value == "now"))) return;
         fd::fetch::Policy policy;
         policy.user_agent = app->build_user_agent();
         policy.tor = app->config_.tor_whole_browser || sender->tor_enabled;
@@ -11206,7 +11207,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         policy.allowed = gtk_https_only::allowed_hosts(sender->web_view, policy.private_tab);
         const int64_t now = static_cast<int64_t>(std::time(nullptr));
         auto alive = app_alive_flag();
-        if (what == "feed-add") {
+        if (what == "feed-add:") {
             std::thread([app, sender, alive, root, value, policy, now]() {
                 fd::fetch::Added res;
                 if (!fd::fetch::tor_ready(policy)) res.error = fd::fetch::kTorNotReady;
