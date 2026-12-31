@@ -1,4 +1,6 @@
 // Tests of item n1_10b. Included by tests/test_suite.cpp after the CHECK macro.
+#include "../src/find_list.hpp"
+#include "../src/settings_follow.hpp"
 #include "../src/ui_i18n.hpp"
 #include "test_n1_10b_texts.inc"
 
@@ -139,6 +141,30 @@ static int run_n1_10b_tests() {
     for (const auto& t : kN1Texts10b) listed.insert(t.en);
     const std::set<std::string> drawn(std::begin(kN1Native10b), std::end(kN1Native10b));
     CHECK(listed.size() == std::size(kN1Texts10b) && drawn.size() == std::size(kN1Native10b), "n1_10b: both lists hold every text once");
+
+    // Texts put together by a function: every form is listed, so none stays English unnoticed.
+    const auto listed_as = [&](std::string text) {
+        for (const auto& [number, mark] : {std::pair<const char*, const char*>{"57", "<1/>"}, {"1,204", "<2/>"}})
+            if (const size_t at = text.find(number); at != std::string::npos) text.replace(at, std::string(number).size(), mark);
+        return drawn.count(text) > 0;
+    };
+    for (const int rows : {0, 1, 57})
+        for (const bool more : {false, true})
+            for (const bool stopped : {false, true})
+                for (const bool frames : {false, true}) {
+                    if (rows != 57 && (more || stopped)) continue;
+                    horeyeus::find_list::Result r;
+                    r.rows.resize(static_cast<size_t>(rows));
+                    r.total = more ? 1204 : rows;
+                    r.stopped = stopped;
+                    r.frames = frames;
+                    CHECK(listed_as(horeyeus::find_list::title(r)), "n1_10b: a title of the find list is not listed: " + horeyeus::find_list::title(r));
+                }
+    for (const auto& [key, effect] : horeyeus::settings_follow::table())
+        for (const auto& [before, after] : {std::pair<const char*, const char*>{"1", "0"}, {"0", "1"}, {"a.example", ""}}) {
+            const std::string name = horeyeus::settings_follow::weaker_name(key, before, after);
+            CHECK(name.empty() || drawn.count(name), "n1_10b: the name of a weaker setting is not listed: " + name);
+        }
 
     const std::string page = "<html><head></head><body></body></html>";
     CHECK(ui_i18n::localize(page, "en", false) == page, "n1_10b: an English page is served unchanged");

@@ -6,6 +6,7 @@
 #include "find_list.hpp"
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "ui_i18n.hpp"
 
 #include <algorithm>
 #include <dlfcn.h>
@@ -217,8 +218,9 @@ inline void fill(find_list::Result result) {
     clear_lines();
     if (in_list) gtk_widget_grab_focus(g_list.host.entry);
     g_list.result = std::move(result);
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_list.title), find_list::title(g_list.result).c_str());
-    gtk_widget_set_tooltip_text(g_list.title, find_list::title(g_list.result).c_str());
+    const std::string title = ui_i18n::say(find_list::title(g_list.result));
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_list.title), title.c_str());
+    gtk_widget_set_tooltip_text(g_list.title, title.c_str());
     gint width = 0, height = 0;
     gtk_window_get_size(reinterpret_cast<GtkWindow*>(g_list.host.window), &width, &height);
     // The whole list, title line included, is at most 40 percent of the window high.
@@ -375,9 +377,9 @@ inline void open() {
 inline void build(Host host, GtkWidget* root_box, GtkWidget* prev, GtkWidget* next) {
     g_list.host = std::move(host);
     auto button = [](GtkWidget* into, const char* label, const char* tip, GCallback clicked, bool at_end) {
-        GtkWidget* b = gtk_button_new_with_label(label);
+        GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(label).c_str());
         add_class(b, "plain-btn");
-        gtk_widget_set_tooltip_text(b, tip);
+        gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
         horeyeus_signal_connect(b, "clicked", clicked, nullptr);
         if (at_end) gtk_box_pack_end(reinterpret_cast<GtkBox*>(into), b, 0, 0, 0);
         else gtk_box_pack_start(reinterpret_cast<GtkBox*>(into), b, 0, 0, 0);
@@ -393,8 +395,8 @@ inline void build(Host host, GtkWidget* root_box, GtkWidget* prev, GtkWidget* ne
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(g_list.title), 3);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(head), g_list.title, 1, 1, 4);
     auto tick = [head](const char* label, const char* tip) {
-        GtkWidget* t = gtk_check_button_new_with_label(label);
-        gtk_widget_set_tooltip_text(t, tip);
+        GtkWidget* t = gtk_check_button_new_with_label(ui_i18n::say(label).c_str());
+        gtk_widget_set_tooltip_text(t, ui_i18n::say(tip).c_str());
         horeyeus_signal_connect(t, "toggled", reinterpret_cast<GCallback>(+[](GtkToggleButton*, gpointer) {
             if (!is_open()) return;
             if (!own_matches()) g_list.host.bar_search();  // the bar's count and marks come back
