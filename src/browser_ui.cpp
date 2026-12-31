@@ -93,6 +93,7 @@
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
 #include "gtk_engine_switch.hpp"
+#include "gtk_site_blocking.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1395,6 +1396,11 @@ void BrowserApp::rebuild_user_scripts() {
     std::vector<WebKitUserContentManager*> managers{ucm_};
     for (auto& tab : tabs_) if(tab->content_manager) managers.push_back(tab->content_manager);
     if (ai_panel_tab_ && ai_panel_tab_->content_manager) managers.push_back(ai_panel_tab_->content_manager);
+    std::vector<std::string> banner_exceptions;  // stored without "www.", which the patterns need as a host of its own
+    for (const std::string& host : g_site_prefs.blocking_off_hosts()) {
+        banner_exceptions.push_back(host);
+        banner_exceptions.push_back("www." + host);
+    }
     for (auto* manager : managers) {
     webkit_user_content_manager_remove_all_scripts(manager);
     // A goudp:// app holds the chat identity: no extension or other script may run beside it.
@@ -1402,7 +1408,11 @@ void BrowserApp::rebuild_user_scripts() {
         continue;
     webkit_user_content_manager_remove_all_filters(manager);
     if (g_filter) webkit_user_content_manager_add_filter(manager, g_filter);
-    cookie_banners::apply(manager, config_.hide_cookie_banners, {});
+    // Not on pages of sites with blocking off. Isolated and Tor tabs, the shared manager and the AI panel know no exceptions.
+    const bool normal_tab = !config_.tor_whole_browser && std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
+        return t->content_manager == manager && !t->isolated && !t->tor_enabled;
+    });
+    cookie_banners::apply(manager, config_.hide_cookie_banners, normal_tab ? banner_exceptions : std::vector<std::string>());
 
     WebKitUserScript* boot = webkit_user_script_new(
         kBootUserScript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
@@ -1498,6 +1508,8 @@ void BrowserApp::rebuild_user_scripts() {
     }
     }
     g_force_dark_on = config_.force_dark_web;
+    for (auto& tab : tabs_)  // the filter was added everywhere above: take it away again where the user switched it off
+        if (tab->web_view && !tab->udp) gtk_blocking::sync(tab->web_view, tab->isolated || tab->tor_enabled || config_.tor_whole_browser);
 }
 
 void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) {
@@ -7807,6 +7819,25 @@ void BrowserApp::render_privacy_panel() {
         add_btn(std::string("STAY SIGNED IN: ") + (keep_on ? "ON (" : "OFF (") + keep_site + ")", keep_on ? "toggle-on" : "",
                 [this]() { toggle_save_current_site(); });
     }
+    const std::string page_site = current_tab_ && !cur_iso && !cur_tor && !config_.tor_whole_browser ? SitePrefs::host_of(current_tab_->uri) : std::string();
+    if (!page_site.empty()) {
+        const bool off = g_site_prefs.blocking_off(page_site);
+        add_btn(off ? "BLOCKING ON THIS SITE: OFF (Turn ON)" : "BLOCKING ON THIS SITE: ON (Turn OFF)", off ? "toggle-warn" : "",
+                [this, page_site, off]() {
+                    // The panel can be older than the page: a choice is stored only for the site that is still shown.
+                    if (current_tab_ && current_tab_->web_view && SitePrefs::host_of(current_tab_->uri) == page_site) {
+                        if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // this click also undoes another window's choice
+                        g_site_prefs.set_blocking_off(page_site, !off);
+                        site_prefs_save();
+                        rebuild_user_scripts();
+                        go_step_view_ = current_tab_->web_view;
+                        webkit_web_view_reload(current_tab_->web_view);
+                    }
+                    render_privacy_panel();
+                });
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
+                           make_wrapped_lbl(ui_i18n::say("Strict cookie blocking and permissions stay as they are."), "panel-meta"), 0, 1, 2);
+    }
     add_btn("MANAGE SAVED SITES & PRIVACY SETTINGS", "", [this]() { open_settings("privacy"); });
 
     add_btn(config_.isolate_tabs ? "TAB ISOLATION: ON (Click to Turn OFF)" : "TAB ISOLATION: OFF (Isolate New Tabs)",
@@ -10207,12 +10238,16 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             } else if (kind == "hidden") {
                 if (value != "clear") return;
                 g_site_prefs.clear_hidden_selectors(host);
+            } else if (kind == "blocking") {
+                if (value != "on" && value != "off") return;
+                g_site_prefs.set_blocking_off(host, value == "off");
             } else {
                 return;
             }
             what_changed = kind;
         }
         site_prefs_save();
+        if (what_changed == "blocking" || what_changed == "cleared") app->rebuild_user_scripts();  // the blocking of open views follows
         // Open tabs on that site follow now (zoom, user agent, pop-ups, autoplay); the rest applies on the next load.
         for (const auto& t : app->tabs_) {
             if (!t->web_view || t->udp || t->isolated || t->tor_enabled || app->config_.tor_whole_browser) continue;
@@ -10221,6 +10256,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             t->zoom_level = std::clamp(z ? *z : app->config_.default_zoom, 0.5, 2.5);
             webkit_web_view_set_zoom_level(t->web_view, std::clamp(t->zoom_level * app->config_.ui_scale, 0.5, 3.0));
             apply_site_view_settings(t->web_view, t->uri, false, false, app->build_user_agent(), app->config_.allow_popups);
+            if (what_changed == "blocking") { app->go_step_view_ = t->web_view; webkit_web_view_reload(t->web_view); }
         }
         if (app->current_tab_) keys_zoom_chip_set(app->current_tab_->zoom_level, app->config_.default_zoom);  // [keys] B60
         app->show_status_toast("Site settings for " + host + ": " + what_changed + (what_changed == "user_agent" ? " (reload the site to use it)" : ""), 4000);
@@ -11288,7 +11324,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         }
     } else if (msg.rfind("blocked-hosts:", 0) == 0) {
         // Page content: hosts of elements that failed to load. Only those the loaded filter list names count as blocked.
-        if (g_filter && sender && !sender->isolated && !sender->tor_enabled && !app->config_.tor_whole_browser)
+        // A page of a site with blocking off adds nothing.
+        if (g_filter && sender && !sender->isolated && !sender->tor_enabled && !app->config_.tor_whole_browser &&
+            !g_site_prefs.blocking_off(SitePrefs::host_of(sender->uri)))
             for (const auto& h : blocked_report::parse(msg))
                 if (g_filter_hosts.covers(h)) app->privacy_.note_blocked(h);
     }
@@ -11478,6 +11516,11 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
             webkit_policy_decision_download(decision);
             return 1;
         }
+        // Blocking off for one site: the page in the tab decides, so only the response of the main frame counts.
+        for (const auto& t : app->tabs_)
+            if (t->web_view == view && !t->udp)
+                gtk_blocking::on_page_response(view, resp, t->content_manager, &g_filter, &g_site_prefs,
+                                               t->isolated || t->tor_enabled || app->config_.tor_whole_browser);
         return 0;
     }
     if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION &&
@@ -11894,6 +11937,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             d.perms_json += "}";
             if (const std::optional<double> z = g_site_prefs.zoom(d.host)) d.zoom = site_cards::zoom_percent(*z);
             d.reader = g_site_prefs.reader_default(d.host);
+            d.blocking_off = g_site_prefs.blocking_off(d.host);
             for (const char* kind : permission_defaults::kKinds)
                 if (permission_defaults::blocked(app->config_.permission_defaults, kind)) d.refused.push_back(kind);
         }

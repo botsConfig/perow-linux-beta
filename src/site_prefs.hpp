@@ -411,6 +411,33 @@ public:
         data_[h].reader = true;
     }
 
+    // Blocking (filter list, hidden cookie banners) switched off for this host by the user.
+    bool blocking_off(const std::string& host) const {
+        const Entry* e = find(host);
+        return e && e->blocking_off;
+    }
+
+    void set_blocking_off(const std::string& host, bool off) {
+        std::string h = site_prefs_detail::normalize_host(host);
+        if (h.empty()) return;
+        if (!off) {
+            auto it = data_.find(h);
+            if (it == data_.end()) return;
+            it->second.blocking_off = false;
+            prune(it);
+            return;
+        }
+        data_[h].blocking_off = true;
+    }
+
+    // Hosts with blocking switched off, sorted.
+    std::vector<std::string> blocking_off_hosts() const {
+        std::vector<std::string> out;
+        for (const auto& kv : data_)
+            if (kv.second.blocking_off) out.push_back(kv.first);
+        return out;
+    }
+
     // A78: CSS selectors of page elements the user hid on this host, in the order they were added.
     std::vector<std::string> hidden_selectors(const std::string& host) const {
         const Entry* e = find(host);
@@ -513,6 +540,7 @@ public:
             }
             if (!kv.second.ua.empty()) out += "user_agent=" + ua_escape(kv.second.ua) + "\n";
             if (kv.second.reader) out += "reader=1\n";
+            if (kv.second.blocking_off) out += "blocking=off\n";
             for (const auto& sel : kv.second.hidden) out += "hidden=" + ua_escape(sel) + "\n";
             out += '\n';
         }
@@ -548,6 +576,8 @@ public:
             } else if (key == "reader") {
                 std::string v = lower_str(trim_ws(val));
                 sp.set_reader_default(cur, v == "1" || v == "true" || v == "yes" || v == "on");
+            } else if (key == "blocking") {
+                if (lower_str(trim_ws(val)) == "off") sp.set_blocking_off(cur, true);
             } else if (key == "hidden") {
                 sp.add_hidden_selector(cur, ua_unescape(val));
             } else if (key == "zoom") {
@@ -567,7 +597,7 @@ public:
     }
 
     // JSON array for a page: [{host, zoom (number or null), camera, ..., autoplay ("ask"|"allow"|"block"), user_agent,
-    // reader (bool), hidden (number of hidden selectors)}].
+    // reader (bool), blocking ("on"|"off"), hidden (number of hidden selectors)}].
     std::string to_json() const {
         using namespace site_prefs_detail;
         std::string out = "[";
@@ -582,6 +612,7 @@ public:
                 out += std::string(",\"") + kKinds[i] + "\":\"" + perm_name(kv.second.perms[i]) + "\"";
             out += ",\"user_agent\":" + json_escape(kv.second.ua);
             out += std::string(",\"reader\":") + (kv.second.reader ? "true" : "false");
+            out += std::string(",\"blocking\":") + (kv.second.blocking_off ? "\"off\"" : "\"on\"");
             out += ",\"hidden\":" + std::to_string(kv.second.hidden.size()) + "}";
         }
         out += "]";
@@ -594,15 +625,17 @@ private:
         std::array<Perm, 6> perms{Perm::Ask, Perm::Ask, Perm::Ask, Perm::Ask, Perm::Ask, Perm::Ask};
         std::string ua;
         bool reader = false;
+        bool blocking_off = false;
         std::vector<std::string> hidden;
         bool empty() const {
-            if (zoom || !ua.empty() || reader || !hidden.empty()) return false;
+            if (zoom || !ua.empty() || reader || blocking_off || !hidden.empty()) return false;
             for (Perm p : perms)
                 if (p != Perm::Ask) return false;
             return true;
         }
         bool operator==(const Entry& o) const {
-            return zoom == o.zoom && perms == o.perms && ua == o.ua && reader == o.reader && hidden == o.hidden;
+            return zoom == o.zoom && perms == o.perms && ua == o.ua && reader == o.reader && blocking_off == o.blocking_off &&
+                   hidden == o.hidden;
         }
     };
 
@@ -640,6 +673,7 @@ private:
         }
         if (here.ua != base.ua) out.ua = here.ua;
         if (here.reader != base.reader) out.reader = here.reader;
+        if (here.blocking_off != base.blocking_off) out.blocking_off = here.blocking_off;
 
         const auto has = [](const std::vector<std::string>& v, const std::string& s) {
             return std::find(v.begin(), v.end(), s) != v.end();

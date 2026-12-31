@@ -222,7 +222,7 @@ inline std::string trackers_text(int n) {
 // never for an isolated or Tor tab, and only for the kinds that page offers.
 inline bool may_choose(const std::string& host, const std::string& target_host, bool private_tab, const std::string& kind) {
     if (private_tab || host.empty() || host != target_host) return false;
-    for (const char* k : {"camera", "microphone", "location", "notifications", "popups", "autoplay", "zoom", "reader"})
+    for (const char* k : {"camera", "microphone", "location", "notifications", "popups", "autoplay", "zoom", "reader", "blocking"})
         if (kind == k) return true;
     return false;
 }

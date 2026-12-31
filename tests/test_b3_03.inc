@@ -154,7 +154,7 @@ static int run_b3_03_tests() {
     {
         const std::string html = page_info_html(d);
         CHECK(!has(html, "secret") && has(html, "https://example.org/path") && has(html, "Page info: example.org"), "b3-03: address without password");
-        CHECK(count(html, "<select ") == 7 && count(html, "role=\"switch\"") == 1, "b3-03: eight controls");
+        CHECK(count(html, "<select ") == 8 && count(html, "role=\"switch\"") == 1, "b3-03: nine controls");
         CHECK(has(html, "What this site may do") && has(html, "aria-label=\"Camera for example.org\"") &&
                   has(html, "Sound and video start by themselves") && !has(html, ">Changed<"),
               "b3-03: labels, without a Changed mark");
