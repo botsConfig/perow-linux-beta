@@ -369,6 +369,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         // The question of a page (gtk_page_question.hpp): a card in the panel colour; the main button has the accent outline.
         << "#page-question { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << border << "; border-radius: " << px(12)
         << "px; padding: " << px(12) << "px; }\n"
+        << "#horeyeus-window > #page-question { border: none; border-radius: 0px; }\n"  // a small window of its own: no frame in a frame
         << "#page-question-title { font-weight: bold; }\n"
         << "#page-question entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
         << "; border: 1px solid " << border << "; }\n"

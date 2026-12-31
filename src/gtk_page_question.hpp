@@ -59,6 +59,7 @@ inline void set_tab_area(GtkWidget* overlay) {
 }
 
 // ==================== ANSWERING ====================
+// Only for a dialog that was kept: close it outside the "script-dialog" signal (see asked()).
 inline void send(WebKitScriptDialog* dialog, const page_question::Reply& reply, const std::string& text) {
     if (reply.set_confirmed) webkit_script_dialog_confirm_set_confirmed(dialog, reply.confirmed ? 1 : 0);
     if (reply.set_text) webkit_script_dialog_prompt_set_text(dialog, text.c_str());
@@ -347,7 +348,10 @@ inline gboolean asked(WebKitWebView* view, WebKitScriptDialog* dialog, gpointer)
     const auto kind = static_cast<page_question::Kind>(webkit_script_dialog_get_dialog_type(dialog));
     const page_question::Repeat::Ask ask = s->repeat.ask(!page_question::own_page(s->committed));
     if (ask.answer_now) {
-        send(dialog, page_question::silenced(kind), std::string());
+        // Not closed here: the engine reads its dialog again after the signal, and a dialog closed inside it is gone by
+        // then (a crash). One that nobody kept is closed by the engine itself, with the answer set now.
+        const page_question::Reply reply = page_question::silenced(kind);
+        if (reply.set_confirmed) webkit_script_dialog_confirm_set_confirmed(dialog, reply.confirmed ? 1 : 0);
         return 1;
     }
     auto q = std::make_unique<Question>();
