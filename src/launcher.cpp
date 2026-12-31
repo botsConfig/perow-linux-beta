@@ -4,6 +4,7 @@
 #include "platform.hpp"
 #include "updater.hpp"
 #include "launcher_ui.hpp"
+#include "start_url.hpp"
 
 #include <chrono>
 #include <cstdlib>
@@ -96,7 +97,8 @@ void download_within(const std::string& url, const fs::path& dest, int budget_ms
 #endif
 
 // ==================== STARTING THE BROWSER ====================
-int launch_binary(const fs::path& bin_path, const std::vector<std::string>& pass_args) {
+int launch_binary(const fs::path& bin_path, const std::vector<std::string>& pass_args, const std::string& handed) {
+    horeyeus::start_url::set_env(handed);  // only now: nothing the launcher started before got it
 #if defined(_WIN32)
     ::_putenv_s(horeyeus::updater::kLaunchedMarker, "1");
     std::string cmd = "\"" + bin_path.string() + "\"";
@@ -139,6 +141,8 @@ int launch_binary(const fs::path& bin_path, const std::vector<std::string>& pass
 // ==================== LAUNCHER ENTRY ====================
 int main(int argc, char* argv[]) {
     horeyeus::apply_env_aliases();  // PEROW_* variables
+    // The address a window of PEROW handed over (start_url.hpp): out before the update check starts another program.
+    const std::string handed = horeyeus::start_url::take_env();
     horeyeus::migrate_legacy_data_dir();  // carry pre-rename user data forward before anything reads it
     bool check_only = false;
     bool update_only = false;
@@ -297,5 +301,5 @@ int main(int argc, char* argv[]) {
     update_window.close();
     if (check_only || update_only) return 0;
 
-    return launch_binary(horeyeus::updater::resolve_browser_binary(exe_dir, data_dir), pass_args);
+    return launch_binary(horeyeus::updater::resolve_browser_binary(exe_dir, data_dir), pass_args, handed);
 }

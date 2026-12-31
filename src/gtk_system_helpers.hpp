@@ -4,6 +4,7 @@
 #include "gtk_webkit_abi.hpp"
 #include "legacy_names.hpp"
 #include "profiles.hpp"
+#include "start_url.hpp"
 #include "ui_i18n.hpp"
 
 #include <chrono>
@@ -24,35 +25,19 @@ namespace fs = std::filesystem;
 namespace horeyeus {
 
 // ==================== WINDOW SPAWN AND ALIVE FLAG ====================
-// Starts another window of this browser: the same binary with `url`, detached (double fork, so nothing is
-// left to reap and the new window outlives this one). Only async-signal-safe calls run between the forks.
+// Starts another window of this browser: the same binary, detached. `url` goes to it in its environment, not on its
+// command line, which every user of the computer can read (start_url.hpp).
 inline bool spawn_browser_window(const std::string& url) {
-#if defined(_WIN32)
+#if !defined(__linux__)
     (void)url;
     return false;
 #else
     char buf[4096];
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n <= 0) return false;
-    std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();  // an update may have replaced it
-    if (::access(exe.c_str(), X_OK) != 0) return false;
-    std::string arg = (url.empty() || url[0] == '-') ? std::string("perow://home/") : url;
-    std::vector<std::string> args = profiles::window_args(exe, arg);  // names the profile of this window
-    std::vector<char*> argv;
-    for (std::string& a : args) argv.push_back(a.data());
-    argv.push_back(nullptr);
-    const pid_t child = ::fork();
-    if (child < 0) return false;
-    if (child == 0) {
-        ::setsid();
-        const pid_t grand = ::fork();
-        if (grand != 0) ::_exit(grand < 0 ? 1 : 0);
-        ::execv(exe.c_str(), argv.data());
-        ::_exit(127);
-    }
-    int status = 0;
-    if (::waitpid(child, &status, 0) < 0) return false;
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    const std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();  // an update may have replaced it
+    const std::string arg = (url.empty() || url[0] == '-') ? std::string("perow://home/") : url;
+    return start_url::spawn_detached(exe, profiles::window_args(exe), arg);  // names the profile of this window
 #endif
 }
 

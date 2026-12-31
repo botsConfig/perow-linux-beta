@@ -13,6 +13,7 @@
 #include "page_facts.hpp"
 #include "popup_address.hpp"
 #include "site_apps_api.hpp"
+#include "start_url.hpp"
 #include "text_util.hpp"
 
 #include <functional>
@@ -91,10 +92,28 @@ inline std::string printable(const std::string& s) {
     return without_turning(out);
 }
 
+// ==================== ONE WINDOW FOR EACH CLICK ====================
+constexpr long long kAgainMs = 5000;  // longer than the engine lets a click stand for one
+struct Opened {
+    unsigned long input = 0;       // the click or key press that was used
+    long long at_ms = -kAgainMs;  // and when
+};
+
+// May a page open a window now? Only when the engine says a user's act is behind it (`gesture`), and one for each act:
+// `input` counts clicks, touches and key presses on the page. Without a new one (a screen reader activates without any)
+// the next window comes `kAgainMs` later at the earliest.
+inline bool page_may_open(Opened& last, bool gesture, unsigned long input, long long now_ms) {
+    if (!gesture || (input == last.input && now_ms - last.at_ms < kAgainMs)) return false;
+    last = Opened{input, now_ms};
+    return true;
+}
+
 // ==================== THIS PROCESS ====================
 struct State {
     std::string address;               // of "--app="; "" = a normal window
     long long last_opened_ms = -1000;  // the last normal window opened from here
+    unsigned long input = 0;           // clicks, touches and key presses on the page
+    Opened opened;
 };
 inline State& state() {
     static State s;
@@ -106,13 +125,16 @@ struct Argument {
     bool given = false, valid = false;
     std::string url;
 };
-inline Argument argument(int argc, const char* const* argv) {
+// "--app=<address>" (the entry in the program menu), or "--app" alone: then the address is `opened`, which another
+// window handed over in the environment (start_url.hpp). "--app" alone without one is a normal window.
+inline Argument argument(int argc, const char* const* argv, const std::string& opened = "") {
     Argument a;
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i] ? argv[i] : "";
-        if (arg.rfind("--app=", 0) != 0) continue;
+        if (arg.rfind("--app=", 0) == 0) a.url = arg.substr(6);
+        else if (arg == "--app" && !opened.empty()) a.url = opened;
+        else continue;
         a.given = true;
-        a.url = arg.substr(6);
         a.valid = valid_address(a.url);
     }
     return a;
@@ -250,6 +272,19 @@ inline std::string add_address(const std::string& url, const std::string& page_t
     return out;
 }
 
+// ==================== NO TOR AND NO ISOLATED SWITCH ====================
+// A link out of an app window is a normal window, which follows the stored settings, not this window's state. So an app
+// window has no such switch, and nothing leaves it into a window that is less private.
+constexpr const char* kNoSwitch = "Not available in an app window.";
+
+// True: the normal window would be less private than what the tab is or was asked to be. `stored_*`: the settings the new
+// window reads.
+inline bool would_lose_privacy(bool tor_tab, bool isolated_tab, bool tor_everywhere, bool stored_tor, bool stored_isolate) {
+    if (stored_tor) return false;  // every tab there is a Tor tab in a container of its own
+    if (tor_tab || tor_everywhere) return true;
+    return isolated_tab && !stored_isolate;
+}
+
 // What an app window does instead of opening a tab: a normal window. Returns the sentence for the user ("" = nothing).
 // `wants_private`: an isolated or Tor tab was asked for, which a new window would not be: it is refused.
 inline std::string open_outside(const std::string& url, bool wants_private, const std::function<bool(const std::string&)>& spawn,
@@ -286,23 +321,25 @@ inline std::string open_outside(const std::string& url, bool wants_private, cons
 #include <memory>
 #include <vector>
 #include <dlfcn.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 namespace horeyeus::app_window {
 
-inline std::string program_name(const std::string& url) { return "perow-app-" + site_apps::id_for_url(url); }
+// The entry of this window is found by its address and profile, not by the computed id alone.
+inline std::string program_name(const std::string& url) {
+    return site_apps::wm_class(site_apps::id_in(site_apps::applications_dir(), url));
+}
 
 inline std::string app_name(const std::string& url) {
-    const std::string id = site_apps::id_for_url(url);
-    for (const site_apps::App& a : site_apps::list())
-        if (a.id == id) return a.name;
+    site_apps::App app;
+    if (site_apps::find_in(site_apps::applications_dir(), url, profiles::active_id(), app)) return app.name;
     return bare_host(web(url).host);
 }
 
-// Before gtk_init(): reads "--app=<address>". False: not an http or https address (one line on stderr, exit code 2).
+// Before gtk_init(): reads "--app=<address>", or "--app" with the address in initial_url. False: not an http or https
+// address (one line on stderr, exit code 2).
 inline bool start(int argc, char** argv, std::string& initial_url) {
-    const Argument a = argument(argc, argv);
+    const Argument a = argument(argc, argv, initial_url);
     if (!a.given) return true;
     if (!a.valid) {
         std::cerr << "PEROW: --app= needs an address that starts with https:// or http://\n";
@@ -314,11 +351,11 @@ inline bool start(int argc, char** argv, std::string& initial_url) {
     return true;
 }
 
-// The command line of another window of this app: in the profile of this process.
-inline std::vector<std::string> spawn_args(const std::string& exe, const std::string& url) {
+// The command line of another window of an app: in the profile of this process. The address is not on it (start_url.hpp).
+inline std::vector<std::string> spawn_args(const std::string& exe) {
     std::vector<std::string> args{exe};
     if (const std::string option = profiles::profile_option(profiles::active_id()); !option.empty()) args.push_back(option);
-    args.push_back("--app=" + url);
+    args.push_back("--app");
     return args;
 }
 
@@ -328,24 +365,8 @@ inline bool spawn(const std::string& url) {
     char buf[4096];
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n <= 0) return false;
-    std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();
-    if (::access(exe.c_str(), X_OK) != 0) return false;
-    std::vector<std::string> args = spawn_args(exe, url);
-    std::vector<char*> argv;
-    for (std::string& arg : args) argv.push_back(arg.data());
-    argv.push_back(nullptr);
-    const pid_t child = ::fork();
-    if (child < 0) return false;
-    if (child == 0) {
-        ::setsid();
-        const pid_t grand = ::fork();
-        if (grand != 0) ::_exit(grand < 0 ? 1 : 0);
-        ::execv(exe.c_str(), argv.data());
-        ::_exit(127);
-    }
-    int status = 0;
-    if (::waitpid(child, &status, 0) < 0) return false;
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    const std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();
+    return start_url::spawn_detached(exe, spawn_args(exe), url);
 }
 
 // ==================== THE LINE ON SCREEN ====================
@@ -436,11 +457,33 @@ inline void take_icon(Line& l) {
     }
 }
 
+// Counts what the user does on the page, before any handler that may keep the event to itself (page_may_open).
+inline void count_input(WebKitWebView* view) {
+    const auto counted = +[](GtkWidget*, GdkEvent* event, gpointer) -> gboolean {
+        constexpr gint kKeyPress = 8, kTouchBegin = 37;
+        const gint type = gdk_event_get_event_type(event);
+        if (type == GDK_BUTTON_PRESS || type == kKeyPress || type == kTouchBegin) ++state().input;
+        return 0;
+    };
+    for (const char* signal : {"button-press-event", "key-press-event", "touch-event"})
+        g_signal_connect_data(view, signal, reinterpret_cast<GCallback>(counted), nullptr, nullptr, 0);
+}
+
+// May the page shown open this window (on_create_popup, a new-window link, a link that leaves)? Always true outside an
+// app window.
+inline bool may_open(WebKitNavigationAction* action) {
+    if (!active()) return true;
+    return page_may_open(state().opened, action && webkit_navigation_action_is_user_gesture(action) != 0, state().input,
+                         g_get_monotonic_time() / 1000);
+}
+
 inline void watch(const LinePtr& line, WebKitWebView* view) {
     if (line->view == view) return;  // the same view put back into the notebook
-    line->view = view;
+    line->view = view;  // also the new view of a rebuilt tab: the line goes with it
     line->shown.clear();
     line->failed = false;
+    line->on_way = OnWay{};
+    count_input(view);
     // After the browser's own handlers (flag 1): they mark the error page of a failed load.
     listen(view, "load-changed", reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitLoadEvent event, gpointer d) {
         if (event == WEBKIT_LOAD_STARTED) {
@@ -703,16 +746,24 @@ inline void note_size() {
     s.now.h = height;
     if (!win_is_wayland()) gtk_window_get_position(w, &s.now.x, &s.now.y);
 }
-inline void save_size() { window_state::save(size().root, size().now); }
+// Only for a made app: not after it was removed while its window was open.
+inline void save_size() {
+    site_apps::App app;
+    if (!size().root.empty() &&
+        site_apps::find_in(site_apps::applications_dir(), state().address, profiles::active_id(), app))
+        window_state::save(size().root, size().now);
+}
 
-// In place of win_restore(): the normal windows' size file is neither read nor written by an app window.
-inline void restore_size(GtkWidget* window, std::function<bool()> fullscreen) {
+// In place of win_restore(): the normal windows' size file is neither read nor written by an app window. `no_trace`: Tor
+// for the whole browser, nothing about this app is written.
+inline void restore_size(GtkWidget* window, std::function<bool()> fullscreen, bool no_trace) {
     Size& s = size();
     s.window = window;
     s.fullscreen = std::move(fullscreen);
-    s.root = (std::filesystem::path(UserConfig::data_root_dir()) / "app-windows" / site_apps::id_for_url(state().address)).string();
+    s.root = site_apps::window_place(site_apps::applications_dir(), UserConfig::data_root_dir(), state().address,
+                                     profiles::active_id(), no_trace).string();
     GtkWindow* w = reinterpret_cast<GtkWindow*>(window);
-    if (const auto saved = window_state::load(s.root)) {
+    if (const auto saved = s.root.empty() ? std::nullopt : window_state::load(s.root)) {
         const bool wayland = win_is_wayland();
         s.now = window_state::clamp_to_monitor(*saved, win_monitor_area(wayland ? 0 : saved->x + saved->w / 2,
                                                                         wayland ? 0 : saved->y + saved->h / 2));
@@ -771,13 +822,14 @@ inline PageStep page_message(const std::string& msg, std::map<std::string, std::
     PageStep step;
     std::string id;
     if (msg.rfind("app-create:", 0) == 0) {
-        step.toast = site_apps::create(fields["name"], fields["url"], icon, id);
+        bool updated = false;
+        step.toast = site_apps::create(fields["name"], fields["url"], icon, id, &updated);
         if (!step.toast.empty()) return step;
         step.created = step.reload = true;
         std::string name = fields["name"];
         for (const site_apps::App& a : site_apps::list())
             if (a.id == id) { name = a.name; step.open_url = a.url; }
-        step.toast = name + " is now in your program menu.";
+        step.toast = updated ? "Updated " + name : name + " is now in your program menu.";
         if (fields["keep"] == "1") step.keep_url = step.open_url;
     } else if (msg.rfind("app-open:", 0) == 0) {
         for (const site_apps::App& a : site_apps::list())
