@@ -10934,11 +10934,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->show_status_toast("This download came from a private tab: open the link there again.", 5000);
             return;
         }
-        app->downloads_.erase(app->downloads_.begin() + static_cast<std::ptrdiff_t>(at));  // the new attempt takes its place
-        g_download_private.erase(old.id);
-        app->update_downloads_button();
-        if (g_downloads_push) g_downloads_push(true);
-        webkit_web_context_download_uri(app->web_ctx_, old.url.c_str());
+        DownloadResume::instance().try_again(old.id);  // every address is checked; the row goes when the new one begins
     } else if (trusted && msg.rfind("highlight-", 0) == 0 && source_uri.rfind("perow://highlights", 0) == 0) {
         // The page of the highlights. After a failure the page is built again, so that it shows what is stored.
         const std::string dir = UserConfig::data_root_dir();
