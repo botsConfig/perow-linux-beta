@@ -175,12 +175,10 @@ inline std::string build_theme_css(const UserConfig& cfg) {
     const std::string& accent = pal.accent;
     const std::string& accent_fg = pal.accent_fg;
     const std::string& ok = pal.ok;
-    const std::string& info = pal.info;
     const std::string& danger = pal.danger;
     const std::string& tor = pal.tor;
     const std::string& on_ok = pal.on_ok;
     const std::string& on_danger = pal.on_danger;
-    const std::string on_info = is_hex_light(info) ? "#0E0E14" : "#FFFFFF";
     const std::string on_tor = is_hex_light(tor) ? "#0E0E14" : "#FFFFFF";
     const bool layout_on = beta::dev_enabled() || cfg.beta.active();
     // The left placement paints the strip in the panel colour; inline tabs sit on the toolbar (bar colour).

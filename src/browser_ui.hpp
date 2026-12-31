@@ -368,12 +368,7 @@ private:
     static void on_home_clicked(GtkButton* btn, gpointer data);
     static void on_new_tab_clicked(GtkButton* btn, gpointer data);
     static void on_bookmark_clicked(GtkButton* btn, gpointer data);
-    static void on_bookmarks_open_clicked(GtkButton* btn, gpointer data);
-    static void on_split_btn_clicked(GtkButton* btn, gpointer data);
     static void on_settings_btn_clicked(GtkButton* btn, gpointer data);
-    static void on_iso_btn_clicked(GtkButton* btn, gpointer data);
-    static void on_tor_btn_clicked(GtkButton* btn, gpointer data);
-    static void on_js_btn_clicked(GtkButton* btn, gpointer data);
     static void on_scale_btn_clicked(GtkButton* btn, gpointer data);
     static void on_privacy_btn_clicked(GtkButton* btn, gpointer data);
     static void on_downloads_btn_clicked(GtkButton* btn, gpointer data);
@@ -490,11 +485,9 @@ private:
     // Categorized menu: category column + items of the selected category.
     struct MenuEntry { std::string label; bool active = false; std::function<void()> fn; };
     std::vector<std::pair<std::string, std::vector<MenuEntry>>> menu_cats_;
-    size_t menu_cat_index_ = 0;
     GtkWidget* menu_items_box_ = nullptr;
     std::vector<GtkWidget*> menu_cat_btns_;
     void render_menu_items();
-    void select_menu_category(size_t index);
 
     // ==================== TAB MENU AND TAB DRAG ====================
     // Tab right-click menu.
