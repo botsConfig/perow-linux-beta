@@ -70,7 +70,7 @@ static int b3_04_lists_tests() {
                         {"close_tabs_right", "Close tabs to the right", "Tabs", "close_other_tabs"},
                         {"tabs_page", "All open tabs", "Tabs", "tab_search"},
                         {"recently_closed", "Recently closed tabs", "Tabs", "tabs_page"},
-                        {"reader", "Reader mode", "On the page", "find_prev"},
+                        {"reader", "Reader mode", "On the page", "find_list"},
                         {"page_info", "Page info", "On the page", "reader"},
                         {"copy_address", "Copy page address", "On the page", "copy_text_link"},
                         {"copy_clean_address", "Copy page address without tracking tags", "On the page", "copy_address"},
