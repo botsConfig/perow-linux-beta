@@ -40,7 +40,7 @@ inline Running running(const std::vector<DownloadItemInfo>& downloads, const std
     std::string name;
     for (const auto& d : downloads) {
         if (d.status == "paused" && private_ids.count(d.id)) ++r.paused_lost;
-        if (d.status != "downloading") continue;
+        if (d.status != "downloading" && d.status != "finishing") continue;  // "finishing": the parts are being joined
         ++r.count;
         if (private_ids.count(d.id)) ++r.private_count;
         // Until the place to save is chosen a row holds a stand-in name, which is not the file's name.

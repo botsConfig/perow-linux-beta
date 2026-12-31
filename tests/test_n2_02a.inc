@@ -32,6 +32,8 @@ static int run_n2_02a_tests() {
         CHECK(!res::facts_of({{"etag", "\"v1\""}}, 1000).ok, "n2-02a: no Accept-Ranges");
         CHECK(!res::facts_of({{"accept-ranges", "bytes"}, {"etag", "\"v1\""}, {"content-encoding", "gzip"}}, 1000).ok,
               "n2-02a: an encoded body cannot be continued");
+        CHECK(res::facts_of({{"accept-ranges", "bytes"}, {"etag", "\"v1\""}, {"content-encoding", "identity"}}, 1000).ok,
+              "n2-02a: identity is no encoding");
         CHECK(!res::facts_of({{"accept-ranges", "bytes"}}, 1000).ok, "n2-02a: no validator");
         CHECK(!res::facts_of({{"accept-ranges", "bytes"}, {"etag", "\"a\r\nCookie: x\""}}, 1000).ok &&
                   !res::facts_of({{"accept-ranges", "bytes"}, {"etag", std::string(1000, 'e')}}, 1000).ok,
@@ -169,6 +171,7 @@ static int run_n2_02a_tests() {
     {
         const std::vector<hy::DownloadItemInfo> kept = {item("paused", 100)};
         CHECK(!cg::must_ask(cg::running(kept, {})), "n2-02a: a paused download of a normal tab is saved: no question");
+        CHECK(cg::running({item("finishing", 100)}, {}).count == 1, "n2-02a: a download being put together is not over yet");
         const cg::Running one = cg::running(kept, {7});
         CHECK(cg::must_ask(one) && one.count == 0 && cg::heading(one) == "1 paused download will be lost." && cg::detail(one).empty(),
               "n2-02a: a paused download of a private tab is lost");

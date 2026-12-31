@@ -58,7 +58,8 @@ inline Facts facts_of(const std::map<std::string, std::string>& headers_lower_ca
         one.erase(std::remove_if(one.begin(), one.end(), [](char c) { return c == ' ' || c == '\t'; }), one.end());
         ranges = ranges || one == "bytes";
     }
-    f.ok = ranges && length > 0 && header_value(headers_lower_case, "content-encoding", true).empty() && !f.validator.empty();
+    const std::string encoding = header_value(headers_lower_case, "content-encoding", true);
+    f.ok = ranges && length > 0 && (encoding.empty() || encoding == "identity") && !f.validator.empty();
     return f;
 }
 
