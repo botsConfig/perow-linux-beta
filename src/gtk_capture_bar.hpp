@@ -1,10 +1,11 @@
 #pragma once
-// Camera, microphone and screen in use: the bar of the Linux window, and the keyboard way into it and into the
-// permission bar (by roman a. s. arco). Included by browser_ui.cpp only.
+// Camera, microphone and screen in use: the bar of the Linux window, and the keyboard way into it, into the permission
+// bar, the save-password bar and a toast's button (by roman a. s. arco). Included by browser_ui.cpp only.
 
 #include "app_alive.hpp"
 #include "capture_state.hpp"
 #include "gtk_permission_prompts.hpp"
+#include "gtk_save_login.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "site_prefs.hpp"
 #include "ui_i18n.hpp"
@@ -33,6 +34,7 @@ struct CaptureHooks {
     std::function<void(WebKitWebView*)> show_tab;    // selects the tab of this view
     std::function<void(WebKitWebView*)> relabel;     // writes the title of its tab again
     std::function<void()> focus_page;                // the keyboard goes back to the page in front
+    std::function<GtkWidget*()> toast_bar;           // the toast, its button inside
 };
 
 inline CaptureHooks g_capture_hooks;
@@ -45,6 +47,7 @@ inline guint g_capture_timer = 0;
 inline bool g_capture_queued = false;   // a refresh waits in the main loop
 inline unsigned g_capture_starts = 0;   // counts the uses that began: the order between pages
 inline std::string g_capture_question;  // the question the keyboard was put on
+inline uint64_t g_capture_save_question = 0;  // the same for the save-password bar: the number of its question
 
 // The engine's device calls (camera, microphone, screen). Without them there is no bar.
 struct CaptureApi {
@@ -121,6 +124,51 @@ inline bool capture_focus_in(GtkWidget* bar) {
     if (!bar || !g_capture_hooks.window) return false;
     GtkWidget* focus = gtk_window_get_focus(g_capture_hooks.window);
     return focus && gtk_widget_get_parent(focus) == bar;
+}
+
+// The toast is about to lose the button that has the keyboard: the page gets it first.
+inline void capture_leave(GtkWidget* bar) {
+    if (capture_focus_in(bar) && g_capture_hooks.focus_page) g_capture_hooks.focus_page();
+}
+
+// A button the keyboard was put on. If it goes while it has the keyboard (answered, replaced, its tab closed), the
+// page gets it. Later, in the main loop: a closing tab is still being taken down when its question goes.
+inline void capture_follow(GtkWidget* button) {
+    if (g_object_get_data(button, "pw-follow")) return;
+    g_object_set_data(button, "pw-follow", button);
+    g_signal_connect_data(button, "unmap", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) {
+        if (!capture_app_alive()) return;
+        g_idle_add(+[](gpointer) -> gboolean {
+            if (!capture_app_alive() || !g_capture_hooks.window) return 0;
+            GtkWidget* focus = gtk_window_get_focus(g_capture_hooks.window);
+            if (!focus || !gtk_widget_is_visible(focus)) g_capture_hooks.focus_page();
+            return 0;
+        }, nullptr);
+    }), nullptr, nullptr, 0);
+}
+
+// The time of a toast. It does not go while its button has the keyboard; `source` holds the running timer.
+inline void capture_toast_timer(GtkWidget* bar, guint* source, int duration_ms) {
+    if (*source) g_source_remove(*source);
+    const int ms = duration_ms > 1 ? duration_ms : 1;
+    g_object_set_data(bar, "pw-toast-source", source);
+    g_object_set_data(bar, "pw-toast-ms", reinterpret_cast<gpointer>(static_cast<intptr_t>(ms)));
+    *source = g_timeout_add(static_cast<guint>(ms), +[](gpointer data) -> gboolean {
+        auto* toast = static_cast<GtkWidget*>(data);
+        if (capture_focus_in(toast)) return 1;
+        if (auto* running = static_cast<guint*>(g_object_get_data(toast, "pw-toast-source"))) *running = 0;
+        gtk_widget_hide(toast);
+        return 0;
+    }, bar);
+}
+
+// "focus-out-event" of the toast's button: the keyboard left, so the toast gets its usual time again.
+inline gboolean capture_toast_left(GtkWidget* button, void*, gpointer) {
+    GtkWidget* bar = capture_app_alive() ? gtk_widget_get_parent(button) : nullptr;
+    if (!bar || !gtk_widget_get_visible(bar)) return 0;
+    if (auto* source = static_cast<guint*>(g_object_get_data(bar, "pw-toast-source")))
+        capture_toast_timer(bar, source, static_cast<int>(reinterpret_cast<intptr_t>(g_object_get_data(bar, "pw-toast-ms"))));
+    return 0;
 }
 
 // Brings the bar and the tab titles up to date. true = a device is in use.
@@ -270,28 +318,36 @@ inline std::vector<GtkWidget*> capture_bar_stops(GtkWidget* bar) {
     return stops;
 }
 
-// The action "Go to the question or camera bar". false = there is neither.
+// The action "Go to the question or camera bar": the permission bar, the save-password bar, the camera bar, then a
+// toast with a button (capture_state::first_stop). false = none of them is there. Only this action moves the keyboard.
 inline bool capture_focus_bar() {
     capture_refresh();
-    for (GtkWidget* bar : {g_perm_bar, g_capture_bar}) {
-        if (!bar || !gtk_widget_get_visible(bar)) continue;
-        const std::vector<GtkWidget*> stops = capture_bar_stops(bar);
-        if (stops.empty()) continue;
-        if (bar == g_perm_bar) g_capture_question = gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_perm_lbl));
-        gtk_widget_grab_focus(stops.front());
-        return true;
-    }
-    return false;
+    GtkWidget* const bars[4] = {g_perm_bar, save_login_ui::prompt().bar, g_capture_bar,
+                                g_capture_hooks.toast_bar ? g_capture_hooks.toast_bar() : nullptr};
+    std::vector<GtkWidget*> stops[4];
+    for (int i = 0; i < 4; ++i)
+        if (bars[i] && gtk_widget_get_visible(bars[i])) stops[i] = capture_bar_stops(bars[i]);
+    const capture_state::KeyStop first =
+        capture_state::first_stop(!stops[0].empty(), !stops[1].empty(), !stops[2].empty(), !stops[3].empty());
+    if (first == capture_state::KeyStop::None) return false;
+    const int i = static_cast<int>(first);
+    if (first == capture_state::KeyStop::Permission) g_capture_question = gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_perm_lbl));
+    if (first == capture_state::KeyStop::SaveLogin) g_capture_save_question = save_login_ui::prompt().waiting.number;
+    for (GtkWidget* button : stops[i]) capture_follow(button);
+    gtk_widget_grab_focus(stops[i].front());
+    return true;
 }
 
-// Keys while the keyboard is in the permission bar or the camera bar. true = the key is used up.
+// Keys while the keyboard is in one of these bars or on the toast's button. true = the key is used up.
 inline bool capture_bar_key(guint keyval, bool ctrl_or_alt, bool shift) {
     constexpr guint kSpace = 0x20, kKeypadSpace = 0xff80;
     if (ctrl_or_alt || !g_capture_hooks.window) return false;
     GtkWidget* focus = gtk_window_get_focus(g_capture_hooks.window);
     GtkWidget* bar = focus ? gtk_widget_get_parent(focus) : nullptr;
-    if (!bar || (bar != g_perm_bar && bar != g_capture_bar)) return false;
-    if (keyval == GDK_KEY_Escape) {
+    GtkWidget* const save = save_login_ui::prompt().bar;
+    GtkWidget* const toast = g_capture_hooks.toast_bar ? g_capture_hooks.toast_bar() : nullptr;
+    if (!bar || (bar != g_perm_bar && bar != g_capture_bar && bar != save && bar != toast)) return false;
+    if (keyval == GDK_KEY_Escape) {  // only leaves: nothing is answered
         g_capture_hooks.focus_page();
         return true;
     }
@@ -300,15 +356,24 @@ inline bool capture_bar_key(guint keyval, bool ctrl_or_alt, bool shift) {
         const bool back = shift || keyval == GDK_KEY_ISO_Left_Tab;
         for (size_t i = 0; i < stops.size(); ++i)
             if (stops[i] == focus) {
-                gtk_widget_grab_focus(stops[(i + (back ? stops.size() - 1 : 1)) % stops.size()]);
+                GtkWidget* next = stops[(i + (back ? stops.size() - 1 : 1)) % stops.size()];
+                capture_follow(next);
+                gtk_widget_grab_focus(next);
                 break;
             }
         return true;
     }
     if (keyval != GDK_KEY_Return && keyval != GDK_KEY_KP_Enter && keyval != kSpace && keyval != kKeypadSpace) return false;
-    const bool answers = bar == g_perm_bar && focus != g_perm_remember;
+    if (bar == toast) {  // the page first: what the button does may take the keyboard itself
+        g_capture_hooks.focus_page();
+        gtk_button_clicked(reinterpret_cast<GtkButton*>(focus));
+        return true;
+    }
+    const bool answers = bar == save || (bar == g_perm_bar && focus != g_perm_remember);
     // Another question took the place of the one the keyboard was put on: this key press was not meant for it.
-    if (answers && g_capture_question != gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_perm_lbl))) {
+    const bool other = bar == save ? g_capture_save_question != save_login_ui::prompt().waiting.number
+                                   : answers && g_capture_question != gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_perm_lbl));
+    if (other) {
         g_capture_hooks.focus_page();
         return true;
     }

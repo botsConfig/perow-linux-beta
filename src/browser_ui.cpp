@@ -4493,7 +4493,8 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         },
         [this](WebKitWebView* v) { for (const auto& t : tabs_) if (t->web_view == v) { select_tab(t.get()); break; } },
         [this](WebKitWebView* v) { for (const auto& t : tabs_) if (t->web_view == v) update_tab_label(t.get()); },
-        [this]() { if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view)); }};
+        [this]() { if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view)); },
+        [this]() { return toast_bar_; }};
     capture_ensure_bar(root_box_, site_bar_);
     capture_watch(tab->web_view);
     // Web pages: camera, microphone, location and notifications follow the stored site choice or ask on a bar. Connected
@@ -7139,14 +7140,11 @@ void BrowserApp::show_status_toast(const std::string& msg, int duration_ms) {
     if(!toast_bar_)return;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(toast_lbl_), (verbatim ? msg : ui_i18n::say(msg)).c_str());
     gtk_widget_show_all(toast_bar_);
-    if (auto* act_btn = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<gpointer>(toast_bar_), "data-act-btn")))
+    if (auto* act_btn = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<gpointer>(toast_bar_), "data-act-btn"))) {
+        capture_leave(toast_bar_);  // another toast took the place: the next key press is not meant for its button
         gtk_widget_hide(act_btn);  // [data] B94: a plain toast has no action
-    if (toast_source_id_) g_source_remove(toast_source_id_);
-    toast_source_id_ = g_timeout_add(static_cast<guint>(std::max(1, duration_ms)), +[](gpointer d) -> gboolean {
-        auto* app = static_cast<BrowserApp*>(d); app->toast_source_id_ = 0;
-        if (app->toast_bar_) gtk_widget_hide(app->toast_bar_);
-        return 0;
-    }, this);
+    }
+    capture_toast_timer(toast_bar_, &toast_source_id_, duration_ms);
 }
 
 // [data] B94: toast with an action button. The button is created once inside the existing toast bar (default button
@@ -7169,6 +7167,7 @@ void BrowserApp::show_status_toast_action(const std::string& msg, const std::str
             if (app->toast_bar_) gtk_widget_hide(app->toast_bar_);
             if (run && app_alive_flag() && app_alive_flag()->load()) run();
         }), this);
+        horeyeus_signal_connect(btn, "focus-out-event", reinterpret_cast<GCallback>(capture_toast_left), nullptr);
     }
     gtk_button_set_label(reinterpret_cast<GtkButton*>(btn), ui_i18n::say(action_label).c_str());
     g_object_set_data_full(reinterpret_cast<gpointer>(btn), "data-act-fn", new std::function<void()>(std::move(action)),
@@ -8179,7 +8178,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         if (!in_entry && !in_wv) { app->open_command_prompt(); return 1; }
     }
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
-    if (capture_bar_key(keyval, ctrl || alt, shift)) return 1;  // Tab, Enter, Space and Escape inside the two bars
+    if (capture_bar_key(keyval, ctrl || alt, shift)) return 1;  // Tab, Enter, Space and Escape inside the bars and the toast
     if (keyval == GDK_KEY_Escape && !ctrl && !alt) {
         if (app->menu_popover_ && gtk_widget_is_visible(app->menu_popover_)) {
             gtk_popover_popdown(reinterpret_cast<GtkPopover*>(app->menu_popover_));
@@ -12042,7 +12041,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
                                      app->config_.search_url_for(url_encode(typed_for_err)), net);
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));  // 2 once the error page commits
     webkit_web_view_load_html(view, finish_builtin_page(html, app->config_, false).c_str(), uri.c_str());
-    app->show_status_toast(load_failed_toast(reason, msg, net));
+    app->show_status_toast(load_failed_toast(reason, msg, net, uri, &ui_i18n::say));
     return 1;
 }
 

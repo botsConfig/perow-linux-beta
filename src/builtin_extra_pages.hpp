@@ -165,7 +165,7 @@ inline std::string build_unavailable_page_html(const UserConfig& cfg, const std:
 // What went wrong, in plain words, with one hint on what to do. Mapped from the reason text the engine gives
 // (the GLib / WebKit error message); pure, so every cause can be tested.
 struct LoadErrorInfo {
-    std::string cause;    // not-found | offline | refused | certificate | timeout | missing-page | other
+    std::string cause;    // not-found | offline | refused | certificate | handshake | timeout | missing-page | other
     std::string art;      // page_art name
     std::string heading;  // the cause in plain words
     std::string text;     // one sentence of explanation
@@ -181,6 +181,10 @@ inline void set_offline_error(LoadErrorInfo& e) {
     e.hint = "Check your internet connection or Wi-Fi, then try again.";
 }
 
+// load_error_reason() puts these words in front when the GError's domain and code say that TLS failed, and not over a
+// certificate. Only at the start of the reason: the system's message behind them may say anything.
+inline constexpr const char* kHandshakeReason = "Secure connection failed";
+
 // `net` only changes what a failed name lookup says; Unknown goes by the reason text alone.
 inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net = NetState::Unknown) {
     std::string low = reason;
@@ -194,7 +198,13 @@ inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net
     e.hint = "Try again in a moment. If it keeps failing, check the address and your internet connection.";
     // A name lookup that fails for now (no network) says nothing about the address: it counts as offline.
     const bool lookup_down = has("temporary failure in name resolution");
-    if (has("no such perow page")) {
+    if (reason.rfind(kHandshakeReason, 0) == 0) {
+        e.cause = "handshake";
+        e.art = "error/certificate";
+        e.heading = "The secure connection failed";
+        e.text = "The site answered, but not over a secure connection.";
+        e.hint = "The site may not offer https. Check the address, or try again later.";
+    } else if (has("no such perow page")) {
         e.cause = "missing-page";
         e.art = "error/not-found";
         e.heading = "There is no such page";
@@ -238,18 +248,45 @@ inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net
     return e;
 }
 
-// The toast beside the error page: without a network a failed name lookup is not shown in the system's words.
-inline std::string load_failed_toast(const std::string& reason, const std::string& message, NetState net) {
-    if (net == NetState::Offline && classify_load_error(reason, net).lookup) return "You appear to be offline.";
-    return "Page did not load: " + message;
+// The same for a known address: a site on this computer is not reached over the network, so "offline" is never its story.
+inline LoadErrorInfo classify_load_error_at(const std::string& url, const std::string& reason, NetState net) {
+    const bool own = retry_page::this_computer(url);
+    LoadErrorInfo e = classify_load_error(reason, own ? NetState::Unknown : net);
+    if (own && e.cause == "offline") e = classify_load_error("");  // the plain "did not load"
+    return e;
+}
+
+// The toast beside the error page: the cause's heading, the engine's own words only when the cause is not known.
+// `say` puts the heading into the user's language first: "Page did not load: <1/>" carries its value unchanged.
+inline std::string load_failed_toast(const std::string& reason, const std::string& message, NetState net,
+                                     const std::string& url = "", std::string (*say)(const std::string&) = nullptr) {
+    const LoadErrorInfo e = classify_load_error_at(url, reason, net);
+    if (net == NetState::Offline && e.lookup && !retry_page::this_computer(url)) return "You appear to be offline.";
+    return "Page did not load: " + (e.cause == "other" ? message : say ? say(e.heading) : e.heading);
+}
+
+// Whether a TLS message is about a certificate, in the languages of the browser. "certifica" covers English, French,
+// Spanish (and Italian, Portuguese). Lower-casing leaves Cyrillic alone, so both first letters are named.
+inline bool names_certificate(const std::string& message) {
+    std::string low = message;
+    for (auto& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    for (const char* word : {"certifica", "zertifikat", "\xD1\x81\xD0\xB5\xD1\x80\xD1\x82\xD0\xB8\xD1\x84\xD0\xB8\xD0\xBA\xD0\xB0\xD1\x82",
+                             "\xD0\xA1\xD0\xB5\xD1\x80\xD1\x82\xD0\xB8\xD1\x84\xD0\xB8\xD0\xBA\xD0\xB0\xD1\x82", "\xE8\xAF\x81\xE4\xB9\xA6"})
+        if (low.find(word) != std::string::npos) return true;
+    return false;
 }
 
 // The system writes the error message in its own language. When the words above do not tell the cause, the GError's
 // domain and code do: the English words go in front, the system's message follows in brackets.
 inline std::string load_error_reason(const std::string& domain, int code, const std::string& message) {
-    if (classify_load_error(message).cause != "other") return message;
     std::string d = domain;
     for (auto& ch : d) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    // GTlsError: 3 not a TLS server, 4 handshake, 6 closed early, 7 inappropriate fallback. 1 "misc" is what a plain
+    // http server gives (an unexpected packet) and what a TLS alert gives; an alert about a certificate stays one.
+    // 2 (bad certificate), 5 (certificate required) and the rest stay "certificate".
+    if (d == "g-tls-error-quark" && (code == 3 || code == 4 || code == 6 || code == 7 || (code == 1 && !names_certificate(message))))
+        return std::string(kHandshakeReason) + " (" + message + ")";
+    if (classify_load_error(message).cause != "other") return message;
     const char* english = nullptr;
     if (d == "g-io-error-quark") {
         if (code == 24) english = "Connection timed out";
@@ -284,9 +321,9 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
     if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
     const auto pal = cfg.palette();
-    const LoadErrorInfo err = classify_load_error(reason, net);
+    const LoadErrorInfo err = classify_load_error_at(url, reason, net);
     const bool no_retry = err.cause == "missing-page";
-    const bool cert = err.cause == "certificate";
+    const bool cert = err.cause == "certificate" || err.cause == "handshake";  // leaving comes first
 
     // Only real navigable schemes get a retry link; javascript: and data: never do. Missing pages never get one.
     const bool retry_ok = !no_retry && (url.rfind("http://", 0) == 0 || url.rfind("https://", 0) == 0 ||
@@ -294,7 +331,8 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     const std::string esc_url = extra_html_escape(url);
     // http(s) only: the page tries again by itself and notices a lost network (retry_page.hpp).
     const bool live = retry_ok && !retry_page::probe_url(url).empty();
-    const std::string offline = live && err.cause != "offline" ? retry_page::offline_block_html(pal.is_light) : std::string();
+    const std::string offline = live && err.cause != "offline" && retry_page::network_matters(err.cause, url)
+                                    ? retry_page::offline_block_html(pal.is_light) : std::string();
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -304,7 +342,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
         << "<h1>" << err.heading << "</h1><p>" << err.text << "</p><p class=\"hint\">" << err.hint << "</p>"
         << guess_offer_html(err.cause, url) << "<p class=\"url\">" << esc_url << "</p>"
         << "<div class=\"actions\">";
-    // Certificate problems: leaving is the safe action, so "Go back" comes first and is the highlighted one.
+    // Certificate and TLS problems: leaving is the safe action, so "Go back" comes first and is the highlighted one.
     if (cert)
         out << "<button type=\"button\" class=\"btn btn-primary\" id=\"err-back\" "
             << "onclick=\"if(history.length>1)history.back();else location.href='perow://home/'\">Go back</button>";

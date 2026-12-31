@@ -45,7 +45,7 @@ static int run_b3_09_tests() {
             {"g-resolver-error-quark", 0, "Name oder Dienst nicht bekannt", "not-found"},
             {"g-resolver-error-quark", 1, "Tempor\xC3\xA4rer Fehler bei der Namensaufl\xC3\xB6sung", "offline"},
             {"g-tls-error-quark", 0, "Unannehmbares Zertifikat", "certificate"},
-            {"g-tls-error-quark", 3, "Unannehmbares Zertifikat", "certificate"},
+            {"g-tls-error-quark", 3, "Unannehmbares Zertifikat", "handshake"},
             {"G-IO-Error-Quark", 39, "Verbindungsaufbau abgelehnt", "refused"}};
         for (const auto& r : rows) {
             const std::string out = hy::load_error_reason(r.domain, r.code, r.message);
@@ -122,7 +122,7 @@ static int run_b3_09_tests() {
 
     // ---- the page ----
     {
-        const std::string page = page_for("http://127.0.0.1:8766/", "Connection refused");
+        const std::string page = page_for("http://a.example:8766/", "Connection refused");
         CHECK(has(page, "<div class=\"err-wait\" id=\"err-wait\" hidden>") && has(page, "<span id=\"err-wait-t\" role=\"status\">PEROW tries again by itself.</span>") &&
                   has(page, "<span id=\"err-wait-n\"></span>") && has(page, "id=\"err-stop\">Stop</button>") && has(page, ">Try again</a>"),
               "b3-09: the waiting line, Stop and Try again");

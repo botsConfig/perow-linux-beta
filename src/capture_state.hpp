@@ -70,4 +70,11 @@ inline std::string tab_prefix(const Use& u) {
     return std::string();
 }
 
+// The action "question_bar" puts the keyboard on the first of these that is on the screen, in this order.
+enum class KeyStop { Permission, SaveLogin, Capture, Toast, None };
+inline KeyStop first_stop(bool permission, bool save_login, bool capture, bool toast) {
+    return permission ? KeyStop::Permission : save_login ? KeyStop::SaveLogin : capture ? KeyStop::Capture
+           : toast ? KeyStop::Toast : KeyStop::None;
+}
+
 }  // namespace horeyeus::capture_state

@@ -2287,6 +2287,8 @@ function gotoHash(){let h='';try{h=decodeURIComponent((location.hash||'').slice(
  if(head){head.style.outline='2px solid var(--accent)';head.style.outlineOffset='4px';setTimeout(()=>{head.style.outline='';head.style.outlineOffset='';},1600);}}
 window.addEventListener('hashchange',gotoHash);
 // A privacy change only reaches pages loaded from now on: say so and offer to reload the open tabs. The flag survives the page reload some switches cause.
+// Switches that change open pages at once: no note for them, a note that is there for another switch stays.
+const RH_AT_ONCE=['cfg_cookie_banners'];
 function reloadHint(on){const h=document.getElementById('reload-hint');if(h)h.hidden=!on;try{if(on)sessionStorage.setItem('hy_rh','1');else sessionStorage.removeItem('hy_rh');}catch(_){}}
 function reloadTabs(){post('reload_tabs');reloadHint(false);flashSaved();}
 // The name has a dash, so it is built here (the page-message scan reads only [a-z_] names in post('...')).
@@ -2328,7 +2330,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.querySelectorAll('.navlink').forEach(b=>b.addEventListener('click',()=>setSection(b.dataset.sec)));
  gotoHash();
  try{if(sessionStorage.getItem('hy_rh'))reloadHint(true);}catch(_){}
- const ps=document.getElementById('sec-privacy');if(ps)ps.addEventListener('change',e=>{if(e.target&&e.target.closest&&e.target.closest('.row'))reloadHint(true);});
+ const ps=document.getElementById('sec-privacy');if(ps)ps.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('.row')&&!RH_AT_ONCE.includes(t.dataset.post))reloadHint(true);});
  const q=document.getElementById('s-q');if(q){q.addEventListener('input',()=>filterSettings(q.value));q.addEventListener('keydown',e=>{if(e.key==='Escape'){q.value='';filterSettings('');}});}
  // "/" jumps to the settings search, unless a field is being typed in.
  document.addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;

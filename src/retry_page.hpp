@@ -35,6 +35,39 @@ inline std::string probe_url(const std::string& url) {
     return url.substr(0, start) + host + "/favicon.ico";
 }
 
+// Whether the http(s) address is on this computer: localhost, names under .localhost, 127.0.0.0/8 and [::1].
+inline bool this_computer(const std::string& url) {
+    std::string host = probe_url(url);
+    if (host.empty()) return false;
+    host.erase(0, host.find("//") + 2);
+    host.resize(host.find('/'));
+    if (host[0] == '[') return host == "[::1]" || host.rfind("[::1]:", 0) == 0;
+    host = host.substr(0, host.find(':'));
+    for (char& c : host)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (!host.empty() && host.back() == '.') host.pop_back();
+    const std::string under = ".localhost";
+    if (host == "localhost" || (host.size() > under.size() && host.compare(host.size() - under.size(), under.size(), under) == 0))
+        return true;
+    // 127.x.y.z: four numbers, nothing else (127.0.0.1.example.com is a name somewhere else).
+    int parts = 0;
+    for (size_t at = 0; at <= host.size(); ++parts) {
+        size_t end = host.find('.', at);
+        if (end == std::string::npos) end = host.size();
+        const std::string n = host.substr(at, end - at);
+        if (n.empty() || n.size() > 3 || n.find_first_not_of("0123456789") != std::string::npos || std::stoi(n) > 255) return false;
+        if (parts == 0 && n != "127") return false;
+        at = end + 1;
+    }
+    return parts == 4;
+}
+
+// Whether "no network" can be the story of this failure: not when the cause proves that the site answered, and not
+// when the site is on this computer.
+inline bool network_matters(const std::string& cause, const std::string& url) {
+    return cause != "certificate" && cause != "handshake" && !this_computer(url);
+}
+
 // Whether the page tries by itself on a timer. The other causes only react to the system losing the network.
 inline bool may_retry(const std::string& cause, const std::string& url) {
     return (cause == "offline" || cause == "refused") && !probe_url(url).empty();
@@ -75,7 +108,8 @@ inline std::string script(const std::string& cause, const std::string& url) {
     for (int s : waits()) list += (list.empty() ? "" : ",") + std::to_string(s);
     return "<script>(function(){var url=" + extra_json_string(url) + ",probe=" + extra_json_string(probe) +
            ",timed=" + (may_retry(cause, url) ? "true" : "false") + ",waits=[" + list + "],limit=" +
-           std::to_string(kGiveUpSeconds * 1000) + ";" + R"JS(
+           std::to_string(kGiveUpSeconds * 1000) + ";var net=" + (network_matters(cause, url) ? "true" : "false") + ";" + R"JS(
+function up(){return !net||navigator.onLine;}
 function $(i){return document.getElementById(i);}
 var line=$('err-wait'),say=$('err-wait-t'),num=$('err-wait-n'),stop=$('err-stop'),off=$('err-offline'),said=[],next=line.nextElementSibling,search=next&&next.tagName==='P'?next:null;
 for(var el=off&&off.nextElementSibling;el&&el.className!=='url';el=el.nextElementSibling)said.push(el);
@@ -101,7 +135,7 @@ if(document.hidden)idle();else timer=setTimeout(tick,(due-now)%1000||1000);
 function go(){
 if(done||busy)return;
 if(Date.now()>=end||tries>=waits.length){over();return;}
-if(!navigator.onLine){lost();return;}
+if(!up()){lost();return;}
 if(document.hidden){idle();return;}
 if(!own){done=true;clearTimeout(timer);load();return;}
 clearTimeout(timer);busy=true;tries++;put(BY_ITSELF,'Trying now\u2026',true);
@@ -116,18 +150,18 @@ if(ok){
 try{sessionStorage.setItem(KEY,JSON.stringify({u:url,n:tries,e:end,at:Date.now()}));}catch(e){over();return;}
 done=true;clearTimeout(timer);put('The site is back. Loading the page\u2026','',false);load();return;
 }
-if(!navigator.onLine){again=false;lost();return;}
+if(!up()){again=false;lost();return;}
 if(again){again=false;go();return;}
 face(false);
 if(!timed){active=false;clearTimeout(timer);line.hidden=true;return;}
 wait();
 }
-window.addEventListener('offline',lost);
+if(net)window.addEventListener('offline',lost);
 window.addEventListener('online',function(){if(done){face(false);return;}if(!active)return;if(busy){again=true;return;}go();});
 document.addEventListener('visibilitychange',function(){if(done||!active||busy)return;if(document.hidden)idle();else go();});
 stop.addEventListener('click',function(){if(retry)retry.focus();over();});
 if(retry&&url.indexOf('#')>=0)retry.addEventListener('click',function(e){if(e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();load();});
-if(!navigator.onLine)lost();else if(timed&&own)wait();
+if(!up())lost();else if(timed&&own)wait();
 })();</script>)JS";
 }
 
