@@ -10841,12 +10841,12 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->show_status_toast_action(step.toast, "Open", [app, url]() {
                 if (!app_window::spawn(url)) app->show_status_toast("Could not open a new window.", 5000);
             }, 8000);
-            app->load_uri_in_tab(sender, "perow://apps/");  // without the query: an empty form
         } else if (!step.open_url.empty()) {
             if (!app_window::spawn(step.open_url)) app->show_status_toast("Could not open a new window.", 5000);
         } else if (!step.toast.empty()) {
             app->show_status_toast(step.toast, 5000);
         }
+        if (step.reload) app->load_uri_in_tab(sender, "perow://apps/");  // an empty form, the list as it is now
     } else if (trusted && msg.rfind("passkey_delete:", 0) == 0 && source_uri.rfind("perow://passkeys", 0) == 0) {
         // ==================== PASSKEYS AND PASSWORD VAULT ====================
         const std::string cred_id = msg.substr(15);

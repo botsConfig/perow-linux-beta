@@ -663,6 +663,7 @@ struct PageStep {
     std::string open_url;  // app-open: start it now; app-create: offered with "Open"
     std::string keep_url;  // the website to stay signed in on
     bool created = false;
+    bool reload = false;   // the list changed: perow://apps/ is loaded again, without the query
 };
 
 // "app-create:" (fields name, url, keep), "app-open:<id>" and "app-remove:<id>".
@@ -672,7 +673,7 @@ inline PageStep page_message(const std::string& msg, std::map<std::string, std::
     if (msg.rfind("app-create:", 0) == 0) {
         step.toast = site_apps::create(fields["name"], fields["url"], icon, id);
         if (!step.toast.empty()) return step;
-        step.created = true;
+        step.created = step.reload = true;
         std::string name = fields["name"];
         for (const site_apps::App& a : site_apps::list())
             if (a.id == id) { name = a.name; step.open_url = a.url; }
@@ -683,6 +684,7 @@ inline PageStep page_message(const std::string& msg, std::map<std::string, std::
             if (a.id == msg.substr(9)) step.open_url = a.url;
     } else if (msg.rfind("app-remove:", 0) == 0) {
         step.toast = site_apps::remove(msg.substr(11));
+        step.reload = step.toast.empty();
     }
     return step;
 }
