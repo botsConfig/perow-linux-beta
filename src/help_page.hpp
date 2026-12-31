@@ -214,7 +214,7 @@ inline const std::vector<Entry>& entries() {
          "Takes a page or a search you no longer want out of the history.", "", "",
          "In the address bar, Shift+Delete while it is marked", "omnibox awesome bar url"},
         {kLibrary, "Search history, search bookmarks, search tabs from the address bar", "Search one place only",
-         "Type the word, a space and what you look for.", "", "", "In the address bar: @history, @bookmarks, @tabs", ""},
+         "Type @history, @bookmarks or @tabs, a space and your words.", "", "", "In the address bar", ""},
         {kLibrary, "RSS reader, follow websites, live bookmarks", "Feeds", "New articles from the websites you follow, in one place.",
          "perow://feeds/", "", "Menu, Library, Feeds", "subscribe atom"},
         {kLibrary, "Pause download, resume download", "Pause a download",
