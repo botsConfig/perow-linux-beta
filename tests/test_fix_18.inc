@@ -73,6 +73,7 @@ const samples = [
   ["Downloads is not an extension. Nothing was installed.", "{1} is not an extension. Nothing was installed.", "Downloads"],
   ["Removed Ctrl+T. This action has no shortcut now.", "Removed {1}. This action has no shortcut now.", "Ctrl+T"],
   ["12 items", "{1} items", "12"], ["Note, locked", "{t1}, locked", "Note"],
+  ["Keyword (optional)"], ["Save your changes?"], ["Keep editing"], ["Past search"], ["That address cannot be used"],
   ["Replace your 3 bookmarks with the 5 from 1 May? Your current bookmarks are backed up first.",
    "Replace your {1} bookmarks with the {2} from {3}? Your current bookmarks are backed up first.", "3", "5", "1 May"]];
 const fill = (d, key, values) => d[key].replace(/\{(t?)(\d+)\}/g, (m, t, n) => t ? d[values[n - 1]] : values[n - 1]);

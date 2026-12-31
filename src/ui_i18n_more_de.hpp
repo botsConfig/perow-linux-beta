@@ -2456,6 +2456,28 @@ R"HXI18N(
 "recently closed tabs":"zuletzt geschlossene Tabs",
 "The whole download list was cleared":"Die ganze Download-Liste wurde geleert",
 )HXI18N",
+R"HXI18N(
+"Edit bookmark":"Lesezeichen bearbeiten",
+"No folder":"Kein Ordner",
+"New folder name":"Name des neuen Ordners",
+"Keyword (optional)":"Kürzel (optional)",
+"Type this word in the address bar to open the bookmark.":"Geben Sie dieses Wort in die Adressleiste ein, um das Lesezeichen zu öffnen.",
+"Use it for searches":"Für Suchen verwenden",
+"Put %s in the address where your words go, for example https://example.org/search?q=%s. Then type the keyword, a space and your words.":"Setzen Sie %s in der Adresse dorthin, wo Ihre Wörter stehen sollen, zum Beispiel https://example.org/search?q=%s. Geben Sie dann das Kürzel, ein Leerzeichen und Ihre Wörter ein.",
+"Save your changes?":"Änderungen speichern?",
+"Discard":"Verwerfen",
+"Keep editing":"Weiter bearbeiten",
+"Save code":"Code speichern",
+"Discard changes":"Änderungen verwerfen",
+"Past search":"Frühere Suche",
+"Page":"Seite",
+"Suggested":"Vorgeschlagen",
+"That address cannot be used":"Diese Adresse kann nicht verwendet werden",
+"Manage extensions":"Erweiterungen verwalten",
+"QR code":"QR-Code",
+"Restore":"Wiederherstellen",
+"1 bookmark":"1 Lesezeichen",
+)HXI18N",
 nullptr};
 
 inline const char* const kNative_de[] = {

@@ -2458,6 +2458,28 @@ R"HXI18N(
 "recently closed tabs":"недавно закрытые вкладки",
 "The whole download list was cleared":"Список загрузок очищен полностью",
 )HXI18N",
+R"HXI18N(
+"Edit bookmark":"Изменить закладку",
+"No folder":"Без папки",
+"New folder name":"Название новой папки",
+"Keyword (optional)":"Ключевое слово (необязательно)",
+"Type this word in the address bar to open the bookmark.":"Введите это слово в адресной строке, чтобы открыть закладку.",
+"Use it for searches":"Использовать для поиска",
+"Put %s in the address where your words go, for example https://example.org/search?q=%s. Then type the keyword, a space and your words.":"Поставьте %s в адресе там, где должны быть ваши слова, например https://example.org/search?q=%s. Затем введите ключевое слово, пробел и свои слова.",
+"Save your changes?":"Сохранить изменения?",
+"Discard":"Не сохранять",
+"Keep editing":"Продолжить изменение",
+"Save code":"Сохранить код",
+"Discard changes":"Отменить изменения",
+"Past search":"Прошлый запрос",
+"Page":"Страница",
+"Suggested":"Предлагается",
+"That address cannot be used":"Этот адрес использовать нельзя",
+"Manage extensions":"Управление расширениями",
+"QR code":"QR-код",
+"Restore":"Восстановить",
+"1 bookmark":"1 закладка",
+)HXI18N",
 nullptr};
 
 inline const char* const kNative_ru[] = {

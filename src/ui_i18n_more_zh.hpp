@@ -2438,6 +2438,28 @@ R"HXI18N(
 "recently closed tabs":"最近关闭的标签页",
 "The whole download list was cleared":"整个下载列表已清空",
 )HXI18N",
+R"HXI18N(
+"Edit bookmark":"编辑书签",
+"No folder":"无文件夹",
+"New folder name":"新文件夹名称",
+"Keyword (optional)":"关键词（可选）",
+"Type this word in the address bar to open the bookmark.":"在地址栏输入此词即可打开书签。",
+"Use it for searches":"用于搜索",
+"Put %s in the address where your words go, for example https://example.org/search?q=%s. Then type the keyword, a space and your words.":"在地址中用 %s 标出搜索词的位置，例如 https://example.org/search?q=%s。然后输入关键词、一个空格和要搜索的内容。",
+"Save your changes?":"要保存更改吗？",
+"Discard":"放弃",
+"Keep editing":"继续编辑",
+"Save code":"保存代码",
+"Discard changes":"放弃更改",
+"Past search":"过往搜索",
+"Page":"页面",
+"Suggested":"建议",
+"That address cannot be used":"无法使用该地址",
+"Manage extensions":"管理扩展",
+"QR code":"二维码",
+"Restore":"恢复",
+"1 bookmark":"1 个书签",
+)HXI18N",
 nullptr};
 
 inline const char* const kNative_zh[] = {
