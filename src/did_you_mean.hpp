@@ -37,6 +37,7 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"downloads", "Downloads", "Files you downloaded and their progress."},
 #if defined(__linux__)
             {"reading", "Reading list", "Pages you saved to read later."},
+            {"feeds", "Feeds", "New articles from websites you chose."},
 #endif
             {"notes", "Notes", "Notes, checklists and mind maps on one board."},
 #if defined(__linux__)
