@@ -1564,6 +1564,11 @@ void BrowserApp::rebuild_user_scripts() {
         webkit_user_content_manager_add_script(manager, pscript);
         webkit_user_script_unref(pscript);
     }
+    // Offer to save a password (gtk_save_login.hpp): the listener that finds the sent form, never in a private tab.
+    if (config_.password_manager_enabled && std::any_of(tabs_.begin(), tabs_.end(), [this, manager](const auto& t) {
+            return t->content_manager == manager && !t->isolated && !t->tor_enabled && !config_.tor_whole_browser;
+        }))
+        save_login_ui::watch(manager);
     // [fix] item 1: mouse gestures are recognised by the host (attach_mouse_gestures), not by a page script: on WebKitGTK the page
     // never sees the drag (contextmenu fires on the button press and the menu then grabs the pointer).
     if (config_.vim_mode_enabled) {

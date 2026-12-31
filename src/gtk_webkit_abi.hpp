@@ -688,6 +688,9 @@ WebKitUserScript* webkit_user_script_new(const gchar* source,
                                          WebKitUserScriptInjectionTime injection_time,
                                          const gchar* const* allow_list,
                                          const gchar* const* block_list);
+WebKitUserScript* webkit_user_script_new_for_world(const gchar* source, WebKitUserContentInjectedFrames injected_frames,
+                                                   WebKitUserScriptInjectionTime injection_time, const gchar* world_name,
+                                                   const gchar* const* allow_list, const gchar* const* block_list);
 void webkit_user_script_unref(WebKitUserScript* user_script);
 void webkit_user_content_manager_add_script(WebKitUserContentManager* manager, WebKitUserScript* script);
 void webkit_user_content_manager_remove_all_scripts(WebKitUserContentManager* manager);
@@ -910,11 +913,9 @@ SoupMessageHeaders* webkit_uri_request_get_http_headers(WebKitURIRequest* reques
 guint webkit_uri_response_get_status_code(WebKitURIResponse* response);
 SoupMessageHeaders* webkit_uri_response_get_http_headers(WebKitURIResponse* response);
 WebKitURIResponse* webkit_response_policy_decision_get_response(WebKitResponsePolicyDecision* decision);
-// Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). GPtrArray has GLib's public layout.
-struct GPtrArray { gpointer* pdata; guint len; };
+// Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). Never ask the request for the form's fields:
+// WebKitGTK dies there when the form has no text field, and nothing tells that beforehand.
 struct WebKitFormSubmissionRequest;
-gboolean webkit_form_submission_request_list_text_fields(WebKitFormSubmissionRequest* request, GPtrArray** field_names,
-                                                         GPtrArray** field_values);
 void webkit_form_submission_request_submit(WebKitFormSubmissionRequest* request);
 
 // ==================== SITE-MODE BAR, SHORTCUTS, TAB MENU, TAB SWITCHER ====================
