@@ -14,6 +14,7 @@ files =
     , ("src/app_alive.hpp", "The shared flag that turns false when the app dies, for asynchronous callbacks.")
     , ("src/gtk_desktop_notify.hpp", "Linux save dialog, window urgency flag and freedesktop notifications.")
     , ("src/gtk_find_and_closed_tabs.hpp", "Linux file-scope state: closed tabs kept on disk, find bar state, per-site preferences.")
+    , ("src/gtk_permission_prompts.hpp", "Linux site permission bar: waiting requests, allow or block, remember per site.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
