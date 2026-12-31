@@ -34,6 +34,7 @@ inline constexpr const char* kFull = "You have 100 scripts. Remove one to add an
 inline constexpr const char* kNoName = "Enter a name.";
 inline constexpr const char* kNotSaved = "This could not be saved.";
 inline constexpr const char* kNoSites = "This script does not say on which websites it runs.";
+inline constexpr const char* kBadExclude = "It excludes websites in a way PEROW cannot read.";
 inline constexpr const char* kUnnamed = "Unnamed script";
 
 // ==================== TEXT ====================
@@ -252,11 +253,22 @@ struct Info {
     std::vector<std::string> hosts;  // where it runs, each once
     std::vector<std::string> needs;  // what its header asks for and PEROW does not have
     bool all_sites = false;
+    bool bad_exclude = false;          // an exclusion that cannot be kept: it can never be switched on
 };
 
 namespace detail {
 inline void add_once(std::vector<std::string>& list, const std::string& value) {
     if (std::find(list.begin(), list.end(), value) == list.end()) list.push_back(value);
+}
+
+// An exclusion of a place where no script ever runs ("file://*", "about:blank"): there is nothing to keep out.
+inline bool elsewhere(const std::string& line) {
+    const std::string l = lower(line);
+    if (l.rfind("about:", 0) == 0) return true;
+    const std::size_t sep = l.find("://");
+    if (sep == std::string::npos || sep == 0 || l.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789+-.") != sep) return false;
+    const std::string scheme = l.substr(0, sep);
+    return scheme != "http" && scheme != "https";
 }
 }  // namespace detail
 
@@ -290,11 +302,20 @@ inline bool read_info(const std::string& text, Info& out) {
     take(s.allow, h.includes, true, false);
     take(s.block, h.exclude_matches, false, true);
     take(s.block, h.excludes, true, true);
+    // An @include or @match that cannot be read only makes it run in fewer places; an exclusion would make it run in more.
+    const auto unreadable = [](const std::vector<std::string>& lines, bool glob) {
+        for (const std::string& line : lines)
+            if (!detail::elsewhere(line) && patterns_of(line, glob, true).empty()) return true;
+        return false;
+    };
+    info.bad_exclude = unreadable(h.exclude_matches, false) || unreadable(h.excludes, true);
     for (const std::string& p : s.allow) {
         const std::string host = pattern_host(p);
         if (host == "*") info.all_sites = true;
         else detail::add_once(info.hosts, host);
     }
+    // No list for WebKit at all. The page still says where it would have run.
+    if (info.bad_exclude) s.allow.clear();
     for (const std::string& g : h.grants)
         if (g != "none") detail::add_once(info.needs, detail::one_line(g, 60));
     if (!h.requires_.empty()) info.needs.push_back("@require");
@@ -395,7 +416,9 @@ inline std::vector<Info> list(const std::string& data_root) {
 
 inline std::vector<Script> all(const std::string& data_root) {
     std::vector<Script> out;
-    for (Info& info : list(data_root)) out.push_back(std::move(info.script));
+    // What has an exclusion that cannot be kept never comes out here, whatever its stored switch says.
+    for (Info& info : list(data_root))
+        if (!info.bad_exclude) out.push_back(std::move(info.script));
     return out;
 }
 
@@ -435,6 +458,7 @@ inline std::string set_on(const std::string& data_root, const std::string& id, b
     Info info;
     if (lock.busy() || !detail::read_state(dir, on) || !detail::read_text(detail::script_file(dir, id), text) ||
         !read_info(text, info) || info.script.by_hand) return kNotSaved;
+    if (value && info.bad_exclude) return kBadExclude;
     if (value && info.script.allow.empty()) return kNoSites;
     on[id] = value;
     return detail::write_state(dir, on) ? std::string() : std::string(kNotSaved);

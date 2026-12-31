@@ -61,7 +61,8 @@ inline std::string needs_text(const std::vector<std::string>& needs) {
 inline std::string row_html(const Info& info, const std::string& palette_keys) {
     const Script& s = info.script;
     const std::string id = escape_html(s.id), name = escape_html(s.name);
-    const bool nowhere = !s.by_hand && s.allow.empty();
+    const bool nowhere = !s.by_hand && info.hosts.empty() && !info.all_sites;
+    const bool off = nowhere || (!s.by_hand && info.bad_exclude);  // it cannot be switched on
     const bool unnamed = !s.by_hand && s.name == kUnnamed;
     std::string o = "<div class=\"row\" data-id=\"" + id + "\"" + (s.by_hand ? " data-hand" : "") + "><div class=\"sc-main\">";
     o += std::string("<span class=\"row-title\"><span") + (unnamed ? "" : " translate=\"no\"") + ">" + name + "</span>";
@@ -79,6 +80,7 @@ inline std::string row_html(const Info& info, const std::string& palette_keys) {
     } else {
         o += "<span class=\"row-desc\">" + escape_html(runs_on_text(info.hosts)) + "</span>";
     }
+    if (!s.by_hand && !nowhere && info.bad_exclude) o += "<span class=\"row-desc\" id=\"why-" + id + "\">" + kBadExclude + "</span>";
     if (!info.needs.empty()) o += "<span class=\"row-desc\">" + escape_html(needs_text(info.needs)) + "</span>";
     o += "<details class=\"ck-tech\"><summary>Show code</summary>";
     if (!info.description.empty()) o += "<p translate=\"no\">" + escape_html(info.description) + "</p>";
@@ -87,7 +89,7 @@ inline std::string row_html(const Info& info, const std::string& palette_keys) {
     o += "<pre translate=\"no\">\n" + escape_html(s.by_hand ? s.code : info.text) + "</pre></details></div><div class=\"row-ctl\">";
     if (!s.by_hand)
         o += "<label class=\"switch\"><span class=\"sr-only\">Turn on " + name + "</span><input type=\"checkbox\" role=\"switch\" autocomplete=\"off\"" +
-             (s.on ? " checked" : "") + (nowhere ? " disabled aria-describedby=\"why-" + id + "\"" : std::string()) +
+             (s.on ? " checked" : "") + (off ? " disabled aria-describedby=\"why-" + id + "\"" : std::string()) +
              "><span class=\"track\"></span></label>";
     o += "<button type=\"button\" class=\"btn btn-del btn-sm sc-del\" aria-label=\"Remove " + name + "\">Remove</button>"
          "<div class=\"confirm\" role=\"group\" aria-labelledby=\"ask-" + id + "\"><span id=\"ask-" + id + "\">Remove " + name +
@@ -99,7 +101,7 @@ inline std::string row_html(const Info& info, const std::string& palette_keys) {
 // ==================== PAGE ====================
 inline const char* page_css() {
     return "#sc-new label{display:block;margin:0 0 var(--s2)}#sc-new textarea{display:block}#sc-name-box{margin-top:var(--s3)}"
-           "#sc-err{margin:var(--s2) 0;color:var(--danger);font-weight:500}#sc-err:empty,#sc-said:empty,#sc-status:empty{margin:0}"
+           "#sc-add{margin-top:var(--s3)}#sc-err{margin:var(--s2) 0 0;color:var(--danger);font-weight:500}#sc-err:empty,#sc-said:empty,#sc-status:empty{margin:0}"
            "#sc-status,#sc-said{margin:var(--s2) 0 0}"
            "#sc-list .row{flex-wrap:wrap}#sc-list .row-ctl{margin-left:auto;max-width:100%}"
            "#sc-list .sc-main{overflow-wrap:anywhere}#sc-list .confirm span{overflow-wrap:anywhere;min-width:0}"

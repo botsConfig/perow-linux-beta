@@ -135,6 +135,36 @@ static int run_n2_07a_tests() {
         CHECK(us::add(root, red, last) == us::kFull && us::all(root).size() == us::kMaxScripts, "n2-07a: 100 scripts at most");
     }
 
+    // ==================== UNREADABLE EXCLUSIONS ====================
+    {
+        const std::string match = "// @match https://a.example/*\n";
+        us::Info i;
+        for (const char* line : {"// @exclude /^https:\\/\\/a\\.example\\/private/\n", "// @exclude https://a.example*\n",
+                                 "// @exclude *private*\n", "// @exclude-match https://a.example:8080/*\n",
+                                 "// @exclude-match *\n", "// @exclude localhost:8000/*\n"}) {
+            CHECK(us::read_info(n2_07a_script(match + line), i) && i.bad_exclude && i.script.allow.empty(),
+                  std::string("n2-07a: an exclusion that cannot be read leaves no list: ") + line);
+        }
+        CHECK(us::read_info(n2_07a_script(match + "// @exclude file://*\n// @exclude about:blank\n// @exclude https://a.example/x\n"), i) &&
+                  !i.bad_exclude && i.script.allow.size() == 1, "n2-07a: exclusions of places where nothing runs do no harm");
+        CHECK(us::read_info(n2_07a_script(match + "// @include /regex/\n// @match nonsense\n"), i) && !i.bad_exclude &&
+                  i.script.allow.size() == 1, "n2-07a: an unreadable @include beside a readable @match is skipped");
+
+        const fs::path dir = test_tmp_path("n2-07a-exclude");
+        const std::string root = dir.string();
+        std::string id;
+        CHECK(us::add(root, n2_07a_script(match + "// @exclude /private/\n"), id).empty() && us::list(root).size() == 1,
+              "n2-07a: such a script is stored and listed");
+        CHECK(us::set_on(root, id, true) == us::kBadExclude, "n2-07a: and cannot be turned on");
+        std::ofstream(dir / "userscripts" / "state.tsv", std::ios::trunc) << id << "\t1\n";
+        CHECK(us::all(root).empty() && !us::list(root)[0].script.on, "n2-07a: switched on by hand in the file, it still never comes out");
+        const std::string page = us::page_html(horeyeus::UserConfig(), root, "Ctrl+K");
+        CHECK(page.find(us::kBadExclude) != std::string::npos && page.find(" disabled aria-describedby=\"why-") != std::string::npos &&
+                  page.find("Runs on a.example") != std::string::npos && page.find(us::kNoSites) == std::string::npos,
+              "n2-07a: the row says why the switch is disabled");
+        CHECK(us::set_on(root, id, false).empty() && us::remove(root, id).empty() && us::list(root).empty(), "n2-07a: it can be removed");
+    }
+
     // ==================== PAGE ====================
     {
         const fs::path dir = test_tmp_path("n2-07a-page");
