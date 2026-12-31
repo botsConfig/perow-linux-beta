@@ -139,7 +139,7 @@ static int b3_07_test_keys() {
     CHECK(b3_07_has(hp::row_html(*iso, keys), key("ctrl+alt+i")) && !b3_07_has(hp::row_html(*iso, keys), words),
           "b3-07: the default key");
     keys.overrides["new_iso_tab"] = {};
-    CHECK(b3_07_has(hp::row_html(*iso, keys), words) && !b3_07_has(hp::row_html(*iso, keys), "<kbd>"),
+    CHECK(b3_07_has(hp::row_html(*iso, keys), words) && !b3_07_has(hp::row_html(*iso, keys), "<kbd"),
           "b3-07: without a key the place in the menu");
     keys.overrides["find"] = {"ctrl+alt+f"};
     CHECK(b3_07_has(hp::row_html(*find, keys), key("ctrl+alt+f")) && b3_07_has(hp::page_html(horeyeus::UserConfig(), keys), key("ctrl+alt+f")),

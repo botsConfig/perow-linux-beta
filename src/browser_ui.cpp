@@ -2253,7 +2253,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     // Current shortcut for an action, shown right-aligned in its own label (follows Settings > Shortcuts).
     auto key = [&](const char* action) {
         const auto list = keymap_.combos(action);
-        return list.empty() ? std::string() : keybinds::display(list.front());
+        return list.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(list.front()));
     };
     const std::string cur_host = current_tab_ ? PrivacyManager::extract_site_host(current_tab_->uri) : "";
 
@@ -9592,7 +9592,7 @@ void BrowserApp::palette_refill() {
     if (all || q.filter == Filter::Actions) {
         auto key_of = [&](const std::string& id) {
             const auto list = keymap_.combos(id);
-            return list.empty() ? std::string() : keybinds::display(list.front());
+            return list.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(list.front()));
         };
         auto bound = [&](const std::string& id) {
             const keybinds::Action* a = keybinds::find_action(id);

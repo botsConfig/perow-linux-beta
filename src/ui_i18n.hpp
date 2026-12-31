@@ -6,6 +6,7 @@
 // The texts the browser draws itself (menus, tooltips, bars, messages) use the same dictionaries through plain() and say().
 
 #include "config.hpp"
+#include "keybinds.hpp"
 #include "ui_i18n_data.hpp"
 #include "ui_i18n_fr_extra.hpp"
 #include "ui_i18n_more_de.hpp"
@@ -273,6 +274,26 @@ inline const std::string*& ui_language_source() {
 }
 inline std::string say(const std::string& text) {
     return ui_language_source() ? plain(*ui_language_source(), text) : text;
+}
+
+// ==================== KEY NAMES ====================
+// Only what is shown of a shortcut follows the language: what is stored, compared, sent or parsed stays English. A
+// dictionary entry "key:Home" is the name of the Home key ("Home" alone is a page); a name without one stays.
+inline std::string keys_in(const std::map<std::string, std::string>& names, const std::string& shown) {
+    std::string out;
+    for (const std::string& part : keybinds::shown_parts(shown)) {
+        const auto found = names.find("key:" + part);
+        out += (out.empty() ? "" : "+") + (found == names.end() || found->second.empty() ? part : found->second);
+    }
+    return out;
+}
+// "Ctrl+Shift+PgDn" as keybinds::display() writes it, with the key names of the language. For labels only.
+inline std::string plain_keys(const std::string& lang, const std::string& shown) {
+    if (lang == "en" || !is_supported(lang)) return shown;
+    return keys_in(detail::table_of(lang).exact, shown);
+}
+inline std::string say_keys(const std::string& shown) {
+    return ui_language_source() ? plain_keys(*ui_language_source(), shown) : shown;
 }
 
 // ==================== INSTALLER LANGUAGE SEED ====================

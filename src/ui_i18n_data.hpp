@@ -249,22 +249,69 @@ R"HXI18N(
     } catch (_) { root.location.reload(); }
   };
 
+  // ---- key names ----
+  // A dictionary entry "key:Home" is what the Home key is called ("Home" alone is a page); a name without one stays.
+  // Only what is shown changes: <kbd data-key> everywhere, also inside a part that opted out, and the combos an element
+  // lists in data-keys (its search words, its shown text). data-c and what goes to the browser stay English.
+  function keyName(d, n) { var k = "key:" + n; return has(d, k) && d[k] ? unesc(d[k]) : n; }
+  function keyParts(combo) { return String(combo).split(/\+(?!$)/); }
+  function keyCombo(d, combo, glue) { return keyParts(combo).map(function (n) { return keyName(d, n); }).join(glue); }
+  function inOptedOut(el) { for (; el && el.nodeType === 1; el = el.parentNode) if (optedOut(el)) return true; return false; }
+  function swapText(el, swap) {
+    var n, s;
+    for (n = el.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 1) swapText(n, swap);
+      else if (n.nodeType === 3 && (s = swap(n.nodeValue)) !== n.nodeValue) { n.nodeValue = s; keep(s); }
+    }
+  }
+  function keyList(el, d, many) {
+    var combos = many.split("|").filter(function (c) { return keyCombo(d, c, "+") !== c; });
+    if (!combos.length) return;
+    combos.sort(function (a, b) { return b.length - a.length; });   // "Ctrl+Tab" before "Ctrl+T"
+    function swap(s) { return combos.reduce(function (s, c) { return s.replace(c, function () { return keyCombo(d, c, "+"); }); }, s); }
+    var find = el.getAttribute("data-find"), text = el.getAttribute("data-text");
+    if (find !== null) {   // the search finds both names
+      combos.forEach(function (c) {
+        var f = keyCombo(d, c, " ").toLowerCase();
+        if (("|" + find + "|").indexOf("|" + f + "|") < 0) find += "|" + f;
+      });
+      el.setAttribute("data-find", find);
+    }
+    if (text !== null) el.setAttribute("data-text", swap(text));
+    if (inOptedOut(el)) return;   // the sentence stayed English, so do the names in it
+    ["title", "aria-label"].forEach(function (a) { var v = el.getAttribute(a); if (v) el.setAttribute(a, swap(v)); });
+    swapText(el, swap);
+  }
+  function keyNames(root, d) {
+    var list = root.querySelectorAll ? [].slice.call(root.querySelectorAll("[data-key],[data-keys]")) : [];
+    if (root.getAttribute) list.push(root);
+    list.forEach(function (el) {
+      var one = el.getAttribute("data-key"), many = el.getAttribute("data-keys");
+      if (one && tagOf(el) === "KBD" && el.textContent === one && keyCombo(d, one, "+") !== one) el.textContent = keyCombo(d, one, "+");
+      if (many) keyList(el, d, many);
+    });
+  }
+
   var observer = null, busy = false;
   function translate(node) {
     var d = dict(), up;
     if (!d || !node) return;
-    // A change inside a part that opted out (a title, a file name): the parts above it decide too.
-    for (up = node.parentNode; up && up.nodeType === 1; up = up.parentNode) if (skipped(up)) return;
     busy = true;
     try {
-      walk(node.nodeType === 9 ? node.documentElement : node, function (k, apply) {
-        var t = lookup(d, k);
-        if (t !== null) apply(t);
-      });
-      if (node.nodeType === 9 || node === doc.documentElement) {
-        var title = lookup(d, esc(norm(doc.title)));
-        if (title !== null) doc.title = unesc(title);
+      var top = node.nodeType === 9 ? node.documentElement : node;
+      // A change inside a part that opted out (a title, a file name): the parts above it decide too.
+      for (up = node.parentNode; up && up.nodeType === 1; up = up.parentNode) if (skipped(up)) break;
+      if (!up || up.nodeType !== 1) {
+        walk(top, function (k, apply) {
+          var t = lookup(d, k);
+          if (t !== null) apply(t);
+        });
+        if (node.nodeType === 9 || node === doc.documentElement) {
+          var title = lookup(d, esc(norm(doc.title)));
+          if (title !== null) doc.title = unesc(title);
+        }
       }
+      keyNames(top, d);   // PEROW's own key names, also inside opted-out parts
     } catch (_) {}
     if (observer) observer.takeRecords();
     busy = false;
