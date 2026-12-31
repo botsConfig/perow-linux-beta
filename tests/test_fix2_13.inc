@@ -6,32 +6,11 @@
 #include "../src/profiles_gtk.hpp"
 #include "../src/site_apps_page.hpp"
 #include "../src/start_url.hpp"
+#include "test_shared.hpp"
 
 #include <dlfcn.h>
 
 namespace test_fix2_13_detail {
-
-inline std::string slurp(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-inline void put(const fs::path& file, const std::string& text) {
-    std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out << text;
-}
-inline std::string source(const char* file) { return slurp(fs::path(__FILE__).parent_path().parent_path() / "src" / file); }
-
-// The text of one function: from its first line to the closing brace at the start of a line.
-inline std::string body(const std::string& text, const std::string& head) {
-    const std::size_t a = text.find(head);
-    if (a == std::string::npos) return "";
-    return text.substr(a, text.find("\n}\n", a) - a);
-}
-inline std::size_t count(const std::string& text, const std::string& part) {
-    std::size_t n = 0;
-    for (std::size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + part.size())) ++n;
-    return n;
-}
 
 // Evaluates the steps in one fresh JavaScript engine and answers `ask` as text. "(no engine)" without JavaScriptCore.
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
@@ -83,8 +62,6 @@ inline std::vector<std::string> apps_page(const std::string& script, const std::
 }
 
 }  // namespace test_fix2_13_detail
-
-#include "test_fix2_25.inc"  // test_suite.cpp has no line for it
 
 static int run_fix2_13_tests() {
     using namespace test_fix2_13_detail;
@@ -394,5 +371,5 @@ static int run_fix2_13_tests() {
 #endif
     std::error_code ec;
     fs::remove_all(base, ec);
-    return run_fix2_25_tests();
+    return 0;
 }

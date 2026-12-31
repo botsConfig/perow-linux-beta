@@ -2,6 +2,7 @@
 // can be reached by keyboard, no reload note for the cookie switch. Included by tests/test_suite.cpp after CHECK.
 #include "../src/capture_state.hpp"
 #include "../src/retry_page.hpp"
+#include "test_shared.hpp"
 
 static std::string fix_12_say_de(const std::string& text) { return horeyeus::ui_i18n::plain("de", text); }
 

@@ -2,52 +2,15 @@
 #include "../src/bookmark_backups.hpp"
 #include "../src/closed_tabs_store.hpp"
 #include "../src/download_log.hpp"
-#include "../src/highlights.hpp"
+#include "../src/highlights_api.hpp"
 #include "../src/kept_cookies.hpp"
 #include "../src/keybinds.hpp"
 #include "../src/save_later.hpp"
 #include "../src/site_modes.hpp"
+#include "test_shared.hpp"
 
 #include <sys/file.h>
 #include <sys/stat.h>
-
-static std::string f14_read(const fs::path& file) {
-    std::ifstream in(file, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
-static void f14_write(const fs::path& file, const std::string& text) { std::ofstream(file, std::ios::binary | std::ios::trunc) << text; }
-static void f14_add(const fs::path& file, const std::string& lines) { std::ofstream(file, std::ios::binary | std::ios::app) << lines; }
-static bool f14_has(const std::string& text, const std::string& part) { return text.find(part) != std::string::npos; }
-static fs::path f14_dir(const char* name) {
-    const fs::path dir = test_tmp_path(name);
-    fs::create_directories(dir);
-    return dir;
-}
-
-// Another window: it has the folder until release().
-struct F14Held {
-    int fd;
-    explicit F14Held(const fs::path& dir) : fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY)) { ::flock(fd, LOCK_EX); }
-    void release() {
-        if (fd >= 0) ::close(fd);
-        fd = -1;
-    }
-    ~F14Held() { release(); }
-    F14Held(const F14Held&) = delete;
-};
-
-// A queue without a timer for one test. Every lock is tried once, so that a busy one costs no time. Declared after the
-// objects that write, so that it is stopped before they go.
-struct F14Queue {
-    F14Queue() {
-        horeyeus::save_later::start([] {});
-        horeyeus::platform::lock_deadline() = std::chrono::steady_clock::time_point::min();
-    }
-    ~F14Queue() {
-        horeyeus::save_later::stop(std::chrono::milliseconds(0));
-        horeyeus::platform::lock_deadline().reset();
-    }
-};
 
 static int f14_config() {
     namespace later = horeyeus::save_later;

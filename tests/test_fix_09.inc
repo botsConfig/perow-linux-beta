@@ -3,21 +3,13 @@
 #include "../src/gtk_save_login.hpp"
 #include "../src/notice_rule.hpp"
 #include "test_crypto.hpp"
+#include "test_shared.hpp"
 
 static std::string f09_read(const fs::path& file) {
     std::ifstream in(file, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 static void f09_write(const fs::path& file, const std::string& text) { std::ofstream(file, std::ios::binary | std::ios::trunc) << text; }
-static horeyeus::highlights::Mark f09_mark(const std::string& id, const std::string& url) {
-    horeyeus::highlights::Mark m;
-    m.id = id;
-    m.url = url;
-    m.text = "some words";
-    m.color = "yellow";
-    m.at = 1;
-    return m;
-}
 
 // 1. An emptied site_prefs.ini is a missing file, not "every site setting was removed".
 static int f09_emptied_site_prefs() {

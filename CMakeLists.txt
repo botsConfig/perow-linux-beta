@@ -9,6 +9,9 @@ set(CORE_SOURCES
     src/privacy_manager.cpp
 )
 
+# The tests are several translation units; tests/test_suite.cpp says how they fit together.
+file(GLOB TEST_SOURCES CONFIGURE_DEPENDS tests/test_suite.cpp tests/test_unit_*.cpp)
+
 if(APPLE)
     enable_language(OBJCXX)
     add_executable(perow ${CORE_SOURCES} src/browser_ui_macos.mm src/main.cpp)
@@ -19,7 +22,7 @@ if(APPLE)
     add_executable(perow-launcher src/launcher.cpp src/launcher_ui_macos.mm)
     set_source_files_properties(src/launcher_ui_macos.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
     target_link_libraries(perow-launcher PRIVATE "-framework Cocoa")
-    add_executable(horeyeus_base_tests ${CORE_SOURCES} tests/test_suite.cpp)
+    add_executable(horeyeus_base_tests ${CORE_SOURCES} ${TEST_SOURCES})
 elseif(WIN32)
     set(WEBVIEW2_DIR "" CACHE PATH "Path to extracted Microsoft.Web.WebView2 NuGet package")
     set(PEROW_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/scripts/installers/perow.manifest")
@@ -38,11 +41,11 @@ elseif(WIN32)
 
     add_executable(perow-launcher src/launcher.cpp ${PEROW_MANIFEST})
     target_link_libraries(perow-launcher PRIVATE user32 gdi32 comctl32 winhttp crypt32 bcrypt advapi32 ws2_32 shlwapi ole32)
-    add_executable(horeyeus_base_tests ${CORE_SOURCES} tests/test_suite.cpp)
+    add_executable(horeyeus_base_tests ${CORE_SOURCES} ${TEST_SOURCES})
     target_link_libraries(horeyeus_base_tests PRIVATE ws2_32 winhttp crypt32 bcrypt advapi32)
     if(MSVC)
-        # The suite is one translation unit with more sections than the default object format holds (C1128).
-        target_compile_options(horeyeus_base_tests PRIVATE /bigobj)
+        # A test unit can have more sections than the default object format holds (C1128); /MP compiles them side by side.
+        target_compile_options(horeyeus_base_tests PRIVATE /bigobj /MP)
     endif()
 else()
     find_package(PkgConfig REQUIRED)
@@ -60,9 +63,14 @@ else()
     target_compile_definitions(perow-launcher PRIVATE PEROW_LAUNCHER_GTK=1)
     target_include_directories(perow-launcher PRIVATE ${GTK3_INCLUDE_DIRS})
     target_link_libraries(perow-launcher PRIVATE ${GTK3_LIBRARIES})
-    add_executable(horeyeus_base_tests ${CORE_SOURCES} tests/test_suite.cpp)
+    add_executable(horeyeus_base_tests ${CORE_SOURCES} ${TEST_SOURCES})
     target_include_directories(horeyeus_base_tests PRIVATE ${CRYPTO_INCLUDE_DIRS})
     target_link_libraries(horeyeus_base_tests PRIVATE ${WEBKIT_LIBRARIES} ${GTK3_LIBRARIES} ${SOUP_LIBRARIES} ${CRYPTO_LIBRARIES} ${CMAKE_DL_LIBS} pthread)
+endif()
+
+# The test units are big: GCC collecting its garbage earlier needs much less memory and writes the same code.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(horeyeus_base_tests PRIVATE --param=ggc-min-expand=30 --param=ggc-min-heapsize=65536)
 endif()
 
 enable_testing()

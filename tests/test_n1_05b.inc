@@ -1,4 +1,5 @@
 // Tests of item n1_05b. Included by tests/test_suite.cpp after the CHECK macro.
+#include "../src/filter_list.hpp"
 #include "../src/gtk_highlights.hpp"
 
 static int run_n1_05b_tests() {

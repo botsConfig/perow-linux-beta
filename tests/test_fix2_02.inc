@@ -1,47 +1,7 @@
 // Tests of fix fix2_02 (the checked address is the address used). Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/favicon_fetch.hpp"
 #include "../src/feed_fetch.hpp"
-
-namespace fix2_02 {
-
-// Stands in for the system's look-up. Each name has its answers in order; the last one repeats. Unknown names fail.
-struct Names {
-    std::map<std::string, std::vector<std::vector<std::string>>> answers;
-    std::vector<std::string> asked;
-    horeyeus::ai::LookupFn before = horeyeus::ai::lookup_fn();
-    Names() {
-        horeyeus::ai::lookup_fn() = [this](const std::string& host, std::vector<std::string>& out) {
-            const size_t n = static_cast<size_t>(std::count(asked.begin(), asked.end(), host));
-            asked.push_back(host);
-            const auto it = answers.find(host);
-            out = it == answers.end() ? std::vector<std::string>() : it->second[std::min(n, it->second.size() - 1)];
-            return !out.empty();
-        };
-    }
-    ~Names() { horeyeus::ai::lookup_fn() = before; }
-    void reset() { answers.clear(); asked.clear(); }
-};
-
-// Stands in for curl.
-struct Curl {
-    std::vector<std::string> answers;
-    std::vector<std::vector<std::string>> calls;
-    std::function<void(const std::vector<std::string>&, std::string&, int&)> run = [this](const std::vector<std::string>& args,
-                                                                                         std::string& out, int& code) {
-        calls.push_back(args);
-        out = calls.size() <= answers.size() ? answers[calls.size() - 1] : std::string();
-        code = 0;
-    };
-    void reset(std::vector<std::string> with) { calls.clear(); answers = std::move(with); }
-    // The value after --resolve of one call, "" when it has none.
-    std::string pin(size_t call) const {
-        if (call >= calls.size()) return "no such call";
-        const auto at = std::find(calls[call].begin(), calls[call].end(), "--resolve");
-        return at == calls[call].end() || at + 1 == calls[call].end() ? std::string() : *(at + 1);
-    }
-};
-
-}  // namespace fix2_02
+#include "test_shared.hpp"
 
 static int run_fix2_02_tests() {
     namespace ai = horeyeus::ai;

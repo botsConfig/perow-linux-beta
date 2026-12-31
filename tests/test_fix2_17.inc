@@ -1,5 +1,6 @@
 // Tests of fix fix2_17. Included by tests/test_suite.cpp after the CHECK macro.
 // Rights and questions belong to the page a view shows, not to the address it is still loading.
+#include "test_shared.hpp"
 #if defined(__linux__)
 #include "../src/go_native_linux.hpp"
 #include "../src/gtk_save_login.hpp"

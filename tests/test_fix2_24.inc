@@ -1,5 +1,6 @@
 // Tests of fix fix2_24. Included by tests/test_suite.cpp after the CHECK macro.
 // "Start again" and "Try again" of a download ask for the whole file by the rules of a Continue.
+#include "test_shared.hpp"
 #if defined(__linux__)
 #include "../src/gtk_download_resume.hpp"
 

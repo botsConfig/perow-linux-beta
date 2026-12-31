@@ -46,6 +46,8 @@ else
   endif
   LIBS      += -ldl
   TEST_LIBS := $(LIBS)
+  # The test units are big: GCC collecting its garbage earlier keeps each near 1.2 GB instead of 1.7, with the same code.
+  TEST_GC   := --param=ggc-min-expand=30 --param=ggc-min-heapsize=65536
   PLATFORM  := linux-$(shell uname -m)
   LAUNCHER_GTK_CFLAGS := $(shell pkg-config --cflags gtk+-3.0 2>/dev/null)
   LAUNCHER_GTK_LIBS := $(shell pkg-config --libs gtk+-3.0 2>/dev/null)
@@ -114,9 +116,23 @@ go-udp: build/horeyeus-udp build/chatd build/app.wasm
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
 
-$(TEST_TARGET): $(CORE_OBJS) tests/test_suite.cpp src/*.hpp tests/*.inc
-	@mkdir -p build
-	$(CXX) $(CXXFLAGS) -o $@ $(CORE_OBJS) tests/test_suite.cpp $(TEST_LIBS)
+# The tests are several translation units (tests/test_suite.cpp says how they fit together): they compile side by side
+# with -j, and a change rebuilds only the units that use the changed file (the .d files the compiler writes).
+# TEST_OPT, TEST_OBJ_DIR and TEST_TARGET are for a second build with other flags beside the normal one.
+TEST_SRCS    := tests/test_suite.cpp $(sort $(wildcard tests/test_unit_*.cpp))
+TEST_OBJ_DIR := build/tests
+TEST_OPT     :=
+TEST_OBJS    = $(TEST_SRCS:tests/%.cpp=$(TEST_OBJ_DIR)/%.o)
+
+$(TEST_OBJ_DIR)/%.o: tests/%.cpp
+	@mkdir -p $(TEST_OBJ_DIR)
+	$(CXX) $(CXXFLAGS) $(TEST_GC) $(TEST_OPT) -MMD -MP -c $< -o $@
+
+-include $(TEST_OBJS:.o=.d)
+
+$(TEST_TARGET): $(CORE_OBJS) $(TEST_OBJS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -o $@ $(CORE_OBJS) $(TEST_OBJS) $(TEST_LIBS)
 
 # Code legend (needs GHC, not part of `all` or `test`): build/legend prints where every file, section,
 # function and type is and what it does. `make legend-check` fails when code and descriptions disagree.

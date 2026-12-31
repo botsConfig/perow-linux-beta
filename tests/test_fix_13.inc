@@ -1,5 +1,6 @@
 // Tests of fix 13. Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/find_list.hpp"
+#include "../src/ui_keys.hpp"
 
 static int run_fix_13_tests() {
     using horeyeus::find_list::bar_number;

@@ -1,6 +1,7 @@
 // Tests of fix 22 of 2.9.0 (the browser died when a form without a text field was sent). Included by tests/test_suite.cpp
 // after the CHECK macro and after test_fix_01.inc (fix_01_source).
 #include "../src/gtk_save_login.hpp"
+#include "test_shared.hpp"
 
 #include <cstdlib>
 

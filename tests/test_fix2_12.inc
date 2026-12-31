@@ -6,6 +6,7 @@
 #include "../src/download_resume_state.hpp"
 #include "../src/gtk_close_ask.hpp"
 #include "../src/port_common.hpp"
+#include "test_shared.hpp"
 #if defined(__linux__)
 #include "../src/gtk_download_resume.hpp"
 

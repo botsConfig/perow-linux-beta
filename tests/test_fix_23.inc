@@ -1,6 +1,7 @@
 // Tests of fix 23 of 2.9.0 (every website could read the account name). Included by tests/test_suite.cpp after the CHECK
 // macro and after test_fix_01.inc (fix_01_source). Made-up account data only.
 #include "../src/page_identity.hpp"
+#include "test_shared.hpp"
 
 #include <cstdlib>
 
