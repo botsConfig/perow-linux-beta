@@ -6,6 +6,7 @@
 #include "capture_state.hpp"
 #include "gtk_permission_prompts.hpp"
 #include "gtk_save_login.hpp"
+#include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "site_prefs.hpp"
 #include "ui_i18n.hpp"
@@ -108,8 +109,7 @@ inline std::vector<capture_state::Use> capture_collect(std::vector<WebKitWebView
             order = ++g_capture_starts;
             g_object_set_data(t.view, "pw-capture-order", reinterpret_cast<gpointer>(static_cast<uintptr_t>(order)));
         }
-        const gchar* uri = webkit_web_view_get_uri(t.view);
-        u.host = uri ? SitePrefs::host_of(uri) : std::string();
+        u.host = SitePrefs::host_of(committed_uri(t.view));  // the page shown uses it, not one still loading
         if (u.host.empty()) u.host = ui_i18n::say("this page");
         u.front = t.front;
         u.isolated = t.isolated;
@@ -299,8 +299,7 @@ inline void capture_block(const std::string& host, const std::string& kind, cons
     if (!capture_api().ok || !g_capture_hooks.tabs) return;
     const int i = kind == "camera" ? 0 : 1;
     for (const CaptureTab& t : g_capture_hooks.tabs()) {
-        const gchar* uri = webkit_web_view_get_uri(t.view);
-        if (uri && SitePrefs::host_of(uri) == host && capture_api().get[i](t.view) != capture_state::kNone)
+        if (SitePrefs::host_of(committed_uri(t.view)) == host && capture_api().get[i](t.view) != capture_state::kNone)
             capture_api().set[i](t.view, capture_state::kNone);
     }
     capture_refresh();

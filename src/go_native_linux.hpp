@@ -28,8 +28,7 @@ namespace horeyeus {
 // perow-go://runtime/goruntime.wasm answers only a view that is showing a go:// page.
 inline void on_go_runtime_request(WebKitURISchemeRequest* request, gpointer) {
     WebKitWebView* view = webkit_uri_scheme_request_get_web_view(request);
-    const gchar* page = view ? webkit_web_view_get_uri(view) : nullptr;
-    const std::string origin = page ? go_origin(page) : std::string();
+    const std::string origin = go_origin(committed_uri(view));  // the page shown asks, not one still loading
     const gchar* asked = webkit_uri_scheme_request_get_uri(request);
     std::string wasm;
     if (!origin.empty() && asked && std::string(asked) == "perow-go://runtime/goruntime.wasm") {
@@ -117,8 +116,8 @@ inline gboolean on_goudp_permission_request(WebKitWebView* view, gpointer reques
     static const auto add_button = reinterpret_cast<GtkWidget* (*)(GtkWidget*, const char*, int)>(dlsym(RTLD_DEFAULT, "gtk_dialog_add_button"));
     static const auto destroy = reinterpret_cast<void (*)(GtkWidget*)>(dlsym(RTLD_DEFAULT, "gtk_widget_destroy"));
     if (!media_type || !is_a || !allow || !deny || !is_a(request, media_type())) return 0;  // WebKit default
-    const gchar* uri = webkit_web_view_get_uri(view);
-    if (!uri || !is_goudp_url(uri) || !dialog_new || !run || !add_button || !destroy || !toplevel) {
+    const std::string uri = committed_uri(view);  // the page that asks, never the address still loading
+    if (!is_goudp_url(uri) || !dialog_new || !run || !add_button || !destroy || !toplevel) {
         deny(request);
         return 1;
     }
@@ -164,6 +163,14 @@ struct GoUdpSession {
     }
 };
 using GoUdp = std::shared_ptr<GoUdpSession>;
+
+// May the helper session of a tab hear this message? shown = the page that is there and sent it, asked = the view's
+// address (of the page still loading, if any), url = what the helper was started for. "ready" starts a helper for the
+// session made last: an older goudp:// page that is still shown must not do that for the one on its way.
+inline bool go_udp_hears(const std::string& message, const std::string& shown, const std::string& asked, const std::string& url) {
+    if (!is_goudp_url(shown) || (!url.empty() && url != shown)) return false;
+    return message != "ready" || shown == asked;
+}
 
 // Hands one helper line to the page, and only to the page the helper was started for.
 inline void go_udp_feed(const GoUdp& s, const std::string& kind, const std::string& value) {

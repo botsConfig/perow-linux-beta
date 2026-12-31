@@ -267,12 +267,10 @@ bool g_force_dark_on = false;
 // Only ordinary web pages are ever darkened: never perow://, goudp://, go:// or local files.
 void force_dark_apply_to_view(WebKitWebView* view) {
     if (!view) return;
-    const gchar* u = webkit_web_view_get_uri(view);
-    if (!u || !is_web_uri(u)) return;
+    if (!is_web_uri(committed_uri(view))) return;  // the page shown, which the script runs in
     eval_js_bool(view, force_dark_guard_js(), [](WebKitWebView* v, bool apply) {
         if (!apply || !g_force_dark_on) return;
-        const gchar* now = webkit_web_view_get_uri(v);
-        if (!now || !is_web_uri(now)) return;
+        if (!is_web_uri(committed_uri(v))) return;
         webkit_web_view_evaluate_javascript(v, force_dark_apply_js().c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     });
 }
@@ -4496,6 +4494,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     if (tab->web_view && passkeys_) passkeys_->forget_view(tab->web_view);
     if (tab->web_view) {
         page_question_gtk::drop(tab->web_view);  // its open question is answered before the view goes
+        perm_drop_view(tab->web_view);           // and its permission bar: release_tab_context no longer sees the view
         gint old_page = gtk_notebook_page_num(reinterpret_cast<GtkNotebook*>(notebook_),
                                               reinterpret_cast<GtkWidget*>(tab->web_view));
         if (old_page >= 0) gtk_notebook_remove_page(reinterpret_cast<GtkNotebook*>(notebook_), old_page);
@@ -4540,11 +4539,11 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
             for (const auto& t : app->tabs_) {
                 if (t->content_manager != manager) continue;
                 if (!t->udp || !t->web_view) return;
-                const char* page = webkit_web_view_get_uri(t->web_view);
-                if (!page || !is_goudp_url(page) || (!t->udp->url.empty() && t->udp->url != page)) return;
                 gchar* text = jsc_value_to_string(val);
                 const std::string message = text ? text : "";
                 if (text) g_free(text);
+                const char* asked = webkit_web_view_get_uri(t->web_view);
+                if (!go_udp_hears(message, committed_uri(t->web_view), asked ? asked : "", t->udp->url)) return;
                 if (message == "ready" && !t->tor_enabled && !app->config_.tor_whole_browser)
                     go_udp_start(t->udp, UserConfig::data_root_dir(), t->isolated);
                 else if (message.rfind("send ", 0) == 0) go_udp_write(t->udp, "MSG", message.substr(5));
@@ -4629,8 +4628,8 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     horeyeus_signal_connect(tab->web_view, "permission-request", reinterpret_cast<GCallback>(+[](WebKitWebView* view, gpointer request, gpointer d) -> gboolean {
         auto* app = static_cast<BrowserApp*>(d);
         if (!app_alive_flag() || !app_alive_flag()->load() || !request) return 0;
-        const gchar* uri = webkit_web_view_get_uri(view);
-        if (!uri || !is_web_uri(uri)) return 0;
+        const std::string uri = committed_uri(view);  // the page that asks, never the address still loading
+        if (!is_web_uri(uri)) return 0;
         using GType = gsize;
         static const auto is_a = reinterpret_cast<gboolean (*)(gpointer, GType)>(dlsym(RTLD_DEFAULT, "g_type_check_instance_is_a"));
         auto type_of = [](const char* fn) -> GType {
@@ -4718,8 +4717,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         if (!app_alive_flag() || !app_alive_flag()->load() || !notification) return 1;
         const auto title_fn = reinterpret_cast<const gchar* (*)(gpointer)>(dlsym(RTLD_DEFAULT, "webkit_notification_get_title"));
         const auto body_fn = reinterpret_cast<const gchar* (*)(gpointer)>(dlsym(RTLD_DEFAULT, "webkit_notification_get_body"));
-        const gchar* uri = webkit_web_view_get_uri(view);
-        const std::string host = uri ? SitePrefs::host_of(uri) : std::string();
+        const std::string host = SitePrefs::host_of(committed_uri(view));  // of the page that notifies; none = no notice
         // [fix3] 3: allowed = the stored site choice, or an Allow click for this page (not remembered, or an isolated tab)
         // while the choice is still Ask and the default is not "Never". Block always wins (notice_rule.hpp).
         if (host.empty() || !perm_notice_allowed(view, host, app->config_.permission_defaults, app->config_.config_path())) return 1;
@@ -5097,6 +5095,7 @@ void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint, gpointer d
     auto* app = static_cast<BrowserApp*>(data);
     for (const auto& t : app->tabs_) {
         if (t->web_view != view) continue;
+        perm_drop_view(view);  // the page that asked is gone
         const auto now = std::chrono::steady_clock::now();
         const bool again = t->last_crash.time_since_epoch().count() != 0 && now - t->last_crash < std::chrono::minutes(1);
         t->last_crash = now;
@@ -9322,8 +9321,8 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     {
         // [data] B50: "Open all in tabs" on the bookmarks page calls window.open once per bookmark. Those become background tabs
         // of this window (no pop-up windows, not subject to the pop-up setting); web and file addresses only, 50 per click.
-        const gchar* opener = webkit_web_view_get_uri(view);
-        if (opener && ui_data::is_bookmarks_page_uri(opener)) {
+        // The opener is the page shown: webkit_web_view_get_uri() would name one that is still loading.
+        if (ui_data::is_bookmarks_page_uri(committed_uri(view))) {
             std::string want;
             if (action) {
                 WebKitURIRequest* r = webkit_navigation_action_get_request(action);
@@ -9337,15 +9336,13 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
 #if __has_include("feeds_page.hpp")
     {
         // perow://feeds: opening an entry asks for a new window. It becomes a tab, isolated or through Tor like the page.
-        const gchar* opener = webkit_web_view_get_uri(view);
-        if (opener && horeyeus::feeds::is_request(opener)) {
+        if (horeyeus::feeds::is_request(committed_uri(view))) {
             std::string want;
             if (action) {
                 WebKitURIRequest* r = webkit_navigation_action_get_request(action);
                 if (r && webkit_uri_request_get_uri(r)) want = webkit_uri_request_get_uri(r);
             }
-            // While something loads, the view names the address asked for, not the page that is shown: nothing is opened.
-            if (!webkit_web_view_is_loading(view) && horeyeus::feeds::web_address(want))
+            if (horeyeus::feeds::web_address(want))
                 for (const auto& t : app->tabs_) {
                     if (t->web_view != view) continue;
                     const ui_life::TabMode m = ui_life::inherited_tab_mode(t->isolated, t->tor_enabled, app->config_.tor_whole_browser);
@@ -9362,8 +9359,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         // A site with its own pop-up choice (Site settings) wins over the global switch; isolated and Tor tabs never have one.
         for (const auto& t : app->tabs_) {
             if (t->web_view != view || t->isolated || t->tor_enabled || app->config_.tor_whole_browser) continue;
-            const gchar* ou = webkit_web_view_get_uri(view);
-            const std::string h = ou ? SitePrefs::host_of(ou) : std::string();
+            const std::string h = SitePrefs::host_of(committed_uri(view));
             const Perm p = h.empty() ? Perm::Ask : g_site_prefs.permission(h, "popups");
             if (p == Perm::Allow) popups_ok = true;
             else if (p == Perm::Block) popups_ok = false;
@@ -9391,8 +9387,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         bool private_tab = app->config_.tor_whole_browser;
         for (const auto& t : app->tabs_)
             if (t->web_view == view) private_tab = private_tab || t->isolated || t->tor_enabled;
-        const gchar* opener = webkit_web_view_get_uri(view);
-        const bool off = g_site_prefs.blocking_off(SitePrefs::host_of(opener ? opener : ""));
+        const bool off = g_site_prefs.blocking_off(SitePrefs::host_of(committed_uri(view)));
         gtk_blocking::dress_popup(popup_wv, g_filter, app->config_.hide_cookie_banners, private_tab, off);
     }
     GtkWidget* pwin = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -9459,8 +9454,9 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }), pd);
     horeyeus_signal_connect(dock_btn, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         auto* p = static_cast<PopupData*>(d);
-        const gchar* u = webkit_web_view_get_uri(p->wv);
-        if (u && *u) p->app->open_tab(u, true);
+        const std::string u = committed_uri(p->wv);  // the page the window shows, not an address only asked for
+        if (u.empty()) return;                       // nothing has arrived: the window stays
+        p->app->open_tab(u, true);
         gtk_widget_destroy(p->win);
     }), pd);
     horeyeus_signal_connect(popup_wv, "ready-to-show", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) {
@@ -13071,8 +13067,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             webkit_uri_scheme_request_finish_error(request, g_error_new_literal(g_quark_from_static_string("horeyeus-favicon"), 404, "no icon"));
         };
         WebKitWebView* from = webkit_uri_scheme_request_get_web_view(request);
-        const gchar* from_uri = from ? webkit_web_view_get_uri(from) : nullptr;
-        if (!from_uri || std::string(from_uri).rfind("perow://", 0) != 0) { fail(); return; }
+        if (committed_uri(from).rfind("perow://", 0) != 0) { fail(); return; }  // the page shown asks, not one still loading
         std::string want;
         const size_t qpos = uri.find("?host=");
         if (qpos != std::string::npos) {

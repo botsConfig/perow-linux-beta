@@ -13,6 +13,7 @@
 
 #ifdef __linux__
 #include "app_alive.hpp"
+#include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "ui_i18n.hpp"
 
@@ -296,13 +297,20 @@ inline void on_scanned(GObject* source, GAsyncResult* result, gpointer data) {
     Vault::wipe(login.password);
 }
 
+// The address a sign-in on this view is judged by: that of the page shown, never one still loading (that one may be the
+// https version of an http page, or another website). The browser's word, never the page's. "" = no offer.
+inline std::string sign_in_address(const UserConfig& cfg, WebKitWebView* view, bool isolated, bool tor, bool udp) {
+    const std::string shown = committed_uri(view);
+    return save_login::may_ask(cfg, shown, isolated, tor, udp) ? shown : std::string();
+}
+
 // A form is about to be sent. The request submits itself when nobody keeps a reference, so every early return lets it go.
 inline void on_submit_form(WebKitWebView* view, WebKitFormSubmissionRequest* request) {
     Prompt& p = prompt();
-    const gchar* uri = webkit_web_view_get_uri(view);  // the site is the view's address, never a word of the page
     bool isolated = false, tor = false, udp = false;
-    if (!uri || !p.host.tab_of(view, isolated, tor, udp)) return;
-    if (!save_login::may_ask(*p.host.config, uri, isolated, tor, udp)) return;
+    if (!p.host.tab_of(view, isolated, tor, udp)) return;
+    const std::string uri = sign_in_address(*p.host.config, view, isolated, tor, udp);
+    if (uri.empty()) return;
     auto scan = std::make_unique<Scan>();
     scan->uri = uri;
     scan->alive = app_alive_flag();
