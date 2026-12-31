@@ -31,6 +31,7 @@
 #include "gtk_bookmark_pop.hpp"
 #include "gtk_kept_cookies.hpp"
 #include "gtk_highlights.hpp"
+#include "gtk_user_scripts.hpp"
 
 #include "builtin_pages.hpp"
 #include "js_payloads.hpp"
@@ -518,6 +519,11 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
     gtk_widget_set_no_show_all(g_ask_bar, 0);
     gtk_widget_show_all(g_ask_bar);
     gtk_widget_set_no_show_all(g_ask_bar, 1);
+}
+// The user-script question goes away with its page; another question in the same bar stays.
+void user_script_ask_hide() {
+    if (g_ask_lbl && ui_i18n::say(gtk_user_scripts::kAskText) == gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_ask_lbl)))
+        ask_bar_hide();
 }
 
 // [sugg] B93/B63/B83/B86: state of the address-bar suggestion wiring (there is one address bar per process).
@@ -1419,6 +1425,7 @@ void BrowserApp::rebuild_user_scripts() {
     std::vector<WebKitUserContentManager*> managers{ucm_};
     for (auto& tab : tabs_) if(tab->content_manager) managers.push_back(tab->content_manager);
     if (ai_panel_tab_ && ai_panel_tab_->content_manager) managers.push_back(ai_panel_tab_->content_manager);
+    const gtk_user_scripts::Injector own_scripts(user_scripts::all(UserConfig::data_root_dir()));  // those switched on
     for (auto* manager : managers) {
     webkit_user_content_manager_remove_all_scripts(manager);
     // A goudp:// app holds the chat identity: no extension or other script may run beside it.
@@ -1483,6 +1490,8 @@ void BrowserApp::rebuild_user_scripts() {
         webkit_user_content_manager_add_script(manager, escript);
         webkit_user_script_unref(escript);
     }
+    // User scripts (perow://scripts): ordinary tabs only, and none while Tor is on.
+    if (gtk_user_scripts::manager_may_run(tabs_, manager, config_.tor_whole_browser)) own_scripts.add_to(manager);
 
     // Web pages only (the guard in web_pages_only_js): scroll position memory, and the vim-style keys when vim mode is on.
     {
@@ -3073,6 +3082,7 @@ void BrowserApp::toggle_tor_whole_browser() {
                 t->pending_tor_url=t->uri;
                 load_uri_in_tab(t.get(),"perow://tor-blocked/");
             }
+            rebuild_user_scripts();  // no user script while Tor is on, also when it did not start
             update_tab_styles();
             update_privacy_control_buttons();
             show_status_toast(st.message, 9000);
@@ -9673,6 +9683,22 @@ void BrowserApp::palette_refill() {
                                        "find", "focus_url", "tab_switcher", "bookmarks_page", "notes", "reader"};
         for (const char* id : kFirst) bound(id);
         extra("Extensions", "layout-grid", [this]() { open_tab("perow://extensions/", true); });
+        extra("User scripts", "terminal", [this]() { open_tab("perow://scripts/", true); });
+        if (current_tab_ && gtk_user_scripts::page_asks(current_tab_->web_view, current_tab_->udp != nullptr, current_tab_->isolated,
+                                                        current_tab_->tor_enabled, config_.tor_whole_browser))
+            extra("Add this user script", "plus", [this]() {
+                if (!current_tab_ || !gtk_user_scripts::page_asks(current_tab_->web_view, current_tab_->udp != nullptr, current_tab_->isolated,
+                                                                  current_tab_->tor_enabled, config_.tor_whole_browser)) return;
+                gtk_user_scripts::add_page(current_tab_->web_view, UserConfig::data_root_dir(),
+                    [this](const std::string& why) { show_status_toast(why, 6000); }, [this]() { open_tab("perow://scripts/", true); });
+            });
+        if (current_tab_ && gtk_user_scripts::may_start(current_tab_->uri, current_tab_->udp != nullptr))
+            for (const auto& b : gtk_user_scripts::bookmarklets(UserConfig::data_root_dir(), !raw || !*raw))
+                extra("Run: " + b.name, "terminal", [this, id = b.id]() {
+                    if (!current_tab_ || !gtk_user_scripts::start(current_tab_->web_view, current_tab_->udp != nullptr,
+                                                                  UserConfig::data_root_dir(), id))
+                        show_status_toast("This does not work on this page.");
+                });
         if (config_.password_manager_enabled) extra("Passwords", "lock", [this]() { open_tab("perow://passwords/", true); });
         extra("Import data", "download", [this]() { open_tab("perow://import/", true); });
         extra("Set up PEROW", "sliders", [this]() { open_tab("perow://onboarding/", true); });
@@ -11210,6 +11236,15 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (msg.rfind("cfg_aid", 0) == 0) app->sync_reading_aids();
         if (msg.rfind("kb_", 0) == 0) app->apply_shortcut_tips();
         if (!set.toast.empty()) app->show_status_toast(set.toast);  // the act route brings the page back redrawn
+    } else if (trusted && msg.rfind("script-", 0) == 0 && source_uri.rfind("perow://scripts", 0) == 0) {
+        // ==================== USER SCRIPTS ====================
+        const gtk_user_scripts::Request request = gtk_user_scripts::parse_message(msg);
+        if (request.kind == gtk_user_scripts::Request::None) return;
+        const std::string why = gtk_user_scripts::apply(UserConfig::data_root_dir(), request);
+        // The page says itself when a switch or Remove failed; for Add the reason is only known here.
+        if (!why.empty() && request.kind == gtk_user_scripts::Request::Add) app->show_status_toast(why, 6000);
+        app->rebuild_user_scripts();
+        webkit_web_view_reload(sender->web_view);
     } else if (msg.rfind("cfg_engine:", 0) == 0) {
         // ==================== MORE SETTINGS, CONFIG EXPORT AND IMPORT ====================
         app->config_.search_engine = msg.substr(11);
@@ -11805,11 +11840,22 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
             app->page_is_loading_ = true;
             gtk_widget_show(app->load_bar_);
             gtk_progress_bar_set_fraction(reinterpret_cast<GtkProgressBar*>(app->load_bar_), 0.15);
+            user_script_ask_hide();
         } else if (ev == WEBKIT_LOAD_FINISHED) {
             app->page_is_loading_ = false;
             gtk_widget_hide(app->load_bar_);
             app->update_privacy_badge();
             app->sync_account_to_project_origins(view);
+            // A page of text at an address ending in .user.js: ask. Nothing is read or stored before the press.
+            if (gtk_user_scripts::page_asks(view, tab->udp != nullptr, tab->isolated, tab->tor_enabled, app->config_.tor_whole_browser)) {
+                ask_bar_show(app->root_box_, app->site_bar_, gtk_user_scripts::kAskText, "Add", [app, tab, view]() {
+                    if (!app->tab_alive(tab) || tab->web_view != view ||
+                        !gtk_user_scripts::page_asks(view, tab->udp != nullptr, tab->isolated, tab->tor_enabled, app->config_.tor_whole_browser)) return;
+                    gtk_user_scripts::add_page(view, UserConfig::data_root_dir(),
+                        [app](const std::string& why) { app->show_status_toast(why, 6000); }, [app]() { app->open_tab("perow://scripts/", true); });
+                });
+                gtk_user_scripts::hide_with_page(view, user_script_ask_hide);
+            }
         }
         if (!gtk_widget_has_focus(app->url_entry_)) {
             gtk_entry_set_text(reinterpret_cast<GtkEntry*>(app->url_entry_), tab->uri.c_str());
@@ -12136,7 +12182,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 // perow://act/ navigation would reload it every second.
                 // Settings keeps the real bridge for its cfg_* messages (page_actions::settings_direct_messages): a plain switch
                 // saves without the whole page reloading and jumping back to the first section.
-                (host == "ai" ? std::string()
+                // So does perow://scripts: a pasted script can be larger than a perow://act/ address may be.
+                (host == "ai" || host == "scripts" ? std::string()
                               : page_actions::route_script(app->config_.bridge_token,
                                     lang_picker ? page_actions::settings_direct_messages() : std::vector<std::string>())),
             html_mime);
