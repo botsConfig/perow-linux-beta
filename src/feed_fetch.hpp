@@ -18,7 +18,9 @@
 #include <ctime>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -42,6 +44,8 @@ constexpr const char* kNotReachable = "Not reachable.";
 constexpr const char* kHaveIt = "You already have this feed.";
 constexpr const char* kFull = "You have 100 feeds. Remove one to add another.";
 constexpr const char* kTorNotReady = "Tor is not ready. Nothing was loaded.";
+constexpr const char* kTypeIt = "Type the address of a feed in your own network yourself.";
+constexpr const char* kNormalTab = "Open Feeds in a normal tab to add or refresh feeds.";
 
 // A time in the future means the clock was set back: asked again.
 // The page counts its due feeds by the same rule.
@@ -86,30 +90,40 @@ inline bool public_address(const std::string& url, bool resolve) {
     return ai::is_public_http_url("http://" + host + "/", resolve);
 }
 
-// The check of one step of a request, and the curl entry that pins it: the name is looked up once and both use that
-// answer. With Tor nothing is looked up. False: not to be requested. `from_public` says that an earlier step was on the
-// public web and is set once one is; only an address the user typed for his own network may lead to a private one.
-inline bool checked_step(const std::string& url, bool tor, bool& from_public, std::string& pin) {
+// What an address leads to. Unchecked: a name curl rewrites, so it can be neither checked nor pinned.
+// Refused: a name that was not found, or that answers with public and private addresses.
+enum class Reach { Refused, Public, Private, Unchecked };
+
+// One look-up; `pin` gets the curl entry that holds the request to its answer. With Tor nothing is looked up: a name
+// then counts as public, unless it is localhost, has no dot or ends like a name of a home network.
+inline Reach reach(const std::string& url, bool tor, std::string& pin) {
     pin.clear();
-    bool is_public = public_address(url, false);
+    const Reach written = public_address(url, false) ? Reach::Public : Reach::Private;
     const size_t start = url.find("://") + 3;
     const size_t end = url.find_first_of("/?#", start);
     std::string host = url.substr(start, end == std::string::npos ? std::string::npos : end - start);
-    if (!tor && !host.empty() && host.front() != '[') {
-        host = host.substr(0, host.find(':'));
-        for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        const bool ascii = std::all_of(host.begin(), host.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; });
-        if (!ascii) {
-            // curl rewrites such a name, so it can be neither checked nor pinned: only as typed, never led to.
-            if (from_public) return false;
-        } else if (host.find_first_not_of("0123456789.") != std::string::npos) {  // a name, not a number
-            std::vector<std::string> addresses;
-            if (!ai::lookup_fn()(host, addresses)) return false;
-            is_public = is_public && std::all_of(addresses.begin(), addresses.end(), ai::address_is_public);
-            pin = ai::resolve_entry(url, addresses);
-            if (pin.empty()) return false;
-        }
-    }
+    if (tor || host.empty() || host.front() == '[') return written;
+    host = host.substr(0, host.find(':'));
+    for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (std::any_of(host.begin(), host.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; })) return Reach::Unchecked;
+    if (host.find_first_not_of("0123456789.") == std::string::npos) return written;  // a number: nothing to look up
+    std::vector<std::string> addresses;
+    if (!ai::lookup_fn()(host, addresses) || addresses.empty()) return Reach::Refused;
+    const auto open = std::count_if(addresses.begin(), addresses.end(), ai::address_is_public);
+    if (open != 0 && static_cast<size_t>(open) != addresses.size()) return Reach::Refused;
+    pin = ai::resolve_entry(url, addresses);
+    if (pin.empty()) return Reach::Refused;
+    return open != 0 ? Reach::Public : Reach::Private;
+}
+
+// The check of one step of a request, and the curl entry that pins it: the name is looked up once and both use that
+// answer. False: not to be requested. `from_public` says that an earlier step was on the public web and is set once one
+// is; only an address the user typed for his own network may lead to a private one.
+inline bool checked_step(const std::string& url, bool tor, bool& from_public, std::string& pin) {
+    const Reach to = reach(url, tor, pin);
+    if (to == Reach::Refused) return false;
+    if (to == Reach::Unchecked && from_public) return false;  // only as typed, never led to
+    const bool is_public = to != Reach::Private;
     if (from_public && !is_public) return false;
     from_public = from_public || is_public;
     return true;
@@ -124,6 +138,39 @@ inline bool redirect_allowed(const std::string& from, const std::string& to, boo
     return !a.empty() && !b.empty() && checked_step(a, !resolve, from_public, pin) && checked_step(b, !resolve, from_public, pin);
 }
 
+// ==================== STOPPING ====================
+// Tor switched on for the whole browser: what was started before must not go on without it.
+using Stop = std::shared_ptr<std::atomic<bool>>;
+
+namespace stop_detail {
+inline std::mutex& guard() {
+    static std::mutex m;
+    return m;
+}
+inline Stop& current() {
+    static Stop flag = std::make_shared<std::atomic<bool>>(false);
+    return flag;
+}
+}  // namespace stop_detail
+
+// The flag of the loads that start now.
+inline Stop stop_flag() {
+    const std::lock_guard<std::mutex> lock(stop_detail::guard());
+    return stop_detail::current();
+}
+
+// Stops every load that runs now; later ones get a new flag.
+inline void stop_all() {
+    const std::lock_guard<std::mutex> lock(stop_detail::guard());
+    stop_detail::current()->store(true);
+    stop_detail::current() = std::make_shared<std::atomic<bool>>(false);
+}
+
+// From a Tor or isolated tab nothing is loaded. With Tor for the whole browser every tab is one and all goes through Tor.
+inline bool tab_may_load(bool tor_whole_browser, bool isolated, bool tor_tab) {
+    return tor_whole_browser || (!isolated && !tor_tab);
+}
+
 // ==================== ONE REQUEST ====================
 struct Policy {
     std::string user_agent;
@@ -132,6 +179,8 @@ struct Policy {
     bool private_tab = false;  // the page stands in an isolated or Tor tab
     UserConfig rules;          // for "only over a secure connection"
     https_only::Hosts allowed; // hosts allowed without it until PEROW closes
+    Stop stop;                 // nothing is requested once it is set, and the running curl is killed
+    bool stopped() const { return stop && stop->load(); }
 };
 
 // The proxy argument for curl: names are resolved by Tor. "" when `uri` is not the local Tor proxy.
@@ -181,6 +230,7 @@ struct Answer {
     std::string body;
     std::string final_url;
     bool from_public = false;  // a step of the request was on the public web: what it names must be there too
+    bool stopped = false;      // Policy::stop was set: not a failure of the feed
 };
 
 // One GET, redirects followed by hand (at most kMaxRedirects, every hop checked). `run` is replaced in tests only.
@@ -200,14 +250,19 @@ inline Answer get(const std::string& address, const Policy& policy, const Runner
     bool from_public = public_only;
     for (int hop = 0; hop <= kMaxRedirects; ++hop) {
         std::string pin;
-        if (!checked_step(cur, policy.tor, from_public, pin)) return answer;
+        answer.stopped = policy.stopped();  // before the look-up, and again before the request
+        if (answer.stopped || !checked_step(cur, policy.tor, from_public, pin)) return answer;
+        answer.stopped = policy.stopped();
+        if (answer.stopped) return answer;
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
         if (left <= 0) return answer;
         const std::vector<std::string> args = curl_args(cur, policy.user_agent, proxy, static_cast<int>((left + 999) / 1000), pin);
         std::string out;
         int code = -1;
         if (run) run(args, out, code);
-        else updater::detail::run_argv(args, &out, &code);
+        else updater::detail::run_argv(args, &out, &code, policy.stop.get());
+        answer.stopped = policy.stopped();
+        if (answer.stopped) return answer;
         const size_t mark = out.rfind("\n__HXF__");
         if (mark == std::string::npos) return answer;  // no answer, or more than the runner keeps
         const std::string info = out.substr(mark + 8);
@@ -247,8 +302,9 @@ inline bool looks_like_html(const std::string& body) {
 inline std::vector<std::string> link_tags(const std::string& html) {
     const std::string low = lowered(html);
     std::vector<std::string> tags;
+    size_t end = 0;  // the ">" found last stays the next one until a tag starts behind it: one pass
     for (size_t at = low.find("<link"); at != std::string::npos && tags.size() < 200; at = low.find("<link", at + 5)) {
-        const size_t end = html.find('>', at);
+        if (end <= at) end = html.find('>', at);
         if (end == std::string::npos) break;
         if (end - at <= 4096) tags.push_back(html.substr(at, end - at + 1));
     }
@@ -295,11 +351,43 @@ inline std::mutex& writing() {
 struct Added {
     std::string error;                                         // "" = added, or `choices` to ask with
     std::vector<std::pair<std::string, std::string>> choices;  // address and title: a web page with several feeds
+    bool stopped = false;                                      // Policy::stop was set: nothing is said or stored
 };
 
+// The page marks an address that was not typed into its field (from "?add=" or a choice) with a "?" before it.
+inline bool take_mark(std::string& value) {
+    if (value.empty() || value.front() != '?') return false;
+    value.erase(0, 1);
+    return true;
+}
+
+// The links of a page in the user's own network that he typed. Choosing one of them may lead there, marked or not.
+namespace offered_detail {
+inline std::mutex& guard() {
+    static std::mutex m;
+    return m;
+}
+inline std::set<std::string>& links() {
+    static std::set<std::string> all;
+    return all;
+}
+}  // namespace offered_detail
+
+inline void offer(const std::vector<std::string>& urls) {
+    const std::lock_guard<std::mutex> lock(offered_detail::guard());
+    if (offered_detail::links().size() > 200) offered_detail::links().clear();
+    offered_detail::links().insert(urls.begin(), urls.end());
+}
+
+inline bool offered(const std::string& url) {
+    const std::lock_guard<std::mutex> lock(offered_detail::guard());
+    return offered_detail::links().count(url) != 0;
+}
+
 // Adds what was typed: a feed, or a web page that names exactly one. Nothing is stored unless a feed was read.
+// `marked`: the address was not typed by the user, so it may not be one of his own network.
 inline Added add_address(const std::string& data_root, const std::string& typed, const Policy& policy, int64_t now,
-                         const Runner& run = {}) {
+                         const Runner& run = {}, bool marked = false) {
     Added res;
     std::string url = clean_address(typed);
     if (url.empty()) {
@@ -314,7 +402,17 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
         res.error = known(url) ? kHaveIt : kFull;
         return res;
     }
-    Answer page = get(url, policy, run);
+    const bool public_only = marked && !offered(url);
+    if (public_only && !policy.stopped()) {
+        std::string pin;
+        const Reach to = reach(url, policy.tor, pin);
+        if (to == Reach::Private || to == Reach::Unchecked) {
+            res.error = kTypeIt;
+            return res;
+        }
+    }
+    Answer page = get(url, policy, run, public_only);
+    res.stopped = page.stopped;
     if (!page.error.empty()) {
         res.error = page.error;
         return res;
@@ -323,6 +421,11 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
     if (!got.ok) {
         std::vector<std::string> links;
         for (const std::string& link : feeds::find_feed_links(page.body, page.final_url)) {
+            res.stopped = policy.stopped();  // the check of a link looks its name up
+            if (res.stopped) {
+                res.error = kNotReachable;
+                return res;
+            }
             const std::string c = clean_address(link);
             if (c.empty() || (page.from_public && !public_address(c, !policy.tor))) continue;
             if (links.size() < kMaxChoices && std::find(links.begin(), links.end(), c) == links.end()) links.push_back(c);
@@ -337,7 +440,8 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
             for (const std::string& tag : link_tags(page.body))
                 for (const std::string& link : feeds::find_feed_links(base + tag, page.final_url))
                     titles.emplace(clean_address(link), tag_title(tag));
-            for (const std::string& link : links) res.choices.push_back({link, titles[link].empty() ? link : titles[link]});
+            for (const std::string& link : links) res.choices.push_back({link, titles[link]});
+            if (!page.from_public) offer(links);
             return res;
         }
         url = links.front();
@@ -346,6 +450,7 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
             return res;
         }
         const Answer feed = get(url, policy, run, page.from_public);
+        res.stopped = feed.stopped;
         if (!feed.error.empty()) {
             res.error = feed.error;
             return res;
@@ -377,11 +482,14 @@ inline std::vector<std::string> wanted(const std::vector<Feed>& all, const std::
 
 // Loads each address, kParallel at a time. A failed one keeps its old entries; its time of the attempt is stored too.
 // The stored time is the one of the answer, so that the page sees a load it asked for as newer than its question.
-inline void refresh(const std::string& data_root, const std::vector<std::string>& urls, const Policy& policy) {
+// Returns the addresses that were not loaded because of Policy::stop: nothing is stored for them.
+inline std::vector<std::string> refresh(const std::string& data_root, const std::vector<std::string>& urls, const Policy& policy,
+                                        const Runner& run = {}) {
     std::atomic<size_t> next{0};
+    std::vector<std::string> left;
     auto work = [&]() {
         for (size_t i = next++; i < urls.size(); i = next++) {
-            const Answer answer = get(urls[i], policy);
+            const Answer answer = get(urls[i], policy, run);
             Parsed got;
             std::string error;
             if (!answer.error.empty()) error = "Not reachable";
@@ -390,13 +498,15 @@ inline void refresh(const std::string& data_root, const std::vector<std::string>
                 if (!got.ok) error = "This is not a feed";
             }
             const std::lock_guard<std::mutex> lock(writing());
-            feeds::store(data_root, urls[i], got, error, static_cast<int64_t>(std::time(nullptr)));
+            if (answer.stopped) left.push_back(urls[i]);
+            else feeds::store(data_root, urls[i], got, error, static_cast<int64_t>(std::time(nullptr)));
         }
     };
     std::vector<std::thread> threads;
     for (size_t i = 1; i < std::min(kParallel, urls.size()); ++i) threads.emplace_back(work);
     work();
     for (std::thread& t : threads) t.join();
+    return left;
 }
 
 // ==================== THE WEBSITE ON SCREEN ====================

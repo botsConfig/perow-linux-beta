@@ -3111,6 +3111,7 @@ void BrowserApp::toggle_tor_whole_browser() {
     config_.tor_whole_browser = !config_.tor_whole_browser;
     config_.save();  // the switch is kept for the next start
     if (config_.tor_whole_browser) {
+        horeyeus::feeds::fetch::stop_all();  // a feed load without Tor ends before the proxy changes
         for (auto& t : tabs_) go_udp_stop(t->udp, true);
         active_tor_proxy_uri_="socks5://127.0.0.1:"+std::to_string(config_.tor_socks_port);
         apply_tor_proxy_to_wdm(wdm_,true,active_tor_proxy_uri_);
@@ -11367,7 +11368,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::string root = UserConfig::data_root_dir();
         const size_t colon = msg.find(':');
         if (colon == std::string::npos) return;
-        const std::string what = msg.substr(0, colon + 1), value = msg.substr(colon + 1);
+        const std::string what = msg.substr(0, colon + 1);
+        std::string value = msg.substr(colon + 1);
+        const bool marked = what == "feed-add:" && fd::fetch::take_mark(value);  // not typed by the user
         // The page's own reload keeps filter and scroll position and waits while something is typed into the address field.
         static const char* kReload = "window.__feedsReload?window.__feedsReload():location.reload()";
         static const auto reload = [](BrowserApp* a, BrowserTab* except) {
@@ -11416,17 +11419,23 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         policy.private_tab = policy.tor || sender->isolated;
         policy.rules = app->config_;
         policy.allowed = gtk_https_only::allowed_hosts(sender->web_view, policy.private_tab);
+        policy.stop = fd::fetch::stop_flag();
+        const bool may_load = fd::fetch::tab_may_load(app->config_.tor_whole_browser, sender->isolated, sender->tor_enabled);
         const int64_t now = static_cast<int64_t>(std::time(nullptr));
         auto alive = app_alive_flag();
         if (what == "feed-add:") {
-            std::thread([app, sender, alive, root, value, policy, now]() {
+            if (!may_load) {
+                answer(app, sender, value, fd::fetch::kNormalTab, {});
+                return;
+            }
+            std::thread([app, sender, alive, root, value, policy, now, marked]() {
                 fd::fetch::Added res;
                 if (!fd::fetch::tor_ready(policy)) res.error = fd::fetch::kTorNotReady;
-                else res = fd::fetch::add_address(root, value, policy, now);
+                else res = fd::fetch::add_address(root, value, policy, now, {}, marked);
                 struct Done { BrowserApp* app; BrowserTab* tab; std::shared_ptr<std::atomic<bool>> alive; std::string typed; fd::fetch::Added res; };
                 g_idle_add(+[](gpointer d) -> gboolean {
                     std::unique_ptr<Done> m(static_cast<Done*>(d));
-                    if (!m->alive || !m->alive->load()) return 0;
+                    if (!m->alive || !m->alive->load() || m->res.stopped) return 0;
                     // The asking tab gets an answer only while it still shows the feeds page.
                     BrowserTab* t = m->app->tab_alive(m->tab) && m->tab->web_view && m->tab->uri.rfind("perow://feeds", 0) == 0 ? m->tab : nullptr;
                     if (!m->res.error.empty() || !m->res.choices.empty()) {
@@ -11449,20 +11458,25 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         std::vector<std::string> urls = fd::fetch::wanted(fd::feeds(root), tried_here, value == "auto", now);
         urls.erase(std::remove_if(urls.begin(), urls.end(), [](const std::string& u) { return in_flight.count(u) != 0; }), urls.end());
         if (urls.empty()) return;
+        if (!may_load) {
+            answer(app, sender, std::string(), fd::fetch::kNormalTab, {});
+            return;
+        }
         if (!fd::fetch::tor_ready(policy)) {  // nothing is loaded; a result page does not ask again by itself
             answer(app, sender, std::string(), fd::fetch::kTorNotReady, {});
             return;
         }
         for (const std::string& u : urls) { tried_here[u] = now; in_flight.insert(u); }
         std::thread([app, alive, root, urls, policy]() {
-            fd::fetch::refresh(root, urls, policy);
-            struct Done { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; std::vector<std::string> urls; };
+            std::vector<std::string> left = fd::fetch::refresh(root, urls, policy);
+            struct Done { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; std::vector<std::string> urls, left; };
             g_idle_add(+[](gpointer d) -> gboolean {
                 std::unique_ptr<Done> m(static_cast<Done*>(d));
                 for (const std::string& u : m->urls) in_flight.erase(u);
+                for (const std::string& u : m->left) tried_here.erase(u);  // stopped: still due
                 if (m->alive && m->alive->load()) reload(m->app, nullptr);
                 return 0;
-            }, new Done{app, alive, urls});
+            }, new Done{app, alive, urls, std::move(left)});
         }).detach();
     } else if (trusted && msg.rfind("history-export:", 0) == 0 && source_uri.rfind("perow://history", 0) == 0) {
         const std::string kind = msg.substr(15);

@@ -542,9 +542,9 @@ inline std::string html_to_text(std::string_view html) {
 
 // The content of the element `open`, up to its end tag. With `keep_tags` the elements inside stay as written (the
 // content is HTML); without, only their text stays. An end tag named in `ends` closes the element when its own is
-// missing. false: the input ends inside it.
+// missing. false: the input ends inside it. `decode_cdata`: references in a CDATA part are decoded too.
 inline bool content(Reader& r, const Token& open, bool keep_tags, const std::vector<std::string>& ends,
-                    std::string& out) {
+                    std::string& out, bool decode_cdata = false) {
     out.clear();
     if (open.empty) return true;
     std::size_t nested = 0;
@@ -554,7 +554,10 @@ inline bool content(Reader& r, const Token& open, bool keep_tags, const std::vec
             case Token::End:
             case Token::Broken: return false;
             case Token::Text: decode_into(out, t.text); continue;
-            case Token::CData: out.append(t.text); continue;
+            case Token::CData:
+                if (decode_cdata) decode_into(out, t.text);
+                else out.append(t.text);
+                continue;
             case Token::Close:
                 if (t.name == open.name) {
                     if (nested == 0) return true;
@@ -775,9 +778,9 @@ inline bool rss_field(Reader& r, const Token& t, const std::string& base, const 
                       Draft* d, Parsed& out) {
     const bool html = t.name == "description" || t.name == "content:encoded";
     std::string value;
-    if (!content(r, t, html, ends, value)) return false;
+    // Every text is decoded once. The XML does it, except in a CDATA part of a title, which is done here.
+    if (!content(r, t, html, ends, value, t.name == "title")) return false;
     if (html) value = html_to_text(value);
-    else if (t.name == "title") value = decode(value);  // titles are often encoded twice
     if (!d) {
         if (t.name == "title") out.title = one_line(value, kMaxFeedTitle);
         else if (t.name == "link") out.site = resolve(base, value);

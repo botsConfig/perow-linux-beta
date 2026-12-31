@@ -67,13 +67,17 @@ inline std::string known_error(const std::string& s) {
     static const char* all[] = {"Enter an address that starts with https:// or http://.", "This website offers no feed.",
                                 "This is not a feed.", "Not reachable.", "You already have this feed.",
                                 "You have 100 feeds. Remove one to add another.", "Tor is not ready. Nothing was loaded.",
-                                "The feed could not be saved.", "PEROW is busy. Try again.", "Your feeds could not be read."};
+                                "The feed could not be saved.", "PEROW is busy. Try again.", "Your feeds could not be read.",
+                                "Type the address of a feed in your own network yourself.",
+                                "Open Feeds in a normal tab to add or refresh feeds."};
     for (const char* a : all)
         if (s == a || s + "." == a) return a;
     return std::string();
 }
 
 inline bool tor_reason(const std::string& s) { return s.rfind("Tor is not ready", 0) == 0; }
+// Said in the status line: nothing is wrong with the address.
+inline bool tab_reason(const std::string& s) { return s.rfind("Open Feeds in a normal tab", 0) == 0; }
 
 // "example.org": the host of an address without "www.".
 inline std::string site_name(const std::string& url) {
@@ -103,7 +107,7 @@ inline const char* style_css() {
 
 inline const char* script() {
     return R"JS(
-var fdLimit=100,fdFilter='unread';
+var fdLimit=100,fdFilter='unread',fdMarked=false;
 function fdEl(i){return document.getElementById(i);}
 function fdAll(s){return Array.prototype.slice.call(document.querySelectorAll(s));}
 function fdGet(k){try{return JSON.parse(sessionStorage.getItem(k)||'null');}catch(_){return null;}}
@@ -111,7 +115,8 @@ function fdSet(k,v){try{if(v===null)sessionStorage.removeItem(k);else sessionSto
 function fdNow(){return Math.floor(Date.now()/1000);}
 function fdFeeds(){return fdAll('.fd-feed').map(function(r){return r.dataset.url;});}
 function fdShown(){return fdAll('.fd-entry').filter(function(r){return !r.hidden;});}
-function fdReadAll(){var b=fdEl('fd-readall');if(b)b.disabled=!document.querySelector('.fd-unread');}
+function fdReadAll(){var b=fdEl('fd-readall'),s=fdEl('fd-feed');if(b)b.disabled=!fdAll('.fd-unread').some(function(r){
+return !s||!s.value||r.dataset.feed===s.value;});}
 function fdApply(){var list=fdEl('fd-list');if(!list)return;var feed=fdEl('fd-feed').value,hit=0,scope=0;
 fdAll('.fd-entry').forEach(function(r){var own=!feed||r.dataset.feed===feed;if(own)scope++;
 var m=own&&(fdFilter==='all'||r.classList.contains('fd-unread')||r.dataset.kept==='1');if(m)hit++;r.hidden=!(m&&hit<=fdLimit);});
@@ -124,15 +129,16 @@ function fdView(v){fdFilter=v;fdLimit=100;fdAll('.fd-entry').forEach(function(r)
 function fdKey(a){if(!a||a===document.body)return '';return a.id?'#'+a.id:(a.dataset&&a.dataset.k)||'';}
 function fdSave(){var q=fdEl('fd-url');if(!q)return;var s=fdEl('fd-feed'),d=fdEl('fd-yours');
 fdSet('fd-state',{t:fdNow(),filter:fdFilter,feed:s?s.value:'',text:q.value,y:window.pageYOffset,k:fdKey(document.activeElement),
-limit:fdLimit,open:!!(d&&d.open)});}
+limit:fdLimit,open:!!(d&&d.open),marked:fdMarked});}
 function fdError(t){var e=fdEl('fd-error');e.textContent=t;e.hidden=!t;fdEl('fd-url').setAttribute('aria-invalid',t?'true':'false');}
 function fdBusy(on){var b=fdEl('fd-add');b.textContent=on?'Adding…':'Add';b.disabled=on||!fdEl('fd-url').value.trim();
 fdAll('.fd-pick').forEach(function(p){p.disabled=on;});}
-function fdAdd(address){var t=address.trim();if(!t)return;var have=fdFeeds();
+function fdAdd(address,marked){var t=address.trim();if(!t)return;var have=fdFeeds();
 if(!/^https?:\/\/[^\/?#\s]\S*$/i.test(t)){fdError('Enter an address that starts with https:// or http://.');return;}
 if(have.indexOf(t)>=0){fdError('You already have this feed.');return;}
 if(have.length>=100){fdError('You have 100 feeds. Remove one to add another.');return;}
-fdError('');fdSet('fd-adding',{n:have.length,t:fdNow()});fdBusy(true);fdSave();post('feed-add:'+t);}
+fdError('');fdSet('fd-adding',{n:have.length,t:fdNow(),a:t,m:marked});fdBusy(true);fdSave();
+post('feed-add:'+(marked?'?':'')+t);}
 function fdLoading(n){fdEl('fd-status').textContent=n===1?'Loading 1 feed…':'Loading '+n+' feeds…';
 var b=fdEl('fd-refresh');if(b)b.disabled=true;}
 function fdOpened(r){if(!r.classList.contains('fd-unread'))return;r.classList.remove('fd-unread');r.dataset.kept='1';
@@ -143,12 +149,13 @@ window.__feedsReload=function(){var q=fdEl('fd-url');function go(){fdSave();loca
 if(q&&document.activeElement===q)q.addEventListener('blur',function(){setTimeout(go,200);},{once:true});else go();};
 document.addEventListener('DOMContentLoaded',function(){var root=fdEl('fd-root'),q=fdEl('fd-url');if(!root)return;
 var n=fdFeeds().length,result=root.dataset.result==='1',st=fdGet('fd-state'),sel=fdEl('fd-feed'),yours=fdEl('fd-yours');
-if(st&&fdNow()-st.t<600){fdFilter=st.filter==='all'?'all':'unread';fdLimit=st.limit||100;q.value=st.text||'';
+if(st&&fdNow()-st.t<600){fdFilter=st.filter==='all'?'all':'unread';fdLimit=st.limit||100;q.value=st.text||'';fdMarked=!!st.marked;
 if(sel&&fdFeeds().indexOf(st.feed)>=0)sel.value=st.feed;if(yours)yours.open=!!st.open;}else st=null;
-var given=q.form.dataset.add;if(given)q.value=given;
+var given=q.form.dataset.add;if(given){q.value=given;fdMarked=true;}
 fdApply();fdBusy(false);
 var ad=fdGet('fd-adding');
-if(ad){if(result){fdSet('fd-adding',null);}else if(n>ad.n){fdSet('fd-adding',null);q.value='';fdBusy(false);}
+if(ad){if(result){if(given&&ad.a===given&&!ad.m)fdMarked=false;fdSet('fd-adding',null);}
+else if(n>ad.n){fdSet('fd-adding',null);q.value='';fdMarked=false;fdBusy(false);}
 else if(fdNow()-ad.t<30){fdBusy(true);setTimeout(function(){fdSet('fd-adding',null);fdBusy(false);},(30-fdNow()+ad.t)*1000);}
 else fdSet('fd-adding',null);}
 var pick=document.querySelector('.fd-pick');
@@ -163,13 +170,13 @@ if(load&&(result||(load.all?+root.dataset.tried>=load.since-2:!due)||fdNow()-loa
 if(n&&!result&&fdNow()-(fdGet('fd-auto')||0)>=10){fdSet('fd-auto',fdNow());
 if(due&&!load){load={since:fdNow(),all:false};fdSet('fd-load',load);}post('feeds-refresh:auto');}
 if(load&&n)fdLoading(load.all?n:due);
-q.addEventListener('input',function(){fdError('');fdBusy(false);fdSave();});
-q.form.addEventListener('submit',function(e){e.preventDefault();if(!fdEl('fd-add').disabled)fdAdd(q.value);});
+q.addEventListener('input',function(){fdMarked=false;fdError('');fdBusy(false);fdSave();});
+q.form.addEventListener('submit',function(e){e.preventDefault();if(!fdEl('fd-add').disabled)fdAdd(q.value,fdMarked);});
 document.addEventListener('focusin',fdSave);
 window.addEventListener('pagehide',fdSave);
 document.addEventListener('click',function(e){var t=e.target.closest('button,a,summary');if(!t)return;
 if(t.classList.contains('fd-open'))fdOpened(t.closest('.fd-entry'));
-else if(t.classList.contains('fd-pick'))fdAdd(t.dataset.url);
+else if(t.classList.contains('fd-pick'))fdAdd(t.dataset.url,true);
 else if(t.classList.contains('fd-view'))fdView(t.dataset.view);
 else if(t.classList.contains('fd-remove'))fdAsk(t.closest('.fd-feed'),true);
 else if(t.classList.contains('fd-no'))fdAsk(t.closest('.fd-feed'),false);
@@ -179,7 +186,7 @@ else if(t.id==='fd-more'){var k=fdShown().length;fdLimit+=100;fdApply();var r=fd
 if(r){var l=r.querySelector('.fd-open');if(l)l.focus();}fdSave();}
 else if(t.id==='fd-failed'){e.preventDefault();yours.open=true;yours.scrollIntoView();yours.querySelector('summary').focus();}
 else if(t.id==='fd-refresh'){fdSet('fd-load',{since:fdNow(),all:true});fdLoading(fdFeeds().length);post('feeds-refresh:now');}
-else if(t.id==='fd-readall'){post('feed-read-all:');}});
+else if(t.id==='fd-readall'){post('feed-read-all:'+(sel?sel.value:''));}});
 document.addEventListener('auxclick',function(e){var t=e.target.closest('.fd-open');if(t&&e.button===1)fdOpened(t.closest('.fd-entry'));});
 document.addEventListener('keydown',function(e){if(e.key!=='Escape'||!e.target.closest)return;var c=e.target.closest('.confirm');
 if(c){e.preventDefault();fdAsk(c.closest('.fd-feed'),false);}});
@@ -272,7 +279,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
          << "\" data-result=\"" << (!error.empty() || !choices.empty() ? 1 : 0) << "\">";
 
     // ---- the form, the choice and the status line ----
-    const bool field_error = !error.empty() && !pd::tor_reason(error);
+    const bool field_error = !error.empty() && !pd::tor_reason(error) && !pd::tab_reason(error);
     body << "<div class=\"card fd-add\"><form id=\"fd-form\" novalidate data-add=\"" << escape_html(given) << "\">"
          << "<label for=\"fd-url\">Website or feed address</label><div class=\"searchrow\">"
          << "<input id=\"fd-url\" class=\"input\" type=\"text\" inputmode=\"url\" autocomplete=\"off\" spellcheck=\"false\" maxlength=\""
@@ -287,14 +294,18 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
         for (const auto& [address, title] : choices) {
             const std::string name = escape_html(title.empty() ? address : title);
             body << "<div class=\"row\"><div class=\"fd-x\"><span class=\"row-title\" translate=\"no\">" << name
-                 << "</span><span class=\"row-desc\" translate=\"no\">" << escape_html(address)
-                 << "</span></div><button type=\"button\" class=\"btn btn-sm fd-pick\" data-url=\"" << escape_html(address)
+                 << "</span>";
+            if (!title.empty() && title != address)  // without a title the address is the row's name, once
+                body << "<span class=\"row-desc\" translate=\"no\">" << escape_html(address) << "</span>";
+            body << "</div><button type=\"button\" class=\"btn btn-sm fd-pick\" data-url=\"" << escape_html(address)
                  << "\" aria-label=\"Add feed " << name << "\">Add</button></div>";
         }
         body << "</div>";
     }
     body << "<p class=\"muted\" id=\"fd-status\" role=\"status\">";
-    if (tor)
+    if (pd::tab_reason(error))
+        body << "Open Feeds in a normal tab to add or refresh feeds.";
+    else if (tor)
         body << "Tor is not ready. Nothing was loaded.";
     else if (failed)
         body << "<a href=\"#fd-yours\" id=\"fd-failed\">"
