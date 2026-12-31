@@ -32,6 +32,7 @@ static int run_fix_05_tests() {
         horeyeus::PageInfoData d;
         d.url = "https://a.test/";
         d.host = "a.test";
+        d.kind = horeyeus::page_facts::PageKind::Https;
         const std::string html = horeyeus::page_info_html(d);
         CHECK(!has(html, "location and notifications count the next time the site asks."), "fix05: the old sentence is gone");
         CHECK(has(html, "Block counts at once for the camera, the microphone and notifications. Allow and Ask count the next "
@@ -51,6 +52,7 @@ static int run_fix_05_tests() {
               "fix05: the foot of a theme card wraps");
         CHECK(has(css, "select.ctl-mid{width:auto;min-width:min(180px,60vw)}") && has(css, "text-overflow:ellipsis"),
               "fix05: drop-downs are as wide as their words");
+        CHECK(has(css, "html[lang=fr] .side .input{") && has(css, "#cfg-search{min-width:"), "fix05: the two search fields show their words");
         horeyeus::ExtensionsManager em;
         const std::string page = horeyeus::build_settings_page_html(UserConfig(), em, "general");
         CHECK(!has(page, "<select style=\"width:") && !has(page, "style=\"width:280px;max-width:100%\""),

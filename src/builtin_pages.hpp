@@ -1912,8 +1912,10 @@ inline const char* settings_page_css() {
 .sec{display:none}.sec.active{display:block}
 .nores{padding:32px 16px;text-align:center;color:var(--muted)}
 .ctl-wide{width:min(240px,100%)}.ctl-mid{width:180px}.ctl-short{width:120px}
-.settings select{max-width:100%;text-overflow:ellipsis}select.ctl-mid{width:auto;min-width:min(180px,60vw)}select.ctl-short{width:auto;min-width:min(120px,60vw)}
+.settings select{flex-shrink:0;max-width:100%;text-overflow:ellipsis}select.ctl-mid{width:auto;min-width:min(180px,60vw)}select.ctl-short{width:auto;min-width:min(120px,60vw)}
 [data-optional]>.row:last-child{border-bottom:1px solid var(--border)}
+html[lang=fr] .side .input{padding:8px;font-size:13px}
+#cfg-search{min-width:min(260px,40vw)}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px;margin-bottom:16px}
 .theme-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg);cursor:pointer}
 .theme-tile:hover{border-color:var(--strong)}

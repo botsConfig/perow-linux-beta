@@ -97,7 +97,7 @@ std::string card_html(const Config& cfg, const std::string& heading, Row row, Ch
                     "onchange=\"event.stopPropagation()\">" +
                     heading +
                     "<p class=\"muted\">Refuse a question from all websites at once. Allowing is always decided site by site.</p>"
-                    "<style>#site-asks select{width:260px;max-width:100%}</style>";
+                    "<style>#site-asks select{width:auto;min-width:min(260px,60vw);max-width:100%}</style>";
     for (const Line& line : kLines) {
         const std::string kind = line.kind;
         const std::vector<std::pair<std::string, std::string>> options = {{kind + "=ask", "Ask me each time"},

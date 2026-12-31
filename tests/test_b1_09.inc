@@ -145,7 +145,7 @@ static int run_b1_09_tests() {
         const size_t next = html.find("Your data and tools");
         CHECK(card != std::string::npos && next != std::string::npos && card < next, "b1-09: the card is before Your data and tools");
         CHECK(has(html, "What sites may ask for") && has(html, "onchange=\"event.stopPropagation()\"") &&
-                  has(html, "#site-asks select{width:260px;max-width:100%}"),
+                  has(html, "#site-asks select{width:auto;min-width:min(260px,60vw);max-width:100%}"),
               "b1-09: heading, no reload hint, wider drop-downs");
         for (const char* kind : {"notifications", "location", "camera", "microphone"}) {
             const std::string k = kind;
