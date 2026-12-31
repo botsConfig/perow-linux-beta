@@ -104,7 +104,7 @@ static int run_n2_02a_tests() {
               "n2-02a: the words of a paused row, without speed");
         const std::string p = hy::build_download_row_html(paused, &can_resume);
         CHECK(has(p, "<div class=\"muted dl-line\"><span>Paused, 4.2 MB of 18 MB</span></div>"), "n2-02a: the paused line");
-        CHECK(has(p, "data-act=\"resume\" data-id=\"7\" aria-label=\"Continue big.bin\">Continue</button>") &&
+        CHECK(has(p, "data-act=\"resume\" data-id=\"7\" aria-label=\"Resume big.bin\">Resume</button>") &&
                   p.find("data-act=\"resume\"") < p.find("data-act=\"cancel\"") && !has(p, "<details"),
               "n2-02a: Continue and Cancel");
         CHECK(has(p, "class=\"pbar dl-still\"") && has(p, "aria-valuenow=\"25\"") && has(p, "aria-valuetext=\"Paused\""),

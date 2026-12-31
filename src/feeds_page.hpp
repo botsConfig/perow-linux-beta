@@ -294,7 +294,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
          << "<p id=\"fd-error\" role=\"alert\"" << (field_error ? ">" + escape_html(error) : std::string(" hidden>")) << "</p></form></div>";
     if (!choices.empty()) {
         body << "<div class=\"card\" id=\"fd-choose\"><p id=\"fd-choose-t\" tabindex=\"-1\">"
-             << (choices.size() == 1 ? std::string("This website has 1 feed. Choose one.")
+             << (choices.size() == 1 ? std::string("This website has 1 feed. Add it?")
                                      : "This website has " + std::to_string(choices.size()) + " feeds. Choose one.")
              << "</p>";
         for (const auto& [address, title] : choices) {
