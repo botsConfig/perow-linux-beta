@@ -267,7 +267,6 @@ std::string build_theme_css(const UserConfig& cfg) {
     const std::string& tor = pal.tor;
     const std::string& on_ok = pal.on_ok;
     const std::string& on_danger = pal.on_danger;
-    const std::string on_info = is_hex_light(info) ? "#0E0E14" : "#FFFFFF";
     const std::string on_tor = is_hex_light(tor) ? "#0E0E14" : "#FFFFFF";
     const bool layout_on = beta::dev_enabled() || cfg.beta.active();
     // The left placement paints the strip in the panel colour; inline tabs sit on the toolbar (bar colour).
@@ -3697,11 +3696,6 @@ void BrowserApp::rebuild_three_dots_menu() {
     });
 
     render_menu_items();
-}
-
-// The two-level category navigation is gone: one scrollable list with a small header per group.
-void BrowserApp::select_menu_category(size_t index) {
-    menu_cat_index_ = index;
 }
 
 void BrowserApp::render_menu_items() {
@@ -10024,31 +10018,11 @@ void BrowserApp::on_bookmark_clicked(GtkButton*, gpointer data) {
     static_cast<BrowserApp*>(data)->toggle_bookmark_current_page();
 }
 
-void BrowserApp::on_bookmarks_open_clicked(GtkButton*, gpointer data) {
-    static_cast<BrowserApp*>(data)->open_tab("perow://bookmarks/", true);
-}
-
-void BrowserApp::on_iso_btn_clicked(GtkButton*, gpointer data) {
-    static_cast<BrowserApp*>(data)->toggle_tab_isolation_mode();
-}
-
-void BrowserApp::on_tor_btn_clicked(GtkButton*, gpointer data) {
-    static_cast<BrowserApp*>(data)->toggle_tor_whole_browser();
-}
-
-void BrowserApp::on_js_btn_clicked(GtkButton*, gpointer data) {
-    static_cast<BrowserApp*>(data)->toggle_js_blocker();
-}
-
 void BrowserApp::on_scale_btn_clicked(GtkButton*, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     int pct = static_cast<int>(std::round(app->config_.ui_scale * 100.0));
     double next = (pct < 100) ? 1.00 : (pct < 120) ? 1.25 : (pct < 145) ? 1.50 : 0.85;
     app->set_window_scale(next, true);
-}
-
-void BrowserApp::on_split_btn_clicked(GtkButton*, gpointer data) {
-    static_cast<BrowserApp*>(data)->toggle_split_screen();
 }
 
 void BrowserApp::on_settings_btn_clicked(GtkButton*, gpointer data) {
