@@ -2629,7 +2629,7 @@ void BrowserApp::rename_tab(BrowserTab* tab) {
     gtk_editable_select_region(reinterpret_cast<GtkEditable*>(entry), 0, -1);
 }
 
-void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
+void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too, bool history_kept) {
     if (!tab_alive(tab)) return;
     const std::string host = PrivacyManager::extract_site_host(tab->uri);
     if (host.empty()) { show_status_toast("Open a website first: this tab has no site data."); return; }
@@ -2641,7 +2641,7 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
     const bool both = shared_too && tab->own_wdm && wdm_;
     if (!tab->own_wdm || both) gtk_kept::forget_site(config_, privacy_.saved_dir(), domain);
     // report: the pass that tells the user and reloads the tab. There is one per call.
-    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report; };
+    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report, history_kept; };
     const auto types = static_cast<WebKitWebsiteDataTypes>(0x3FFF);  // every website data type
     const GAsyncReadyCallback remove_matches = +[](GObject*, GAsyncResult* res, gpointer d) {
         std::unique_ptr<Del> del(static_cast<Del*>(d));
@@ -2661,7 +2661,9 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
         const auto types2 = static_cast<WebKitWebsiteDataTypes>(0x3FFF);
         if (match) webkit_website_data_manager_remove(del->mgr, types2, match, nullptr, nullptr, nullptr);
         if (del->report) {
-            del->app->show_status_toast("Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
+            // "Forget this site" whose history could not be removed: this toast must not hide that.
+            del->app->show_status_toast(del->history_kept ? std::string("The history could not be changed.")
+                                        : "Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
             if (del->app->tab_alive(del->tab) && del->tab->web_view) {
                 del->app->go_step_view_ = del->tab->web_view;
                 webkit_web_view_reload(del->tab->web_view);
@@ -2671,9 +2673,9 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too) {
         g_list_free_full(all, reinterpret_cast<void (*)(gpointer)>(webkit_website_data_unref));
     };
     // The tab's own store is asked first, while the tab is certainly there; the message then comes from the normal store.
-    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false});
+    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false, false});
     WebKitWebsiteDataManager* last = both ? wdm_ : mgr;
-    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true});
+    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true, history_kept});
 }
 
 // [data] A49: "Forget this site" = history of the host and its subdomains, cookies and other site data (the existing
@@ -2703,7 +2705,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     asking = false;
     if (answer != 2 || !tab_alive(tab)) return;
     const size_t history_removed = privacy_.remove_history_for_host(site);
-    if (privacy_.last_removal_failed()) { show_status_toast("The history could not be changed.", 5000); return; }  // nothing is forgotten yet
+    const bool history_kept = privacy_.last_removal_failed();  // the rest is forgotten all the same
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
     highlights::forget_host(UserConfig::data_root_dir(), site);
     gtk_highlights::removed().reset();  // Undo must not bring a forgotten one back
@@ -2716,8 +2718,9 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);
     closed_tabs_save();
     for (const auto& t : tabs_) if (t->web_view && t->uri.rfind("perow://history", 0) == 0) load_uri_in_tab(t.get(), "perow://history/");
-    show_status_toast("Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.", 5000);
-    delete_site_data_for_tab(tab);  // cookies, storage and cache; reloads the tab when done
+    show_status_toast(history_kept ? std::string("The history could not be changed.")
+                                   : "Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.", 5000);
+    delete_site_data_for_tab(tab, false, history_kept);  // cookies, storage and cache; reloads the tab when done
 }
 
 void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {

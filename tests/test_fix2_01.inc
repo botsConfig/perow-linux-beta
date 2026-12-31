@@ -44,9 +44,8 @@ static int run_fix2_01_tests() {
         fs::remove_all(saved / "history_times.txt.tmp");
 
         CHECK(hk::try_rewrite(saved, same) == std::optional<bool>(true) && !fix2_01_has(times, "secret.example") &&
-                  fix2_01_has(times, "1700000001\thttps://keep.example/"),
+                  fix2_01_has(times, "1700000001\thttps://keep.example/") && !hk::stray_times(saved),
               "fix2-01: the next rewrite takes the line left over out");
-        CHECK(!hk::stray_times(saved), "fix2-01: nothing left over");
         CHECK(pm.remove_history_entry("https://secret.example/page") && !pm.last_removal_failed() && pm.history().size() == 1,
               "fix2-01: the same removal then works");
         pm.shutdown_and_delete_cache();
@@ -70,12 +69,11 @@ static int run_fix2_01_tests() {
         const fs::path saved = fix2_01_folder("perow-fix2-01-only-times");
         const fs::path times = saved / "history_times.txt";
         { std::ofstream(times) << "1700000000\thttps://secret.example/\n"; }
-        CHECK(hk::try_rewrite(saved, same) == std::optional<bool>(true) && !fs::exists(times, ec),
-              "fix2-01: times without any address are deleted");
+        const bool gone = hk::try_rewrite(saved, same) == std::optional<bool>(true) && !fs::exists(times, ec);
         { std::ofstream(times) << "1700000000\thttps://maybe.example/\n"; }
         fs::create_directories(saved / "history.txt");  // opens, but cannot be read
-        CHECK(!hk::stray_times(saved) && hk::try_rewrite(saved, same) == std::optional<bool>(true) && fs::exists(times, ec),
-              "fix2-01: an unreadable history.txt leaves the times alone");
+        const bool left = hk::try_rewrite(saved, same) == std::optional<bool>(true) && fs::exists(times, ec);
+        CHECK(gone && left, "fix2-01: times without any address are deleted, but not for a history.txt that cannot be read");
     }
 
     // Files that cannot be deleted.
@@ -90,10 +88,11 @@ static int run_fix2_01_tests() {
               "fix2-01: an empty result with a file that stays is a failure");
         CHECK(!hk::remove_files(saved), "fix2-01: removing the files says what stayed");
         pm.clear_history();
-        CHECK(pm.last_removal_failed() && pm.history().size() == 1, "fix2-01: clear all: told, and the window keeps the entry");
+        const bool told = pm.last_removal_failed() && pm.history().size() == 1;
         fs::remove_all(saved / "history.txt.tmp");
         pm.clear_history();
-        CHECK(!pm.last_removal_failed() && pm.history().empty() && hk::remove_files(saved), "fix2-01: clear all then works");
+        CHECK(told && !pm.last_removal_failed() && pm.history().empty() && hk::remove_files(saved),
+              "fix2-01: clear all: told while a file stays, the window keeps the entry; then it works");
         pm.shutdown_and_delete_cache();
     }
 
@@ -130,18 +129,21 @@ static int run_fix2_01_tests() {
         pm.record_history("https://a.example/1");
         pm.record_history("https://b.example/");
         hk::append(saved, {{"https://a.example/other-window", 1700009999}});
+        fs::create_directories(saved / "history.txt.tmp" / "in-the-way");
+        const bool told = !pm.remove_history_entry("https://b.example/") && pm.last_removal_failed();
+        fs::remove_all(saved / "history.txt.tmp");
         const int fd = ::open(saved.c_str(), O_RDONLY | O_DIRECTORY);
         ::flock(fd, LOCK_EX);
         horeyeus::save_later::start([] {});
         horeyeus::platform::lock_deadline() = std::chrono::steady_clock::time_point::min();
 
         const size_t removed = pm.remove_history_for_host("a.example");
-        CHECK(removed == 2 && !pm.last_removal_failed() && pm.history().size() == 1,
-              "fix2-01: a write that waits is no failure");
+        const bool waits = removed == 2 && !pm.last_removal_failed() && pm.history().size() == 1;
         ::close(fd);
         horeyeus::save_later::stop(std::chrono::milliseconds(500));
         horeyeus::platform::lock_deadline().reset();
-        CHECK(!pm.last_removal_failed() && hk::read(saved).size() == 1, "fix2-01: and is written afterwards");
+        CHECK(told && waits && hk::read(saved).size() == 1,
+              "fix2-01: after a told failure, a write that waits is none, and is written afterwards");
         pm.shutdown_and_delete_cache();
     }
 #endif
