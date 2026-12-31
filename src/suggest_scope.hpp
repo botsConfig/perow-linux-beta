@@ -284,4 +284,16 @@ inline std::vector<std::string> known_visits(const std::vector<std::string>& his
     return out;
 }
 
+// Tab in the address bar: the row it fills in, -1 when Tab stays the key it is. A highlighted offer is taken; with
+// nothing highlighted and a text that begins with "@", the first offer of the list.
+inline int tab_offer(const std::string& typed, int highlighted, const std::vector<RowType>& types) {
+    if (highlighted >= 0)
+        return static_cast<size_t>(highlighted) < types.size() && offered(types[static_cast<size_t>(highlighted)]) ? highlighted : -1;
+    const size_t at = typed.find_first_not_of(" \t");
+    if (at == std::string::npos || typed[at] != '@') return -1;
+    for (size_t i = 0; i < types.size(); ++i)
+        if (offered(types[i])) return static_cast<int>(i);
+    return -1;
+}
+
 }  // namespace horeyeus::suggest_scope

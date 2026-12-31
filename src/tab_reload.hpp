@@ -103,6 +103,43 @@ inline std::optional<Answer> parse_answer(const std::string& s) {
     return a;
 }
 
+// ==================== WHAT THE FIND BAR LEFT SELECTED ====================
+// The last match stays selected after the find bar closes. Its place and text are remembered as a mark; a selection
+// with that mark is not the reader's and does not hold the reload.
+inline constexpr size_t kMaxMark = 2000;
+
+// From a web page: digits and separators only, or it is no mark.
+inline bool valid_mark(const std::string& m) {
+    return !m.empty() && m.size() <= kMaxMark && m.find_first_not_of("0123456789.:-") == std::string::npos;
+}
+
+// Defines mark(): where the selection starts and ends, its length and a check value; "" without one.
+inline std::string selection_mark_js() {
+    return "function mark(){var s=window.getSelection();if(!s||!s.rangeCount)return '';var t=String(s);if(!t)return '';"
+           "var r=s.getRangeAt(0);function at(n,o){var p=[];while(n&&n.parentNode){var i=0,c=n;while((c=c.previousSibling))i++;"
+           "p.push(i);n=n.parentNode;}return p.join('.')+':'+o;}"
+           "var h=2166136261;for(var i=0;i<t.length&&i<100000;i++)h=Math.imul(h^t.charCodeAt(i),16777619)>>>0;"
+           "var m=at(r.startContainer,r.startOffset)+'-'+at(r.endContainer,r.endOffset)+'-'+t.length+'-'+h;"
+           "return m.length<=" + std::to_string(kMaxMark) + "?m:'';}";
+}
+
+// Run when the find bar closes: the mark of the selection, when the selected words are the ones searched for.
+// `words` is a script string literal. Without match case the comparison also ignores accents, as the search does.
+inline std::string found_js(const std::string& words, bool match_case) {
+    return "(function(){try{" + selection_mark_js() +
+           "function n(x){return x.replace(/[\u2018\u2019]/g,\"'\").replace(/[\u201c\u201d]/g,'\"').replace(/\\s+/g,' ');}"
+           "var a=String(window.getSelection()||'');"
+           "return a&&n(a).localeCompare(n(" + words + "),undefined,{sensitivity:'" + (match_case ? "variant" : "base") +
+           "'})===0?mark():'';}catch(_){return '';}})()";
+}
+
+// Part of the script that asks the page: `sel` is true for a selection the reader made.
+inline std::string selected_js(const std::string& found) {
+    const std::string keep = "var sel=String(window.getSelection()||'').length>0;";
+    if (!valid_mark(found)) return keep;
+    return keep + selection_mark_js() + "if(sel&&mark()==='" + found + "')sel=false;";
+}
+
 // ==================== STATE OF ONE TAB ====================
 // Memory only, one per view; never written to disk.
 struct State {
@@ -124,9 +161,15 @@ struct State {
     int y = 0;                    // scroll position before the reload
     bool inner = false;
     bool changed = false;         // the dot
+    std::string found;            // the selection the find bar left behind (selection_mark_js); it does not hold
 };
 
 inline bool due(const State& s, int64_t now) { return s.seconds > 0 && now >= s.due; }
+
+// The reader selected something else: what the search left is forgotten.
+inline void answer_seen(State& s, const Answer& a) {
+    if (a.selected) s.found.clear();
+}
 
 inline void choose(State& s, int seconds, const std::string& url, int64_t now) {
     s.seconds = seconds > 0 ? seconds : 0;
@@ -171,6 +214,7 @@ inline void load_started(State& s, const std::string& url, bool error_page) {
     if (!error_page && url != s.url) s.own = false;  // somebody else's load
     s.failed = false;
     s.asking = s.compare = false;
+    s.found.clear();
     ++s.generation;
 }
 

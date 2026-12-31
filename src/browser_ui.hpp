@@ -108,6 +108,8 @@ public:
     void life_recovery_write(bool force);  // keep this window's lock in step with the open tabs (never Tor/isolated tabs)
     void life_recovery_end();              // clean exit: the lock and its addresses are removed
     void select_tab(BrowserTab* tab);
+    void open_new_tab();  // an empty tab the user asked for: the keyboard goes into the address bar
+    bool url_new_tab_follow(const BrowserTab* tab, const std::string& uri);  // true: the bar's text is dealt with
     void cycle_tab(int delta);
     void select_tab_index(size_t index);
     BrowserTab* active_tab() const;
@@ -464,6 +466,9 @@ private:
     std::vector<Suggestion> url_suggest_local_;    // local rows of the text now typed (web rows are merged into these)
     unsigned long long url_suggest_gen_ = 0;       // bumped on every change/hide; a web answer of an older one is dropped
     bool url_suggest_quiet_ = false;               // true while we set the entry text ourselves
+    bool url_suggest_closing_ = false;             // popdown() was asked for and no show has ended it yet
+    const BrowserTab* url_new_tab_ = nullptr;      // the tab of open_new_tab() whose load the bar still follows
+    std::string url_new_tab_text_;                 // the address put into the bar for it, to tell typed text apart
     std::shared_ptr<LocalChatd> local_chatd_;  // "Run a server on this PC" (Driftline)
     GtkWidget* bookmark_btn_ = nullptr;
     GtkWidget* bookmarks_open_btn_ = nullptr;

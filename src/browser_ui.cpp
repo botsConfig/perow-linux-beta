@@ -2316,7 +2316,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     const std::string cur_host = current_tab_ ? PrivacyManager::extract_site_host(current_tab_->uri) : "";
 
     cat("New");
-    add(menu_entry("New tab", key("new_tab"), "plus"), false, [this]() { open_tab(config_.new_tab_url(), true); });
+    add(menu_entry("New tab", key("new_tab"), "plus"), false, [this]() { open_new_tab(); });
     add(menu_entry("New Window", key("new_window"), "plus"), false, [this]() { run_action("new_window"); });
     add(menu_entry(profiles_gtk::menu_label(), "", "user"), false, [this]() { open_tab("perow://profiles/", true); });
     add(menu_entry("New isolated tab", key("new_iso_tab"), "shield"), false, [this]() { open_tab("perow://home/", true, true, false); });
@@ -4336,6 +4336,7 @@ void BrowserApp::build_window() {
                 for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
                 if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
                     !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return;
+                if (tab_extra(view).reload.seconds > 0) return;  // turned on while the page was asked
                 memory_saver_put_to_sleep(tab);
             });
         }
@@ -5418,6 +5419,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     gtk_find_list::tab_selected(tab->web_view);
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
     gtk_tab_reload::seen(tab);
+    url_new_tab_ = nullptr;
     if (tab == split_tab_) { swap_split_tabs(); return; }
     if (current_tab_ && current_tab_ != tab) capture_tab_thumb(current_tab_);  // preview for the tab switcher
     // Memory saver: the tab being left starts its idle time now; an unloaded tab comes back when it is selected.
@@ -5450,6 +5452,39 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     if (tab->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(tab->web_view));
     capture_refresh();  // the bar says whether its page is the one in front
+}
+
+// Ctrl+T, the + button, the menu, the empty tab strip, the pages' "new tab" and ":t": an empty tab with the keyboard in
+// the address bar. It gets there in this same turn, so the first key is not lost. A tab opened with an address (links,
+// restored and reopened tabs, typed text) does not come here and keeps the keyboard on its page.
+void BrowserApp::open_new_tab() {
+    url_suggest_quiet_ = true;  // select_tab writes the address into the bar, which may have the keyboard: no list
+    BrowserTab* tab = open_tab(config_.new_tab_url(), true);
+    url_suggest_quiet_ = false;
+    if (!tab || tab != current_tab_ || app_window::active() || !gtk_widget_get_mapped(url_entry_)) return;  // F11: no bar
+    url_suggest_hide();
+    gtk_widget_grab_focus(url_entry_);
+    gtk_editable_select_region(reinterpret_cast<GtkEditable*>(url_entry_), 0, -1);
+    url_new_tab_ = tab;
+    url_new_tab_text_ = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(url_entry_));
+}
+
+// The new tab loads while the keyboard is still in the bar: typed text stays; an address nobody touched follows the
+// load and stays selected. False: not that case, the caller does what it always does.
+bool BrowserApp::url_new_tab_follow(const BrowserTab* tab, const std::string& uri) {
+    if (!url_new_tab_ || tab != url_new_tab_) return false;
+    if (gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window_)) != url_entry_) { url_new_tab_ = nullptr; return false; }
+    const gchar* now = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(url_entry_));
+    if (url_new_tab_text_ != (now ? now : "") || uri == url_new_tab_text_) return true;
+    auto* bar = reinterpret_cast<GtkEditable*>(url_entry_);
+    gint from = 0, to = 0;
+    const bool selected = gtk_editable_get_selection_bounds(bar, &from, &to) != 0;
+    url_suggest_quiet_ = true;
+    gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), uri.c_str());
+    if (selected) gtk_editable_select_region(bar, 0, -1);
+    url_suggest_quiet_ = false;
+    url_new_tab_text_ = uri;
+    return true;
 }
 
 // ==================== TAB DRAG (REORDER AND PULL OUT) ====================
@@ -6098,7 +6133,7 @@ bool BrowserApp::tab_strip_press(GdkEvent* ev) {
     if (inside(new_tab_btn_)) return false;
     if (tab_row_ && inside(static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")))) return false;  // [fix] item 8
     if (button == 3) show_recent_closed_menu(ev);
-    else open_tab(config_.new_tab_url(), true);
+    else open_new_tab();
     return true;
 }
 
@@ -7023,7 +7058,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
         webkit_web_view_load_uri(tab->web_view, uri.c_str());
     }
     if (tab == current_tab_) {
-        gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), tab->uri.c_str());
+        if (!url_new_tab_follow(tab, tab->uri)) gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), tab->uri.c_str());
         update_security_badge();
         update_bookmark_button();
     }
@@ -7031,6 +7066,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
 
 void BrowserApp::navigate_active(const std::string& raw_input) {
     if (!current_tab_) { open_tab(raw_input, true); return; }
+    url_new_tab_ = nullptr;
     load_uri_in_tab(current_tab_, raw_input);
     if (current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
 }
@@ -7046,6 +7082,7 @@ bool BrowserApp::host_in_history(const std::string& host) {
 // clearnet request. The + button, Ctrl+T, links, history and bookmarks never ask.
 void BrowserApp::navigate_typed(const std::string& raw_input) {
     if (suggest_scope::recognise(raw_input, config_.search_keywords)) return;  // [scope] never sent to the search engine
+    url_new_tab_ = nullptr;
     // Search keywords ("w rust lang"): expanded before the usual address and search rules.
     if (g_sugg.intranet_bar_shown) { ask_bar_hide(); g_sugg.intranet_bar_shown = false; }  // [sugg] B83: a new address ends the old question
     const std::optional<std::string> keyword_url = expand_keyword(parse_keywords(config_.search_keywords), raw_input);
@@ -7212,6 +7249,7 @@ void BrowserApp::open_find_bar() {
 void BrowserApp::close_find_bar() {
     if (gtk_find_list::closing_bar()) return;  // Escape: the list first, then the bar
     gtk_widget_hide(find_bar_);
+    const std::string found = !g_find.counted || g_find.total ? g_find.last_text : std::string();  // what stays selected
     g_find.last_text.clear();
     g_find.current = g_find.total = 0;
     g_find.counted = false;
@@ -7221,6 +7259,7 @@ void BrowserApp::close_find_bar() {
         if (fc) webkit_find_controller_search_finish(fc);
         gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
     }
+    gtk_tab_reload::find_closed(g_find.last_view, found, g_find.opts.match_case);  // it does not hold the reload
 }
 
 void BrowserApp::find_in_page(const std::string& text, bool next, bool prev) {
@@ -7228,6 +7267,9 @@ void BrowserApp::find_in_page(const std::string& text, bool next, bool prev) {
     WebKitFindController* fc = webkit_web_view_get_find_controller(current_tab_->web_view);
     if (!fc) return;
     ensure_find_signals(fc);
+    // The bar stayed open over another tab: what was found there is left selected behind.
+    if (g_find.last_view != current_tab_->web_view)
+        gtk_tab_reload::find_closed(g_find.last_view, g_find.last_text, g_find.opts.match_case);
     ++g_find.searches;
     g_find.select_on_count = nullptr;
     if (g_find.case_btn) g_find.opts.match_case = gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton*>(g_find.case_btn)) != 0;
@@ -7428,7 +7470,8 @@ void BrowserApp::execute_command(const std::string& raw_cmd) {
     } else if ((verb == "o" || verb == "open") && !arg.empty()) {
         navigate_active(arg);
     } else if (verb == "t" || verb == "tabnew") {
-        open_tab(arg.empty() ? "perow://home/" : arg, true);
+        if (arg.empty()) open_new_tab();
+        else open_tab(arg, true);
     } else if (verb == "u" || verb == "undo") {
         reopen_closed_tab();
     } else if (verb == "shield" || verb == "privacy") {
@@ -8399,7 +8442,7 @@ void BrowserApp::run_action(const std::string& id) {
     WebKitWebView* wv = (current_tab_ && current_tab_->web_view) ? current_tab_->web_view : nullptr;
     if (id == "tab_switcher") { if (switcher_win_) close_tab_switcher(true); else open_tab_switcher(); }
     else if (id == "tab_search") toggle_tab_search();  // [tabs] A54
-    else if (id == "new_tab") open_tab(config_.new_tab_url(), true);
+    else if (id == "new_tab") open_new_tab();
     else if (id == "new_window") {
         // Another window with one home tab, started the way a torn-off tab is (a new process).
         if (!spawn_browser_window(config_.homepage.empty() ? std::string("perow://home/") : config_.homepage))
@@ -9032,8 +9075,7 @@ void BrowserApp::on_home_clicked(GtkButton*, gpointer data) {
 }
 
 void BrowserApp::on_new_tab_clicked(GtkButton*, gpointer data) {
-    auto* app = static_cast<BrowserApp*>(data);
-    app->open_tab(app->config_.new_tab_url(), true);
+    static_cast<BrowserApp*>(data)->open_new_tab();
 }
 
 void BrowserApp::on_bookmark_clicked(GtkButton*, gpointer data) {
@@ -9565,7 +9607,7 @@ void BrowserApp::url_suggest_hide() {
     url_suggest_sel_ = -1;
     ++url_suggest_gen_;  // a web answer still on its way must not reopen the list
     if (!url_suggest_pop_ || !gtk_widget_is_visible(url_suggest_pop_)) return;
-    if (suggest_animated()) gtk_popover_popdown(reinterpret_cast<GtkPopover*>(url_suggest_pop_));
+    if (suggest_animated()) { gtk_popover_popdown(reinterpret_cast<GtkPopover*>(url_suggest_pop_)); url_suggest_closing_ = true; }
     else gtk_widget_hide(url_suggest_pop_);  // no popover transition
 }
 
@@ -9670,6 +9712,9 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
         g_list_free(rows_now);
     }
     gtk_widget_show_all(url_suggest_box_);
+    // GTK ignores popup() and show() while the popover is still closing, and typing over a selection empties the entry
+    // and fills it again at once: the closing is ended first, or no list comes up.
+    if (url_suggest_closing_) { gtk_widget_hide(url_suggest_pop_); url_suggest_closing_ = false; }
     if (animate) {
         gtk_popover_popup(reinterpret_cast<GtkPopover*>(url_suggest_pop_));
         g_object_ref(url_suggest_box_);
@@ -9766,10 +9811,17 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
             return 1;
         }
     }
-    if (!app->url_suggest_pop_ || !gtk_widget_is_visible(app->url_suggest_pop_) || app->url_suggest_values_.empty()) return 0;
     guint keyval = 0, state = 0;
     gdk_event_get_keyval(event, &keyval);
     gdk_event_get_state(event, &state);
+    if (!app->url_suggest_pop_ || !gtk_widget_is_visible(app->url_suggest_pop_) || app->url_suggest_closing_ ||
+        app->url_suggest_values_.empty()) {
+        // No list: Escape gives the keyboard back to the page.
+        if (keyval != GDK_KEY_Escape || (state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) || !app->current_tab_ || !app->current_tab_->web_view)
+            return 0;
+        gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(app->current_tab_->web_view));
+        return 1;
+    }
     if (state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) return 0;
     const int n = static_cast<int>(app->url_suggest_values_.size());
     if (keyval == GDK_KEY_Down) {
@@ -9813,10 +9865,9 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
         app->show_status_toast("Removed from the history.", 3000);
         return 1;
     }
-    if (keyval == GDK_KEY_Tab && app->url_suggest_sel_ >= 0 && static_cast<size_t>(app->url_suggest_sel_) < g_scope.types.size() &&
-        suggest_scope::offered(g_scope.types[static_cast<size_t>(app->url_suggest_sel_)])) {  // [scope] fills it in like Enter
-        app->url_suggest_pick(static_cast<size_t>(app->url_suggest_sel_));
-        return 1;
+    if (keyval == GDK_KEY_Tab && !(state & GDK_SHIFT_MASK)) {  // [scope] fills an offer in like Enter
+        const int offer = suggest_scope::tab_offer(sugg_typed_text(app->url_entry_), app->url_suggest_sel_, g_scope.types);
+        if (offer >= 0) { app->url_suggest_pick(static_cast<size_t>(offer)); return 1; }
     }
     // [scope] item 05: with a scope Enter opens the first match; without a match nothing happens and the list stays.
     if ((keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter) && app->url_suggest_sel_ < 0 &&
@@ -10727,7 +10778,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (msg == "check_updates") {
         app->check_for_updates_now();
     } else if (msg == "new_tab:") {
-        app->open_tab(app->config_.new_tab_url(), true);
+        app->open_new_tab();
     } else if (msg == "dup_tab:") {
         app->duplicate_current_tab();
     } else if (msg == "mute_tab:") {
@@ -12335,7 +12386,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                 gtk_user_scripts::hide_with_page(view, user_script_ask_hide);
             }
         }
-        if (!gtk_widget_has_focus(app->url_entry_)) {
+        if (!app->url_new_tab_follow(tab, tab->uri) && !gtk_widget_has_focus(app->url_entry_)) {
             gtk_entry_set_text(reinterpret_cast<GtkEntry*>(app->url_entry_), tab->uri.c_str());
         }
         app->update_nav_buttons();
