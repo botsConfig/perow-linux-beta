@@ -120,7 +120,8 @@ static int run_b3_08_tests() {
         {"extensions_store_url", "https://example.org/ext"}, {"forum_url", "https://example.org/forum"},
         // Settings that other parts of this release add
         {"tab_links_open", "end"}, {"tab_after_close", "next"}, {"reader_size", "4"}, {"reader_width", "0"},
-        {"reader_font", "sans"}, {"reader_colors", "sepia"}};
+        {"reader_font", "sans"}, {"reader_colors", "sepia"},
+        {"hide_cookie_banners", "1"}};
     const std::set<std::string> show_only = {"custom_search_url", "ui_language", "startup_pages", "search_keywords",
         "remember_downloads", "history_keep", "corner_style", "custom_theme_code", "home_sites", "home_sites_count",
         "home_background_image", "isolate_tabs", "tor_whole_browser", "js_blocker_enabled", "cookie_keep_sites"};
