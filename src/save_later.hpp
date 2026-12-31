@@ -35,6 +35,7 @@ struct Queue {
     bool last_try = false;  // the window closes: deletions go on without the lock
     std::function<void(const std::string&)> failed;  // tells the user that a store could not be written
     std::set<std::string> told;                      // stores that were told and have not been written since
+    std::function<void(const std::string&)> said;    // shows the sentence a write ended with when it ran later
 };
 
 inline Queue& queue() {
@@ -67,6 +68,12 @@ inline void note_failure(const std::string& store) {
     if (q.failed && q.told.insert(store).second) q.failed(store);
 }
 inline void note_success(const std::string& store) { queue().told.erase(store); }
+
+// A write that ran later has nobody to answer: the sentence it ends with goes to the window. A direct call returns it.
+inline void tell_result(const std::string& text) {
+    Queue& q = queue();
+    if (in_queue() && q.said && !text.empty()) q.said(text);
+}
 
 // What the user is told; "" for a store nobody is told about.
 inline std::string failure_text(const std::string& store) {

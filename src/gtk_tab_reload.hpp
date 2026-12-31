@@ -62,10 +62,10 @@ inline std::string pick_js() {
 }
 
 // The answer tab_reload::parse_answer reads: state, scroll position and check value of the visible text in one number.
-inline std::string ask_js() {
+inline std::string ask_js(const std::string& found) {
     return std::string("(function(){try{var typed=") + memory_saver_unsaved_js() + ";" + pick_js() +
            "var playing=" + tab_reload::playing_js() + ";"
-           "var sel=String(window.getSelection()||'').length>0;var part=pick();"
+           + tab_reload::selected_js(found) + "var part=pick();"
            "var y=Math.min(99999999,Math.max(0,Math.round(part.scrollTop)||0));"
            "var t=(document.body?document.body.innerText||'':'').slice(0,2000000),h=2166136261;"
            "for(var i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619)>>>0;"
@@ -121,6 +121,7 @@ inline void answered(WebKitWebView* view, uint64_t generation, bool compare, con
     if (s.generation != generation) return;  // turned off, chosen again or another page meanwhile
     s.asking = false;
     const std::optional<tab_reload::Answer> a = tab_reload::parse_answer(text);
+    if (a) tab_reload::answer_seen(s, *a);
     if (compare) {
         s.compare = false;
         if (a && a->text != s.text && !host().in_front(tab)) {
@@ -146,7 +147,7 @@ inline void ask(BrowserTab* tab, bool compare) {
     tab_reload::State& s = state_of(tab);
     struct Ctx { std::shared_ptr<std::atomic<bool>> alive; uint64_t generation; bool compare; };
     s.asking = true;
-    const std::string js = ask_js();
+    const std::string js = ask_js(s.found);
     webkit_web_view_evaluate_javascript(
         tab->web_view, js.c_str(), -1, kWorld, nullptr, nullptr,
         +[](GObject* src, GAsyncResult* res, gpointer d) {
@@ -224,6 +225,38 @@ inline void choose(BrowserTab* tab, int seconds) {
 }
 
 // ==================== HOOKS OF THE WINDOW ====================
+// The find bar closes and leaves its last match selected: that selection is the search's, not the reader's. A click in
+// the page is the reader's own again.
+inline void find_closed(WebKitWebView* view, const std::string& words, bool match_case) {
+    BrowserTab* tab = view && !words.empty() && words.size() <= tab_reload::kMaxMark ? tab_of(view) : nullptr;
+    if (!tab || tab->udp) return;  // goudp tabs get no scripts
+    if (!g_object_get_data(view, "pw-find-click")) {
+        g_object_set_data(view, "pw-find-click", reinterpret_cast<gpointer>(1));
+        horeyeus_signal_connect(view, "button-press-event", reinterpret_cast<GCallback>(+[](WebKitWebView* v, GdkEvent*, gpointer) -> gboolean {
+            tab_extra(v).reload.found.clear();
+            return 0;
+        }), nullptr);
+    }
+    struct Ctx { std::shared_ptr<std::atomic<bool>> alive; };
+    const std::string js = tab_reload::found_js(ExtensionsManager::js_string_literal(words), match_case);
+    webkit_web_view_evaluate_javascript(
+        view, js.c_str(), -1, kWorld, nullptr, nullptr,
+        +[](GObject* src, GAsyncResult* res, gpointer d) {
+            std::unique_ptr<Ctx> c(static_cast<Ctx*>(d));
+            auto* v = reinterpret_cast<WebKitWebView*>(src);
+            GError* err = nullptr;
+            JSCValue* val = webkit_web_view_evaluate_javascript_finish(v, res, &err);
+            if (err) g_error_free(err);
+            std::string mark;
+            if (val && jsc_value_is_string(val)) {
+                if (gchar* raw = jsc_value_to_string(val)) { mark = raw; g_free(raw); }
+            }
+            if (val) g_object_unref(val);
+            if (c->alive && c->alive->load() && tab_of(v)) state_of(tab_of(v)).found = tab_reload::valid_mark(mark) ? mark : std::string();
+        },
+        new Ctx{app_alive_flag()});
+}
+
 inline void navigating(WebKitWebView* view, const std::string& url, int type, const std::string& method) {
     tab_reload::navigating(tab_extra(view).reload, url, type, method);
 }

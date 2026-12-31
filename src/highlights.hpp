@@ -233,6 +233,17 @@ inline bool stored(const std::string& data_dir, bool ok) {
     return ok;
 }
 
+// A write that waited for another window has nobody to answer: what it was refused for goes to the window.
+// kSaveFailedMessage has its own message (stored above).
+template <class Op>
+auto telling(Op op, bool tell = true) {
+    return [op, tell]() mutable -> std::optional<std::string> {
+        std::optional<std::string> done = op();
+        if (tell && done && *done != kSaveFailedMessage) save_later::tell_result(*done);
+        return done;
+    };
+}
+
 inline std::string new_id() {
     unsigned char bytes[8] = {};
     if (!platform::secure_random_bytes(bytes, sizeof bytes)) {
@@ -283,7 +294,7 @@ inline std::string add(const std::string& data_dir, Mark mark) {
     std::error_code ec;
     std::filesystem::create_directories(data_dir, ec);
     // While another window holds the folder the checks are made and the mark is written later.
-    return save_later::write<std::string>(detail::store_of(data_dir), "", [data_dir, mark]() -> std::optional<std::string> {
+    return save_later::write<std::string>(detail::store_of(data_dir), "", detail::telling([data_dir, mark]() -> std::optional<std::string> {
         const platform::FolderLock lock(data_dir);
         std::vector<detail::Line> lines;
         if (!detail::load(data_dir, lines)) { detail::stored(data_dir, false); return kUnreadableMessage; }
@@ -303,7 +314,7 @@ inline std::string add(const std::string& data_dir, Mark mark) {
         if (same) same->mark = mark;
         else lines.push_back({mark, std::string()});
         return detail::stored(data_dir, detail::save(data_dir, lines)) ? std::string() : std::string(kSaveFailedMessage);
-    }, std::string());
+    }), std::string());
 }
 
 // what: "note", "color" or "missing" ("1" = not found on the page).
@@ -318,7 +329,7 @@ inline std::string change(const std::string& data_dir, const std::string& id, co
         return "That cannot be changed.";
     }
     return save_later::write<std::string>(detail::store_of(data_dir), "",
-        [data_dir, id, what, value, gone]() -> std::optional<std::string> {
+        detail::telling([data_dir, id, what, value, gone]() -> std::optional<std::string> {
             const platform::FolderLock lock(data_dir);
             std::vector<detail::Line> lines;
             if (!detail::load(data_dir, lines)) { detail::stored(data_dir, false); return kUnreadableMessage; }
@@ -340,7 +351,7 @@ inline std::string change(const std::string& data_dir, const std::string& id, co
                 return detail::stored(data_dir, detail::save(data_dir, lines)) ? std::string() : std::string(kSaveFailedMessage);
             }
             return gone;
-        }, std::string());
+        }, what != "missing"), std::string());
 }
 
 // Stores for each of `seen` whether its text was not found on the page (its id is in `missing`): one read and one write
