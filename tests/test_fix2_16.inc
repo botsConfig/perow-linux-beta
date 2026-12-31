@@ -111,10 +111,10 @@ static int run_fix2_16_tests() {
         const std::string file = "<DL>" + link("own", "other") + link("bare", "Fromfile") + link("g", "taken") +
                                  link("h", "bad word!") + link("i", "dup") + link("j", "dup") + link("k", "&#x57;ik&#105;2") +
                                  link("l", "abcdefghijklmnopqrstu") + link("m", "mine") + "</DL>";
-        CHECK(horeyeus::data_import::apply_bookmarks_html(file, bm) == "Imported 7 bookmarks, 2 duplicates skipped",
-              "fix2_16: the count of the import");
-        CHECK(at(bm, "https://bare.test/").keyword == "fromfile" && at(bm, "https://own.test/").keyword == "mine",
-              "fix2_16: a stored bookmark keeps its keyword, one without gets the file's");
+        const std::string counted = horeyeus::data_import::apply_bookmarks_html(file, bm);
+        CHECK(counted == "Imported 7 bookmarks, 2 duplicates skipped" && at(bm, "https://bare.test/").keyword == "fromfile" &&
+              at(bm, "https://own.test/").keyword == "mine",
+              "fix2_16: a stored bookmark keeps its keyword, one without gets the file's; the count stays right");
         CHECK(at(bm, "https://i.test/").keyword == "dup" && at(bm, "https://j.test/").keyword.empty(),
               "fix2_16: the first of two in the file gets the keyword");
         CHECK(at(bm, "https://k.test/").keyword == "wiki2", "fix2_16: entities in the attribute");
