@@ -8,7 +8,8 @@
 // Keep the entries already there as they are: the tests compare some of them word for word.
 // Tone: "usted", never "tú". Quotes «…». Names stay: PEROW, Driftline, Tor, goudp, horeyeus.com, Ctrl.
 // Terms: Ajustes, pestaña, pestaña aislada, pestaña Tor, ventana, marcadores, barra de marcadores, lista de lectura, Historial,
-//   Descargas, barra de direcciones, página de inicio, extensiones, atajos, modo de lectura, ventanas emergentes, mercado.
+//   Descargas, barra de direcciones, página de inicio (PEROW's start page), página principal (the Home button's address),
+//   extensiones, atajos, modo de lectura, ventanas emergentes, mercado.
 
 namespace horeyeus::ui_i18n_data {
 
@@ -212,9 +213,9 @@ R"HXI18N(
 "Used by the address bar and the start page.":"Lo usan la barra de direcciones y la página de inicio.",
 "Open setting: search engine":"Abrir ajuste: motor de búsqueda",
 "Home button, homepage, new tab page":"Botón de inicio, página principal, página de pestaña nueva",
-"Home page and new tabs":"Página de inicio y pestañas nuevas",
+"Home page and new tabs":"Página principal y pestañas nuevas",
 "Choose what new windows and new tabs show.":"Elija qué muestran las ventanas y pestañas nuevas.",
-"Open setting: home page and new tabs":"Abrir ajuste: página de inicio y pestañas nuevas",
+"Open setting: home page and new tabs":"Abrir ajuste: página principal y pestañas nuevas",
 "On startup, open previous windows and tabs":"Al iniciar, abrir ventanas y pestañas anteriores",
 )HXI18N",
 R"HXI18N(
@@ -441,9 +442,9 @@ R"HXI18N(
 "Used by the address bar and the start page search box":"Lo usan la barra de direcciones y el cuadro de búsqueda de la página de inicio",
 "More search engines":"Más motores de búsqueda",
 "Google and Bing can link your searches to you.":"Google y Bing pueden vincular sus búsquedas con usted.",
-"Home page":"Página de inicio",
+"Home page":"Página principal",
 "The page new windows open on":"La página que abren las ventanas nuevas",
-"Home page address":"Dirección de la página de inicio",
+"Home page address":"Dirección de la página principal",
 "Custom search":"Búsqueda personalizada",
 "Your own search address: https, with %s where the words go":"Su propia dirección de búsqueda: https, con %s donde van las palabras",
 "Custom search address":"Dirección de búsqueda personalizada",
@@ -459,7 +460,7 @@ R"HXI18N(
 "Open these pages":"Abrir estas páginas",
 "Each page opens in its own tab, the first one in front.":"Cada página se abre en su propia pestaña, la primera al frente.",
 "Used only when there are no tabs to reopen.":"Solo se usa cuando no hay pestañas que reabrir.",
-"PEROW starts with your home page.":"PEROW empieza con su página de inicio.",
+"PEROW starts with your home page.":"PEROW empieza con su página principal.",
 "Add a page":"Añadir una página",
 "Use the pages open now":"Usar las páginas abiertas ahora",
 "Downloads and history":"Descargas e historial",
@@ -835,7 +836,7 @@ R"HXI18N(
 "Add a shortcut to Focus address bar":"Añadir un atajo a Poner el foco en la barra de direcciones",
 "Add a shortcut to Back":"Añadir un atajo a Atrás",
 "Add a shortcut to Forward":"Añadir un atajo a Adelante",
-"Add a shortcut to Home page":"Añadir un atajo a Página de inicio",
+"Add a shortcut to Home page":"Añadir un atajo a Página principal",
 )HXI18N",
 R"HXI18N(
 "Add a shortcut to Reload":"Añadir un atajo a Recargar",
@@ -2832,7 +2833,7 @@ R"HXI18N(
 "Invalid shared theme code or .ptheme format.":"Código de tema compartido o formato .ptheme no válido.",
 "DEFAULT SEARCH ENGINE -> <1/>":"MOTOR DE BÚSQUEDA PREDETERMINADO -> <1/>",
 "DEFAULT ZOOM -> <1/>%":"ZOOM PREDETERMINADO -> <1/>%",
-"HOMEPAGE SAVED -> <1/>":"PÁGINA DE INICIO GUARDADA -> <1/>",
+"HOMEPAGE SAVED -> <1/>":"PÁGINA PRINCIPAL GUARDADA -> <1/>",
 "TOR SOCKS5 PORT SAVED -> <1/>":"PUERTO SOCKS5 DE TOR GUARDADO -> <1/>",
 "VIM ':' MODE -> ON (press : to open command bar)":"MODO VIM ':' -> SÍ (pulse : para abrir la barra de comandos)",
 "VIM ':' MODE -> OFF (DEFAULT)":"MODO VIM ':' -> NO (PREDETERMINADO)",
