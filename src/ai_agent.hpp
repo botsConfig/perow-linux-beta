@@ -41,9 +41,12 @@ inline bool ipv4_is_public(unsigned a, unsigned b, unsigned c = 1) {
 }
 
 // Only global unicast (2000::/3) is public, without 6to4 (2002::/16) and Teredo (2001::/32): those carry an IPv4
-// address. ::ffff: is as public as the IPv4 address in it.
+// address. ::ffff: is as public as the IPv4 address in it, and so is 64:ff9b::/96 (NAT64: how a network without IPv4
+// names every IPv4 address).
 inline bool ipv6_is_public(const unsigned char* ip) {
     if (std::all_of(ip, ip + 10, [](unsigned char x) { return x == 0; }) && ip[10] == 0xff && ip[11] == 0xff)
+        return ipv4_is_public(ip[12], ip[13], ip[14]);
+    if (ip[0] == 0 && ip[1] == 0x64 && ip[2] == 0xff && ip[3] == 0x9b && std::all_of(ip + 4, ip + 12, [](unsigned char x) { return x == 0; }))
         return ipv4_is_public(ip[12], ip[13], ip[14]);
     if ((ip[0] & 0xe0) != 0x20) return false;
     if (ip[0] == 0x20 && ip[1] == 0x02) return false;

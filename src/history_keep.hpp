@@ -243,12 +243,19 @@ inline bool unlink_files(const std::filesystem::path& dir) {
 // The name of these files in save_later.
 inline std::string store_of(const std::filesystem::path& dir) { return "history:" + dir.string(); }
 
+// A removal that waited has nobody left who reads its answer: when it fails, the user is told by the queue.
+inline std::optional<bool> told(const std::filesystem::path& dir, std::optional<bool> done) {
+    if (done && *done) save_later::note_success(store_of(dir));
+    else if (done && save_later::in_queue()) save_later::note_failure(store_of(dir));
+    return done;
+}
+
 // Deletes the files, at once or when the other window is done. False: something could not be deleted.
 inline bool remove_files(const std::filesystem::path& dir) {
     return save_later::write<bool>(store_of(dir), "", [dir]() -> std::optional<bool> {
         const FolderLock lock(dir);  // not between another window's read of the setting and its write
         if (save_later::must_wait(lock)) return std::nullopt;
-        return unlink_files(dir);
+        return told(dir, unlink_files(dir));
     }, true, nullptr, true);
 }
 
@@ -291,7 +298,10 @@ inline std::optional<bool> try_rewrite(const std::filesystem::path& dir,
 // try_rewrite, kept for later while the folder is busy (true then). `change` may run later: it must own what it uses.
 inline bool rewrite(const std::filesystem::path& dir, const std::function<std::vector<Entry>(std::vector<Entry>)>& change,
                     bool deletion = false) {
-    return save_later::write<bool>(store_of(dir), "", [dir, change]() { return try_rewrite(dir, change); }, true, nullptr,
+    return save_later::write<bool>(store_of(dir), "", [dir, change, deletion]() {
+        std::optional<bool> done = try_rewrite(dir, change);
+        return deletion ? told(dir, done) : done;
+    }, true, nullptr,
                                    deletion);
 }
 
