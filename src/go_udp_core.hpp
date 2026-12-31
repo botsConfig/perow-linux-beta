@@ -4,6 +4,7 @@
 // the helper, and where the helper is installed. No GLib, Cocoa or Win32 here (see go_native_linux.hpp,
 // go_udp_process.hpp for the process side).
 
+#include "legacy_names.hpp"
 #include "platform.hpp"
 
 #include <cctype>
@@ -80,8 +81,8 @@ inline const char* go_udp_helper_name() {
 }
 
 // Looks next to the browser binary, in its build/ and in ../share/perow/ (older installs: horeyeus-base). "" if missing.
-inline std::string find_go_file(const char* name) {
-    const std::filesystem::path dir = platform::executable_dir();
+inline std::string find_go_file_from(const std::filesystem::path& exe_dir, const char* name) {
+    const std::filesystem::path dir = live_app_dir(exe_dir);  // an update may have replaced the folder
     for (const auto& path : {dir / name, dir / "build" / name, dir / ".." / "share" / "perow" / name,
                              dir / ".." / "share" / "horeyeus-base" / name}) {
         std::error_code ec;
@@ -89,6 +90,8 @@ inline std::string find_go_file(const char* name) {
     }
     return {};
 }
+
+inline std::string find_go_file(const char* name) { return find_go_file_from(platform::executable_dir(), name); }
 
 // JavaScript string literal body for a helper value (single-quoted, control characters blanked).
 inline std::string go_udp_js_escape(const std::string& value) {

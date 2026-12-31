@@ -484,7 +484,7 @@ inline std::string reader_mode_script(const ThemePalette& pal, bool on, const re
 // ==================== UPDATE CHECK, BOOKMARK EXPORT, DOWNLOAD NAMES ====================
 // Runs the launcher next to the browser with --update-only. Blocking: run it on a worker thread.
 inline std::string run_update_check(const std::string& manifest_url) {
-    const std::filesystem::path launcher = find_program(updater::live_app_dir(platform::executable_dir()), kLauncherNames);
+    const std::filesystem::path launcher = find_program(live_app_dir(platform::executable_dir()), kLauncherNames);
     if (launcher.empty()) return "The updater is missing. Download PEROW again from horeyeus.com.";
     std::string out;
     int code = -1;

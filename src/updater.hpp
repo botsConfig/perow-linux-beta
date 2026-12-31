@@ -706,17 +706,6 @@ inline std::string staging_root(const std::filesystem::path& exe_dir, const std:
     return data_root;
 }
 
-// The folder to start the programs of a running browser from. An update renames app/ to app.backup/ and deletes it
-// while the browser still runs from it: the programs are then the ones in the new app/ beside it.
-inline std::filesystem::path live_app_dir(const std::filesystem::path& exe_dir) {
-    std::error_code ec;
-    if (exe_dir.filename() == "app.backup" && !std::filesystem::exists(exe_dir, ec)) {
-        const std::filesystem::path app = exe_dir.parent_path() / "app";
-        if (!find_program(app, kLauncherNames).empty()) return app;
-    }
-    return exe_dir;
-}
-
 // ==================== BROWSER BINARY RESOLUTION ====================
 inline std::filesystem::path resolve_browser_binary(const std::filesystem::path& launcher_dir,
                                                     const std::string& data_dir) {

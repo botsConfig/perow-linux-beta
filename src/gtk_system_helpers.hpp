@@ -2,6 +2,7 @@
 // Process, file and dialog helpers of the Linux port. Included by browser_ui.cpp only.
 
 #include "gtk_webkit_abi.hpp"
+#include "legacy_names.hpp"
 
 #include <chrono>
 #include <csignal>
@@ -31,10 +32,7 @@ inline bool spawn_browser_window(const std::string& url) {
     char buf[4096];
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
     if (n <= 0) return false;
-    std::string exe(buf, static_cast<size_t>(n));
-    const std::string deleted = " (deleted)";  // the binary was replaced by an update while running
-    if (exe.size() > deleted.size() && exe.compare(exe.size() - deleted.size(), deleted.size(), deleted) == 0)
-        exe.resize(exe.size() - deleted.size());
+    std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();  // an update may have replaced it
     if (::access(exe.c_str(), X_OK) != 0) return false;
     std::string arg = (url.empty() || url[0] == '-') ? std::string("perow://home/") : url;
     char* argv[] = {exe.data(), arg.data(), nullptr};
@@ -136,7 +134,7 @@ inline bool run_capture(const std::vector<std::string>& args, std::string& out, 
 inline std::string installed_desktop_id() {
     char buf[4096];
     const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
-    const std::string self = n > 0 ? std::string(buf, static_cast<size_t>(n)) : std::string();
+    const std::string self = n > 0 ? live_program(std::string(buf, static_cast<size_t>(n))).string() : std::string();
     std::vector<std::string> dirs = {"/usr/local/share/applications", "/usr/share/applications"};
     if (const char* home = std::getenv("HOME"); home && *home) dirs.insert(dirs.begin(), std::string(home) + "/.local/share/applications");
     for (const char* id : {"perow-experimental.desktop", "perow.desktop", "horeyeus-base.desktop"}) {

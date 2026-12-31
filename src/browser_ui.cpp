@@ -1999,7 +1999,7 @@ void BrowserApp::sync_account_to_project_origins(WebKitWebView* view) {
 }
 
 void BrowserApp::check_for_updates_now() {
-    const fs::path launcher = find_program(updater::live_app_dir(platform::executable_dir()), kLauncherNames);
+    const fs::path launcher = find_program(live_app_dir(platform::executable_dir()), kLauncherNames);
     if (launcher.empty()) {
         debuglog::log("update", "launcher binary not found");
         show_status_toast("The updater is missing. Download PEROW again from horeyeus.com.", 6000);
@@ -3388,7 +3388,7 @@ void BrowserApp::build_window() {
     }), this);
     gtk_window_set_icon_name(reinterpret_cast<GtkWindow*>(window_), "perow");
 
-    fs::path exe = platform::executable_dir();
+    fs::path exe = live_app_dir(platform::executable_dir());
     for (const fs::path& p : {
              exe / "assets/perow-mark.svg",
              fs::path("assets/perow-mark.svg"),
@@ -11939,7 +11939,7 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         return;
     }
     if (host == "logo") {
-        fs::path exe = platform::executable_dir();
+        fs::path exe = live_app_dir(platform::executable_dir());
         for (const fs::path& p : {
                  exe / "assets/perow-mark.svg",
                  fs::path("assets/perow-mark.svg"),
