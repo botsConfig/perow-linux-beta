@@ -29,4 +29,5 @@ int test_emit_html(const fs::path& output) {
     ext.site_pattern = "https://trusted.example/private";
     ext.js_code = "window.hit=true;";
     std::ofstream(output / "extension.js") << horeyeus::ExtensionsManager::build_live_apply_script(ext);
+    return 0;
 }
