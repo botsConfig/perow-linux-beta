@@ -77,7 +77,7 @@ static int run_n2_05a_tests() {
                       n2_05a_has(one, "aria-label=\"Select &lt;i&gt;&quot;T&quot;&lt;/i&gt;\"") && !n2_05a_has(one, "<i>\"T"),
                   "n2-05a: one tick box, named by the escaped title");
             CHECK(n2_05a_count(full, "<input type=\"checkbox\" data-pick ") == 300 && n2_05a_count(full, " data-v=\"") == 1 &&
-                      n2_05a_has(full, "data-hist data-v=\"2\" data-url=\"https://a.example/0\""),
+                      n2_05a_has(full, "data-url=\"https://a.example/0\" data-ts=\"1700099995\" data-v=\"2\">"),
                   "n2-05a: a tick box per row, and the visits of a row with several");
             CHECK(full.find("id=\"hist-bar\"") < full.find("class=\"row hist-row\"") && full.find("id=\"hist-site\"") < full.find("id=\"hist-bar\"") &&
                       full.find("id=\"hist-q\"") < full.find("id=\"hist-site\""),
