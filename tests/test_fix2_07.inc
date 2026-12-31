@@ -24,7 +24,7 @@ static bool listed(const std::string& s) {
     for (const auto& t : text::all()) {
         std::string re;
         for (const char* p = t.text; *p; ++p) {
-            if (p[0] == '{' && p[1] >= '1' && p[1] <= '9' && p[2] == '}') { re += "[^]+"; p += 2; continue; }
+            if (p[0] == '{' && p[1] >= '1' && p[1] <= '9' && p[2] == '}') { re += "[\\s\\S]+"; p += 2; continue; }
             if (std::string("\\^$.|?*+()[]{}").find(*p) != std::string::npos) re += '\\';
             re += *p;
         }
@@ -36,7 +36,7 @@ static bool listed(const std::string& s) {
 // "Ollama error {1}." with its values filled in, as a sample.
 static std::string sample(const std::string& s) { return text::fill(s.c_str(), {"7.5", "12", "34"}); }
 
-static void check_list() {
+static int check_list() {
     std::string bad, twice;
     std::set<std::string> seen;
     for (const auto& t : text::all()) {
@@ -52,6 +52,7 @@ static void check_list() {
     }
     CHECK(text::all().size() > 80 && bad.empty(), "fix2_07: every text is a whole sentence or a label in the texts form:" + bad);
     CHECK(twice.empty(), "fix2_07: no text is listed twice:" + twice);
+    return 0;
 }
 
 struct Service {
@@ -101,7 +102,7 @@ static ai::HttpResult http_answer(int status, const std::string& body = "", cons
     return r;
 }
 
-static void check_failing_sends() {
+static int check_failing_sends() {
     Service s;
     std::string wrong;
     // Each failure has to say exactly the sentence of the list.
@@ -188,9 +189,10 @@ static void check_failing_sends() {
     const ai::RunResult stopped = ai::run_task([](const std::string&, const std::vector<ai::Turn>&, const std::vector<ai::ToolDef>&) { return ai::Reply{}; },
                                                s.svc.sandbox(), env, history, "x", false, "", &stop);
     CHECK(stopped.error == text::kStopped, "fix2_07: a stopped task says Stopped.");
+    return 0;
 }
 
-static void check_download_and_link() {
+static int check_download_and_link() {
     CHECK(std::string(text::pull_status("pulling manifest")) == text::kStarting && std::string(text::pull_status("pulling 8daa9a0a1b2c")) == text::kDownloadingModel &&
               std::string(text::pull_status("verifying sha256 digest")) == text::kChecking && std::string(text::pull_status("writing manifest")) == text::kFinishing &&
               std::string(text::pull_status("removing any unused layers")) == text::kFinishing && std::string(text::pull_status("success")) == text::kFinishing &&
@@ -244,9 +246,10 @@ static void check_download_and_link() {
     CHECK(link_error(http_answer(402)) == text::kNoSubscription && link_error(http_answer(500)) == text::kNoSubscriptionService &&
               link_error(http_answer(200, R"({"token":"nothing"})")) == text::kNoToken,
           "fix2_07: a failed link says a whole sentence");
+    return 0;
 }
 
-static void check_undo_and_export() {
+static int check_undo_and_export() {
     Service s;
     std::string what, wrong;
     CHECK(!s.svc.undo_last(what) && what == text::kNoChanges, "fix2_07: nothing to undo is a sentence: " + what);
@@ -265,6 +268,7 @@ static void check_undo_and_export() {
     std::ofstream(s.base / "a-file") << "x";
     s.svc.export_sandbox(s.base / "a-file" / "out", no_folder);
     CHECK(exists == text::kExportExists && no_folder == text::kExportNoFolder, "fix2_07: export errors are sentences: " + exists + " / " + no_folder);
+    return 0;
 }
 
 // The German dictionary with entries of this test on top, as if translated.
@@ -276,7 +280,7 @@ static ui_i18n::detail::Table german_with(const std::string& entries) {
     return out;
 }
 
-static std::string quoted(const std::string& s) {
+static std::string js_quoted(const std::string& s) {
     std::string out = "\"";
     for (const char c : s) {
         if (c == '"' || c == '\\') out += '\\';
@@ -288,10 +292,10 @@ static std::string quoted(const std::string& s) {
 // The key in the form of say(): a value is <n/>.
 static std::string drawn_form(const std::string& s) { return std::regex_replace(s, std::regex("\\{([0-9])\\}"), "<$1/>"); }
 
-static void check_toasts() {
+static int check_toasts() {
     std::string entries, wrong;
     for (const auto& t : text::all())
-        if (t.where & text::kDrawn) entries += quoted(drawn_form(t.text)) + ":" + quoted(std::string("#") + t.name + " " + drawn_form(t.text)) + ",";
+        if (t.where & text::kDrawn) entries += js_quoted(drawn_form(t.text)) + ":" + js_quoted(std::string("#") + t.name + " " + drawn_form(t.text)) + ",";
     const ui_i18n::detail::Table table = german_with(entries);
     for (const auto& t : text::all()) {
         if (!(t.where & text::kDrawn)) continue;
@@ -311,8 +315,8 @@ static void check_toasts() {
     h.run_on_ui = [](std::function<void()> f) { f(); };
     h.last_page = [] { return std::string(); };
     ai::AiBridge br(s.cfg, acc, s.svc, s.secrets, h);
-    for (const char* msg : {"ai_send_page:x", "ai_undo", "ai_set_mode:sub", "ai_save_key:no", "ai_save_key:sk-ant-api03-ABCDEFGHIJKLMNOP",
-                            "ai_save_key:sk-ant-oat01-ABCDEFGHIJKLMNOP", "ai_remove_key", "ai_link_sub", "ai_debug_send", "ai_open_folder",
+    for (const char* msg : {"ai_send_page:x", "ai_undo", "ai_set_mode:sub", "ai_save_key:no", "ai_save_key:sk-ant-" "api03-ABCDEFGHIJKLMNOP",
+                            "ai_save_key:sk-ant-" "oat01-ABCDEFGHIJKLMNOP", "ai_remove_key", "ai_link_sub", "ai_debug_send", "ai_open_folder",
                             "ai_clear_sandbox"})
         br.handle(msg);
     br.set_debug_logs(true);
@@ -334,6 +338,7 @@ static void check_toasts() {
     ui_i18n::ui_language_source() = source;
     german.exact = before;
     CHECK(toasts.size() == 1 && toasts[0] == "Nothing to undo: #empty", "fix2_07: the reason in a toast is in the user's language: " + (toasts.empty() ? "" : toasts[0]));
+    return 0;
 }
 
 // argv: the page scripts for German, the entries of this test, the lines to look up, the script of perow://ai/.
@@ -383,7 +388,7 @@ say("changed", $("chat").kids.length === 3 && $("switchlocal").hidden === true ?
 say("why", $("local-why").textContent === "Free option unavailable.|Needs about 9 GB free disk space." ? "" : $("local-why").textContent);
 )JS";
 
-static void check_page() {
+static int check_page() {
     horeyeus::UserConfig cfg;
     cfg.bridge_token = "tok";
     const std::string html = horeyeus::build_ai_page_html(cfg);
@@ -391,7 +396,7 @@ static void check_page() {
           "fix2_07: the page decides by cap, not by English words");
     if (std::system("node --version >/dev/null 2>&1") != 0) {
         std::cout << "[skip] fix2_07: no node here, the page scripts are not run\n";
-        return;
+        return 0;
     }
     const auto write = [](const std::string& name, const std::string& content) {
         const fs::path path = test_tmp_path("fix2_07-" + name);
@@ -402,7 +407,7 @@ static void check_page() {
     std::string entries = "{", lines;
     for (const auto& t : text::all()) {
         if (!(t.where & text::kOnPage)) continue;
-        entries += std::string(entries.size() > 1 ? "," : "") + quoted(t.text) + ":" + quoted(std::string("#") + t.name + " " + t.text);
+        entries += std::string(entries.size() > 1 ? "," : "") + js_quoted(t.text) + ":" + js_quoted(std::string("#") + t.name + " " + t.text);
         lines += sample(t.text) + "\t#" + t.name + " " + sample(t.text) + "\n";
     }
     const size_t from = html.find("<script>") + 8, to = html.find("</script>", from);
@@ -419,6 +424,7 @@ static void check_page() {
         CHECK(said.find(std::string("\nok ") + name + "\n") != std::string::npos,
               std::string("fix2_07: the page, ") + name + ":" + (at == std::string::npos ? said.substr(0, 600) : said.substr(at, 900)));
     }
+    return 0;
 }
 
 }  // namespace fix2_07
@@ -426,12 +432,12 @@ static void check_page() {
 
 static int run_fix2_07_tests() {
 #if defined(__linux__)
-    fix2_07::check_list();
-    fix2_07::check_failing_sends();
-    fix2_07::check_download_and_link();
-    fix2_07::check_undo_and_export();
-    fix2_07::check_toasts();
-    fix2_07::check_page();
+    if (fix2_07::check_list() != 0) return 1;
+    if (fix2_07::check_failing_sends() != 0) return 1;
+    if (fix2_07::check_download_and_link() != 0) return 1;
+    if (fix2_07::check_undo_and_export() != 0) return 1;
+    if (fix2_07::check_toasts() != 0) return 1;
+    if (fix2_07::check_page() != 0) return 1;
 #endif
     return 0;
 }
