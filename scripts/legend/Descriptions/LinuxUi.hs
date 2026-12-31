@@ -3,16 +3,13 @@ module Descriptions.LinuxUi (files, symbols) where
 files :: [(FilePath, String)]
 files =
     [ ("src/browser_ui.cpp", "Linux browser window and tabs: GTK3 + WebKitGTK UI, menus, drag, page bridge, perow:// pages.")
+    , ("src/gtk_theme_css.hpp", "GTK3 theme CSS builders of the Linux window: base theme, beta tab layouts, reduced motion.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
 symbols =
     [ ("src/browser_ui.cpp",
       [
-        ("is_web_uri", "True when the string starts with http:// or https://."),
-        ("build_beta_css", "Extra GTK CSS for the reskin/dev beta tab style, tab position and density (non-classic only)."),
-        ("animations_enabled", "Reads GTK's animation setting or HOREYEUS_REDUCE_MOTION to decide if CSS transitions are used."),
-        ("build_theme_css", "Builds the whole GTK CSS for toolbar, tabs, menus and panels from the theme palette and UI scale."),
         ("trim_ws", "Returns the string without leading and trailing whitespace."),
         ("clear_container", "Destroys every child widget of a GTK container, used before re-filling menus and lists."),
         ("normalize_user_input", "Turns typed address-bar text into a URL or search, via normalize_browser_input and the config."),
@@ -237,5 +234,11 @@ symbols =
       , ("BrowserApp::handle_ai_message", "Hands a checked AI page message to the AI bridge and runs the script it returns in that tab.")
       , ("BrowserApp::on_window_bar_press", "Press on the undecorated window: edge resize, title-row move, or maximize on double-click.")
       , ("BrowserApp::suggest_animated", "True when both the suggestion-animation setting and the general animation setting are on.")
+      ])
+    , ("src/gtk_theme_css.hpp",
+      [ ("is_web_uri", "True when the string starts with http:// or https://.")
+      , ("build_beta_css", "Extra GTK CSS for the reskin/dev beta tab style, tab position and density (non-classic only).")
+      , ("animations_enabled", "Reads GTK's animation setting or HOREYEUS_REDUCE_MOTION to decide if CSS transitions are used.")
+      , ("build_theme_css", "Builds the whole GTK CSS for toolbar, tabs, menus and panels from the theme palette and UI scale.")
       ])
     ]
