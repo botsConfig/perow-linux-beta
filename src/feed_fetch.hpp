@@ -253,6 +253,7 @@ inline std::mutex& writing() {
     static std::mutex m;
     return m;
 }
+
 struct Added {
     std::string error;                                         // "" = added, or `choices` to ask with
     std::vector<std::pair<std::string, std::string>> choices;  // address and title: a web page with several feeds
