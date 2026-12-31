@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<!DOCTYPE rss [
+ <!-- a comment with "]>" in it -->
+ <!ENTITY lol "lol">
+ <!ENTITY lol2 "&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;">
+ <!ENTITY lol3 "&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;">
+ <!ENTITY file SYSTEM "file:///etc/passwd">
+ <!ENTITY gt ">]>">
+]>
+<rss version="2.0"><channel><title>&lol3;</title>
+<item><title>&file;</title><description>&lol3;</description><guid>b</guid></item>
+</channel></rss>
