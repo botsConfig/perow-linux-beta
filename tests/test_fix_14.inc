@@ -298,8 +298,9 @@ static int f14_downloads_and_cookies() {
     {
         const fs::path root = f14_dir("fix14-downloads");
         f14_write(root / "config.ini", "remember_downloads=1\n");
+        const std::string config = (root / "config.ini").string();
         horeyeus::UserConfig cfg;
-        cfg.remember_downloads = true;
+        cfg.load(config);
         horeyeus::DownloadItemInfo item;
         item.id = 1;
         item.filename = "a.bin";
@@ -323,6 +324,15 @@ static int f14_downloads_and_cookies() {
         CHECK(f14_read(file) == before, "fix14: downloads.tsv is left alone while the folder is busy");
         other.release();
         CHECK(later::run() && !fs::exists(file), "fix14: forgotten downloads stay forgotten after a waiting write");
+
+        F14Held again(root);
+        log::changed(window, cfg, root.string(), list, hidden);
+        again.release();
+        cfg.remember_downloads = false;  // the switch, used before the waiting write has run
+        cfg.chosen("remember_downloads");
+        cfg.save(config);
+        CHECK(!cfg.remember_downloads && f14_has(f14_read(config), "remember_downloads=0"),
+              "fix14: a waiting write of the list does not take back a switch used after it");
     }
     {
         namespace kc = horeyeus::kept_cookies;

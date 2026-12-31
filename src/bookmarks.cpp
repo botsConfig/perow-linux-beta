@@ -222,7 +222,7 @@ BookmarkManager::RestoreResult BookmarkManager::restore_backup(const std::string
     result.status = RestoreStatus::Missing;
     if (!bookmark_backups::valid_name(name)) return result;
     const std::string store = store_of(storage_dir_);
-    if (save_later::active()) save_later::run();  // older changes first
+    if (save_later::active()) save_later::run(store);  // older changes first
     const platform::FolderLock lock(storage_dir_);
     const bool later = save_later::must_wait(lock) || save_later::waiting(store);
     const fs::path backups = bookmark_backups::folder(storage_dir_);

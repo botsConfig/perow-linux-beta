@@ -370,22 +370,26 @@ inline void changed(Window& w, UserConfig& cfg, const std::string& data_root, co
     if (cfg.tor_whole_browser)
         for (const auto& d : list)
             if (!w.keys.count(d.id)) w.never.insert(d.id);
+    if (!save_later::settings_waiting()) {  // a switch that waits to be written is newer than the file
+        cfg.remember_downloads = stored_setting(data_root);  // the switch shows the truth
+        cfg.adopt("remember_downloads");
+    }
     // A row this window knows and no longer lists: writing that is a deletion.
     bool removes = false;
     for (const auto& k : w.keys)
         removes = removes || std::none_of(list.begin(), list.end(), [&](const DownloadItemInfo& d) { return d.id == k.first; });
     Window* window = &w;
-    UserConfig* settings = &cfg;
+    const UserConfig* settings = &cfg;
     const std::vector<DownloadItemInfo>* rows = &list;
     const std::set<uint64_t>* hidden = &private_ids;
-    // All four must outlive the queue: it runs this again with the list as it is then.
+    // All four must outlive the queue: it runs this again with the list as it is then. It does not change `cfg`: it can
+    // run from inside the save() of a switch that was just used.
     save_later::write<bool>(store_of(data_root), "save", [window, settings, rows, hidden, data_root]() -> std::optional<bool> {
         if (save_later::settings_waiting()) return std::nullopt;  // the switch is not in config.ini yet
-        settings->remember_downloads = stored_setting(data_root);  // the switch shows the truth
-        settings->adopt("remember_downloads");
         std::set<uint64_t> skip = *hidden;
         skip.insert(window->never.begin(), window->never.end());
-        return try_save(data_root, *rows, skip, *window, may_write(*settings));
+        // With the setting off in config.ini, try_save writes nothing and removes the file.
+        return try_save(data_root, *rows, skip, *window, !settings->tor_whole_browser);
     }, true, window, removes);
 }
 

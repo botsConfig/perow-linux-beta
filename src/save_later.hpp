@@ -54,11 +54,12 @@ inline bool waiting_for(const void* owner) {
         if (e.owner == owner) return true;
     return false;
 }
+inline bool is_settings(const std::string& store) { return store.rfind("config:", 0) == 0; }
 // A choice in config.ini is not written yet: what depends on it on disk waits too.
 inline bool settings_waiting() {
     if (queue().last_try) return false;
     for (const Entry& e : queue().entries)
-        if (e.store.rfind("config:", 0) == 0) return true;
+        if (is_settings(e.store)) return true;
     return false;
 }
 
@@ -89,8 +90,9 @@ inline void defer(const std::string& store, const std::string& name, std::functi
     if (q.wake) q.wake();
 }
 
-// One pass over what waits, in order. Only the first busy lock is waited for. True when nothing is left.
-inline bool run() {
+// One pass over what waits, in order; with `only`, over that store and config.ini (what a direct write of that store
+// has to let go first). Only the first busy lock is waited for. True when nothing at all is left.
+inline bool run(const std::string& only = std::string()) {
     Queue& q = queue();
     if (q.running) return q.entries.empty();
     q.running = true;
@@ -98,7 +100,7 @@ inline bool run() {
     std::set<std::string> blocked;  // stores with an older job that could not run
     for (std::size_t i = 0; i < q.entries.size();) {
         const Entry e = q.entries[i];
-        if (!blocked.count(e.store)) {
+        if ((only.empty() || e.store == only || is_settings(e.store)) && !blocked.count(e.store)) {
             if (e.job()) {
                 for (std::size_t k = 0; k < q.entries.size(); ++k)
                     if (q.entries[k].id == e.id) {
@@ -121,7 +123,8 @@ inline bool run() {
 // busy. Then it is kept for later and `queued` is the answer.
 template <class T, class Op>
 T write(const std::string& store, const std::string& name, Op op, T queued, const void* owner = nullptr, bool deletion = false) {
-    if (active()) run();
+    // Only these: a change that waits elsewhere must not alter what a caller of this write is looking at.
+    if (active()) run(store);
     if (!waiting(store)) {
         if (std::optional<T> done = op()) {
             drop(store, name);
