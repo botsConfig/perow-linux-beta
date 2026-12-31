@@ -2288,8 +2288,8 @@ function gotoHash(){let h='';try{h=decodeURIComponent((location.hash||'').slice(
  if(head){head.style.outline='2px solid var(--accent)';head.style.outlineOffset='4px';setTimeout(()=>{head.style.outline='';head.style.outlineOffset='';},1600);}}
 window.addEventListener('hashchange',gotoHash);
 // A privacy change only reaches pages loaded from now on: say so and offer to reload the open tabs. The flag survives the page reload some switches cause.
-// Switches that change open pages at once: no note for them, a note that is there for another switch stays.
-const RH_AT_ONCE=['cfg_cookie_banners'];
+// Only the switches where a reload changes the open pages; a note that is there for another switch stays.
+const RH_NEEDS=['cfg_https_only','cfg_strict_trk','cfg_cleantrack','cfg_gpc','cfg_adblock','priv_js_toggle'];
 function reloadHint(on){const h=document.getElementById('reload-hint');if(h)h.hidden=!on;try{if(on)sessionStorage.setItem('hy_rh','1');else sessionStorage.removeItem('hy_rh');}catch(_){}}
 function reloadTabs(){post('reload_tabs');reloadHint(false);flashSaved();}
 // The name has a dash, so it is built here (the page-message scan reads only [a-z_] names in post('...')).
@@ -2331,7 +2331,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.querySelectorAll('.navlink').forEach(b=>b.addEventListener('click',()=>setSection(b.dataset.sec)));
  gotoHash();
  try{if(sessionStorage.getItem('hy_rh'))reloadHint(true);}catch(_){}
- const ps=document.getElementById('sec-privacy');if(ps)ps.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('.row')&&!RH_AT_ONCE.includes(t.dataset.post))reloadHint(true);});
+ const ps=document.getElementById('sec-privacy');if(ps)ps.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('.row')&&RH_NEEDS.includes(t.dataset.post||t.dataset.msg))reloadHint(true);});
  const q=document.getElementById('s-q');if(q){q.addEventListener('input',()=>filterSettings(q.value));q.addEventListener('keydown',e=>{if(e.key==='Escape'){q.value='';filterSettings('');}});}
  // "/" jumps to the settings search, unless a field is being typed in.
  document.addEventListener('keydown',e=>{if(e.key!=='/'||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
@@ -2565,7 +2565,7 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "filter list file path easylist adblock",
                         "<input id=\"cfg-filter-list\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" +
                             html_escape(UserConfig::valid_filter_list_path(cfg.filter_list_path) ? cfg.filter_list_path : std::string()) + "\" aria-label=\"Filter list file\">"
-                            "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_filter_list:'+document.getElementById('cfg-filter-list').value.trim());flashSaved()\">Save</button>")
+                            "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_filter_list:'+document.getElementById('cfg-filter-list').value.trim());reloadHint(true);flashSaved()\">Save</button>")
 #if defined(__linux__) && !defined(__APPLE__)
         << settings_row("Hide cookie banners",
                         "Hides the cookie questions of the most common providers. PEROW does not answer them. If a site stops working, turn off blocking for that site.",

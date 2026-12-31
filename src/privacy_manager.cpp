@@ -179,11 +179,22 @@ void PrivacyManager::attach_webkit(WebKitWebContext* ctx, WebKitWebsiteDataManag
     if (cookie_mgr_) {
         webkit_cookie_manager_set_persistent_storage(
             cookie_mgr_, cookie_db_path_.c_str(), WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
-        webkit_cookie_manager_set_accept_policy(cookie_mgr_, WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS);
+        set_strict_cookies(false);
     }
 #else
     (void)ctx;
     (void)wdm;
+#endif
+}
+
+void PrivacyManager::set_strict_cookies(bool on) {
+#if defined(__linux__)
+    if (cookie_mgr_)
+        webkit_cookie_manager_set_accept_policy(cookie_mgr_, refuses_other_sites(on, stats_.tracker_blocking_active)
+                                                                 ? WEBKIT_COOKIE_POLICY_ACCEPT_NO_THIRD_PARTY
+                                                                 : WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS);
+#else
+    (void)on;
 #endif
 }
 

@@ -125,6 +125,7 @@ inline void apply(unsigned effects) {
     if (effects & kTabs) app->fit_tabs_to_window();
     if (effects & kScale) app->set_window_scale(h.config->ui_scale, false);
     if (effects & kButtons) {
+        app->apply_strict_cookies();
         app->update_privacy_control_buttons();
         app->update_privacy_badge();
     }
