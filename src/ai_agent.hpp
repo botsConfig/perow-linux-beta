@@ -555,7 +555,7 @@ inline RunResult run_task(const ChatFn& chat, Sandbox& sb, ToolEnv& env, std::ve
     // never start with an answer or tool result whose request was trimmed away (the API rejects that)
     while (!history.empty() && history.front().role != Turn::Role::User) history.erase(history.begin());
     for (int step = 0; step < max_steps; ++step) {
-        if (cancel && cancel->load()) { out.cancelled = true; out.error = "stopped"; break; }
+        if (cancel && cancel->load()) { out.cancelled = true; out.error = text::kStopped; break; }
         const Reply r = chat(system, history, tools);
         out.quota = r.quota;
         if (!r.ok) { out.cap_hit = r.cap_hit; out.error = r.error; break; }
@@ -573,7 +573,7 @@ inline RunResult run_task(const ChatFn& chat, Sandbox& sb, ToolEnv& env, std::ve
             t.text = redact(run_tool(env, c));
             history.push_back(std::move(t));
         }
-        if (step + 1 == max_steps) out.error = "stopped after too many steps";
+        if (step + 1 == max_steps) out.error = text::kTooManySteps;
     }
     out.files_written = env.files_written;
     return out;

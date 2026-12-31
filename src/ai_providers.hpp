@@ -158,13 +158,13 @@ inline Reply parse_anthropic_reply(const HttpResult& r, bool via_gateway = false
         out.cap_hit = true;
         out.cap_window = j.get_string("window");
         out.cap_reset = static_cast<long long>(j.get_number("reset"));
-        out.error = "usage limit reached";
+        out.error = text::kUsageLimit;
         return out;
     }
     if (!r.ok()) {
-        if (r.status == 401 || r.status == 403) out.error = "not signed in or key rejected";
+        if (r.status == 401 || r.status == 403) out.error = text::kRejected;
         else if (r.status == 429) {
-            out.error = "rate limited, try again in a minute";
+            out.error = text::kRateLimited;
             // Direct calls: show Anthropic's own reason (it tells a real rate limit from an account or token limit).
             const Json* e = parsed && !via_gateway ? j.find("error") : nullptr;
             std::string why = e && e->is_object() ? e->get_string("message") : "";
@@ -174,30 +174,30 @@ inline Reply parse_anthropic_reply(const HttpResult& r, bool via_gateway = false
                     while (n > 0 && (static_cast<unsigned char>(why[n]) & 0xC0) == 0x80) --n; // keep UTF-8 whole
                     why = why.substr(0, n) + "...";
                 }
-                out.error = "Anthropic refused the request (429): " + why;
+                out.error = text::fill(text::kRefused429, {why});
             }
         }
-        else if (r.status == 0) out.error = r.error.empty() ? "no network" : r.error;
+        else if (r.status == 0) out.error = r.error.empty() ? text::kNoNetwork : text::is_own(r.error) ? r.error : text::fill(text::kNoService, {text::clip(r.error)});
         else {
-            out.error = "AI service error " + std::to_string(r.status);
+            out.error = text::fill(text::kServiceError, {std::to_string(r.status)});
             const Json* e = parsed && !via_gateway ? j.find("error") : nullptr;
             std::string why = e && e->is_object() ? e->get_string("message") : "";
             if (why.find("credit balance is too low") != std::string::npos) {
-                out.error = "Your Anthropic account has no API credit. Max, Ultra and Team plans include monthly credit: if your plan qualifies, claim it on claude.ai in the Billing settings. Or buy credit at platform.claude.com/spending/billing.";
+                out.error = text::kNoCredit;
             } else if (!why.empty() && why.find("sk-ant") == std::string::npos) {
                 if (why.size() > 200) {
                     std::size_t n = 200;
                     while (n > 0 && (static_cast<unsigned char>(why[n]) & 0xC0) == 0x80) --n; // keep UTF-8 whole
                     why = why.substr(0, n) + "...";
                 }
-                out.error += ": " + why;
+                out.error = text::fill(text::kServiceErrorWhy, {std::to_string(r.status), why});
             }
         }
         return out;
     }
-    if (!parsed) { out.error = "unreadable answer"; return out; }
+    if (!parsed) { out.error = text::kUnreadable; return out; }
     const Json* content = j.find("content");
-    if (!content || !content->is_array()) { out.error = "unreadable answer"; return out; }
+    if (!content || !content->is_array()) { out.error = text::kUnreadable; return out; }
     for (const Json& blk : content->items) {
         const std::string type = blk.get_string("type");
         if (type == "text") out.text += blk.get_string("text");
@@ -233,8 +233,7 @@ inline Reply call_anthropic(const HttpFn& http, const std::string& api_key, bool
     if (oauth) req.headers.push_back(kAnthropicOauthBeta);
     req.headers.push_back(via_gateway || oauth ? "authorization: Bearer " + api_key : "x-api-key: " + api_key);
     Reply r = parse_anthropic_reply(http(req), via_gateway);
-    if (oauth && !r.ok && r.error == "not signed in or key rejected")
-        r.error = "The OAuth token was refused or has expired. OAuth tokens are short-lived: paste a fresh one in AI settings, or use an API key.";
+    if (oauth && !r.ok && r.error == text::kRejected) r.error = text::kOauthRefused;
     passkeys::secure_wipe(req.headers.back());
     return r;
 }
@@ -321,14 +320,14 @@ inline std::string build_ollama_body(const std::string& model, const std::string
 
 inline Reply parse_ollama_reply(const HttpResult& r) {
     Reply out;
-    if (r.status == 0) { out.error = "Ollama is not running"; return out; }
+    if (r.status == 0) { out.error = text::kOllamaNotRunning; return out; }
     Json j;
     if (!r.ok() || !passkeys::json_parse(r.body, j, 32) || !j.is_object()) {
-        out.error = r.status == 404 ? "model is not downloaded yet" : "Ollama error " + std::to_string(r.status);
+        out.error = r.status == 404 ? text::kModelNotThere : text::fill(text::kOllamaError, {std::to_string(r.status)});
         return out;
     }
     const Json* m = j.find("message");
-    if (!m || !m->is_object()) { out.error = "unreadable answer"; return out; }
+    if (!m || !m->is_object()) { out.error = text::kUnreadable; return out; }
     out.text = m->get_string("content");
     if (const Json* tcs = m->find("tool_calls"); tcs && tcs->is_array()) {
         int n = 0;
@@ -395,14 +394,14 @@ inline std::string find_ollama_binary() {
 
 // Starts `ollama serve` detached (the server then outlives the browser, like when the user starts it). false + error if not possible.
 inline bool start_ollama_server(const std::string& bin, std::string& error) {
-    if (bin.empty()) { error = "Ollama is not installed. Install it from ollama.com, then press Set up again."; return false; }
+    if (bin.empty()) { error = text::kOllamaNotInstalled; return false; }
 #if defined(_WIN32)
     std::wstring cmd = L"\"" + std::filesystem::path(bin).wstring() + L"\" serve";
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr, nullptr, &si, &pi)) {
-        error = "Could not start Ollama.";
+        error = text::kOllamaStartFailed;
         return false;
     }
     CloseHandle(pi.hProcess);
@@ -423,7 +422,7 @@ inline bool start_ollama_server(const std::string& bin, std::string& error) {
     const int rc = posix_spawn(&pid, bin.c_str(), &fa, &at, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
     posix_spawnattr_destroy(&at);
-    if (rc != 0) { error = "Could not start Ollama."; return false; }
+    if (rc != 0) { error = text::kOllamaStartFailed; return false; }
     return true;
 #endif
 }
@@ -484,7 +483,10 @@ inline bool ollama_pull(const HttpFn& http, const std::string& model, const std:
     };
     const HttpResult r = http(req);
     if (success) return true;
-    error = !last_error.empty() ? last_error : (r.status == 0 ? (r.error.empty() ? "Ollama is not running" : r.error) : "download failed");
+    if (!last_error.empty()) error = text::fill(text::kPullFailedWhy, {text::clip(last_error)});
+    else if (r.status != 0) error = text::kPullFailed;
+    else if (r.error.empty()) error = text::kOllamaNotRunning;
+    else error = text::is_own(r.error) ? r.error : text::fill(text::kNoOllama, {text::clip(r.error)});
     return false;
 }
 

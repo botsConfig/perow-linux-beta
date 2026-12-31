@@ -2,6 +2,8 @@
 // Small blocking HTTP client for the AI companion. libcurl is loaded at run time (dlopen), like libsecret in
 // passkeys_libsecret.hpp, so it is not a build dependency. Where libcurl is missing every call returns an error and
 // the AI panel says so. Windows uses WinHTTP (no SOCKS proxy: with Tor on, requests are refused, never sent direct). Secrets travel only in `headers`; nothing here logs.
+#include "ai_texts.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -133,11 +135,11 @@ inline std::size_t on_header(char* p, std::size_t sz, std::size_t n, void* u) {
 
 inline HttpResult http_curl(const HttpRequest& req) {
     HttpResult res;
-    if (req.url.rfind("http://", 0) != 0 && req.url.rfind("https://", 0) != 0) { res.error = "only http and https links are allowed"; return res; }
+    if (req.url.rfind("http://", 0) != 0 && req.url.rfind("https://", 0) != 0) { res.error = text::kOnlyHttp; return res; }
     const auto& a = curl_detail::api();
-    if (!a.ok) { res.error = "libcurl is not installed"; return res; }
+    if (!a.ok) { res.error = text::kNoCurl; return res; }
     void* c = a.init();
-    if (!c) { res.error = "network init failed"; return res; }
+    if (!c) { res.error = text::kNetworkStart; return res; }
     void* hdrs = nullptr;
     for (const auto& h : req.headers) hdrs = a.append(hdrs, h.c_str());
     void* pins = nullptr;
@@ -168,8 +170,8 @@ inline HttpResult http_curl(const HttpRequest& req) {
     long code = 0;
     a.getinfo(c, curl_detail::kInfoCode, &code);
     res.status = static_cast<int>(code);
-    if (rc != 0 && tl_cancel && tl_cancel->load()) res.error = "stopped";
-    else if (rc != 0 && !sink.aborted) res.error = sink.too_big ? "response too large" : (a.strerr ? a.strerr(rc) : "network error");
+    if (rc != 0 && tl_cancel && tl_cancel->load()) res.error = text::kStopped;
+    else if (rc != 0 && !sink.aborted) res.error = sink.too_big ? text::kTooLarge : (a.strerr ? a.strerr(rc) : text::kNetworkError);
     if (hdrs) a.free_all(hdrs);
     a.cleanup(c);
     if (pins) a.free_all(pins);
@@ -212,27 +214,27 @@ inline HttpResult http_curl(const HttpRequest& req) {
     using namespace winhttp_detail;
     // req.resolve is not used here: WinHTTP looks the name up itself.
     HttpResult res;
-    if (req.url.rfind("http://", 0) != 0 && req.url.rfind("https://", 0) != 0) { res.error = "only http and https links are allowed"; return res; }
-    if (!req.proxy.empty()) { res.error = "the AI client cannot use the Tor proxy on Windows, so it refuses to connect"; return res; }
-    if (tl_cancel && tl_cancel->load()) { res.error = "stopped"; return res; }
+    if (req.url.rfind("http://", 0) != 0 && req.url.rfind("https://", 0) != 0) { res.error = text::kOnlyHttp; return res; }
+    if (!req.proxy.empty()) { res.error = text::kTorWindows; return res; }
+    if (tl_cancel && tl_cancel->load()) { res.error = text::kStopped; return res; }
     const std::wstring wurl = wide(req.url);
     URL_COMPONENTS uc{};
     uc.dwStructSize = sizeof(uc);
     uc.dwSchemeLength = uc.dwHostNameLength = uc.dwUrlPathLength = uc.dwExtraInfoLength = static_cast<DWORD>(-1);
-    if (!WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc) || !uc.lpszHostName) { res.error = "bad address"; return res; }
+    if (!WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc) || !uc.lpszHostName) { res.error = text::kBadAddress; return res; }
     const std::wstring host(uc.lpszHostName, uc.dwHostNameLength);
     const std::wstring path = std::wstring(uc.lpszUrlPath ? uc.lpszUrlPath : L"/", uc.lpszUrlPath ? uc.dwUrlPathLength : 1) +
                               std::wstring(uc.lpszExtraInfo ? uc.lpszExtraInfo : L"", uc.lpszExtraInfo ? uc.dwExtraInfoLength : 0);
     Handle session(WinHttpOpen(L"PEROW-AI", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
-    if (!session.h) { res.error = "network init failed"; return res; }
+    if (!session.h) { res.error = text::kNetworkStart; return res; }
     const int t = static_cast<int>(req.timeout_ms);
     WinHttpSetTimeouts(session.h, 5000, static_cast<int>(req.connect_timeout_ms), t, t);
     Handle conn(WinHttpConnect(session.h, host.c_str(), uc.nPort, 0));
-    if (!conn.h) { res.error = "network error"; return res; }
+    if (!conn.h) { res.error = text::kNetworkError; return res; }
     const bool tls = uc.nScheme == INTERNET_SCHEME_HTTPS;
     Handle rq(WinHttpOpenRequest(conn.h, req.method == "POST" ? L"POST" : L"GET", path.c_str(), nullptr, WINHTTP_NO_REFERER,
                                  WINHTTP_DEFAULT_ACCEPT_TYPES, tls ? WINHTTP_FLAG_SECURE : 0));
-    if (!rq.h) { res.error = "network error"; return res; }
+    if (!rq.h) { res.error = text::kNetworkError; return res; }
     DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER; // redirects are handled by the caller, which re-checks every address
     WinHttpSetOption(rq.h, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
     std::wstring hdrs;
@@ -241,7 +243,7 @@ inline HttpResult http_curl(const HttpRequest& req) {
                                          static_cast<DWORD>(hdrs.size()), req.body.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(req.body.data()),
                                          static_cast<DWORD>(req.body.size()), static_cast<DWORD>(req.body.size()), 0);
     for (auto& ch : hdrs) ch = L'\0'; // headers can hold the key
-    if (!sent || !WinHttpReceiveResponse(rq.h, nullptr)) { res.error = (tl_cancel && tl_cancel->load()) ? "stopped" : "network error"; return res; }
+    if (!sent || !WinHttpReceiveResponse(rq.h, nullptr)) { res.error = (tl_cancel && tl_cancel->load()) ? text::kStopped : text::kNetworkError; return res; }
     DWORD code = 0, sz = sizeof(code);
     WinHttpQueryHeaders(rq.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &code, &sz, WINHTTP_NO_HEADER_INDEX);
     res.status = static_cast<int>(code);
@@ -258,14 +260,14 @@ inline HttpResult http_curl(const HttpRequest& req) {
     }
     std::vector<char> buf(16384);
     for (;;) {
-        if (tl_cancel && tl_cancel->load()) { res.error = "stopped"; break; }
+        if (tl_cancel && tl_cancel->load()) { res.error = text::kStopped; break; }
         DWORD got = 0;
-        if (!WinHttpReadData(rq.h, buf.data(), static_cast<DWORD>(buf.size()), &got)) { res.error = "network error"; break; }
+        if (!WinHttpReadData(rq.h, buf.data(), static_cast<DWORD>(buf.size()), &got)) { res.error = text::kNetworkError; break; }
         if (got == 0) break;
         if (req.on_data) {
             if (!req.on_data(buf.data(), got)) break; // the caller asked to stop
         } else {
-            if (res.body.size() + got > req.max_bytes) { res.error = "response too large"; break; }
+            if (res.body.size() + got > req.max_bytes) { res.error = text::kTooLarge; break; }
             res.body.append(buf.data(), got);
         }
     }

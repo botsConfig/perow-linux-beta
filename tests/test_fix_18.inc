@@ -61,8 +61,8 @@ function open(code, lang) {
 // What a page script writes, the entry that has to answer, and the values it carries over.
 const samples = [
   ["No mode chosen"], ["Subscription: Claude Sonnet"], ["Working..."], ["Add an item first."], ["Saved. Vote sent."],
-  ["RAM free 1.2 GB of 15.6 GB, 8 cores. Ollama is not installed.", "RAM free {1} GB of {2} GB, {3} cores. Ollama is not installed.", "1.2", "15.6", "8"],
-  ["Free option unavailable: needs about 3.9 GB free RAM, you have 1.2 GB", "Free option unavailable: needs about {1} GB free RAM, you have {2} GB", "3.9", "1.2"],
+  ["7 bookmarks, 1.2 KB", "{1} bookmarks, {2}", "7", "1.2 KB"],
+  ["Settings is too large. A .pext file can be at most 512 KB. Nothing was installed.", "{1} is too large. A .pext file can be at most {2} KB. Nothing was installed.", "Settings", "512"],
   ["This week: $0.00 of $1.00 (resets 1.1.2027)", "This week: {1} of {2} (resets {3})", "$0.00", "$1.00", "1.1.2027"],
   ["Import bookmarks, history and passwords"], ["New tabs"], ["Select all other pages"],
   ["Saved 2 pages", "Saved {1} pages", "2"], ["3 of 10 tabs", "{1} of {2} tabs", "3", "10"],
