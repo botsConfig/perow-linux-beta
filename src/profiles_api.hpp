@@ -1,5 +1,5 @@
 #pragma once
-// Browser profiles (by roman a. s. arco): what the window side and the page call.
+// Browser profiles (by roman a. s. arco): what the window side and the page see.
 
 #include <string>
 #include <vector>
