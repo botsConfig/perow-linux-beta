@@ -119,6 +119,7 @@ inline const std::vector<Known>& all_known() {
         add("custom_theme_code", "Own theme colours", kLooks, "", "#ct-name", Kind::Saved);
 
         const char* kPrivacy = "Privacy and security";
+        row("https_only", "Open websites only over a secure connection", kPrivacy, "cfg_https_only", Kind::Switch, "", kLinuxOnly);
         row("strict_tracker_block_on_start", "Strict third-party tracker blocking", kPrivacy, "cfg_strict_trk");
         row("strip_tracking_params", "Strip tracking parameters from links", kPrivacy, "cfg_cleantrack");
         row("adblock_enabled", "Block ads and trackers with a filter list", kPrivacy, "cfg_adblock");
@@ -190,6 +191,7 @@ inline const std::set<std::string>& not_listed() {
         "theme_follows_reskin",   // follows from the theme
         "bookmarks_bar_enabled",  // "Bookmarks bar"
         "startup_url",            // "Open these pages"
+        "https_only_sites",       // "Open websites only over a secure connection"
         "email_links_url",        // "Open email links in"
         "ai_mode", "ai_onboarded_version", "ai_autoopen_shown", "ai_local_model", "ai_idle_unload_min",  // the AI page
         "release_seen", "hidden_home_cards", "hidden_top_sites",

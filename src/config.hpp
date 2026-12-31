@@ -179,6 +179,8 @@ struct UserConfig {
     bool vim_mode_enabled = false;
     bool hardware_acceleration = false;
     bool strip_tracking_params = false;
+    bool https_only = false;              // every website over https; asks before a site without it opens (off by default)
+    std::string https_only_sites;         // hosts that may open without it (exact): lower-case, comma separated, "" = none
     bool auto_fullscreen_videos = false;
     bool smooth_media_playback = true;
     bool auto_update_enabled = true;
@@ -423,6 +425,31 @@ struct UserConfig {
         flush();
         std::string out;
         for (const auto& h : hosts) out += (out.empty() ? "" : ",") + h;
+        return out;
+    }
+    static constexpr size_t kMaxHttpsOnlySites = 500;
+    // "Example.com:8080" -> "example.com"; "www." stays, the list holds exact hosts. "" when it is not a plain host name.
+    static std::string normalize_https_only_host(const std::string& raw) {
+        std::string h;
+        for (char c : raw) h.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+        const size_t colon = h.rfind(':');
+        if (colon != std::string::npos && h.find_first_not_of("0123456789", colon + 1) == std::string::npos) h.resize(colon);
+        while (!h.empty() && h.back() == '.') h.pop_back();
+        if (h.empty() || h.size() > 253 || h.find("..") != std::string::npos || h.front() == '.') return {};
+        for (unsigned char c : h) if (!(std::isalnum(c) || c == '.' || c == '-' || c == '_')) return {};
+        return h;
+    }
+    // Comma or line separated hosts -> "a.com,www.b.org": repeats and bad entries dropped, at most kMaxHttpsOnlySites.
+    static std::string sanitize_https_only_sites(const std::string& raw) {
+        std::vector<std::string> hosts;
+        std::string out, cur;
+        std::istringstream in(raw);
+        while (hosts.size() < kMaxHttpsOnlySites && std::getline(in, cur, ',')) {
+            const std::string h = normalize_https_only_host(cur);
+            if (h.empty() || std::find(hosts.begin(), hosts.end(), h) != hosts.end()) continue;
+            hosts.push_back(h);
+            out += (out.empty() ? "" : ",") + h;
+        }
         return out;
     }
     // True when the cookies of this host (or its parent domain) should survive the clean-up at exit.
@@ -1223,6 +1250,10 @@ struct UserConfig {
                 hardware_acceleration = (v == "1" || v == "true" || v == "on");
             } else if (k == "strip_tracking_params") {
                 strip_tracking_params = (v == "1" || v == "true" || v == "on");
+            } else if (k == "https_only") {
+                https_only = (v == "1" || v == "true" || v == "on");
+            } else if (k == "https_only_sites") {
+                https_only_sites = sanitize_https_only_sites(v);
             } else if (k == "auto_fullscreen_videos") {
                 auto_fullscreen_videos = (v == "1" || v == "true" || v == "on");
             } else if (k == "smooth_media_playback") {
@@ -1415,6 +1446,8 @@ private:
             << "theme_follows_reskin=" << (theme_follows_reskin ? "1" : "0") << "\n"
             << "hardware_acceleration=" << (hardware_acceleration ? "1" : "0") << "\n"
             << "strip_tracking_params=" << (strip_tracking_params ? "1" : "0") << "\n"
+            << "https_only=" << (https_only ? "1" : "0") << "\n"
+            << "https_only_sites=" << https_only_sites << "\n"
             << "auto_fullscreen_videos=" << (auto_fullscreen_videos ? "1" : "0") << "\n"
             << "smooth_media_playback=" << (smooth_media_playback ? "1" : "0") << "\n"
             << "auto_update_enabled=" << (auto_update_enabled ? "1" : "0") << "\n"
@@ -1542,7 +1575,7 @@ private:
             if (key == "home_pins" || key == "hidden_top_sites")
                 return escape_config_line(combine_lists(unescape_config_line(was->second), unescape_config_line(theirs->second),
                                                         unescape_config_line(mine), '\n'));
-            if (key == "cookie_keep_sites") return combine_lists(was->second, theirs->second, mine, ',');
+            if (key == "cookie_keep_sites" || key == "https_only_sites") return combine_lists(was->second, theirs->second, mine, ',');
             return mine;
         };
         std::string out;

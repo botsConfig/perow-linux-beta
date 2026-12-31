@@ -60,6 +60,9 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
                               : "Switched on, but the list file was not found. Nothing is blocked.",
             s, "Choose a list", "", "#cfg-filter-list");
     }
+    add("https", "Secure connections only",
+        "PEROW asks before it opens a website without a secure connection. A few old sites have none.",
+        on_off(cfg.https_only), "Turn on", "cfg_https_only:1", "");
 #endif
     add("popups", "Block pop-up windows",
         "Stops sites from opening extra windows. A site that needs one can be allowed on its own.",

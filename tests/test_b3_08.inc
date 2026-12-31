@@ -111,7 +111,7 @@ static int run_b3_08_tests() {
         {"strict_tracker_block_on_start", "1"}, {"strip_tracking_params", "1"}, {"adblock_enabled", "1"},
         {"engagement_badges_enabled", "0"}, {"debug_logs_enabled", "1"}, {"isolate_tabs", "1"}, {"tor_whole_browser", "1"},
         {"js_blocker_enabled", "1"}, {"tor_socks_port", "9150"}, {"permission_defaults", "camera,location"},
-        {"clear_cookies_on_exit", "1"}, {"cookie_keep_sites", "example.org,example.com"}, {"allow_popups", "0"},
+        {"clear_cookies_on_exit", "1"}, {"https_only", "1"}, {"cookie_keep_sites", "example.org,example.com"}, {"allow_popups", "0"},
         {"unload_idle_tabs_minutes", "30"}, {"confirm_close_tabs", "0"}, {"force_dark_web", "1"}, {"default_zoom", "1.25"},
         {"tab_min_size", "small"}, {"tab_close_button", "always"}, {"tab_drag_mode", "off"}, {"bookmarks_bar_mode", "always"},
         {"email_links", "gmail"}, {"spell_check", "0"}, {"autofill_enabled", "1"}, {"spell_check_languages", "de_DE"},

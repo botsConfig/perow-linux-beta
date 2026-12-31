@@ -16,6 +16,7 @@
 #include "external_links.hpp"
 #include "favicon_cache.hpp"
 #include "history_suggest.hpp"
+#include "https_only.hpp"
 #include "home_layouts.hpp"
 #include "notes_page.hpp"
 #include "navigation.hpp"
@@ -2515,6 +2516,13 @@ document.addEventListener('DOMContentLoaded',()=>{
            "<button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"reloadHint(false)\">Dismiss</button></p>"
         << privacy_checkup::card_html(cfg)
         << "<div class=\"card\">" << card_title("blocked", "Tracking protection") << ""
+#if defined(__linux__)
+        << settings_row("Open websites only over a secure connection",
+                        "PEROW asks every website for its secure version first. If there is none, it asks you before it opens the site.",
+                        "https only secure connection encrypted protection sites",
+                        settings_switch("cfg_https_only", cfg.https_only, "Open websites only over a secure connection"))
+        << https_only::sites_html(cfg)
+#endif
         << settings_row("Strict third-party tracker blocking", "Blocks cookies that other sites set while you browse, every time PEROW starts. Some embedded logins, comments and payment boxes may stop working (off by default).",
                         "tracker blocking strict itp cookies shield third party",
                         settings_switch("cfg_strict_trk", cfg.strict_tracker_block_on_start, "Strict third-party tracker blocking"))
