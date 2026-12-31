@@ -31,6 +31,26 @@ static int run_n1_02b_tests() {
         CHECK(sent == 1, "n1_02b: an error path that drops the guard submits");
     }
 
+    // ---- no scan result: the form goes, nothing is offered ----
+    {
+        int sent = 0;
+        {
+            ui::SubmitGuard guard([&sent]() { ++sent; });
+            CHECK(ui::may_offer(guard, "[{}]") && sent == 1, "n1_02b: a scan in time: submitted and offered");
+        }
+        sent = 0;
+        {
+            ui::SubmitGuard guard([&sent]() { ++sent; });
+            CHECK(!ui::may_offer(guard, "") && sent == 1, "n1_02b: an error or empty scan: submitted, no offer");
+        }
+        sent = 0;
+        {
+            ui::SubmitGuard guard([&sent]() { ++sent; });
+            guard.fire();  // the 400 ms fallback
+            CHECK(!ui::may_offer(guard, "[{}]") && sent == 1, "n1_02b: a scan after the fallback: no offer");
+        }
+    }
+
     // ---- the waiting login ends and is empty afterwards ----
     {
         const sl::Login login{"example.com", "me@x.org", "s3cret"};

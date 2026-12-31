@@ -43,6 +43,13 @@ private:
     std::function<void()> submit_;
 };
 
+// The answer of the scan is there, or its error: the sign-in goes on. An offer needs a scan that came while the form was
+// still held (not after the 400 ms fallback) and that has a text.
+inline bool may_offer(SubmitGuard& guard, const std::string& scan_json) {
+    const bool in_time = guard.fire();
+    return in_time && !scan_json.empty();
+}
+
 // The login the question is about, one at a time.
 struct Waiting {
     save_login::Login login;
@@ -263,6 +270,8 @@ struct Scan {
     }
 };
 
+// Runs for the main frame of the sending view, in the script world "horeyeus_vault". The answer holds the password: it
+// is never logged and our two copies of it are wiped here, whatever comes of it.
 inline void on_scanned(GObject* source, GAsyncResult* result, gpointer data) {
     std::unique_ptr<Scan> scan(static_cast<Scan*>(data));
     auto* view = reinterpret_cast<WebKitWebView*>(source);
@@ -272,15 +281,17 @@ inline void on_scanned(GObject* source, GAsyncResult* result, gpointer data) {
     if (value && jsc_value_is_string(value)) {
         if (gchar* s = jsc_value_to_string(value)) {
             json.assign(s, strnlen(s, 64 * 1024));
+            passkeys::secure_wipe(s, std::strlen(s));
             g_free(s);
         }
     }
     if (value) g_object_unref(value);
     if (err) g_error_free(err);
-    scan->guard->fire();  // the page was read, or cannot be: the sign-in goes on
-    if (!scan->alive || !scan->alive->load()) return;
+    const bool offer = may_offer(*scan->guard, json) && scan->alive && scan->alive->load();
     save_login::Login login;
-    if (save_login::pick(scan->uri, scan->fields, json, login)) ask(view, login);
+    const bool found = offer && save_login::pick(scan->uri, scan->fields, json, login);
+    Vault::wipe(json);
+    if (found) ask(view, login);
     Vault::wipe(login.user);
     Vault::wipe(login.password);
 }
