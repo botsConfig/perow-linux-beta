@@ -202,6 +202,7 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_fix_10.inc"
 #include "test_fix_09.inc"
 #include "test_fix_21.inc"
+#include "test_fix_15.inc"
 
 // ==================== TEST MAIN ====================
 // Code under test saves to the default profile path, so point that at a throwaway folder: a test run must never
@@ -3398,6 +3399,7 @@ int main(int argc, char** argv) {
     if (run_fix_10_tests() != 0) return 1;
     if (run_fix_09_tests() != 0) return 1;
     if (run_fix_21_tests() != 0) return 1;
+    if (run_fix_15_tests() != 0) return 1;
 
     std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
     return 0;

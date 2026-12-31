@@ -121,15 +121,15 @@ inline std::string summary(const std::vector<CheckItem>& list) {
 
 namespace detail {
 
-// The button posts its message itself (so the page-message scan of the tests sees every name). The two messages whose
-// handlers redraw Settings by themselves are routed, so chkKeep() remembers the section first; the others stay in the
-// live page (page_actions::live_page_messages) and reload it once the setting is saved.
+// The button posts its message itself (so the page-message scan of the tests sees every name) and then loads Settings
+// again: no handler of these messages redraws the page, and the row, the summary and the switch further down must be
+// right at once. chkKeep() remembers the section for that.
 inline std::string button_action(const CheckItem& it) {
     if (!it.href.empty()) return "chkGoto('" + it.href + "')";
-    const std::string post = "post('" + it.message + "')";
+    const std::string post = "post('" + it.message + "');setTimeout(()=>location.reload(),150)";
     if (it.message == "cfg_strict_trk:1") return "this.disabled=true;chkKeep();" + post;
     if (it.message == "cfg_cleantrack:1") return "this.disabled=true;reloadHint(true);chkKeep();" + post;
-    return "this.disabled=true;" + post + ";setTimeout(()=>location.reload(),150)";
+    return "this.disabled=true;" + post;
 }
 
 inline std::string row_html(const CheckItem& it) {
@@ -158,6 +158,27 @@ function chkGoto(sel){const el=document.querySelector(sel);if(!el)return;const r
 </script>)JS";
 }
 
+// The other way round: a control that a line of the card reads was changed by hand, further down or in another section
+// (the Save button of the filter list file counts too). The page is built again, with the same section, place, search
+// and focused control. Linux only: the other ports show a page from a fixed text, which a reload would not renew.
+inline const char* follow_script() {
+#if defined(__linux__)
+    return R"JS(<script>
+const CHK_READ='[data-post=cfg_https_only],[data-post=cfg_strict_trk],[data-post=cfg_cleantrack],[data-post=cfg_adblock],[data-post=cfg_clear_cookies_exit],[data-post=cfg_websug],[data-post=cfg_restore_tabs],[data-post=cfg_debuglogs],#cfg-block-popups';
+function chkAgain(sel){const q=document.getElementById('s-q');
+ try{sessionStorage.setItem('chk_at',JSON.stringify({f:sel,q:q?q.value:'',y:window.pageYOffset||0}));}catch(_){}
+ setTimeout(()=>location.reload(),150);}
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.matches&&t.matches(CHK_READ))chkAgain(t.id?'#'+t.id:'[data-post='+t.dataset.post+']');});
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.target.closest('button'):null;if(b&&b.previousElementSibling&&b.previousElementSibling.id==='cfg-filter-list')chkAgain('#cfg-filter-list');});
+document.addEventListener('DOMContentLoaded',()=>{try{const o=JSON.parse(sessionStorage.getItem('chk_at')||'null');sessionStorage.removeItem('chk_at');if(!o)return;
+ const q=document.getElementById('s-q');if(q&&o.q){q.value=o.q;filterSettings(o.q);}
+ const el=document.querySelector(o.f);if(el)el.focus({preventScroll:true});window.scrollTo(0,o.y);}catch(_){}});
+</script>)JS";
+#else
+    return "";
+#endif
+}
+
 }  // namespace detail
 
 inline std::string card_html(const UserConfig& cfg) {
@@ -178,7 +199,7 @@ inline std::string card_html(const UserConfig& cfg) {
     if (cfg.isolate_tabs) modes += std::string(modes.empty() ? "" : " ") + "Every tab is isolated.";
     if (!modes.empty()) out += "<p class=\"muted\">" + modes + "</p>";
     for (const CheckItem& it : list) out += detail::row_html(it);
-    return out + "</details>" + detail::script();
+    return out + "</details>" + detail::script() + detail::follow_script();
 }
 
 }  // namespace horeyeus::privacy_checkup
