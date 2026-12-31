@@ -33,7 +33,7 @@ static int run_fix2_25_tests() {
           "fix2-25: a site without a rule is still asked about, the own site never");
 
     // ---- the blocked page
-    UserConfig cfg;
+    horeyeus::UserConfig cfg;
     cfg.bridge_token = "fix225token";
     const std::string normal = horeyeus::build_tor_blocked_page_html(cfg);
     const std::string app = horeyeus::build_tor_blocked_page_html(cfg, false);
