@@ -12,6 +12,7 @@ files =
     , ("src/gtk_palette_icons.hpp", "Linux site icons, bookmark labels and the icons and addresses of palette rows.")
     , ("src/gtk_gesture_helpers.hpp", "State of a held right-button press during a mouse gesture: drop it or replay it.")
     , ("src/app_alive.hpp", "The shared flag that turns false when the app dies, for asynchronous callbacks.")
+    , ("src/gtk_desktop_notify.hpp", "Linux save dialog, window urgency flag and freedesktop notifications.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
