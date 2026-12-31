@@ -1,6 +1,8 @@
 // Tests of item n2_05b. Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/suggest_scope.hpp"
 
+#include <chrono>
+
 static int run_n2_05b_tests() {
     namespace sc = horeyeus::suggest_scope;
     using horeyeus::Suggestion;
@@ -130,23 +132,59 @@ static int run_n2_05b_tests() {
         two.record_history("http://www.a.org/x/");
         const auto known = sc::known_visits(one.history(), one.saved_dir());
         const auto urls = sc::visits_to_forget(known, sc::Forget::Visit, "https://a.org/x");
-        CHECK(urls.size() == 2 && sc::still_stored(one.saved_dir(), urls), "two windows: the other spelling is found in the file");
-        for (const auto& url : urls) one.remove_history_entry(url);
-        CHECK(!sc::still_stored(one.saved_dir(), urls), "two windows: gone from the file at once");
+        CHECK(urls.size() == 2, "two windows: the other spelling is found in the file");
+        CHECK(one.remove_history_entries({urls.begin(), urls.end()}), "two windows: removed");
+        CHECK(horeyeus::history_keep::read(one.saved_dir()).size() == 1, "two windows: gone from the file at once");
         two.record_history("https://later.example/");
         const auto file = horeyeus::history_keep::read(one.saved_dir());
         CHECK(file.size() == 2 && file[0].url == "https://keep.example/" && file[1].url == "https://later.example/",
               "two windows: the other one does not bring it back");
-        two.record_history("https://more.example/");
-        const std::vector<std::string> both = {"https://keep.example/", "https://later.example/"};
-        sc::drop_from_file(one.saved_dir(), both);
-        const auto rest = horeyeus::history_keep::read(one.saved_dir());
-        CHECK(rest.size() == 1 && rest[0].url == "https://more.example/", "bulk: one write takes all of them, the others stay");
-        for (const auto& url : both) one.remove_history_entry(url);
-        CHECK(one.history().empty() && horeyeus::history_keep::read(one.saved_dir()).size() == 1,
-              "bulk: then gone from the window too");
         one.shutdown_and_delete_cache();
         two.shutdown_and_delete_cache();
+    }
+    // Many addresses at once: one pass, one write, and nothing happens when the write fails.
+    {
+        const fs::path dir = test_tmp_path("perow-n2-05b-many");
+        const fs::path saved = dir / "saved";
+        fs::create_directories(saved);
+        { std::ofstream(dir / "config.ini") << "history_keep=max\n"; }
+        const auto address = [](int i) { return "https://site" + std::to_string(i % 40) + ".example/page-" + std::to_string(i); };
+        std::vector<horeyeus::history_keep::Entry> seed;
+        for (int i = 0; i < 5000; ++i) seed.push_back({address(i), 1700000000 + i});
+        horeyeus::history_keep::rewrite(saved, [&](std::vector<horeyeus::history_keep::Entry>) { return seed; });
+        horeyeus::PrivacyManager pm;
+        pm.init_directories(saved.string());
+        CHECK(pm.history().size() == 5000, "many: the history is loaded");
+        std::set<std::string> gone;
+        for (int i = 0; i < 5000; i += 10) gone.insert(address(i));
+        std::vector<std::string> left;
+        std::vector<int64_t> left_times;
+        for (int i = 0; i < 5000; ++i)
+            if (i % 10 != 0) { left.push_back(address(i)); left_times.push_back(1700000000 + i); }
+        const auto in_file = [&] {
+            std::vector<std::string> urls;
+            for (const auto& e : horeyeus::history_keep::read(saved)) urls.push_back(e.url);
+            return urls;
+        };
+        const auto before = in_file();
+
+        // A folder with something in it, where the new file would be written, makes the write fail.
+        fs::create_directories(saved / "history.txt.tmp" / "in-the-way");
+        CHECK(!pm.remove_history_entries(gone), "many: a failed write is told");
+        CHECK(pm.history().size() == 5000 && in_file() == before, "many: then nothing is removed, here or in the file");
+        fs::remove_all(saved / "history.txt.tmp");
+
+        CHECK(pm.remove_history_entries({}) && pm.history().size() == 5000 && in_file() == before, "many: an empty list");
+        CHECK(pm.remove_history_entries({"https://never.example/"}) && pm.history().size() == 5000 && in_file() == before,
+              "many: an unknown address");
+        const auto start = std::chrono::steady_clock::now();
+        const bool done = pm.remove_history_entries(gone);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::cout << "  (500 of 5000 history entries removed in " << ms << " ms)\n";
+        CHECK(done && gone.size() == 500, "many: 500 of 5000 removed");
+        CHECK(pm.history() == left && pm.history_times() == left_times, "many: the others stay, in their order, with their times");
+        CHECK(in_file() == left, "many: the file holds the same");
+        pm.shutdown_and_delete_cache();
     }
     return 0;
 }

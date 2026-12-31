@@ -545,10 +545,9 @@ ScopeShown g_scope;
 constexpr guint kDeleteKey = 0xffff, kKpDeleteKey = 0xff9f;  // GDK_KEY_Delete, GDK_KEY_KP_Delete
 // [scope] item 05: forgets the addresses, in this window and in the file. False: the file still has one of them.
 bool forget_visits(PrivacyManager& privacy, const std::vector<std::string>& urls) {
-    if (urls.size() > 1) suggest_scope::drop_from_file(privacy.saved_dir(), urls);  // one write, not one per address
-    for (const std::string& url : urls) privacy.remove_history_entry(url);
+    if (!privacy.remove_history_entries({urls.begin(), urls.end()})) return false;
     g_history_titles.keep_only(privacy.history());
-    return !suggest_scope::still_stored(privacy.saved_dir(), urls);
+    return true;
 }
 // What the user typed in the address bar: the entry text without a still-selected inline completion.
 std::string sugg_typed_text(GtkWidget* entry) {

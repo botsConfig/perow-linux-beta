@@ -698,6 +698,21 @@ bool PrivacyManager::remove_history_entry(const std::string& url) {
     return forget_history([url](const std::string& u, int64_t) { return u == url; }) > 0;
 }
 
+// The file first, so that a failed write leaves this window as it was. A write that waits for another window counts as
+// done, as with one address.
+bool PrivacyManager::remove_history_entries(const std::set<std::string>& urls) {
+    if (urls.empty()) return true;
+    // The write may run later: it owns what it uses.
+    if (!saved_dir_.empty() && !history_keep::rewrite(saved_dir_, [this, urls](std::vector<history_keep::Entry> entries) {
+            entries = history_keep::without(std::move(entries),
+                                            [&](const history_keep::Entry& e) { return urls.count(e.url) != 0; });
+            return history_keep::prune(std::move(entries), static_cast<int64_t>(std::time(nullptr)), keep_setting());
+        }, true))
+        return false;
+    drop_from_memory([&](const std::string& u, int64_t) { return urls.count(u) != 0; });
+    return true;
+}
+
 // ==================== SAVED SITES INDEX ====================
 std::string PrivacyManager::extract_site_host(const std::string& raw_url) {
     std::string s = raw_url;

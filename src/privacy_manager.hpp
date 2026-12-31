@@ -91,6 +91,9 @@ public:
     size_t clear_history_since(int64_t since_unix);
     // Removes all entries for exactly this URL and persists. Returns true if anything was removed.
     bool remove_history_entry(const std::string& url);
+    // The same for many addresses at once, in one pass and with one write of the files. False: the files could not be
+    // written, and then nothing is removed, here or on disk. Unknown addresses are no failure.
+    bool remove_history_entries(const std::set<std::string>& urls);
     // "Forget this site": removes every entry whose host equals `host` or is a subdomain of it (case-insensitive,
     // a leading "www." on either side is ignored; notexample.com is not a subdomain of example.com), persists, and
     // returns how many entries were removed. Entries without an http(s) host (file:, about:) are never touched.
