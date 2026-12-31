@@ -70,6 +70,12 @@ static const horeyeus::help_page::Entry* help_row(const std::string& ours) {
     return nullptr;
 }
 
+// The row's markup with these keys, "" when there is no such row.
+static std::string help_html(const std::string& ours, const horeyeus::keybinds::Keymap& keys = {}) {
+    const auto* e = help_row(ours);
+    return e ? horeyeus::help_page::row_html(*e, keys) : std::string();
+}
+
 static bool help_found(const std::string& query, const std::string& ours) {
     const auto* e = help_row(ours);
     if (!e) return false;
@@ -98,11 +104,11 @@ static int help() {
         {"pause download", "Pause a download"}, {"bookmark tags", "Tags"}, {"delete history", "Select pages in History"},
         {"reload every", "Reload by itself"}, {"bottom", "Go to the top or end of the page"}};
     for (const auto& [query, ours] : asked) CHECK(help_found(query, ours), std::string("fix2-08: help finds ") + query);
-    CHECK(has(hp::row_html(*help_row("Remove from suggestions"), {}), "Shift+Delete"), "fix2-08: the fixed key is in the words");
-    CHECK(has(hp::row_html(*help_row("Reload by itself"), {}), "Right-click a tab, Reload by itself"), "fix2-08: the tab menu");
+    CHECK(has(help_html("Remove from suggestions"), "Shift+Delete"), "fix2-08: the fixed key is in the words");
+    CHECK(has(help_html("Reload by itself"), "Right-click a tab, Reload by itself"), "fix2-08: the tab menu");
     horeyeus::keybinds::Keymap keys;
     keys.overrides["scroll_top"] = {"ctrl+alt+u"};
-    CHECK(has(hp::row_html(*help_row("Go to the top or end of the page"), keys), horeyeus::shortcut_kbd(horeyeus::keybinds::display("ctrl+alt+u"))),
+    CHECK(has(help_html("Go to the top or end of the page", keys), horeyeus::shortcut_kbd(horeyeus::keybinds::display("ctrl+alt+u"))),
           "fix2-08: the user's key for the top of the page");
 
     // The fixed key on both shortcut pages.
