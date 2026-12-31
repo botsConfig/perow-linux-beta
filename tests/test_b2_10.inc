@@ -201,7 +201,7 @@ static int run_b2_10_tests() {
         c.home_show_sites = false;
         const std::string off = horeyeus::home_sites_rows_html(c);
         CHECK(count(off, "<span class=\"row-desc\">Turn on Top sites first.</span>") == 2 && count(off, "<select disabled") == 1 &&
-                  has(off, "max-width:100%\" disabled"),
+                  has(off, "60vw)\" disabled"),
               "b2-10: with Top sites off both rows are disabled");
 #if defined(__linux__) && !defined(__APPLE__)
         const std::string cards = horeyeus::build_layout_settings_cards_html(UserConfig());
