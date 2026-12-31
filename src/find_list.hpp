@@ -17,8 +17,11 @@ constexpr size_t kMaxPatternChars = 200;
 constexpr size_t kMaxReplyBytes = 4 * 1024 * 1024;  // 500 rows of four full parts stay well below this
 
 struct Options {
-    bool match_case = false, whole_words = false, ignore_accents = false, pattern = false;
+    bool match_case = false, whole_words = false, ignore_accents = true, pattern = false;
 };
+// True when these options find other matches than the find bar does, which ignores accents unless "Match case" is on.
+// Then the list's own matches count.
+inline bool own_matches(const Options& o) { return o.whole_words || o.pattern || o.ignore_accents == o.match_case; }
 struct Row {
     std::string before, match, after, heading;
     int index = 0;

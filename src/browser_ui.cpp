@@ -11601,6 +11601,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
     if (ev == WEBKIT_LOAD_COMMITTED) {
         const intptr_t mark = reinterpret_cast<intptr_t>(g_object_get_data(view, "pw-error-page"));
         g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(mark == 1 ? 2 : 0)));
+        reading_aids_own_page(tab->content_manager, mark == 1);
         // A page that really loaded ends the "browser chose https" offer: a later failure is a plain error.
         if (mark != 1) if (auto* chosen = static_cast<std::string*>(g_object_get_data(view, "pw-https-chosen"))) chosen->clear();
     }

@@ -46,7 +46,18 @@ inline void reading_aids_apply(const UserConfig& cfg, bool dark, std::vector<Web
     block_list.push_back(nullptr);
     g_aid_sheet = webkit_user_style_sheet_new(css.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER,
                                               allow_list.data(), block_list.data());
-    for (WebKitUserContentManager* m : open) webkit_user_content_manager_add_style_sheet(m, g_aid_sheet);
+    for (WebKitUserContentManager* m : open)
+        if (!g_object_get_data(m, "pw-aid-off")) webkit_user_content_manager_add_style_sheet(m, g_aid_sheet);
+}
+
+// PEROW's own pages at a web address (load error, http fallback, HTTPS-only) are not websites: their tab goes without
+// the sheet while one is shown. Call it at every commit with `own` = the committed page is such a page.
+inline void reading_aids_own_page(WebKitUserContentManager* manager, bool own) {
+    if (!manager || own == (g_object_get_data(manager, "pw-aid-off") != nullptr)) return;
+    g_object_set_data(manager, "pw-aid-off", own ? manager : nullptr);
+    if (!g_aid_sheet) return;
+    if (own) webkit_user_content_manager_remove_style_sheet(manager, g_aid_sheet);
+    else webkit_user_content_manager_add_style_sheet(manager, g_aid_sheet);
 }
 
 // ==================== THE READING LINE ====================

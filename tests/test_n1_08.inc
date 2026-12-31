@@ -14,7 +14,7 @@ static int run_n1_08_tests() {
     CHECK(has(script, "\"a\\\"b'\\\\c\\nd\\r\\u003c/script\\u003e\""), "n1_08 the search text is only quoted 1");
     CHECK(!has(script, "</script>"), "n1_08 the search text is only quoted 2");
     CHECK(!has(script, hostile), "n1_08 the search text is only quoted 3");
-    CHECK(has(script, "{cs:false,ww:false,acc:false,re:false})"), "n1_08 the search text is only quoted 4");
+    CHECK(has(script, "{cs:false,ww:false,acc:true,re:false})"), "n1_08 the search text is only quoted 4");
     o.match_case = o.whole_words = o.ignore_accents = o.pattern = true;
     CHECK(has(fl::search_script("x", o), "{cs:true,ww:true,acc:true,re:true})"), "n1_08 the search text is only quoted 5");
     CHECK(!has(script, "CSS.highlights"), "n1_08 the search text is only quoted 6");
