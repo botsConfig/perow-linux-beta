@@ -5,6 +5,7 @@
 #include "gtk_webkit_abi.hpp"
 #include "ui_gaps.hpp"
 #include "ui_save.hpp"
+#include "ui_i18n.hpp"
 
 #include <atomic>
 #include <functional>
@@ -19,8 +20,8 @@ namespace horeyeus {
 // [save] A56/A65: Save page as (MHTML) and Save as PDF. Both ask for the file with a save dialog that confirms an overwrite;
 // the suggested name is made from the title through port::sanitize_filename (page_save_name).
 static std::string save_dialog_pick(GtkWidget* window, const char* title, const std::string& folder, const std::string& name) {
-    GtkFileChooserNative* dlg = gtk_file_chooser_native_new(title, reinterpret_cast<GtkWindow*>(window),
-                                                            1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, "_Save", "_Cancel");
+    GtkFileChooserNative* dlg = gtk_file_chooser_native_new(horeyeus::ui_i18n::say(title).c_str(), reinterpret_cast<GtkWindow*>(window),
+                                                            1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, horeyeus::ui_i18n::say("_Save").c_str(), horeyeus::ui_i18n::say("_Cancel").c_str());
     auto* chooser = reinterpret_cast<GtkFileChooser*>(dlg);
     gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
     gtk_file_chooser_set_current_folder(chooser, folder.c_str());

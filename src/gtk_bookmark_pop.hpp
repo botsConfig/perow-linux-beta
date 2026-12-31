@@ -4,6 +4,7 @@
 
 #include "bookmark_edit.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "ui_i18n.hpp"
 
 #include <functional>
 #include <string>
@@ -135,7 +136,7 @@ inline void enter_is_done(GtkWidget* entry, State* s) {
 }
 
 inline GtkWidget* label(const char* text, const char* css_class) {
-    GtkWidget* l = gtk_label_new(text);
+    GtkWidget* l = gtk_label_new(horeyeus::ui_i18n::say(text).c_str());  // every caller passes a fixed text
     if (css_class) gtk_style_context_add_class(gtk_widget_get_style_context(l), css_class);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(l), 0.0f);
     return l;
@@ -197,7 +198,8 @@ inline void open(GtkWidget* window, GtkWidget* anchor, const Spec& spec, Callbac
 
     s->list = gtk_combo_box_text_new();
     for (const auto& c : s->choices) {
-        gtk_combo_box_text_append_text(reinterpret_cast<GtkComboBoxText*>(s->list), c.label.c_str());
+        gtk_combo_box_text_append_text(reinterpret_cast<GtkComboBoxText*>(s->list),
+                                       (c.folder.empty() ? horeyeus::ui_i18n::say(c.label) : c.label).c_str());  // folder names stay
     }
     gtk_combo_box_set_active(reinterpret_cast<GtkComboBox*>(s->list),
                              bookmark_edit::start_index(s->choices, spec.folder, spec.last_folder, spec.just_added));
@@ -217,9 +219,9 @@ inline void open(GtkWidget* window, GtkWidget* anchor, const Spec& spec, Callbac
     }
 
     GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget* remove_btn = gtk_button_new_with_label("Remove");
+    GtkWidget* remove_btn = gtk_button_new_with_label(horeyeus::ui_i18n::say("Remove").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(remove_btn), "plain-btn");
-    GtkWidget* done_btn = gtk_button_new_with_label("Done");
+    GtkWidget* done_btn = gtk_button_new_with_label(horeyeus::ui_i18n::say("Done").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(done_btn), "plain-btn");
     gtk_style_context_add_class(gtk_widget_get_style_context(done_btn), "bm-active");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(buttons), remove_btn, 0, 0, 0);

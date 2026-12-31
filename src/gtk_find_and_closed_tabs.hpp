@@ -9,6 +9,7 @@
 #include "site_prefs.hpp"
 #include "ui_keys.hpp"
 #include "ui_life.hpp"
+#include "ui_i18n.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -105,7 +106,7 @@ inline void find_ui_refresh() {
     const std::string label = g_find.last_text.empty() ? std::string()
         : g_find.from_selection ? find_seed::count_only_text(g_find.counted, g_find.total)
         : find_label_text(g_find.counted, g_find.current, g_find.total);
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_find.count_label), label.c_str());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_find.count_label), horeyeus::ui_i18n::say(label).c_str());
 }
 
 // Selects the whole find text, so that typing replaces it. WebKit takes this selection away when it selects a match.

@@ -3,6 +3,7 @@
 #include "test_n1_10b_texts.inc"
 
 #include <algorithm>
+#include <iterator>
 
 // "Every listed text is translated". Off while the five language files are being filled; switch on when they are full.
 static constexpr bool kN1AllTexts10b = false;
@@ -69,12 +70,75 @@ static bool n1_10b_marks(const std::string& s, std::vector<std::string>& out) {
     return open.empty();
 }
 
+// Reads the lines of one array against its list: a listed text once, not empty, with the same placeholders.
+// Returns what is wrong with the first bad line ("" when all are right); done receives the texts.
+static std::string n1_10b_entries(const std::string& joined, const std::set<std::string>& listed, bool values_only, std::set<std::string>& done) {
+    std::istringstream lines(joined);
+    for (std::string line; std::getline(lines, line);) {
+        if (line.empty()) continue;
+        std::string en, tr;
+        std::vector<std::string> in_en, in_tr;
+        size_t at = 0;
+        const bool shape = n1_10b_string(line, at, en) && at < line.size() && line[at] == ':' && n1_10b_string(line, ++at, tr) &&
+                           line.compare(at, std::string::npos, ",") == 0;
+        if (!shape) return "not \"English\":\"text\", -> " + line;
+        if (!listed.count(en)) return "not a listed text -> " + en;
+        if (!done.insert(en).second) return "twice -> " + en;
+        if (tr.find_first_not_of(' ') == std::string::npos) return "empty -> " + en;
+        if (!n1_10b_marks(en, in_en) || !n1_10b_marks(tr, in_tr) || in_en != in_tr) return "other placeholders -> " + line;
+        if (tr.find("</script") != std::string::npos) return "ends the script -> " + line;
+        // A text the browser draws: every placeholder is a value (<n/>), and two never touch.
+        if (values_only && en.find("/><") != std::string::npos) return "two values touch -> " + line;
+        for (const auto& mark : in_en)
+            if (values_only && mark.compare(mark.size() - 2, 2, "/>") != 0) return "not a value placeholder -> " + line;
+    }
+    return "";
+}
+
+static int run_n1_10b_native_tests() {
+    namespace ui_i18n = horeyeus::ui_i18n;
+    using ui_i18n::plain;
+    CHECK(plain("en", "TAB PINNED") == "TAB PINNED" && plain("xx", "TAB PINNED") == "TAB PINNED", "n1_10b: English and unknown codes keep the text");
+    CHECK(plain("de", "TAB PINNED") == "TAB ANGEHEFTET" && plain("fr", "TAB PINNED") != "TAB PINNED" && plain("es", "TAB PINNED") != "TAB PINNED" &&
+              plain("ru", "TAB PINNED") != "TAB PINNED" && plain("zh", "TAB PINNED") != "TAB PINNED",
+          "n1_10b: a toast text is found in every language");
+    CHECK(plain("de", "Reading list") == "Leseliste" && plain("de", "Bookmarks") == "Lesezeichen",
+          "n1_10b: the page additions and the generated dictionary answer too");
+    CHECK(plain("de", "No such text was ever listed.") == "No such text was ever listed." && plain("de", "") == "", "n1_10b: an unknown text stays");
+    CHECK(plain("de", "Checking & downloading PEROW updates...") == "PEROW-Updates werden gesucht und geladen...", "n1_10b: & in a text");
+    CHECK(plain("de", "Restored 3 tabs") == "3 Tabs wiederhergestellt", "n1_10b: a text with a value");
+    CHECK(plain("zh", "Add search keyword \"w\" for wiki.example? Then type \"w words\" in the address bar.") ==
+              "为 wiki.example 添加搜索关键字“w”？之后在地址栏输入“w 关键词”即可。",
+          "n1_10b: three values, in another order");
+    CHECK(plain("de", "3 of 10") == "3 von 10" && plain("de", "Bank of England") == "Bank of England", "n1_10b: a pattern without words takes numbers only");
+    CHECK(plain("de", "Stay signed in on TAB PINNED") == "Auf TAB PINNED angemeldet bleiben" &&
+              plain("de", "Stay signed in on <2/>&amp;.example") == "Auf <2/>&amp;.example angemeldet bleiben",
+          "n1_10b: a name is carried over as it is, never looked up or read as a pattern");
+    CHECK(plain("de", "<1/> tabs") == "<1/> tabs" && plain("de", "My <1/> of <2/>") == "My <1/> of <2/>" &&
+              plain("de", "Open Downloads") == "Open Downloads",
+          "n1_10b: a title that looks like a pattern stays; page placeholders are no patterns");
+    CHECK(plain("de", "PEROW is up to date.\nunknown line") == "PEROW ist aktuell.\nunknown line", "n1_10b: looked up line by line");
+
+    std::string lang = "en";
+    const std::string* before = ui_i18n::ui_language_source();
+    ui_i18n::ui_language_source() = nullptr;
+    const bool no_window = ui_i18n::say("TAB PINNED") == "TAB PINNED";
+    ui_i18n::ui_language_source() = &lang;
+    const bool english = ui_i18n::say("TAB PINNED") == "TAB PINNED";
+    lang = "de";
+    const bool german = ui_i18n::say("TAB PINNED") == "TAB ANGEHEFTET";
+    ui_i18n::ui_language_source() = before;
+    CHECK(no_window && english && german, "n1_10b: say() follows the language setting of the window");
+    return 0;
+}
+
 static int run_n1_10b_tests() {
     namespace ui_i18n = horeyeus::ui_i18n;
     namespace data = horeyeus::ui_i18n_data;
     std::set<std::string> listed;
     for (const auto& t : kN1Texts10b) listed.insert(t.en);
-    CHECK(listed.size() == 939, "n1_10b: the list holds its 939 texts once each");
+    const std::set<std::string> drawn(std::begin(kN1Native10b), std::end(kN1Native10b));
+    CHECK(listed.size() == std::size(kN1Texts10b) && drawn.size() == std::size(kN1Native10b), "n1_10b: both lists hold every text once");
 
     const std::string page = "<html><head></head><body></body></html>";
     CHECK(ui_i18n::localize(page, "en", false) == page, "n1_10b: an English page is served unchanged");
@@ -95,23 +159,14 @@ static int run_n1_10b_tests() {
         CHECK(sizes, name + "no piece is over 12 KB");
         CHECK(utf8, name + "every piece is valid UTF-8");
 
-        std::set<std::string> done;
-        std::string bad;  // the first wrong line
-        std::istringstream lines(data::join(parts));
-        for (std::string line; bad.empty() && std::getline(lines, line);) {
-            if (line.empty()) continue;
-            std::string en, tr;
-            std::vector<std::string> in_en, in_tr;
-            size_t at = 0;
-            const bool shape = n1_10b_string(line, at, en) && at < line.size() && line[at] == ':' && n1_10b_string(line, ++at, tr) &&
-                               line.compare(at, std::string::npos, ",") == 0;
-            if (!shape) bad = "not \"English\":\"text\", -> " + line;
-            else if (!listed.count(en)) bad = "not a listed text -> " + en;
-            else if (!done.insert(en).second) bad = "twice -> " + en;
-            else if (tr.find_first_not_of(' ') == std::string::npos) bad = "empty -> " + en;
-            else if (!n1_10b_marks(en, in_en) || !n1_10b_marks(tr, in_tr) || in_en != in_tr) bad = "other placeholders -> " + line;
-        }
+        std::set<std::string> done, done_native;
+        const std::string bad = n1_10b_entries(data::join(parts), listed, false, done);
         CHECK(bad.empty(), name + bad);
+        const char* const* native = std::string(lang) == "de" ? data::kNative_de : std::string(lang) == "es" ? data::kNative_es
+                                  : std::string(lang) == "fr" ? data::kNative_fr : std::string(lang) == "ru" ? data::kNative_ru : data::kNative_zh;
+        for (const char* const* p = native; *p; ++p) CHECK(std::string(*p).size() <= 12 * 1024 && n1_10b_utf8(*p), name + "a native piece is UTF-8 of 12 KB at most");
+        const std::string bad_native = n1_10b_entries(data::join(native), drawn, true, done_native);
+        CHECK(bad_native.empty(), name + bad_native);
 
         const std::string out = ui_i18n::localize(page, lang, false);
         const size_t dict = out.find("window.__HOREYEUS_I18N__={"), more = out.find(ui_i18n::more_script(lang)),
@@ -130,6 +185,14 @@ static int run_n1_10b_tests() {
             if (!missing++) first = t.en;
         }
         CHECK(missing == 0, name + std::to_string(missing) + " listed texts are missing, first: " + first);
+
+        missing = 0;
+        for (const char* text : kN1Native10b) {
+            const bool before = std::string(lang) == "fr" && french_before.find(std::string("\"") + text + "\":\"") != std::string::npos;
+            if (!kN1AllTexts10b || before || done_native.count(text)) continue;
+            if (!missing++) first = text;
+        }
+        CHECK(missing == 0, name + std::to_string(missing) + " texts the browser draws are missing, first: " + first);
     }
-    return 0;
+    return run_n1_10b_native_tests();
 }

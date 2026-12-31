@@ -2,6 +2,7 @@
 // Process, file and dialog helpers of the Linux port. Included by browser_ui.cpp only.
 
 #include "gtk_webkit_abi.hpp"
+#include "ui_i18n.hpp"
 
 #include <chrono>
 #include <csignal>
@@ -74,14 +75,14 @@ static void open_path_detached(const std::string& path) {
 
 // A save or open dialog; "" when cancelled. `html_filter` limits the open dialog to .html/.htm files.
 inline std::string choose_file_path(GtkWidget* window, const char* title, bool save, const std::string& suggested, bool html_filter) {
-    GtkFileChooserNative* dlg = gtk_file_chooser_native_new(title, reinterpret_cast<GtkWindow*>(window), save ? 1 : 0, save ? "_Save" : "_Open", "_Cancel");
+    GtkFileChooserNative* dlg = gtk_file_chooser_native_new(horeyeus::ui_i18n::say(title).c_str(), reinterpret_cast<GtkWindow*>(window), save ? 1 : 0, horeyeus::ui_i18n::say(save ? "_Save" : "_Open").c_str(), horeyeus::ui_i18n::say("_Cancel").c_str());
     auto* chooser = reinterpret_cast<GtkFileChooser*>(dlg);
     if (save) {
         gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
         gtk_file_chooser_set_current_name(chooser, suggested.c_str());
     } else if (html_filter) {
         GtkFileFilter* filter = gtk_file_filter_new();
-        gtk_file_filter_set_name(filter, "Bookmark files (*.html)");
+        gtk_file_filter_set_name(filter, horeyeus::ui_i18n::say("Bookmark files (*.html)").c_str());
         gtk_file_filter_add_pattern(filter, "*.[hH][tT][mM][lL]");
         gtk_file_filter_add_pattern(filter, "*.[hH][tT][mM]");
         gtk_file_chooser_add_filter(chooser, filter);

@@ -4,6 +4,7 @@
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "site_prefs.hpp"
+#include "ui_i18n.hpp"
 
 #include <algorithm>
 #include <deque>
@@ -47,7 +48,7 @@ static void perm_show_front() {
     if (!g_perm_bar) return;
     if (g_perm_queue.empty()) { gtk_widget_hide(g_perm_bar); return; }
     const PermPending& p = g_perm_queue.front();
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_perm_lbl), (p.host + " wants to " + p.what).c_str());  // [fix5] 2: `what` is a verb phrase
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_perm_lbl), horeyeus::ui_i18n::say(p.host + " wants to " + p.what).c_str());  // [fix5] 2: `what` is a verb phrase
     gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(g_perm_remember), 0);
     gtk_widget_set_no_show_all(g_perm_bar, 0);
     gtk_widget_show_all(g_perm_bar);
@@ -103,19 +104,19 @@ inline void perm_ensure_bar(GtkWidget* root_box, GtkWidget* after) {
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(g_perm_lbl), 3);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_perm_bar), g_perm_lbl, 1, 1, 0);
     for (const bool allow : {true, false}) {
-        GtkWidget* b = gtk_button_new_with_label(allow ? "Allow" : "Block");
+        GtkWidget* b = gtk_button_new_with_label(horeyeus::ui_i18n::say(allow ? "Allow" : "Block").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
         g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             perm_answer_front(d != nullptr);
         }), allow ? reinterpret_cast<gpointer>(1) : nullptr, nullptr, 0);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_perm_bar), b, 0, 0, 0);
     }
-    g_perm_remember = gtk_check_button_new_with_label("Remember for this site");
+    g_perm_remember = gtk_check_button_new_with_label(horeyeus::ui_i18n::say("Remember for this site").c_str());
     gtk_widget_set_name(g_perm_remember, "site-bar-noask");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_perm_bar), g_perm_remember, 0, 0, 0);
     GtkWidget* x = gtk_button_new_with_label("x");
     gtk_style_context_add_class(gtk_widget_get_style_context(x), "plain-btn");
-    gtk_widget_set_tooltip_text(x, "Dismiss (blocks this time)");
+    gtk_widget_set_tooltip_text(x, horeyeus::ui_i18n::say("Dismiss (blocks this time)").c_str());
     g_signal_connect_data(x, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) {
         // Dismissed = denied this time; nothing is remembered.
         if (g_perm_remember) gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(g_perm_remember), 0);

@@ -3,6 +3,7 @@
 // Translates only the browser's own perow:// pages from static dictionaries (ui_i18n_data.hpp,
 // generated data; its generator is not in this repository). Web pages are never touched and nothing is sent anywhere.
 // English is the default: with ui_language=en a page is served unchanged (settings adds a picker).
+// The texts the browser draws itself (menus, tooltips, bars, messages) use the same dictionaries through plain() and say().
 
 #include "config.hpp"
 #include "ui_i18n_data.hpp"
@@ -13,9 +14,13 @@
 #include "ui_i18n_more_ru.hpp"
 #include "ui_i18n_more_zh.hpp"
 
+#include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <string>
+#include <vector>
 
 namespace horeyeus::ui_i18n {
 
@@ -75,6 +80,176 @@ inline std::string localize(const std::string& html, const std::string& lang_in,
     at = html.find("<title>");
     if (at != std::string::npos) return html.substr(0, at) + inject + html.substr(at);
     return inject + html;
+}
+
+// ==================== TEXTS THE BROWSER DRAWS ITSELF ====================
+namespace detail {
+
+// Keys and translations are written as in the pages: &lt; and &amp; stand for < and &.
+inline std::string unescaped(std::string s) {
+    for (const auto& [from, to] : {std::pair<const char*, char>{"&lt;", '<'}, {"&amp;", '&'}})
+        for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + 1)) s.replace(at, std::char_traits<char>::length(from), 1, to);
+    return s;
+}
+
+// A text cut at its <n/> placeholders: texts[0] <ids[0]/> texts[1] ... <ids[n-1]/> texts[n].
+struct Parts { std::vector<std::string> texts; std::vector<int> ids; };
+
+inline Parts cut(const std::string& s) {
+    Parts p;
+    size_t from = 0;
+    for (size_t at = s.find('<'); at != std::string::npos; at = s.find('<', at + 1)) {
+        size_t end = at + 1;
+        int id = 0;
+        while (end < s.size() && end < at + 4 && s[end] >= '0' && s[end] <= '9') id = id * 10 + (s[end++] - '0');
+        if (end == at + 1 || s.compare(end, 2, "/>") != 0) continue;
+        p.texts.push_back(unescaped(s.substr(from, at - from)));
+        p.ids.push_back(id);
+        from = end + 2;
+    }
+    p.texts.push_back(unescaped(s.substr(from)));
+    return p;
+}
+
+struct Pattern {
+    Parts from, to;
+    size_t weight = 0;          // length of the fixed text: the most specific pattern wins
+    bool numbers_only = false;  // next to no fixed text ("<1/> of <2/>"): only numbers are taken as values
+};
+struct Table { std::map<std::string, std::string> exact; std::vector<Pattern> patterns; };
+
+// One "string" of a JS object; at stands on the opening quote and ends behind the closing one.
+inline bool quoted(const std::string& s, size_t& at, std::string& out) {
+    out.clear();
+    if (at >= s.size() || s[at] != '"') return false;
+    for (++at; at < s.size(); ++at) {
+        char c = s[at];
+        if (c == '"') { ++at; return true; }
+        if (c == '\\' && at + 1 < s.size()) {
+            c = s[++at];
+            if (c == 'n') c = '\n';
+            else if (c == 't') c = '\t';
+        }
+        out += c;
+    }
+    return false;
+}
+
+// Reads the "key":"value" pairs that start at js[at] into the table; a key that is already there stays.
+// with_patterns: only the kNative_ arrays may hold patterns, so that a page text with <1/> never becomes one.
+inline void add_pairs(Table& table, const std::string& js, size_t at, bool with_patterns) {
+    std::string key, value;
+    while (true) {
+        while (at < js.size() && (js[at] == ',' || std::isspace(static_cast<unsigned char>(js[at])))) ++at;
+        if (!quoted(js, at, key) || at >= js.size() || js[at] != ':' || !quoted(js, ++at, value)) return;
+        if (key.find('<') == std::string::npos) {
+            table.exact.emplace(unescaped(key), unescaped(value));
+            continue;
+        }
+        if (!with_patterns) continue;
+        Pattern p{cut(key), cut(value)};
+        std::string fixed;
+        for (const auto& t : p.from.texts) fixed += t;
+        size_t letters = 0;
+        for (const char c : fixed) letters += std::isalpha(static_cast<unsigned char>(c)) ? 1 : 0;
+        p.weight = fixed.size();
+        p.numbers_only = letters < 3;
+        if (!p.from.ids.empty()) table.patterns.push_back(std::move(p));
+    }
+}
+
+// True when text is the pattern with something in every placeholder; values holds it, in the order of the key.
+inline bool match(const Pattern& p, const std::string& text, std::vector<std::string>& values) {
+    const std::vector<std::string>& fixed = p.from.texts;
+    const std::string& head = fixed.front();
+    const std::string& tail = fixed.back();
+    if (text.size() < p.weight + p.from.ids.size() || text.compare(0, head.size(), head) != 0 ||
+        text.compare(text.size() - tail.size(), tail.size(), tail) != 0) return false;
+    const size_t end = text.size() - tail.size();
+    size_t at = head.size();
+    values.clear();
+    for (size_t i = 1; i + 1 < fixed.size(); ++i) {
+        const size_t next = fixed[i].empty() ? std::string::npos : text.find(fixed[i], at + 1);
+        if (next == std::string::npos || next + fixed[i].size() >= end) return false;
+        values.push_back(text.substr(at, next - at));
+        at = next + fixed[i].size();
+    }
+    if (at >= end) return false;
+    values.push_back(text.substr(at, end - at));
+    if (p.numbers_only)
+        for (const auto& v : values)
+            if (v.find_first_not_of("0123456789") != std::string::npos) return false;
+    return true;
+}
+
+inline std::string line_in(const Table& table, const std::string& line) {
+    if (const auto found = table.exact.find(line); found != table.exact.end()) return found->second;
+    const Pattern* best = nullptr;
+    std::vector<std::string> values, best_values;
+    for (const auto& p : table.patterns) {
+        if ((best && p.weight <= best->weight) || !match(p, line, values)) continue;
+        best = &p;
+        best_values = values;
+    }
+    if (!best) return line;
+    std::string out = best->to.texts.front();
+    for (size_t i = 0; i < best->to.ids.size(); ++i) {
+        for (size_t k = 0; k < best->from.ids.size(); ++k)
+            if (best->from.ids[k] == best->to.ids[i]) { out += best_values[k]; break; }  // as it is, never looked at again
+        out += best->to.texts[i + 1];
+    }
+    return out;
+}
+
+// Everything one language knows, built at first use. The first source that has a key wins, as in the pages.
+inline const Table& table_of(const std::string& lang) {
+    static std::mutex lock;
+    static std::map<std::string, Table> tables;
+    const std::lock_guard<std::mutex> held(lock);
+    const auto found = tables.find(lang);
+    if (found != tables.end()) return found->second;
+    Table& t = tables[lang];
+    const char* const* native = lang == "de" ? ui_i18n_data::kNative_de : lang == "es" ? ui_i18n_data::kNative_es
+                              : lang == "fr" ? ui_i18n_data::kNative_fr : lang == "ru" ? ui_i18n_data::kNative_ru
+                              : ui_i18n_data::kNative_zh;
+    add_pairs(t, ui_i18n_data::join(native), 0, true);
+    add_pairs(t, ui_i18n_data::join(more_parts(lang)), 0, false);
+    if (lang == "fr") {
+        const std::string extra = ui_i18n_data::kFrenchExtra;
+        const size_t at = extra.find("var x={");
+        if (at != std::string::npos) add_pairs(t, extra, at + 7, false);
+    }
+    const std::string dict = ui_i18n_data::join(ui_i18n_data::dict_parts(lang));
+    const size_t at = dict.find("\"d\":{");
+    if (at != std::string::npos) add_pairs(t, dict, at + 5, false);
+    return t;
+}
+
+}  // namespace detail
+
+// A text the browser draws itself, in the given language; the same text when it is English or unknown. Lines are
+// looked up one by one. Only for texts PEROW wrote: never pass a page title, address, file or bookmark name alone
+// (inside a listed pattern such a name is carried over unchanged).
+inline std::string plain(const std::string& lang, const std::string& text) {
+    if (lang == "en" || !is_supported(lang)) return text;
+    const detail::Table& table = detail::table_of(lang);
+    std::string out;
+    for (size_t from = 0;;) {
+        const size_t nl = text.find('\n', from);
+        out += detail::line_in(table, text.substr(from, nl == std::string::npos ? std::string::npos : nl - from));
+        if (nl == std::string::npos) return out;
+        out += '\n';
+        from = nl + 1;
+    }
+}
+
+// The language setting of the window, so that say() follows every later change. Unset (no window): English.
+inline const std::string*& ui_language_source() {
+    static const std::string* source = nullptr;
+    return source;
+}
+inline std::string say(const std::string& text) {
+    return ui_language_source() ? plain(*ui_language_source(), text) : text;
 }
 
 // ==================== INSTALLER LANGUAGE SEED ====================
