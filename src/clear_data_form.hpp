@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,7 @@ struct Range { const char* id; const char* name; const char* button; const char*
 
 inline const std::vector<Thing>& things() {
     static const std::vector<Thing> v = {
-        {"history", "Browsing history", "Pages you visited. Suggestions in the address bar go too.", "browsing history"},
+        {"history", "Browsing history", "Pages you visited. Suggestions in the address bar and the list of trackers seen go too.", "browsing history"},
         {"cookies", "Cookies and site data", "Signs you out of most websites.", "cookies and site data"},
         {"cache", "Cached images and files", "Frees space. Some pages load slower the next time.", "cached files"},
         {"downloads", "Download list", "Only the list. Your files stay. Always the whole list, whatever the time range.", "download list"},
@@ -32,6 +33,10 @@ inline const std::vector<Range>& ranges() {
         {"all", "All time", "Delete data from all time", "all time"}};
     return v;
 }
+
+// The list of trackers seen is a trace of the pages visited: it goes with the history and only then. It keeps no times,
+// so it goes whole with any range.
+inline bool clears_tracker_log(const std::set<std::string>& what) { return what.count("history") != 0; }
 
 // What is chosen when the page opens.
 inline const std::vector<std::string>& default_items() {

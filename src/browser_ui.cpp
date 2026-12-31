@@ -369,8 +369,9 @@ void filter_list_reload(const UserConfig& cfg) {
         } else {
             std::ifstream in(path, std::ios::binary);
             std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            done->json = abp_to_content_rules_json(text, 50000, &done->skipped);
-            done->hosts = HostIndex::from_list(text);
+            size_t blocks_taken = 0;
+            done->json = abp_to_content_rules_json(text, kMaxContentRules, &done->skipped, &blocks_taken);
+            done->hosts = HostIndex::from_list(text, blocks_taken);  // no host of a rule WebKit did not get
             done->rules = count_rules(done->json);
             if (done->rules == 0) done->error = "The filter list holds no rules this browser can use.";
         }
@@ -1414,11 +1415,6 @@ void BrowserApp::rebuild_user_scripts() {
     std::vector<WebKitUserContentManager*> managers{ucm_};
     for (auto& tab : tabs_) if(tab->content_manager) managers.push_back(tab->content_manager);
     if (ai_panel_tab_ && ai_panel_tab_->content_manager) managers.push_back(ai_panel_tab_->content_manager);
-    std::vector<std::string> banner_exceptions;  // stored without "www.", which the patterns need as a host of its own
-    for (const std::string& host : g_site_prefs.blocking_off_hosts()) {
-        banner_exceptions.push_back(host);
-        banner_exceptions.push_back("www." + host);
-    }
     for (auto* manager : managers) {
     webkit_user_content_manager_remove_all_scripts(manager);
     // A goudp:// app holds the chat identity: no extension or other script may run beside it.
@@ -1426,11 +1422,12 @@ void BrowserApp::rebuild_user_scripts() {
         continue;
     webkit_user_content_manager_remove_all_filters(manager);
     if (g_filter) webkit_user_content_manager_add_filter(manager, g_filter);
-    // Not on pages of sites with blocking off. Isolated and Tor tabs, the shared manager and the AI panel know no exceptions.
-    const bool normal_tab = !config_.tor_whole_browser && std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
-        return t->content_manager == manager && !t->isolated && !t->tor_enabled;
+    // Cookie banners: where a tab shows a page, that page decides (gtk_blocking::sync below). A tab without one yet, the
+    // shared manager and the AI panel know no exceptions.
+    const bool page_decides = std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
+        return t->content_manager == manager && t->web_view && gtk_blocking::state_of(t->web_view);
     });
-    cookie_banners::apply(manager, config_.hide_cookie_banners, normal_tab ? banner_exceptions : std::vector<std::string>());
+    if (!page_decides) cookie_banners::apply(manager, config_.hide_cookie_banners);
 
     WebKitUserScript* boot = webkit_user_script_new(
         kBootUserScript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
@@ -1526,7 +1523,7 @@ void BrowserApp::rebuild_user_scripts() {
     }
     }
     g_force_dark_on = config_.force_dark_web;
-    for (auto& tab : tabs_)  // the filter was added everywhere above: take it away again where the user switched it off
+    for (auto& tab : tabs_)  // the filter was added everywhere above: take it (and the sheet) away where the user switched it off
         if (tab->web_view && !tab->udp) gtk_blocking::sync(tab->web_view, tab->isolated || tab->tor_enabled || config_.tor_whole_browser);
 }
 
@@ -3277,6 +3274,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             std::unique_ptr<Start> st(static_cast<Start*>(d));
             if (!st->job->alive->load()) { hidden_finish(st->job, st->id, false, "", "the browser is closing"); return 0; }
             st->job->ua = st->app->build_user_agent();
+            st->job->gpc = st->app->config_.gpc_enabled;
             hidden_start(st->job, st->id);
             return 0;
         }, new Start{this, job, id});
@@ -10681,7 +10679,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (g_downloads_push) g_downloads_push(true);
         }
         if (what.count("cookies")) gtk_kept::forget_all(app->config_, app->privacy_.saved_dir());
-        app->privacy_.clear_trackers();  // the lists keep no times: seen and saved tracker hosts go whatever the range
+        if (clear_data_form::clears_tracker_log(what)) app->privacy_.clear_trackers();  // seen and saved tracker hosts
         if (app->wdm_) {
             const GTimeSpan span_us = static_cast<GTimeSpan>(span_s) * 1000000;
             if (what.count("cookies"))
@@ -11785,6 +11783,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
         for (const auto& t : app->tabs_)
             if (t->web_view == view && !t->udp)
                 gtk_blocking::on_page_response(view, resp, t->content_manager, &g_filter, &g_site_prefs,
+                                               &app->config_.hide_cookie_banners,
                                                t->isolated || t->tor_enabled || app->config_.tor_whole_browser);
         return 0;
     }

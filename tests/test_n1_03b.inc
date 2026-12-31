@@ -23,7 +23,9 @@ static int run_n1_03b_tests() {
         all_ok = all_ok && horeyeus::filter_list_detail::selector_ok(s);
         // An id, a class, or the one id that every provider message of Sourcepoint begins with; never a word search.
         const bool named = !s.empty() && (s[0] == '#' || s[0] == '.' || s == "div[id^=\"sp_message_container_\"]");
-        all_narrow = all_narrow && named && !has(s, "*") && !has(s, "[class") && !has(s, ",") && !has(s, ":");
+        std::string plain = s;  // "not html and body themselves" only makes a selector narrower
+        if (const size_t at = plain.find(":not(body):not(html)"); at != std::string::npos) plain.erase(at);
+        all_narrow = all_narrow && named && !has(plain, "*") && !has(plain, "[class") && !has(plain, ",") && !has(plain, ":");
     }
     CHECK(all_ok, "n1-03b: every selector is one the engine takes");
     CHECK(all_narrow, "n1-03b: no general selector");
@@ -36,24 +38,18 @@ static int run_n1_03b_tests() {
     const std::string css = cb::sheet();
     CHECK(count(css, "{") == count(css, "}") && count(css, "{display:none !important}\n") == cb::selectors().size(),
           "n1-03b: one whole rule for each selector");
-    CHECK(has(css, "html.ot-overflow-hidden,body.ot-overflow-hidden{overflow:visible !important}"),
+    CHECK(has(css, "html.sp-message-open,body.sp-message-open{overflow:visible !important}"),
           "n1-03b: the page scrolls again where the provider stopped it");
     bool scroll_narrow = true;
     for (size_t at = 0; at < css.size();) {
         const size_t end = css.find('\n', at);
         const std::string rule = css.substr(at, end - at);
         at = end == std::string::npos ? css.size() : end + 1;
-        if (has(rule, "overflow:")) scroll_narrow = scroll_narrow && rule.rfind("html.", 0) == 0 && has(rule, ",body.");
+        if (has(rule, "overflow:"))
+            scroll_narrow = scroll_narrow && ((rule.rfind("html.", 0) == 0 && has(rule, ",body.")) ||
+                                              has(rule, ":has(#onetrust-banner-sdk:not("));
     }
-    CHECK(scroll_narrow, "n1-03b: scrolling is given back only to html and body with a provider's class");
-
-    // ---- where the sheet does not work ----
-    CHECK(cb::block_list({}).empty(), "n1-03b: no host, no pattern");
-    CHECK((cb::block_list({"example.com", "localhost"}) ==
-           std::vector<std::string>{"http://example.com/*", "https://example.com/*", "http://localhost/*", "https://localhost/*"}),
-          "n1-03b: both schemes of every host");
-    CHECK(cb::block_list({"", "*", "*.example.com", "a.example/x", "a b", "a?b", "a#b", "u@h"}).empty(),
-          "n1-03b: an entry that is not a host name makes no pattern");
+    CHECK(scroll_narrow, "n1-03b: scrolling is given back only to html and body with a provider's mark");
 
     // ---- the setting ----
     CHECK(!UserConfig{}.hide_cookie_banners, "n1-03b: off until the user turns it on");

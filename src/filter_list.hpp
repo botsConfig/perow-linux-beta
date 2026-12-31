@@ -385,10 +385,14 @@ inline bool hide_rule(const std::string& domains_text, const std::string& select
 
 }  // namespace filter_list_detail
 
+// The number of rules WebKit gets from one list.
+inline constexpr size_t kMaxContentRules = 50000;
+
 // Converts ABP text to a WebKit content-blocker JSON array. At most max_rules rules are emitted (exceptions are kept
 // first, then block rules, then hide rules). *skipped counts unsupported or over-cap rules (not comments or blanks).
-inline std::string abp_to_content_rules_json(const std::string& abp_text, size_t max_rules = 50000,
-                                             size_t* skipped = nullptr) {
+// *blocks_taken is the number of block rules emitted: the first ones of the list in file order.
+inline std::string abp_to_content_rules_json(const std::string& abp_text, size_t max_rules = kMaxContentRules,
+                                             size_t* skipped = nullptr, size_t* blocks_taken = nullptr) {
     using namespace filter_list_detail;
     std::vector<std::string> blocks, hides, exceptions;
     size_t skip = 0;
@@ -426,6 +430,7 @@ inline std::string abp_to_content_rules_json(const std::string& abp_text, size_t
     size_t n_hide = hides.size() < room ? hides.size() : room;
     skip += (exceptions.size() - n_exc) + (blocks.size() - n_blk) + (hides.size() - n_hide);
     if (skipped) *skipped = skip;
+    if (blocks_taken) *blocks_taken = n_blk;
 
     std::string out = "[";
     bool first = true;

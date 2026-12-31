@@ -2,6 +2,7 @@
 // The invisible WebKit view behind the AI companion's browse_page tool. Included by browser_ui.cpp only.
 
 #include "ai_agent.hpp"
+#include "gtk_engine_switch.hpp"
 #include "gtk_webkit_abi.hpp"
 
 #include <atomic>
@@ -25,6 +26,7 @@ struct HiddenJob {
     bool done = false, ok = false, loaded = false;
     std::string text, err;
     std::string url, ua, shot;  // shot: PNG path when a picture of the page is wanted
+    bool gpc = true;            // the user's Global Privacy Control choice; filled like ua, on the GTK thread
     WebKitWebView* view = nullptr;
     GtkWidget* win = nullptr;   // offscreen window that gives the view a size (never on screen)
     guint t_total = 0, t_read = 0;
@@ -65,6 +67,7 @@ inline void hidden_start(const std::shared_ptr<HiddenJob>& job, uintptr_t id) {
     if (WebKitSettings* st = webkit_web_view_get_settings(job->view)) {
         webkit_settings_set_user_agent(st, job->ua.c_str());
         webkit_settings_set_javascript_can_open_windows_automatically(st, 0);
+        engine_switch(st, "GlobalPrivacyControl", job->gpc);
     }
     horeyeus_signal_connect(job->view, "load-changed", reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitLoadEvent ev, gpointer p) {
         auto j = hidden_find(p);
