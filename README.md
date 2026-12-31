@@ -39,7 +39,7 @@ make test
 To build a portable release tarball:
 
 ```bash
-make package VERSION=2.2.0   # needs Go (go:// and goudp:// parts)
+make package   # version from the Makefile; needs Go (go:// and goudp:// parts)
 ```
 
 ## Finding code

@@ -84,7 +84,8 @@ static int b2_07_test_files() {
           "b2-07: a cut line does not take the new one with it");
     CHECK(!b2_07_has(b2_07_text(dir / "history.txt"), "way") && !b2_07_has(b2_07_text(dir / "history_times.txt"), "way"),
           "b2-07: an address with a line break is not written");
-    CHECK(!hk::append(dir, {{"https://refused/", 1}}, [] { return false; }) && !b2_07_has(b2_07_text(dir / "history.txt"), "refused"),
+    const std::vector<hk::Entry> refused = {{"https://refused/", 1}};
+    CHECK(!hk::append(dir, refused, [] { return false; }) && !b2_07_has(b2_07_text(dir / "history.txt"), "refused"),
           "b2-07: refused under the lock");
 #if !defined(_WIN32)
     const auto owner_only = [](const fs::path& f) {

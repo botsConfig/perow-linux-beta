@@ -44,8 +44,6 @@ inline std::string gb_text_near(std::uint64_t mb) { return tenths_text((mb * 10 
 
 // "3.9 GB" of free RAM the tier needs before it is picked, e.g. for a refusal reason or the model list.
 inline std::string free_ram_needed_text(const Tier& t) { return gb_text_up(free_ram_needed_mb(t)) + " GB"; }
-// Download size of the tier, e.g. "1.0 GB".
-inline std::string download_size_text(const Tier& t) { return gb_text_up(t.disk_mb) + " GB"; }
 
 // Label of a tier in the model list: "Tiny: qwen2.5 1.5B (needs about 3.9 GB free RAM)".
 inline std::string tier_model_label(const Tier& t) {

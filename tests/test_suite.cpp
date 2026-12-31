@@ -51,7 +51,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <limits>
 #include <regex>
 #include <map>
 #include <random>
@@ -637,7 +636,7 @@ int main(int argc, char** argv) {
             CHECK(c.page_text_size == 150 && horeyeus::page_text_css(horeyeus::UserConfig()).empty(), "Text size is clamped; defaults add no style");
             run("cfg_newtab:blank");
             CHECK(c.new_tab_url() == "about:blank", "New tabs can open a blank page");
-            for (const std::string& bad : {"http://example.com/?q=%s", "https://example.com/search", "https://%s.example.com/",
+            for (const std::string bad : {"http://example.com/?q=%s", "https://example.com/search", "https://%s.example.com/",
                                            "https://example.com/?q=%s&r=%s", "https://example.com/?q=%s\"><script>", "javascript:%s"})
                 CHECK(!horeyeus::UserConfig::valid_custom_search_url(bad), "Unsafe custom search refused: " + bad);
             r = run("cfg_search_custom:https://search.example.org/find?q=%s");
@@ -2376,7 +2375,7 @@ int main(int argc, char** argv) {
     // Pirate Night (dark) and Pirate Day (light): palette contrast limits and config round trip.
     {
         namespace tcol = horeyeus::tabcolors;
-        for (const std::string key : {std::string("pirate"), std::string("pirate-day")}) {
+        for (const std::string& key : {std::string("pirate"), std::string("pirate-day")}) {
             horeyeus::UserConfig pc;
             pc.set_theme_by_name(key);
             CHECK(pc.theme_name() == key, "Pirate theme setter and getter should round-trip for " + key);
