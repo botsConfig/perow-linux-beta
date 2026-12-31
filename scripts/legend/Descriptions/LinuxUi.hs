@@ -16,6 +16,7 @@ files =
     , ("src/gtk_find_and_closed_tabs.hpp", "Linux file-scope state: closed tabs kept on disk, find bar state, per-site preferences.")
     , ("src/gtk_permission_prompts.hpp", "Linux site permission bar: waiting requests, allow or block, remember per site.")
     , ("src/gtk_window_geometry.hpp", "GTK glue for saving and restoring the window size, place and maximized state.")
+    , ("src/gtk_tab_memory.hpp", "Linux per-view memory state, memory saver sleep and wake, and the rows of the open-tabs page.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
