@@ -192,6 +192,13 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_n1_10a.inc"
 #include "test_n1_10b.inc"
 #include "test_n1_10c.inc"
+#include "test_fix_01.inc"
+#include "test_fix_02.inc"
+#include "test_fix_03.inc"
+#include "test_fix_04.inc"
+#include "test_fix_05.inc"
+#include "test_fix_06.inc"
+#include "test_fix_07.inc"
 
 // ==================== TEST MAIN ====================
 // Code under test saves to the default profile path, so point that at a throwaway folder: a test run must never
@@ -3378,6 +3385,13 @@ int main(int argc, char** argv) {
     if (run_n1_10a_tests() != 0) return 1;
     if (run_n1_10b_tests() != 0) return 1;
     if (run_n1_10c_tests() != 0) return 1;
+    if (run_fix_01_tests() != 0) return 1;
+    if (run_fix_02_tests() != 0) return 1;
+    if (run_fix_03_tests() != 0) return 1;
+    if (run_fix_04_tests() != 0) return 1;
+    if (run_fix_05_tests() != 0) return 1;
+    if (run_fix_06_tests() != 0) return 1;
+    if (run_fix_07_tests() != 0) return 1;
 
     std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
     return 0;
