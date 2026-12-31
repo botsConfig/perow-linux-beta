@@ -47,6 +47,16 @@ static bool n1_10b_string(const std::string& line, size_t& at, std::string& out)
     return false;
 }
 
+// A page pattern's value at s[at] ({1} carried over, {t1} looked up itself): where it ends, or 0 when there is none.
+static size_t n1_10b_value(const std::string& s, size_t at) {
+    if (at >= s.size() || s[at] != '{') return 0;
+    size_t j = at + 1;
+    if (j < s.size() && s[j] == 't') ++j;
+    const size_t digits = j;
+    while (j < s.size() && s[j] >= '0' && s[j] <= '9') ++j;
+    return j > digits && j < s.size() && s[j] == '}' ? j + 1 : 0;
+}
+
 // The placeholders of a text, sorted. False when they are not well nested or a '<' is not a placeholder.
 static bool n1_10b_marks(const std::string& s, std::vector<std::string>& out) {
     out.clear();
@@ -68,6 +78,8 @@ static bool n1_10b_marks(const std::string& s, std::vector<std::string>& out) {
             open.pop_back();
         } else if (!self) open.push_back(id);
     }
+    for (size_t i = s.find('{'); i != std::string::npos; i = s.find('{', i + 1))
+        if (const size_t end = n1_10b_value(s, i)) out.push_back(s.substr(i, end - i));
     std::sort(out.begin(), out.end());
     return open.empty();
 }
@@ -89,6 +101,9 @@ static std::string n1_10b_entries(const std::string& joined, const std::set<std:
         if (tr.find_first_not_of(' ') == std::string::npos) return "empty -> " + en;
         if (!n1_10b_marks(en, in_en) || !n1_10b_marks(tr, in_tr) || in_en != in_tr) return "other placeholders -> " + line;
         if (tr.find("</script") != std::string::npos) return "ends the script -> " + line;
+        // A page pattern: its values never touch.
+        for (size_t i = en.find('{'); i != std::string::npos; i = en.find('{', i + 1))
+            if (const size_t end = n1_10b_value(en, i); end && n1_10b_value(en, end)) return "two values touch -> " + line;
         // A text the browser draws: every placeholder is a value (<n/>), and two never touch.
         if (values_only && en.find("/><") != std::string::npos) return "two values touch -> " + line;
         for (const auto& mark : in_en)

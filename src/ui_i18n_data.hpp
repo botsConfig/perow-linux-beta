@@ -30,10 +30,73 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
   function unesc(s) { return String(s).replace(/&lt;/g, "<").replace(/&amp;/g, "&"); }
   function hasLetters(s) { return /[A-Za-z]/.test(s); }
   function tagOf(el) { return String(el.tagName || "").toUpperCase(); }
-  function skipped(el) {
-    if (SKIP[tagOf(el)]) return true;
-    return el.getAttribute && (el.getAttribute("translate") === "no" || el.hasAttribute("data-no-i18n"));
+  function optedOut(el) { return el.getAttribute && (el.getAttribute("translate") === "no" || el.hasAttribute("data-no-i18n")); }
+  function skipped(el) { return SKIP[tagOf(el)] || optedOut(el); }
+
+  // ---- page patterns ----
+  // A dictionary key with {1}, {2} or {t1}, {t2} stands for every text with values in those places. {n} is carried over
+  // as it is (still escaped, so it is never read as a tag); {tn} is looked up itself, such as the name of a setting.
+  var MARK = /\{(t?\d+)\}/;
+  var ready = null;                 // the patterns of the dictionary last asked about
+  var made = Object.create(null);   // texts a translation has put into the page: no pattern takes them again
+  function keep(t) { made[esc(unesc(norm(t)))] = 1; }
+  function has(d, k) { return Object.prototype.hasOwnProperty.call(d, k); }
+  function patterns(d) {
+    if (ready && ready.d === d) return ready.list;
+    var list = [];
+    Object.keys(d).forEach(function (key) {
+      if (key.indexOf("{") < 0 || !d[key]) return;
+      var from = key.split(MARK), to = String(d[key]).split(MARK), names = {}, fixed = "", i;  // text, name, text, ...
+      if (from.length < 3) return;
+      for (i = 0; i < from.length; i++) {
+        if (i % 2) names[from[i]] = 1;
+        else if (!from[i] && i && i < from.length - 1) return;   // two values touch
+        else fixed += from[i];
+      }
+      for (i = 1; i < to.length; i += 2) if (!names[to[i]]) return;
+      var letters = fixed.replace(/&(amp|lt);|<[^>]*>/g, "").replace(/[^A-Za-z]/g, "").length;
+      list.push({ from: from, to: to, size: fixed.length, numbers: letters < 3 });
+    });
+    list.sort(function (a, b) { return b.size - a.size; });   // the most fixed text wins
+    ready = { d: d, list: list };
+    return list;
   }
+  // The values of k by their names when k fits the pattern, else null.
+  function match(p, k) {
+    var f = p.from, last = f.length - 1, at = f[0].length, end = k.length - f[last].length, values = {}, i, next, v;
+    if (end <= at || k.slice(0, at) !== f[0] || k.slice(end) !== f[last]) return null;
+    for (i = 1; i < last; i += 2) {
+      next = i + 2 < last ? k.indexOf(f[i + 1], at + 1) : end;
+      if (next <= at || next > end) return null;
+      v = k.slice(at, next);
+      if (v.length > 300 || v.indexOf("<") >= 0 || (p.numbers && !/^\d+$/.test(v))) return null;
+      values[f[i]] = v;
+      at = next + f[i + 1].length;
+    }
+    return values;
+  }
+  function fill(p, values, d) {
+    var out = p.to[0], i, v;
+    for (i = 1; i < p.to.length; i += 2) {
+      v = values[p.to[i]];
+      if (p.to[i].charAt(0) === "t" && has(d, v) && d[v] && d[v].indexOf("<") < 0) v = d[v];
+      out += v + p.to[i + 1];
+    }
+    return out;
+  }
+  // The translation of a whole text (k in its escaped form), or null: the exact entry first, then the patterns.
+  function lookup(d, k) {
+    var t = null, list, values, i;
+    if (has(d, k)) t = d[k] || null;
+    else if (k.length <= 1000 && !made[k]) {
+      list = patterns(d);
+      for (i = 0; i < list.length && t === null; i++) if ((values = match(list[i], k))) t = fill(list[i], values, d);
+    }
+    if (t !== null) keep(t);
+    return t;
+  }
+)HXI18N",
+R"HXI18N(
   function isUnit(el) {
     var direct = false, n, i;
     for (n = el.firstChild; n; n = n.nextSibling) {
@@ -86,7 +149,7 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
     for (i = 0; i < tokens.length; i++) {
       tk = tokens[i];
       var top = stack[stack.length - 1];
-      if (tk.t !== undefined) top.appendChild(doc.createTextNode(unesc(tk.t)));
+      if (tk.t !== undefined) { top.appendChild(doc.createTextNode(unesc(tk.t))); keep(tk.t); }
       else if (tk.close) { if (stack.length > 1) stack.pop(); }
       else { top.appendChild(state.els[tk.id]); if (!tk.self) stack.push(state.els[tk.id]); }
     }
@@ -95,13 +158,16 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
 
   // visit(key, apply): apply(translation) performs the replacement. Used by both collect and translate.
   function walk(el, visit) {
-    if (el.nodeType !== 1 || skipped(el)) return;
-    var i, a, v;
+    if (el.nodeType !== 1) return;
+    // A text field's hint and label are the page's; what stands in it is the user's and is never touched.
+    var i, a, v, field = tagOf(el) === "TEXTAREA";
+    if (field ? optedOut(el) : skipped(el)) return;
     for (i = 0; i < ATTRS.length; i++) {
       a = ATTRS[i];
       v = el.getAttribute(a);
       if (v && hasLetters(v)) (function (a) { visit(esc(norm(v)), function (t) { el.setAttribute(a, unesc(t)); }); })(a);
     }
+    if (field) return;
     var tag = tagOf(el);
     if (tag === "INPUT" && /^(submit|button)$/i.test(el.getAttribute("type") || "") && el.getAttribute("value")) {
       visit(esc(norm(el.getAttribute("value"))), function (t) { el.setAttribute("value", unesc(t)); el.value = unesc(t); });
@@ -117,7 +183,9 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
     if (isUnit(el)) {
       var state = { n: 0, els: {} };
       var key = norm(serialize(el, state));
-      if (hasLetters(key.replace(/<[^>]*>/g, ""))) visit(key, function (t) { rebuild(el, t, state); });
+      if (hasLetters(key.replace(/<[^>]*>/g, ""))) {
+        visit(key, function (t) { if (rebuild(el, t, state)) keep(serialize(el, { n: 0, els: {} })); });
+      }
       return;
     }
     var kids = [], n;
@@ -151,7 +219,10 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
   try { fromUrl = new URLSearchParams(root.location.search).get("lang") || ""; } catch (_) {}
   // Built-in browser pages set __HOREYEUS_FORCE_LANG__ from the saved config, which always wins there.
   var lang = normLang(root.__HOREYEUS_FORCE_LANG__) || normLang(fromUrl) || normLang(stored()) || normLang(root.__HOREYEUS_LANG__) || "en";
-  if (normLang(fromUrl)) { try { root.localStorage.setItem(STORE_KEY, lang); } catch (_) {} }
+  // With a forced language nothing is read from or written to the storage of the address the page stands at (an error
+  // page stands at a website's address).
+  var forced = normLang(root.__HOREYEUS_FORCE_LANG__);
+  if (normLang(fromUrl) && !forced) { try { root.localStorage.setItem(STORE_KEY, lang); } catch (_) {} }
   // ?lang=xx pages are the indexable translated versions (see hreflang links): give them their own canonical.
   if (normLang(fromUrl) && lang !== "en" && !root.__HOREYEUS_FORCE_LANG__) {
     try {
@@ -163,8 +234,8 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
 
   function dict() { var p = root.__HOREYEUS_I18N__; return p && p.lang === lang && p.d ? p.d : null; }
   api.t = function (s) {
-    var d = dict(), k = esc(norm(s));
-    return d && Object.prototype.hasOwnProperty.call(d, k) ? unesc(d[k]) : s;
+    var d = dict(), t = d ? lookup(d, esc(norm(s))) : null;
+    return t === null ? s : unesc(t);
   };
   api.set = function (next) {
     next = normLang(next) || "en";
@@ -185,11 +256,12 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
     busy = true;
     try {
       walk(node.nodeType === 9 ? node.documentElement : node, function (k, apply) {
-        if (Object.prototype.hasOwnProperty.call(d, k) && d[k]) apply(d[k]);
+        var t = lookup(d, k);
+        if (t !== null) apply(t);
       });
       if (node.nodeType === 9 || node === doc.documentElement) {
-        var tk = esc(norm(doc.title));
-        if (Object.prototype.hasOwnProperty.call(d, tk)) doc.title = unesc(d[tk]);
+        var title = lookup(d, esc(norm(doc.title)));
+        if (title !== null) doc.title = unesc(title);
       }
     } catch (_) {}
     if (observer) observer.takeRecords();
@@ -250,7 +322,7 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
     (doc.head || doc.documentElement).appendChild(st);
     root.setTimeout(function () { doc.documentElement.classList.remove("i18n-pending"); }, 2500);
     var base = root.__HOREYEUS_I18N_BASE__ || "/i18n/";
-    if (!dict() && doc.readyState === "loading") doc.write('<script src="' + base + lang + '.js"><\/script>');
+    if (!forced && !dict() && doc.readyState === "loading") doc.write('<script src="' + base + lang + '.js"><\/script>');
   }
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", start);
   else start();

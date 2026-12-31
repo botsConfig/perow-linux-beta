@@ -171,10 +171,11 @@ inline bool apply_message(UserConfig& cfg, const std::string& msg, std::string& 
 }
 
 // ==================== THE SETTINGS CARD ====================
-// What the row "Make websites dark" says while High contrast is on; the card's script shows and hides it.
+// What the row "Make websites dark" says while High contrast is on; the card's script shows and hides it. A line of its
+// own under the description: inside it, the two would be one longer text that the page translation does not know.
 inline std::string dark_note(bool contrast) {
-    return std::string("<span id=\"aid-dark-note\"") + (contrast ? "" : " hidden") +
-           "> High contrast is on, so it decides the colours.</span>";
+    return std::string("<span class=\"row-desc\" id=\"aid-dark-note\"") + (contrast ? "" : " hidden") +
+           ">High contrast is on, so it decides the colours.</span>";
 }
 
 // The sample paragraph, its styles and the script that shows a switch at once.
