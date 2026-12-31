@@ -18,6 +18,8 @@
 #include "find_seed.hpp"
 #include "ui_keys.hpp"
 #include "ui_sugg.hpp"
+#include "suggest_scope.hpp"       // [scope] item 05: "@history " and friends, Shift+Delete on a suggestion
+#include "history_select_api.hpp"  // [scope] item 05: the history page removes many visits at once
 #include "site_prefs.hpp"
 #include "permission_defaults.hpp"
 #include "startup_pages.hpp"
@@ -541,6 +543,20 @@ struct SuggState {
     bool intranet_bar_shown = false;  // the ask bar now shows our "Did you mean" question
 };
 SuggState g_sugg;
+// [scope] item 05: the rows of the list now shown, and which of them are offers, open tabs or "Nothing found".
+struct ScopeShown {
+    std::vector<suggest_scope::RowType> next;  // set by on_url_changed for the list it shows next
+    std::vector<suggest_scope::RowType> types;
+    std::vector<Suggestion> rows;
+};
+ScopeShown g_scope;
+constexpr guint kDeleteKey = 0xffff, kKpDeleteKey = 0xff9f;  // GDK_KEY_Delete, GDK_KEY_KP_Delete
+// [scope] item 05: forgets the addresses, in this window and in the file. False: the file still has one of them.
+bool forget_visits(PrivacyManager& privacy, const std::vector<std::string>& urls) {
+    if (!privacy.remove_history_entries({urls.begin(), urls.end()})) return false;
+    g_history_titles.keep_only(privacy.history());
+    return true;
+}
 // What the user typed in the address bar: the entry text without a still-selected inline completion.
 std::string sugg_typed_text(GtkWidget* entry) {
     const gchar* txt = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(entry));
@@ -6964,6 +6980,7 @@ bool BrowserApp::host_in_history(const std::string& host) {
 // visited before and without a rule show the site-mode bar first, so a Tor choice never leaks a
 // clearnet request. The + button, Ctrl+T, links, history and bookmarks never ask.
 void BrowserApp::navigate_typed(const std::string& raw_input) {
+    if (suggest_scope::recognise(raw_input, config_.search_keywords)) return;  // [scope] never sent to the search engine
     // Search keywords ("w rust lang"): expanded before the usual address and search rules.
     if (g_sugg.intranet_bar_shown) { ask_bar_hide(); g_sugg.intranet_bar_shown = false; }  // [sugg] B83: a new address ends the old question
     const std::optional<std::string> keyword_url = expand_keyword(parse_keywords(config_.search_keywords), raw_input);
@@ -9415,7 +9432,27 @@ void BrowserApp::on_url_changed(GtkEntry* entry, gpointer data) {
     }
     std::vector<SuggestBookmark> marks;
     for (const auto& b : app->bookmarks_.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, bookmark_tags::suggest_title(b)});
-    std::vector<Suggestion> rows = suggest_combined(app->privacy_.history(), marks, typed, 8);
+    // [scope] item 05: "@history ", "@bookmarks " and "@tabs " list their own matches only; nothing is asked on the web.
+    const auto scope = suggest_scope::recognise(typed, app->config_.search_keywords);
+    // A scope skips the normal suggestions: each key then costs no more than it did.
+    std::vector<Suggestion> rows = scope ? std::vector<Suggestion>() : suggest_combined(app->privacy_.history(), marks, typed, 8);
+    if (scope) {
+        std::vector<suggest_scope::OpenTab> open;
+        for (const auto& t : app->tabs_)
+            open.push_back({t->uri, t->title,
+                            t.get() == app->current_tab_ || t->tor_enabled || t->isolated || app->config_.tor_whole_browser});
+        suggest_scope::List list = suggest_scope::rows_for(*scope, app->privacy_.history(), marks, open);
+        g_scope.next = list.types;
+        app->url_suggest_show(list.rows);
+        if (list.types.front() != suggest_scope::RowType::Nothing) app->url_suggest_select(0);  // Enter opens it
+        app->url_suggest_local_ = std::move(list.rows);
+        ++app->url_suggest_gen_;  // a web answer for an earlier text must not come in
+        return;
+    }
+    if (auto offer = suggest_scope::with_offers(typed, app->config_.search_keywords, rows)) {  // [scope] "@", "@h", ...
+        rows = std::move(offer->rows);
+        g_scope.next = std::move(offer->types);
+    }
     if (const auto hint = keyword_hint(parse_keywords(app->config_.search_keywords), typed))
         rows.insert(rows.begin(), Suggestion{SuggestKind::Recommended, *hint, typed});  // opening it expands the keyword
     if (rows.empty()) app->url_suggest_hide();
@@ -9466,6 +9503,10 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
     g_list_free(kids);
     url_suggest_values_.clear();
     url_suggest_sel_ = -1;
+    // [scope] item 05: a list without its own types (web answers, normal typing) is all normal rows.
+    g_scope.types = std::exchange(g_scope.next, {});
+    g_scope.types.resize(rows.size(), suggest_scope::RowType::Normal);
+    g_scope.rows = rows;
     {
         // [sugg] B63: a page that is already open in another tab shows "Switch to tab" and activates that tab. Tor and
         // isolated tabs are never a target and the current tab is not offered to itself.
@@ -9478,6 +9519,8 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
         if (!config_.tor_whole_browser)
             for (const auto& t : tabs_) if (t.get() != current_tab_ && !t->tor_enabled && !t->isolated && !t->uri.empty()) open_urls.push_back(t->uri);
         g_sugg.switch_rows = sugg_switch_rows(vals, ok, open_urls);
+        for (size_t i = 0; i < rows.size(); ++i)  // [scope] a row of "@tabs" always switches, also to a browser page
+            if (g_scope.types[i] == suggest_scope::RowType::Tab) g_sugg.switch_rows[i] = true;
     }
     struct Pick { BrowserApp* app; size_t index; };
     for (size_t i = 0; i < rows.size(); ++i) {
@@ -9486,13 +9529,24 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
         // Visited pages show their full link; a titled bookmark shows its title followed by the full link.
         std::string text = s.label;
         if (s.kind == SuggestKind::Page && is_history_web_url(s.value)) text = s.value;
-        else if (s.kind == SuggestKind::Bookmark && is_history_web_url(s.value) && s.label != s.value)
+        else if ((s.kind == SuggestKind::Bookmark && is_history_web_url(s.value) && s.label != s.value) ||
+                 (g_scope.types[i] == suggest_scope::RowType::Tab && s.label != s.value))
             text = s.label + "  \xE2\x80\x94  " + s.value;
         const char* icon = s.kind == SuggestKind::Past ? "clock" : s.kind == SuggestKind::Page ? "globe"
                            : s.kind == SuggestKind::Bookmark ? "star" : "search";
         const char* kind = s.kind == SuggestKind::Past ? "Past search" : s.kind == SuggestKind::Page ? "Page"
                            : s.kind == SuggestKind::Bookmark ? "Bookmark" : "Suggested";
         if (i < g_sugg.switch_rows.size() && g_sugg.switch_rows[i]) kind = "Switch to tab";  // [sugg] B63
+        // [scope] item 05: an offered scope has its icon and says what it looks in; "Nothing found" is only text.
+        const bool nothing = g_scope.types[i] == suggest_scope::RowType::Nothing;
+        if (const auto offered = suggest_scope::offered(g_scope.types[i])) {
+            icon = suggest_scope::info(*offered).icon;
+            kind = suggest_scope::info(*offered).only;
+        }
+        if (nothing) {
+            text = ui_i18n::say(s.label);
+            icon = "search";
+        }
         GtkWidget* b = gtk_button_new();
         gtk_widget_set_can_focus(b, 0);  // a click must not pull the keyboard out of the entry
         gtk_widget_set_focus_on_click(b, 0);
@@ -9512,7 +9566,11 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
         gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);  // end
         gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 10);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
-        GtkWidget* kl = gtk_label_new(ui_i18n::say(kind).c_str());
+        GtkWidget* kl = gtk_label_new(nothing ? "" : ui_i18n::say(kind).c_str());
+        if (nothing) {  // [scope] muted, and neither a click nor a key picks it
+            gtk_style_context_add_class(gtk_widget_get_style_context(lbl), "menu-key");
+            gtk_widget_set_sensitive(b, 0);
+        }
         gtk_style_context_add_class(gtk_widget_get_style_context(kl), "menu-key");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(kl), 1.0f);
         gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), kl, 0, 0, 0);
@@ -9556,6 +9614,8 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
 
 void BrowserApp::url_suggest_select(int index) {
     if (!url_suggest_box_) return;
+    if (index >= 0 && static_cast<size_t>(index) < g_scope.types.size() &&
+        g_scope.types[static_cast<size_t>(index)] == suggest_scope::RowType::Nothing) index = -1;  // [scope]
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(url_suggest_box_));
     int i = 0;
     for (GList* l = kids; l; l = l->next, ++i) {
@@ -9570,7 +9630,24 @@ void BrowserApp::url_suggest_select(int index) {
 void BrowserApp::url_suggest_pick(size_t index) {
     if (index >= url_suggest_values_.size()) return;
     const std::string target = url_suggest_values_[index];  // copy: the rows are rebuilt while navigating
+    // [scope] item 05: an offered scope fills the entry, which keeps the focus and lists that place at once.
+    const suggest_scope::RowType type = index < g_scope.types.size() ? g_scope.types[index] : suggest_scope::RowType::Normal;
+    if (type == suggest_scope::RowType::Nothing) return;
+    if (suggest_scope::offered(type)) {
+        gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), target.c_str());
+        gtk_editable_select_region(reinterpret_cast<GtkEditable*>(url_entry_), -1, -1);  // the cursor behind it
+        return;
+    }
     url_suggest_hide();
+    if (type == suggest_scope::RowType::Tab && !config_.tor_whole_browser) {  // [scope] the listed tab itself
+        for (const auto& t : tabs_) {
+            if (t.get() == current_tab_ || t->tor_enabled || t->isolated || t->uri != target) continue;
+            url_suggest_quiet_ = true;
+            select_tab(t.get());
+            url_suggest_quiet_ = false;
+            return;
+        }
+    }
     if (index < g_sugg.switch_rows.size() && g_sugg.switch_rows[index]) {
         // [sugg] B63: "Switch to tab" row: activate the open tab; if it is gone by now, open the page as usual.
         if (BrowserTab* t = sugg_switch_target(target)) {
@@ -9606,7 +9683,7 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
                 if (!done.empty()) text = done;
                 app->url_suggest_hide();
                 app->navigate_typed(text);
-            } else if (!text.empty()) {
+            } else if (!text.empty() && !suggest_scope::recognise(text, app->config_.search_keywords)) {  // [scope] no empty tab
                 app->url_suggest_hide();
                 app->open_tab(app->config_.new_tab_url(), true);  // the new tab is the current one when it loads the text
                 app->navigate_typed(text);
@@ -9626,6 +9703,50 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
     }
     if (keyval == GDK_KEY_Up) {
         app->url_suggest_select(app->url_suggest_sel_ <= 0 ? n - 1 : app->url_suggest_sel_ - 1);
+        return 1;
+    }
+    // [scope] item 05: Shift+Delete removes the highlighted row from the history; the typed text stays. Without a
+    // highlighted row the key stays with the entry (cut).
+    if ((keyval == kDeleteKey || keyval == kKpDeleteKey) && (state & GDK_SHIFT_MASK) && app->url_suggest_sel_ >= 0) {
+        const size_t at = static_cast<size_t>(app->url_suggest_sel_);
+        if (at >= g_scope.rows.size()) return 1;
+        const Suggestion row = g_scope.rows[at];
+        const auto what = suggest_scope::may_forget(row.kind, at < g_sugg.switch_rows.size() && g_sugg.switch_rows[at]);
+        if (const char* why = suggest_scope::refusal(what)) { app->show_status_toast(why, 4000); return 1; }
+        const auto known = suggest_scope::known_visits(app->privacy_.history(), app->privacy_.saved_dir());
+        if (!forget_visits(app->privacy_, suggest_scope::visits_to_forget(known, what, row.value))) {
+            app->show_status_toast("The history could not be changed.", 5000);
+            return 1;
+        }
+        if (suggest_scope::recognise(sugg_typed_text(app->url_entry_), app->config_.search_keywords)) {
+            on_url_changed(reinterpret_cast<GtkEntry*>(app->url_entry_), app);  // the next match moves up
+        } else {
+            std::vector<Suggestion> left = g_scope.rows;
+            g_scope.next = g_scope.types;
+            left.erase(left.begin() + static_cast<std::ptrdiff_t>(at));
+            g_scope.next.erase(g_scope.next.begin() + static_cast<std::ptrdiff_t>(at));
+            auto& local = app->url_suggest_local_;
+            local.erase(std::remove_if(local.begin(), local.end(), [&](const Suggestion& s) {
+                return s.kind == row.kind && s.value == row.value;
+            }), local.end());
+            ++app->url_suggest_gen_;  // a web answer still on its way must not rebuild the list
+            if (left.empty()) app->url_suggest_hide();
+            else app->url_suggest_show(left, false);
+        }
+        if (gtk_widget_is_visible(app->url_suggest_pop_) && !app->url_suggest_values_.empty())  // the same place again
+            app->url_suggest_select(static_cast<int>(std::min(at, app->url_suggest_values_.size() - 1)));
+        app->show_status_toast("Removed from the history.", 3000);
+        return 1;
+    }
+    if (keyval == GDK_KEY_Tab && app->url_suggest_sel_ >= 0 && static_cast<size_t>(app->url_suggest_sel_) < g_scope.types.size() &&
+        suggest_scope::offered(g_scope.types[static_cast<size_t>(app->url_suggest_sel_)])) {  // [scope] fills it in like Enter
+        app->url_suggest_pick(static_cast<size_t>(app->url_suggest_sel_));
+        return 1;
+    }
+    // [scope] item 05: with a scope Enter opens the first match; without a match nothing happens and the list stays.
+    if ((keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter) && app->url_suggest_sel_ < 0 &&
+        suggest_scope::recognise(sugg_typed_text(app->url_entry_), app->config_.search_keywords)) {
+        app->url_suggest_pick(0);
         return 1;
     }
     if (keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter) {
@@ -10910,6 +11031,23 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (trusted && msg.rfind("history-remove:", 0) == 0) {
         const std::string url = extract_json_string_field(msg.substr(15), "url");
         if (!url.empty()) { app->privacy_.remove_history_entry(url); g_history_titles.keep_only(app->privacy_.history()); }  // [fix4] 3
+    } else if (trusted && msg.rfind("history-remove-", 0) == 0 && source_uri.rfind("perow://history", 0) == 0) {
+        // [scope] item 05: the ticked rows, or one website, of the history page. The page takes its rows away itself.
+        bool gone = true;
+        if (msg.rfind("history-remove-many:", 0) == 0) {
+            const auto urls = history_select::parse_urls(msg.substr(20));
+            if (!urls) return;
+            gone = forget_visits(app->privacy_, *urls);
+        } else if (msg.rfind("history-remove-site:", 0) == 0) {
+            const auto host = history_select::parse_host(msg.substr(20));
+            if (!host) return;
+            app->privacy_.remove_history_for_host(*host);
+            // Asked again, it finds what is still in the file; a write that only waits for another window is no failure.
+            gone = app->privacy_.remove_history_for_host(*host) == 0 ||
+                   save_later::waiting(history_keep::store_of(app->privacy_.saved_dir()));
+            g_history_titles.keep_only(app->privacy_.history());
+        }
+        if (!gone) app->show_status_toast("The history could not be changed.", 5000);
     } else if (msg == "history_clear:") {
         app->privacy_.clear_history();
         g_history_titles.keep_only(app->privacy_.history());  // [fix4] 3
