@@ -125,7 +125,7 @@ static int run_n2_01a_tests() {
     {
         const int fd = ::open((base / "profiles" / abc / "in-use.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
         CHECK(fd >= 0 && ::flock(fd, LOCK_SH | LOCK_NB) == 0, "n2-01a: another window holds it");
-        CHECK(pf::list(root)[2].in_use, "n2-01a: the list says it is in use");
+        CHECK(pf::list(root)[1].id == abc && pf::list(root)[1].in_use, "n2-01a: the list says it is in use");
         CHECK(pf::remove(root, abc) == "This profile is open in another window." && fs::is_directory(base / "profiles" / abc),
               "n2-01a: an open profile cannot be deleted");
         ::close(fd);
