@@ -9127,6 +9127,29 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
             return nullptr;  // no new window either way
         }
     }
+#if __has_include("feeds_page.hpp")
+    {
+        // perow://feeds: opening an entry asks for a new window. It becomes a tab, isolated or through Tor like the page.
+        const gchar* opener = webkit_web_view_get_uri(view);
+        if (opener && horeyeus::feeds::is_request(opener)) {
+            std::string want;
+            if (action) {
+                WebKitURIRequest* r = webkit_navigation_action_get_request(action);
+                if (r && webkit_uri_request_get_uri(r)) want = webkit_uri_request_get_uri(r);
+            }
+            // While something loads, the view names the address asked for, not the page that is shown: nothing is opened.
+            if (!webkit_web_view_is_loading(view) && horeyeus::feeds::web_address(want))
+                for (const auto& t : app->tabs_) {
+                    if (t->web_view != view) continue;
+                    const ui_life::TabMode m = ui_life::inherited_tab_mode(t->isolated, t->tor_enabled, app->config_.tor_whole_browser);
+                    const bool middle = action && webkit_navigation_action_get_mouse_button(action) == 2;
+                    app->open_link_tab(t.get(), want, !middle, m.isolated, m.tor);
+                    break;
+                }
+            return nullptr;
+        }
+    }
+#endif
     bool popups_ok = app->config_.allow_popups;
     {
         // A site with its own pop-up choice (Site settings) wins over the global switch; isolated and Tor tabs never have one.
@@ -11036,23 +11059,37 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 if (t.get() != except && t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
                     webkit_web_view_evaluate_javascript(t->web_view, kReload, -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         };
+        // Why nothing was added, or the feeds to choose from: the page reads it from its address (feeds_page.hpp).
+        static const auto answer = [](BrowserApp* a, BrowserTab* t, const std::string& typed, const std::string& error,
+                                      const std::vector<std::pair<std::string, std::string>>& choices) {
+#if __has_include("feeds_page.hpp")
+            a->load_uri_in_tab(t, horeyeus::feeds::result_address(typed, error, choices));
+#else
+            (void)t; (void)typed; (void)choices;
+            a->show_status_toast(error, 5000);
+#endif
+        };
+        // Everything the page posts is checked again here.
+        const bool address = !fd::fetch::clean_address(value).empty();
         if (what == "feed-remove") {
+            if (!address) return;
             const std::string error = fd::remove(root, value);
             if (!error.empty()) app->show_status_toast(error, 5000);
             reload(app, nullptr);
             return;
         }
-        if (what == "feed-read" || what == "feed-read-all") {  // {"url":..,"id":..}; for "all" the address or nothing
-            std::string url = value, id;
+        if (what == "feed-read") {  // {"url":..,"id":..}
             std::map<std::string, std::string> f;
-            if (!value.empty() && value.front() == '{') {
-                if (!json_string_members(value, f)) return;
-                url = f["url"];
-                id = f["id"];
-            }
-            if (what == "feed-read" && (url.empty() || id.empty())) return;
-            fd::mark_read(root, url, what == "feed-read" ? id : std::string());
-            if (what == "feed-read-all") reload(app, nullptr);
+            if (!json_string_members(value, f, 16384)) return;
+            const std::string url = f["url"], id = f["id"];
+            if (fd::fetch::clean_address(url).empty() || id.empty() || id.size() > 2048) return;
+            fd::mark_read(root, url, id);
+            return;
+        }
+        if (what == "feed-read-all") {  // one feed's address, or nothing for all feeds
+            if (!value.empty() && !address) return;
+            fd::mark_read(root, value, std::string());
+            reload(app, nullptr);
             return;
         }
         if (what != "feed-add" && !(what == "feeds-refresh" && (value == "auto" || value == "now"))) return;
@@ -11077,7 +11114,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                     // The asking tab gets an answer only while it still shows the feeds page.
                     BrowserTab* t = m->app->tab_alive(m->tab) && m->tab->web_view && m->tab->uri.rfind("perow://feeds", 0) == 0 ? m->tab : nullptr;
                     if (!m->res.error.empty() || !m->res.choices.empty()) {
-                        if (t) m->app->load_uri_in_tab(t, fd::fetch::result_url(m->typed, m->res.error, m->res.choices));
+                        if (t) answer(m->app, t, m->typed, m->res.error, m->res.choices);
                         return 0;
                     }
                     reload(m->app, t);
@@ -11097,7 +11134,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         urls.erase(std::remove_if(urls.begin(), urls.end(), [](const std::string& u) { return in_flight.count(u) != 0; }), urls.end());
         if (urls.empty()) return;
         if (!fd::fetch::tor_ready(policy)) {  // nothing is loaded; a result page does not ask again by itself
-            app->load_uri_in_tab(sender, fd::fetch::result_url("", fd::fetch::kTorNotReady));
+            answer(app, sender, std::string(), fd::fetch::kTorNotReady, {});
             return;
         }
         for (const std::string& u : urls) { tried_here[u] = now; in_flight.insert(u); }

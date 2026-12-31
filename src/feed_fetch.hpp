@@ -21,6 +21,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace horeyeus::feeds::fetch {
@@ -252,14 +253,9 @@ inline std::mutex& writing() {
     static std::mutex m;
     return m;
 }
-struct Choice {
-    std::string url;
-    std::string title;
-};
-
 struct Added {
-    std::string error;            // "" = added, or `choices` to ask with
-    std::vector<Choice> choices;  // a web page with several feeds
+    std::string error;                                         // "" = added, or `choices` to ask with
+    std::vector<std::pair<std::string, std::string>> choices;  // address and title: a web page with several feeds
 };
 
 // Adds what was typed: a feed, or a web page that names exactly one. Nothing is stored unless a feed was read.
@@ -361,26 +357,6 @@ inline void refresh(const std::string& data_root, const std::vector<std::string>
     for (size_t i = 1; i < std::min(kParallel, urls.size()); ++i) threads.emplace_back(work);
     work();
     for (std::thread& t : threads) t.join();
-}
-
-// ==================== WHAT THE PAGE IS TOLD ====================
-inline std::string encoded(const std::string& s) {
-    static const char* hex = "0123456789ABCDEF";
-    std::string out;
-    for (unsigned char c : s) {
-        if (std::isalnum(c) || c == '-' || c == '.' || c == '_') out.push_back(static_cast<char>(c));
-        else out += {'%', hex[c >> 4], hex[c & 15]};
-    }
-    return out;
-}
-
-// The address of perow://feeds/ that shows why nothing was added, or the feeds to choose from (read by feeds_page.hpp).
-inline std::string result_url(const std::string& typed, const std::string& error, const std::vector<Choice>& choices = {}) {
-    std::string out = "perow://feeds/?add=" + encoded(typed.substr(0, 2000));
-    if (!error.empty()) out += "&error=" + encoded(error);
-    for (size_t i = 0; i < choices.size() && i < kMaxChoices; ++i)
-        out += "&choose=" + encoded(choices[i].url) + "&name=" + encoded(choices[i].title.substr(0, 600));
-    return out;
 }
 
 // ==================== THE WEBSITE ON SCREEN ====================

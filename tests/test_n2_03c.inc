@@ -102,12 +102,6 @@ static int run_n2_03c_tests() {
         CHECK(calls.size() == 1 && calls[0].back() == "http://127.0.0.1:8765/a.xml", "Feeds: this computer needs no https");
     }
 
-    // What the page is told after an address that was not added.
-    CHECK(ff::result_url("a b&c", "Not reachable.") == "perow://feeds/?add=a%20b%26c&error=Not%20reachable.",
-          "Feeds: the reason goes to the page in its address");
-    CHECK(ff::result_url("", "", {{"https://e.com/f", "A=B"}}) == "perow://feeds/?add=&choose=https%3A%2F%2Fe.com%2Ff&name=A%3DB",
-          "Feeds: the feeds to choose from go to the page in its address");
-
     // Web pages that name feeds.
     CHECK(ff::base_tag("<head><BASE href=\"/x/\"><link>") == "<BASE href=\"/x/\">" && ff::base_tag("<link>").empty(),
           "Feeds: a page's base address");
