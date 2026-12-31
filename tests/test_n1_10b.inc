@@ -8,7 +8,7 @@
 #include <iterator>
 
 // "Every listed text is translated". Off while the five language files are being filled; switch on when they are full.
-static constexpr bool kN1AllTexts10b = true;
+static constexpr bool kN1AllTexts10b = false;
 
 // Texts the runtime never matches: it compares whole texts, and these carry a sample host, a version, or a
 // question that is only asked when there are websites.
