@@ -107,7 +107,7 @@ inline std::vector<capture_state::Use> capture_collect(std::vector<WebKitWebView
         }
         const gchar* uri = webkit_web_view_get_uri(t.view);
         u.host = uri ? SitePrefs::host_of(uri) : std::string();
-        if (u.host.empty()) u.host = "this page";
+        if (u.host.empty()) u.host = ui_i18n::say("this page");
         u.front = t.front;
         u.isolated = t.isolated;
         u.order = order;
@@ -144,7 +144,8 @@ inline bool capture_refresh() {
             return 0;
         }, nullptr);
     if (!g_capture_bar) return true;
-    const std::string text = ui_i18n::say(capture_state::text(*s, uses.size() - 1));
+    const std::string text = ui_i18n::say(capture_state::sentence(*s)) + ui_i18n::say(capture_state::isolated_part(*s)) +
+                             ui_i18n::say(capture_state::others_part(*s, uses.size() - 1));
     auto* label = reinterpret_cast<GtkLabel*>(g_capture_lbl);
     if (text != gtk_label_get_text(label)) gtk_label_set_text(label, text.c_str());
     const char* pause = capture_state::paused(*s) ? "Continue" : "Pause";

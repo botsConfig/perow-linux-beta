@@ -7957,7 +7957,7 @@ void BrowserApp::render_privacy_panel() {
         auto list = [&](const char* title, const std::vector<std::string>& rows, const char* none) {
             gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(title), "panel-title"), 0, 1, 4);
             if (rows.empty()) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(none), "panel-meta"), 0, 1, 2);
-            for (const auto& r : rows) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(r, "panel-meta"), 0, 1, 2);
+            for (const auto& r : rows) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(r), "panel-meta"), 0, 1, 2);
         };
         list("TOP BLOCKED TRACKERS (THIS SESSION):", ui_gaps::top_blocked_rows(privacy_.top_blocked(3), 3), "Nothing blocked yet.");
         list("KEPT FROM STORING COOKIES (THIS SESSION):",

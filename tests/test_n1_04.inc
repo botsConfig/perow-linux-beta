@@ -40,6 +40,9 @@ static int run_n1_04_tests() {
     CHECK(cs::text(iso, 2) == "Camera and microphone are in use by a.test, an isolated tab and 2 more",
           "capture: an isolated tab is said to be one");
     CHECK(cs::text(use("a.test", 0, 0, 0, true, 1), 0).empty(), "capture: no text without a use");
+    CHECK(cs::sentence(iso) == "Camera and microphone are in use by a.test" && cs::isolated_part(iso) == ", an isolated tab" &&
+              cs::others_part(iso, 2) == " and 2 more" && cs::others_part(iso, 0).empty(),
+          "capture: the parts that are translated one by one");
 
     CHECK(!cs::paused(use("a.test", 2, 1, 0, true, 1)), "capture: one muted device of two is not paused");
     CHECK(cs::paused(use("a.test", 2, 2, 0, true, 1)) && cs::paused(use("a.test", 0, 2, 0, true, 1)), "capture: all muted is paused");

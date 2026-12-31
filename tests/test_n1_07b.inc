@@ -69,6 +69,13 @@ static int run_n1_07b_tests() {
           "n1-07b: the variables stand on the host");
     CHECK(js.find("adoptedStyleSheets") != std::string::npos && js.find("innerHTML") == std::string::npos &&
           js.find("mode:'closed'") != std::string::npos && js.find("isTrusted") != std::string::npos, "n1-07b: how the panel is built");
+    CHECK(pp::panel_words("en") == "{}" && horeyeus::panel_script(pal, "en") == js, "n1-07b: English needs no words");
+    CHECK(pp::panel_words("de").find("\"Close\":\"" + horeyeus::ui_i18n::plain("de", "Close") + "\"") != std::string::npos &&
+              horeyeus::ui_i18n::plain("de", "Close") != "Close" &&
+              horeyeus::panel_script(pal, "de").find(pp::panel_words("de")) != std::string::npos,
+          "n1-07b: the panel gets the words of the language");
+    for (const std::string& text : pp::panel_texts())
+        CHECK(js.find("t('" + text + "'") != std::string::npos, "n1-07b: the panel looks this text up: " + text);
     const auto* action = horeyeus::keybinds::find_action("pictures");
     CHECK(action && std::string(action->label) == "Pictures on this page" &&
           std::string(horeyeus::shortcut_groups::group_of("pictures")) == "On the page", "n1-07b: the action");

@@ -5,6 +5,7 @@
 #include "app_alive.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "page_pictures.hpp"
+#include "ui_i18n.hpp"
 #include "ui_sugg.hpp"  // sugg_safe_download_path
 
 #include <atomic>
@@ -131,7 +132,8 @@ static void picture_panel_open(WebKitWebView* view, WebKitUserContentManager* uc
     ctx->view = view;
     ctx->host = std::move(host);
     gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(view));  // the keys go to the panel
-    webkit_web_view_evaluate_javascript(view, panel_script(pal).c_str(), -1, page_pictures::kWorld, nullptr, nullptr, nullptr, nullptr);
+    const std::string lang = ui_i18n::ui_language_source() ? *ui_i18n::ui_language_source() : "en";
+    webkit_web_view_evaluate_javascript(view, panel_script(pal, lang).c_str(), -1, page_pictures::kWorld, nullptr, nullptr, nullptr, nullptr);
 }
 
 }  // namespace horeyeus

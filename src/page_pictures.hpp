@@ -11,6 +11,7 @@
 #include "page_style.hpp"
 #include "passkeys.hpp"  // Json, json_parse, json_quote
 #include "port_common.hpp"
+#include "ui_i18n.hpp"
 
 namespace horeyeus {
 
@@ -219,12 +220,34 @@ img{width:100%;height:120px;object-fit:contain}
     return css;
 }
 
-// Builds the panel. Run in the pictures world only: the page cannot reach its variables, its closed shadow root or its
+// The texts the panel draws; <1/> stands for a number.
+inline const std::vector<std::string>& panel_texts() {
+    static const std::vector<std::string> list{
+        "Pictures on this page", "Looking for pictures...", "Select all", "Clear selection", "Copy addresses", "Save", "Close",
+        "Pictures", "No pictures of at least 64 by 64 pixels on this page.", "Nothing selected",
+        "<1/> selected. You can save 100 at a time.", "<1/> selected", "Picture <1/>", "The 500 largest pictures", "1 picture",
+        "<1/> pictures, largest first", "No preview",
+    };
+    return list;
+}
+
+// {"English":"translation",...} for the panel script; {} in English. The page translation does not reach its script world.
+inline std::string panel_words(const std::string& lang) {
+    std::string out;
+    for (const std::string& en : panel_texts()) {
+        const std::string there = ui_i18n::plain(lang, en);
+        if (there != en) out += (out.empty() ? "" : ",") + passkeys::json_quote(en) + ":" + passkeys::json_quote(there);
+    }
+    return "{" + out + "}";
+}
+
+// Builds the panel in the given language. Run in the pictures world only: the page cannot reach its variables, its closed shadow root or its
 // message handler. Built with createElement; the style sheet is adopted, so a site that forbids <style> cannot block it.
-inline std::string panel_script(const ThemePalette& pal) {
-    std::string js = "(function(CSS){\n";
+inline std::string panel_script(const ThemePalette& pal, const std::string& lang = "en") {
+    std::string js = "(function(CSS,WORDS){\n";
     js += R"JS('use strict';
 var W=window,D=document;
+function t(s,n){s=Object.prototype.hasOwnProperty.call(WORDS,s)?WORDS[s]:s;return n===undefined?s:s.replace('<1/>',n);}
 if(W.__perowPictures){W.__perowPictures();return;}
 if(!D.documentElement)return;
 var prev=D.activeElement,closed=false,boxes=[],list=[],stop=0;
@@ -235,24 +258,24 @@ host.style.setProperty('display','block','important');
 host.setAttribute('popover','manual');
 var root=host.attachShadow({mode:'closed'});
 var sheet=new CSSStyleSheet();sheet.replaceSync(CSS);root.adoptedStyleSheets=[sheet];
-var wrap=el('div','dlp'),card=el('div','dlp-card'),head=el('div','pp-head'),title=el('h2','','Pictures on this page');
-var status=el('div','muted','Looking for pictures...'),grid=el('div','pp-grid'),empty=el('div','empty'),bar=el('div','pp-bar');
-var all=el('button','btn btn-ghost','Select all'),count=el('span','muted pp-n'),copy=el('button','btn','Copy addresses');
-var save=el('button','btn btn-primary','Save'),shut=el('button','btn','Close');
+var wrap=el('div','dlp'),card=el('div','dlp-card'),head=el('div','pp-head'),title=el('h2','',t('Pictures on this page'));
+var status=el('div','muted',t('Looking for pictures...')),grid=el('div','pp-grid'),empty=el('div','empty'),bar=el('div','pp-bar');
+var all=el('button','btn btn-ghost',t('Select all')),count=el('span','muted pp-n'),copy=el('button','btn',t('Copy addresses'));
+var save=el('button','btn btn-primary',t('Save')),shut=el('button','btn',t('Close'));
 card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-labelledby','pp-t');card.tabIndex=-1;
 title.id='pp-t';status.setAttribute('role','status');count.setAttribute('role','status');
-grid.setAttribute('role','group');grid.setAttribute('aria-label','Pictures');
+grid.setAttribute('role','group');grid.setAttribute('aria-label',t('Pictures'));
 [all,copy,save,shut].forEach(function(b){b.type='button';});
-empty.appendChild(el('p','muted','No pictures of at least 64 by 64 pixels on this page.'));
+empty.appendChild(el('p','muted',t('No pictures of at least 64 by 64 pixels on this page.')));
 grid.hidden=empty.hidden=all.hidden=count.hidden=copy.hidden=save.hidden=true;
 head.append(title,status);bar.append(all,count,copy,save,shut);card.append(head,grid,empty,bar);wrap.appendChild(card);root.appendChild(wrap);
 
 function ticked(){return boxes.filter(function(b){return b.checked;}).length;}
 function update(){
   var n=ticked();
-  count.textContent=n===0?'Nothing selected':n>100?n+' selected. You can save 100 at a time.':n+' selected';
+  count.textContent=n===0?t('Nothing selected'):n>100?t('<1/> selected. You can save 100 at a time.',n):t('<1/> selected',n);
   save.disabled=n===0||n>100;copy.disabled=n===0;
-  all.textContent=n&&n===boxes.length?'Clear selection':'Select all';
+  all.textContent=n&&n===boxes.length?t('Clear selection'):t('Select all');
 }
 function close(){
   if(closed)return;closed=true;
@@ -388,7 +411,7 @@ function nameOf(url,n){
     try{seg=decodeURIComponent(seg);}catch(x){}
     name=seg.split(/[\/\\]/).pop().replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'');
   }
-  return name.slice(0,120)||'Picture '+n;
+  return name.slice(0,120)||t('Picture <1/>',n);
 }
 function show(){
   if(closed)return;
@@ -398,12 +421,12 @@ function show(){
   }).sort(function(a,b){return b.w*b.h-a.w*a.h;});
   var over=list.length>500;list=list.slice(0,500);
   if(!list.length){status.textContent='';empty.hidden=false;shut.focus();return;}
-  status.textContent=over?'The 500 largest pictures':list.length===1?'1 picture':list.length+' pictures, largest first';
+  status.textContent=over?t('The 500 largest pictures'):list.length===1?t('1 picture'):t('<1/> pictures, largest first',list.length);
   list.forEach(function(p,n){
     var item=el('label','card pp-pic'),frame=el('div','pp-img'),img=el('img'),cap=el('div','pp-cap'),box=el('input'),text=el('div');
     var name=nameOf(p.url,n+1),size=p.w+' x '+p.h;
     img.alt='';img.loading='lazy';
-    img.addEventListener('error',function(){frame.className='pp-img pp-none';frame.textContent='No preview';});
+    img.addEventListener('error',function(){frame.className='pp-img pp-none';frame.textContent=t('No preview');});
     img.src=p.shown;frame.appendChild(img);
     box.type='checkbox';box.tabIndex=n?-1:0;box.setAttribute('aria-label',name+', '+size);
     text.append(el('span','row-title',name),el('span','row-desc',size));
@@ -422,7 +445,7 @@ setTimeout(function(){
   measure(show);
 },30);
 )JS";
-    js += "})(" + passkeys::json_quote(panel_css(pal)) + ");";
+    js += "})(" + passkeys::json_quote(panel_css(pal)) + "," + panel_words(lang) + ");";
     return js;
 }
 

@@ -39,8 +39,8 @@ inline bool paused(const Use& u) {
     return in_use(u) && u.camera != kActive && u.microphone != kActive && u.display != kActive;
 }
 
-// The sentence on the bar. others = how many more pages use a device.
-inline std::string text(const Use& u, size_t others) {
+// The sentence on the bar about the page itself. What text() adds stands apart, so that each part can be translated.
+inline std::string sentence(const Use& u) {
     if (!in_use(u)) return std::string();
     const bool cam = u.camera != kNone, mic = u.microphone != kNone, screen = u.display != kNone;
     const bool both = cam && mic;
@@ -53,11 +53,15 @@ inline std::string text(const Use& u, size_t others) {
         out = devices + (screen ? " and your screen are" : verb) + " paused for ";
     else
         out = devices + verb + (screen ? " in use and your screen is shared with " : " in use by ");
-    out += u.host;
-    if (u.isolated) out += ", an isolated tab";
-    if (others > 0) out += " and " + std::to_string(others) + " more";
-    return out;
+    return out + u.host;
 }
+inline std::string isolated_part(const Use& u) { return in_use(u) && u.isolated ? ", an isolated tab" : ""; }
+inline std::string others_part(const Use& u, size_t others) {
+    return in_use(u) && others > 0 ? " and " + std::to_string(others) + " more" : std::string();
+}
+
+// The whole sentence on the bar. others = how many more pages use a device.
+inline std::string text(const Use& u, size_t others) { return sentence(u) + isolated_part(u) + others_part(u, others); }
 
 // Stands before the title of a tab that is recording ("" when it is not, or while it is paused).
 inline std::string tab_prefix(const Use& u) {
