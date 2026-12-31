@@ -20,10 +20,12 @@ static int run_fix2_25_tests() {
     CHECK(mode("https://example.com/app") == "tor" && mode("https://www.example.com:8443/x") == "tor",
           "fix2-25: the rule of a website also covers www");
     CHECK(mode("http://other.org/") == "iso" && mode("http://std.net/") == "std", "fix2-25: each rule is told as it is");
-    CHECK(mode("https://nothing.test/").empty() && mode("perow://apps/").empty() && mode("").empty(),
+    // Each "no mode" is held against an address that has one.
+    const bool ruled = mode("https://example.com/") == "tor";
+    CHECK(ruled && mode("https://nothing.test/").empty() && mode("perow://apps/").empty() && mode("").empty(),
           "fix2-25: no rule and no host give no mode");
-    CHECK(mode("https://example.com/", true).empty(), "fix2-25: with Tor for the whole browser no rule counts");
-    CHECK(mode("https://horeyeus.com/account").empty() && mode("https://www.horeyeus.com/").empty(),
+    CHECK(ruled && mode("https://example.com/", true).empty(), "fix2-25: with Tor for the whole browser no rule counts");
+    CHECK(ruled && mode("https://horeyeus.com/account").empty() && mode("https://www.horeyeus.com/").empty(),
           "fix2-25: the project's own site has no mode");
     CHECK(mode("https://www.example.com/", false, "https://api.example.com").empty() &&
               mode("https://horeyeus.com/", false, "https://api.example.com") == "tor",
@@ -37,11 +39,10 @@ static int run_fix2_25_tests() {
     cfg.bridge_token = "fix225token";
     const std::string normal = horeyeus::build_tor_blocked_page_html(cfg);
     const std::string app = horeyeus::build_tor_blocked_page_html(cfg, false);
-    CHECK(normal.find("tor_direct") != std::string::npos && normal.find("clearnet") != std::string::npos,
-          "fix2-25: a normal window still offers the direct way");
-    CHECK(app.find("tor_direct") == std::string::npos && app.find("clearnet") == std::string::npos &&
+    CHECK(normal.find("tor_direct") != std::string::npos && normal.find("clearnet") != std::string::npos &&
+              app.find("tor_direct") == std::string::npos && app.find("clearnet") == std::string::npos &&
               app.find("Open directly") == std::string::npos,
-          "fix2-25: the blocked page of an app window offers no direct way");
+          "fix2-25: the blocked page offers the direct way in a normal window only");
     CHECK(app.find("<h1>Tor blocked</h1><p>Fail-closed: nothing was sent.</p>") != std::string::npos &&
               app.find("post('tor_retry')\">Retry Tor</button></div>") != std::string::npos &&
               app.find("@internal:fix225token:") != std::string::npos,
