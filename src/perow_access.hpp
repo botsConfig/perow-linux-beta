@@ -61,7 +61,7 @@ inline bool may_be_part(const std::string& url) {
     const std::string host = host_of(url);
     if (host == "favicon" || host == "logo" || host == "creator") return true;
     const std::size_t slash = url.find('/', url.find("//") == std::string::npos ? 0 : url.find("//") + 2);
-    return slash != std::string::npos && url.compare(slash, 8, "/__api/") == 0;
+    return slash != std::string::npos && url.compare(slash, 7, "/__api/") == 0;
 }
 
 // The committed address as it counts. Only the scheme handler's own answer (status 200) is a perow:// page: an error
@@ -80,7 +80,7 @@ inline bool own_page(const std::string& committed, bool loaded_by_browser, unsig
 // The page of the browser's own with its links to perow:// written so that they still work under a web address.
 // Only markup of ours is matched: text from outside is escaped there, so it never holds these.
 inline std::string for_web_address(std::string html) {
-    for (const char* head : {"href=\"", "href='", "location.href='"}) {
+    for (const char* head : {"href=\"", "href='"}) {  // the second also covers location.href='
         const std::string from = std::string(head) + "perow://", to = std::string(head) + kPageLink;
         for (std::size_t at = html.find(from); at != std::string::npos; at = html.find(from, at + to.size()))
             html.replace(at, from.size(), to);
