@@ -78,10 +78,11 @@ static int run_fix2_03_tests() {
     const std::string theirs = sa::desktop_entry(taken, "Theirs", other, "perow");  // of Main, under Work's file name
     std::ofstream(entry_of(taken), std::ios::binary) << theirs;
     std::string none;
-    CHECK(sa::create_in(apps, work, "Other", other, "", none, "pwork") == sa::kNotWritten && none.empty() &&
+    CHECK(sa::create_in(apps, work, "Other", other, "", none, "pwork").empty() && none == taken + "-2" &&
               fix2_03_read(entry_of(taken)) == theirs,
-          "fix2-03: only an entry of the same profile is overwritten");
+          "fix2-03: an entry of another profile is not overwritten, the new one gets another name");
     fs::remove(entry_of(taken), ec);
+    fs::remove(entry_of(none), ec);
 
     CHECK(sa::remove_in(apps, work, w, "pwork").empty() && !fs::exists(entry_of(w)) && sa::list_in(apps, "pwork").empty() &&
               only("main", m) && only("pwork2", w2) && fs::exists(icon_of(data, m)),
