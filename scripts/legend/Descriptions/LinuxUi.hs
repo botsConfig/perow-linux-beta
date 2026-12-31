@@ -13,6 +13,7 @@ files =
     , ("src/gtk_gesture_helpers.hpp", "State of a held right-button press during a mouse gesture: drop it or replay it.")
     , ("src/app_alive.hpp", "The shared flag that turns false when the app dies, for asynchronous callbacks.")
     , ("src/gtk_desktop_notify.hpp", "Linux save dialog, window urgency flag and freedesktop notifications.")
+    , ("src/gtk_find_and_closed_tabs.hpp", "Linux file-scope state: closed tabs kept on disk, find bar state, per-site preferences.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
