@@ -1,11 +1,13 @@
 #pragma once
 // The hosts a filter list stops outright: its plain rules "||host^", less what an "@@" exception allows. WebKit does not
 // say which requests its content rules stopped, so this index decides it for an element that failed to load. Rules with
-// a path, "domain=" or any other limit do not count: the number made from it is a lower bound. Pure, unit-tested.
+// a path, "domain=" or any other limit do not count: the number made from it is a lower bound. Only the block rules
+// WebKit got count: the converter caps them (abp_to_content_rules_json reports how many it took). Pure, unit-tested.
 
 #include "filter_list.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -15,18 +17,22 @@ class HostIndex {
 public:
     static constexpr size_t kMaxHosts = 200000;
 
-    static HostIndex from_list(const std::string& abp) {
+    // block_limit: how many block rules of the list WebKit has, counted in file order as the converter does.
+    static HostIndex from_list(const std::string& abp, size_t block_limit = SIZE_MAX) {
         namespace d = filter_list_detail;
         HostIndex index;
+        size_t blocks = 0;
         for (size_t start = 0; start < abp.size();) {
             size_t end = abp.find('\n', start);
             if (end == std::string::npos) end = abp.size();
-            const std::string line = d::lower_ascii(d::trim(abp.substr(start, end - start)));
+            const std::string raw = d::trim(abp.substr(start, end - start));
+            const std::string line = d::lower_ascii(raw);
             start = end + 1;
             if (d::starts_with(line, "@@")) {
                 std::string host = exception_host(line.substr(2));
                 if (!host.empty()) index.excepted_.push_back(std::move(host));
-            } else if (line.size() > 3 && d::starts_with(line, "||") && line.back() == '^' && index.blocked_.size() < kMaxHosts) {
+            } else if (blocks < block_limit && block_rule(raw) && ++blocks && line.size() > 3 && d::starts_with(line, "||") &&
+                       line.back() == '^' && index.blocked_.size() < kMaxHosts) {
                 std::string host = line.substr(2, line.size() - 3);
                 if (d::valid_domain(host)) index.blocked_.push_back(std::move(host));
             }
@@ -53,6 +59,14 @@ public:
     }
 
 private:
+    // True when the converter turns the line (not an "@@" one) into a block rule.
+    static bool block_rule(const std::string& line) {
+        namespace d = filter_list_detail;
+        if (line.empty() || line[0] == '!' || line[0] == '[') return false;
+        std::string domains, selector, rule;
+        return d::classify_cosmetic(line, domains, selector) == d::CosmeticKind::None && d::network_rule(line, false, rule);
+    }
+
     // The host an exception rule (without its "@@") is about, whatever else limits it; empty when it names none.
     static std::string exception_host(const std::string& rule) {
         size_t at = 2;

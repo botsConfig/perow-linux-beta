@@ -53,7 +53,7 @@ struct State {
     std::optional<bool> tor_elsewhere;    // another window has Tor on (or off), unlike this one
     bool tor_told = false;
     std::map<std::string, Stamp> stamps;  // file -> as last read
-    std::vector<std::string> banner_hosts;  // sites with blocking off when the style sheets were last made
+    std::vector<std::string> banner_hosts;  // sites with blocking off when the views were last set to them
 };
 
 inline State* g_state = nullptr;

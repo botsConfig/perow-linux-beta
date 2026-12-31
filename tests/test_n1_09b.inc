@@ -146,7 +146,7 @@ static int n1_09b_wiring() {
           "09b strict cookie blocking: hosts that did load are not counted as blocked");
     CHECK(src.find("if (g_filter_hosts.covers(h)) app->privacy_.note_blocked(h);", b) != std::string::npos,
           "09b list without the host: only what the loaded list names counts");
-    CHECK(src.find("done->hosts = HostIndex::from_list(text);") != std::string::npos &&
+    CHECK(src.find("done->hosts = HostIndex::from_list(text, blocks_taken);") != std::string::npos &&
               src.find("g_filter_hosts = std::move(sv->hosts);") != std::string::npos &&
               src.find("g_filter_hosts = HostIndex();") != std::string::npos,
           "09b: the host index changes with the loaded list");

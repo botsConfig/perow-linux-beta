@@ -12,18 +12,19 @@
 namespace horeyeus::cookie_banners {
 
 // The banners and their dark backgrounds: exact ids and classes of known providers only, never a word search, so that a
-// site's own content is not hidden.
+// site's own content is not hidden. "unproven": neither a public filter list nor the provider's own code at hand showed
+// the name; it carries the provider's prefix, so it takes nothing from a site.
 inline const std::vector<std::string>& selectors() {
     static const std::vector<std::string> list{
         // OneTrust
         "#onetrust-banner-sdk", ".onetrust-pc-dark-filter",
         // Cookiebot
         "#CybotCookiebotDialog", "#CybotCookiebotDialogBodyUnderlay",
-        // Quantcast
-        "#qc-cmp2-container",
+        // Quantcast, as an id and as a class
+        "#qc-cmp2-container", ".qc-cmp2-container",
         // Didomi
         "#didomi-host",
-        // Usercentrics
+        // Usercentrics: #usercentrics-cmp-ui is unproven (harmless, prefixed)
         "#usercentrics-root", "#usercentrics-cmp-ui",
         // Sourcepoint: every message has its own number, so the id is known by the provider's start of it only
         "div[id^=\"sp_message_container_\"]",
@@ -33,14 +34,15 @@ inline const std::vector<std::string>& selectors() {
         "#cmplz-cookiebanner-container", ".cmplz-cookiebanner",
         // iubenda
         "#iubenda-cs-banner",
-        // TrustArc
-        "#truste-consent-track", "#consent_blackbar", ".truste_overlay", ".truste_box_overlay",
+        // TrustArc: a site may put the overlay classes on html or body themselves, which must stay
+        "#truste-consent-track", "#consent_blackbar", ".truste_overlay:not(body):not(html)",
+        ".truste_box_overlay:not(body):not(html)",
         // Klaro
         ".klaro .cookie-notice", ".klaro .cookie-modal",
-        // Osano
+        // Osano: unproven (harmless, prefixed)
         ".osano-cm-dialog",
         // Cookie Consent
-        ".cc-window.cc-banner", ".cc-window.cc-floating", "#cc-main",
+        ".cc-window.cc-banner", ".cc-window.cc-floating",
         // tarteaucitron
         "#tarteaucitronAlertBig", "#tarteaucitronBack",
         // consentmanager
@@ -51,6 +53,10 @@ inline const std::vector<std::string>& selectors() {
         "#BorlabsCookieBox",
         // Axeptio
         "#axeptio_overlay",
+        // GDPR Cookie Compliance (Moove)
+        "#moove_gdpr_cookie_info_bar",
+        // Cookie Notice: the id alone is a common one, the class is the one its script gives the banner it shows
+        "#cookie-notice.cookie-notice-visible",
     };
     return list;
 }
@@ -60,32 +66,23 @@ inline std::string sheet() {
     std::string css;
     for (const std::string& s : selectors()) css += s + "{display:none !important}\n";
     // A provider that stops the page from scrolling marks html or body with its own class; only those get scrolling back.
-    for (const char* cls : {"ot-overflow-hidden", "didomi-popup-open", "sp-message-open", "qc-cmp2-ui-showing",
-                            "cli-barmodal-open", "disable--interaction", "tarteaucitron-modal-open"})
+    // Unproven (harmless, prefixed): didomi-popup-open, qc-cmp2-ui-showing, disable--interaction.
+    for (const char* cls : {"didomi-popup-open", "sp-message-open", "qc-cmp2-ui-showing", "cli-barmodal-open",
+                            "disable--interaction", "tarteaucitron-modal-open", "tarteaucitron-modal-open-noscroll"})
         css += std::string("html.") + cls + ",body." + cls + "{overflow:visible !important}\n";
+    // OneTrust writes overflow:hidden into the style of body and html. Scrolling comes back only while its banner stands
+    // there; once OneTrust has hidden it (inline display:none) the page keeps what it set. Each :has rule stands alone.
+    for (const char* tag : {"html", "body"})
+        css += std::string(tag) + "[style*=\"overflow\"]:has(#onetrust-banner-sdk:not([style*=\"display: none\"])"
+               ":not([style*=\"display:none\"])){overflow:visible !important}\n";
     return css;
-}
-
-// URL patterns on which the sheet does not work: both schemes of every host. Anything that is not a plain host name is left
-// out, so that no entry can widen a pattern.
-inline std::vector<std::string> block_list(const std::vector<std::string>& hosts) {
-    std::vector<std::string> out;
-    for (const std::string& h : hosts) {
-        if (h.empty() || h.size() > 253) continue;
-        bool plain = true;
-        for (unsigned char c : h)
-            if (c <= 0x20 || c == 0x7f || c == '/' || c == '\\' || c == '*' || c == '?' || c == '#' || c == '@') plain = false;
-        if (!plain) continue;
-        out.push_back("http://" + h + "/*");
-        out.push_back("https://" + h + "/*");
-    }
-    return out;
 }
 
 #if defined(__linux__) && !defined(__APPLE__)
 // Puts the sheet on one WebKitUserContentManager (on) or takes it off, and touches no other sheet. Open pages change at
-// once. The manager remembers its own sheet, so it can be taken off later.
-inline void apply(void* manager, bool on, const std::vector<std::string>& hosts) {
+// once. The manager remembers its own sheet, so it can be taken off later; a call that changes nothing does nothing, so
+// that a page is not restyled for it. Which page gets the sheet is the caller's choice (gtk_site_blocking.hpp).
+inline void apply(void* manager, bool on) {
     using Destroy = void (*)(void*);
     using NewFn = void* (*)(const char*, int, int, const char* const*, const char* const*);
     using SheetFn = void (*)(void*, void*);
@@ -99,18 +96,16 @@ inline void apply(void* manager, bool on, const std::vector<std::string>& hosts)
     static const auto set = reinterpret_cast<SetFn>(dlsym(RTLD_DEFAULT, "g_object_set_data_full"));
     if (!manager || !create || !unref || !add || !remove || !get || !set) return;
     static const char* const key = "perow-cookie-banners";
-    if (void* old = get(manager, key)) {
+    void* old = get(manager, key);
+    if (on == (old != nullptr)) return;
+    if (!on) {
         remove(manager, old);
         set(manager, key, nullptr, nullptr);  // drops the reference
+        return;
     }
-    if (!on) return;
     static const char* const websites[] = {"http://*/*", "https://*/*", nullptr};
-    const std::vector<std::string> blocked = block_list(hosts);
-    std::vector<const char*> block;
-    for (const std::string& p : blocked) block.push_back(p.c_str());
-    block.push_back(nullptr);
     // 0, 0: all frames, user level.
-    void* made = create(sheet().c_str(), 0, 0, websites, block.data());
+    void* made = create(sheet().c_str(), 0, 0, websites, nullptr);
     if (!made) return;
     add(manager, made);
     set(manager, key, made, unref);

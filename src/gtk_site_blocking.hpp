@@ -1,6 +1,6 @@
 #pragma once
-// Blocking off for one site (by roman a. s. arco): which filter state a view needs and, on Linux, putting it there.
-// The page in the tab decides, never a frame inside it. Isolated and Tor tabs always keep the filter.
+// Blocking off for one site (by roman a. s. arco): which filter and cookie banner sheet a view needs and, on Linux,
+// putting them there. The page in the tab decides, never a frame inside it. Isolated and Tor tabs always keep both.
 // All calls run on the GTK main thread.
 
 namespace horeyeus::gtk_blocking {
@@ -11,11 +11,17 @@ inline bool wants_filter(bool have_filter, bool private_tab, bool blocking_off) 
     return have_filter && (private_tab || !blocking_off);
 }
 
+// The same rule for the sheet that hides cookie banners, when the setting for it is on.
+inline bool wants_sheet(bool hide_banners, bool private_tab, bool blocking_off) {
+    return hide_banners && (private_tab || !blocking_off);
+}
+
 }  // namespace horeyeus::gtk_blocking
 
 #if defined(__linux__)
 
 #include "app_alive.hpp"
+#include "cookie_banners.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "site_prefs.hpp"
 
@@ -24,12 +30,13 @@ inline bool wants_filter(bool have_filter, bool private_tab, bool blocking_off) 
 
 namespace horeyeus::gtk_blocking {
 
-// Kept on a view: where its filter goes, and the site of the page it shows. `filter` and `prefs` point to objects that
-// live as long as the program; the content manager is held by the view itself.
+// Kept on a view: where its filter and sheet go, and the site of the page it shows. `filter`, `prefs` and `hide_banners`
+// (the setting) point to objects that live as long as the program; the content manager is held by the view itself.
 struct ViewState {
     WebKitUserContentManager* manager = nullptr;
     WebKitUserContentFilter* const* filter = nullptr;
     const SitePrefs* prefs = nullptr;
+    const bool* hide_banners = nullptr;
     bool private_tab = false;
     std::string host;
 };
@@ -41,13 +48,16 @@ inline ViewState* state_of(WebKitWebView* view) { return static_cast<ViewState*>
 inline void apply(const ViewState& s) {
     using RemoveFn = void (*)(WebKitUserContentManager*, WebKitUserContentFilter*);
     static const auto remove = reinterpret_cast<RemoveFn>(dlsym(RTLD_DEFAULT, "webkit_user_content_manager_remove_filter"));
+    const bool off = s.prefs->blocking_off(s.host);
+    cookie_banners::apply(s.manager, wants_sheet(*s.hide_banners, s.private_tab, off));
     WebKitUserContentFilter* filter = *s.filter;
     if (!remove || !filter) return;
     remove(s.manager, filter);  // so that it is never added twice
-    if (wants_filter(true, s.private_tab, s.prefs->blocking_off(s.host))) webkit_user_content_manager_add_filter(s.manager, filter);
+    if (wants_filter(true, s.private_tab, off)) webkit_user_content_manager_add_filter(s.manager, filter);
 }
 
-// Puts the view's filter state right again, after the filter was added everywhere. A view without a page yet keeps it.
+// Puts the view's filter and sheet right again, after the filter was added everywhere or a choice changed. A view without
+// a page yet keeps what it has.
 inline void sync(WebKitWebView* view, bool private_tab) {
     ViewState* s = state_of(view);
     if (!s) return;
@@ -67,9 +77,10 @@ inline void on_view_load_changed(WebKitWebView* view, WebKitLoadEvent event, gpo
     apply(*s);
 }
 
-// The response for a tab's main frame: the filter change already counts for the parts of the page that follows.
+// The response for a tab's main frame: the change already counts for the parts of the page that follows.
 inline void on_page_response(WebKitWebView* view, WebKitResponsePolicyDecision* decision, WebKitUserContentManager* manager,
-                             WebKitUserContentFilter* const* filter, const SitePrefs* prefs, bool private_tab) {
+                             WebKitUserContentFilter* const* filter, const SitePrefs* prefs, const bool* hide_banners,
+                             bool private_tab) {
     using MainFn = gboolean (*)(WebKitResponsePolicyDecision*);
     using ResponseFn = void* (*)(WebKitResponsePolicyDecision*);
     using UriFn = const gchar* (*)(void*);
@@ -88,6 +99,7 @@ inline void on_page_response(WebKitWebView* view, WebKitResponsePolicyDecision* 
     s->manager = manager;
     s->filter = filter;
     s->prefs = prefs;
+    s->hide_banners = hide_banners;
     s->private_tab = private_tab;
     s->host = SitePrefs::host_of(uri ? uri : "");
     apply(*s);
