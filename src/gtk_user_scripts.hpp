@@ -296,6 +296,7 @@ inline void add_page(WebKitWebView* view, const std::string& data_root, std::fun
             if (problem.empty()) problem = user_scripts::add(ctx->root, text, id, user_scripts::Take::HeaderOnly);
             if (problem.empty()) {
                 tell_windows(ctx->root);
+                user_scripts::just_added() = id;  // before the page of scripts is drawn
                 ctx->added();
             } else {
                 ctx->failed(problem);
