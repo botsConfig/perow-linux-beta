@@ -1724,7 +1724,11 @@ private:
         const bool same = have && stored == text &&
                           (std::filesystem::status(p, ec).permissions() & (perms::group_all | perms::others_all)) == perms::none;
         // The file holds a postal address, search keywords and start-up address: write it privately.
-        if (!same && !platform::write_private_file(p, text, true)) return false;  // the change goes out with the next save
+        if (!same && !platform::write_private_file(p, text, true)) {
+            save_later::note_failure("config:" + p);
+            return false;  // the change goes out with the next save
+        }
+        if (!same) save_later::note_success("config:" + p);
         synced_ = setting_values(own);  // own values, never the merged ones: this window still shows its old ones
         has_synced_ = true;
         return true;

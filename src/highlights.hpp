@@ -225,6 +225,14 @@ inline bool save(const std::string& data_dir, const std::vector<Line>& lines) {
     return platform::write_private_file(file_of(data_dir), out, true);
 }
 
+// The queue has no caller to tell, so a failed read or write there is told through save_later. A direct call
+// answers its caller itself.
+inline bool stored(const std::string& data_dir, bool ok) {
+    if (ok) save_later::note_success(store_of(data_dir));
+    else if (save_later::in_queue()) save_later::note_failure(store_of(data_dir));
+    return ok;
+}
+
 inline std::string new_id() {
     unsigned char bytes[8] = {};
     if (!platform::secure_random_bytes(bytes, sizeof bytes)) {
@@ -278,7 +286,7 @@ inline std::string add(const std::string& data_dir, Mark mark) {
     return save_later::write<std::string>(detail::store_of(data_dir), "", [data_dir, mark]() -> std::optional<std::string> {
         const platform::FolderLock lock(data_dir);
         std::vector<detail::Line> lines;
-        if (!detail::load(data_dir, lines)) return kUnreadableMessage;
+        if (!detail::load(data_dir, lines)) { detail::stored(data_dir, false); return kUnreadableMessage; }
         size_t all = 0, here = 0;
         detail::Line* same = nullptr;
         for (auto& l : lines) {
@@ -294,7 +302,7 @@ inline std::string add(const std::string& data_dir, Mark mark) {
         if (save_later::must_wait(lock)) return std::nullopt;
         if (same) same->mark = mark;
         else lines.push_back({mark, std::string()});
-        return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
+        return detail::stored(data_dir, detail::save(data_dir, lines)) ? std::string() : std::string(kSaveFailedMessage);
     }, std::string());
 }
 
@@ -313,7 +321,7 @@ inline std::string change(const std::string& data_dir, const std::string& id, co
         [data_dir, id, what, value, gone]() -> std::optional<std::string> {
             const platform::FolderLock lock(data_dir);
             std::vector<detail::Line> lines;
-            if (!detail::load(data_dir, lines)) return kUnreadableMessage;
+            if (!detail::load(data_dir, lines)) { detail::stored(data_dir, false); return kUnreadableMessage; }
             for (auto& l : lines) {
                 if (!l.mark || l.mark->id != id) continue;
                 Mark& m = *l.mark;
@@ -329,7 +337,7 @@ inline std::string change(const std::string& data_dir, const std::string& id, co
                     m.missing = value == "1";
                 }
                 if (save_later::must_wait(lock)) return std::nullopt;
-                return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
+                return detail::stored(data_dir, detail::save(data_dir, lines)) ? std::string() : std::string(kSaveFailedMessage);
             }
             return gone;
         }, std::string());
@@ -347,7 +355,7 @@ inline bool set_missing(const std::string& data_dir, const std::vector<Mark>& se
     return save_later::write<bool>(detail::store_of(data_dir), "", [data_dir, turned]() -> std::optional<bool> {
         const platform::FolderLock lock(data_dir);
         std::vector<detail::Line> lines;
-        if (!detail::load(data_dir, lines)) return false;
+        if (!detail::load(data_dir, lines)) return detail::stored(data_dir, false);
         bool differs = false;
         for (auto& l : lines) {
             if (!l.mark) continue;
@@ -358,7 +366,7 @@ inline bool set_missing(const std::string& data_dir, const std::vector<Mark>& se
         }
         if (!differs) return true;
         if (save_later::must_wait(lock)) return std::nullopt;
-        return detail::save(data_dir, lines);
+        return detail::stored(data_dir, detail::save(data_dir, lines));
     }, true);
 }
 
@@ -368,13 +376,13 @@ inline bool remove(const std::string& data_dir, const std::string& id) {
     return save_later::write<bool>(detail::store_of(data_dir), "", [data_dir, id]() -> std::optional<bool> {
         const platform::FolderLock lock(data_dir);
         std::vector<detail::Line> lines, keep;
-        if (!detail::load(data_dir, lines)) return false;
+        if (!detail::load(data_dir, lines)) return detail::stored(data_dir, false);
         if (id != "*")
             for (auto& l : lines)
                 if (!l.mark || l.mark->id != id) keep.push_back(l);
         if (keep.size() == lines.size()) return false;
         if (save_later::must_wait(lock)) return std::nullopt;
-        return detail::save(data_dir, keep);
+        return detail::stored(data_dir, detail::save(data_dir, keep));
     }, true, nullptr, true);
 }
 
@@ -386,7 +394,7 @@ inline size_t forget_host(const std::string& data_dir, const std::string& host) 
     return save_later::write<size_t>(detail::store_of(data_dir), "", [data_dir, site]() -> std::optional<size_t> {
         const platform::FolderLock lock(data_dir);
         std::vector<detail::Line> lines, keep;
-        if (!detail::load(data_dir, lines)) return size_t{0};
+        if (!detail::load(data_dir, lines)) { detail::stored(data_dir, false); return size_t{0}; }
         const std::string suffix = "." + site;
         for (auto& l : lines) {
             const std::string h = l.mark ? SitePrefs::host_of(l.mark->url) : std::string();
@@ -396,7 +404,7 @@ inline size_t forget_host(const std::string& data_dir, const std::string& host) 
         const size_t gone = lines.size() - keep.size();
         if (!gone) return size_t{0};
         if (save_later::must_wait(lock)) return std::nullopt;
-        return detail::save(data_dir, keep) ? gone : size_t{0};
+        return detail::stored(data_dir, detail::save(data_dir, keep)) ? gone : size_t{0};
     }, 0, nullptr, true);
 }
 

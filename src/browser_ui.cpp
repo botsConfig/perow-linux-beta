@@ -109,6 +109,7 @@
 #include "gtk_https_only.hpp"
 #include "popup_address.hpp"
 #include "app_window.hpp"
+#include "gtk_save_later.hpp"  // the queue of waiting writes; tells when one fails
 #include "gtk_save_login.hpp"
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
@@ -3240,6 +3241,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     if (reskin::consume_seed_file(config_, UserConfig::data_root_dir())) config_.save();
     if (ui_i18n::consume_language_seed(config_, UserConfig::data_root_dir())) config_.save();
     ui_i18n::ui_language_source() = &config_.ui_language;  // the texts GTK draws follow it
+    gtk_save_later::start([this](const std::string& text) { show_status_toast(text, 7000); });  // a write that failed
     gtk_tab_reload::host() = {
         [this]() { std::vector<BrowserTab*> out; for (const auto& t : tabs_) out.push_back(t.get()); return out; },
         [this](const BrowserTab* t) { return t == current_tab_ || t == split_tab_; },

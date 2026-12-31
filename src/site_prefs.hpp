@@ -505,11 +505,13 @@ public:
     // nothing changed here or on disk, when the file cannot be read or written. While another window holds the folder
     // the changes stay here and are saved later (true then).
     bool save_file(const std::filesystem::path& file) {
-        return save_later::write<bool>("site_prefs:" + file.string(), "save", [this, file]() { return save_now(file); }, true,
-                                       this, !cleared_.empty());
+        return save_later::write<bool>(store_of(file), "save", [this, file]() { return save_now(file); }, true, this,
+                                       !cleared_.empty());
     }
 
 private:
+    static std::string store_of(const std::filesystem::path& file) { return "site_prefs:" + file.string(); }  // in save_later
+
     std::optional<bool> save_now(const std::filesystem::path& file) {
         const std::filesystem::path dir = folder_of(file);
         std::error_code ec;
@@ -518,10 +520,14 @@ private:
         if (save_later::must_wait(lock)) return std::nullopt;
         Entries disk;
         const auto state = read_entries(file, disk);
-        if (state == site_prefs_detail::FileState::Unreadable) return false;
         SitePrefs merged;
-        merged.data_ = state == site_prefs_detail::FileState::Missing ? data_ : combined(std::move(disk));
-        if (!platform::write_private_file(file, merged.serialize(), true)) return false;
+        if (state != site_prefs_detail::FileState::Unreadable)
+            merged.data_ = state == site_prefs_detail::FileState::Missing ? data_ : combined(std::move(disk));
+        if (state == site_prefs_detail::FileState::Unreadable || !platform::write_private_file(file, merged.serialize(), true)) {
+            save_later::note_failure(store_of(file));
+            return false;
+        }
+        save_later::note_success(store_of(file));
         data_ = merged.data_;
         base_ = std::move(merged.data_);
         cleared_.clear();
