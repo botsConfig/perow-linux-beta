@@ -51,6 +51,33 @@ inline std::filesystem::path find_program(const std::filesystem::path& dir, cons
     return {};
 }
 
+// The folder a running browser finds its files and programs in; exe_dir is where it was started from. An update renames
+// app/ to app.backup/ and deletes it while the browser still runs from it: the files are then in the new app/ beside it.
+// Every other folder, and one without the new app/ and its launcher, is returned unchanged.
+inline std::filesystem::path live_app_dir(const std::filesystem::path& exe_dir) {
+    std::error_code ec;
+    if (exe_dir.filename() == "app.backup" && !std::filesystem::exists(exe_dir, ec)) {
+        const std::filesystem::path app = exe_dir.parent_path() / "app";
+        if (!find_program(app, kLauncherNames).empty()) return app;
+    }
+    return exe_dir;
+}
+
+// The running browser's program, to start another window from. link is what /proc/self/exe names. A program the update
+// left no replacement for stays as it is, so starting it fails.
+inline std::filesystem::path live_program(std::string link) {
+    const std::string deleted = " (deleted)";  // the binary was replaced by an update while running
+    if (link.size() > deleted.size() && link.compare(link.size() - deleted.size(), deleted.size(), deleted) == 0)
+        link.resize(link.size() - deleted.size());
+    const std::filesystem::path exe(link);
+    const std::filesystem::path dir = live_app_dir(exe.parent_path());
+    if (dir == exe.parent_path()) return exe;
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(dir / exe.filename(), ec)) return dir / exe.filename();
+    const std::filesystem::path renamed = find_program(dir, kBrowserNames);  // the update carries the other name only
+    return renamed.empty() ? exe : renamed;
+}
+
 // Session folders in the temp directory, "<prefix><pid>-<token>": leftovers of either name are swept.
 inline constexpr const char* kSessionDirPrefixes[] = {"perow-session-", "horeyeus-base-session-"};
 

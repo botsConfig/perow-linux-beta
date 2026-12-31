@@ -187,15 +187,10 @@ int main(int argc, char* argv[]) {
 #if !defined(_WIN32)
     // When an older launcher starts a browser from its legacy app directory,
     // stage subsequent updates where that launcher will look for them.
-    std::error_code dir_ec;
-    for (const char* legacy : horeyeus::kLegacyDataDirNames) {
-        const fs::path root = horeyeus::platform::user_data_dir(legacy);
-        if (fs::equivalent(exe_dir, root / "app", dir_ec) && !dir_ec) {
-            data_dir = root.string();
-            break;
-        }
-        dir_ec.clear();
-    }
+    std::vector<fs::path> legacy_roots;
+    for (const char* legacy : horeyeus::kLegacyDataDirNames)
+        legacy_roots.push_back(horeyeus::platform::user_data_dir(legacy));
+    data_dir = horeyeus::updater::staging_root(exe_dir, data_dir, legacy_roots);
 #endif
     const std::string installed_ver = horeyeus::updater::read_installed_version(data_dir);
     const std::string installed_sha = horeyeus::updater::read_installed_sha256(data_dir);

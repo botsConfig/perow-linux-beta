@@ -693,6 +693,19 @@ inline bool apply_update_package(const std::filesystem::path& package_path,
     return write_installed_version(data_dir, manifest.version, actual_sha);
 }
 
+// ==================== INSTALLED FOLDERS ====================
+// Where an update is unpacked: the folder of legacy_roots whose app/ the launcher runs from, else data_root. A link to
+// that app/ counts as the folder itself.
+inline std::string staging_root(const std::filesystem::path& exe_dir, const std::string& data_root,
+                                const std::vector<std::filesystem::path>& legacy_roots) {
+    std::error_code ec;
+    for (const std::filesystem::path& root : legacy_roots) {
+        if (std::filesystem::equivalent(exe_dir, root / "app", ec) && !ec) return root.string();
+        ec.clear();
+    }
+    return data_root;
+}
+
 // ==================== BROWSER BINARY RESOLUTION ====================
 inline std::filesystem::path resolve_browser_binary(const std::filesystem::path& launcher_dir,
                                                     const std::string& data_dir) {
