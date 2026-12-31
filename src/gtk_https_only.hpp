@@ -8,6 +8,7 @@
 #include "gtk_webkit_abi.hpp"
 #include "https_only_api.hpp"
 #include "navigation.hpp"
+#include "page_finish.hpp"
 #include "tor_proxy.hpp"
 #include "ui_save.hpp"
 
@@ -146,7 +147,8 @@ inline void show_page(WebKitWebView* view, const UserConfig& cfg, const std::str
     set_view_text(view, "pw-https-from", http_url);
     set_view_text(view, "pw-https-offer", http_url);
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<std::intptr_t>(1)));  // 2 once it commits
-    webkit_web_view_load_html(view, https_only::page_html(cfg, http_url).c_str(), https_only::secure_form(http_url).c_str());
+    webkit_web_view_load_html(view, finish_builtin_page(https_only::page_html(cfg, http_url), cfg, false).c_str(),
+                              https_only::secure_form(http_url).c_str());
 }
 
 // load-failed: true when the mode's page replaces the error page. tor_proxy is the proxy of a Tor tab ("" otherwise):

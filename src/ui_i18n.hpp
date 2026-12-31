@@ -82,6 +82,15 @@ inline std::string localize(const std::string& html, const std::string& lang_in,
     return inject + html;
 }
 
+// The scripts localize() adds, without their tags, for the browser to run itself after a load where a page's own
+// scripts may not run (the JavaScript blocker, on an error page that stands at a website's address). "" for English.
+inline std::string page_script(const std::string& lang) {
+    std::string out = localize("", lang, false);
+    for (const std::string tag : {"<script>", "</script>"})
+        for (size_t at = out.find(tag); at != std::string::npos; at = out.find(tag, at)) out.replace(at, tag.size(), "\n;");
+    return out;
+}
+
 // ==================== TEXTS THE BROWSER DRAWS ITSELF ====================
 namespace detail {
 
@@ -135,13 +144,27 @@ inline bool quoted(const std::string& s, size_t& at, std::string& out) {
     return false;
 }
 
+// True for a page pattern's key ({1}, {t1}): only the page runtime reads those.
+inline bool page_pattern(const std::string& s) {
+    for (size_t at = s.find('{'); at != std::string::npos; at = s.find('{', at + 1)) {
+        size_t end = at + 1;
+        if (end < s.size() && s[end] == 't') ++end;
+        const size_t digits = end;
+        while (end < s.size() && s[end] >= '0' && s[end] <= '9') ++end;
+        if (end > digits && end < s.size() && s[end] == '}') return true;
+    }
+    return false;
+}
+
 // Reads the "key":"value" pairs that start at js[at] into the table; a key that is already there stays.
-// with_patterns: only the kNative_ arrays may hold patterns, so that a page text with <1/> never becomes one.
+// with_patterns: only the kNative_ arrays may hold patterns, so that a page text with <1/> never becomes one. A page
+// pattern of theirs ({1}) is left out altogether.
 inline void add_pairs(Table& table, const std::string& js, size_t at, bool with_patterns) {
     std::string key, value;
     while (true) {
         while (at < js.size() && (js[at] == ',' || std::isspace(static_cast<unsigned char>(js[at])))) ++at;
         if (!quoted(js, at, key) || at >= js.size() || js[at] != ':' || !quoted(js, ++at, value)) return;
+        if (!with_patterns && page_pattern(key)) continue;
         if (key.find('<') == std::string::npos) {
             table.exact.emplace(unescaped(key), unescaped(value));
             continue;

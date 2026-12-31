@@ -11664,6 +11664,13 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
             }
             app->sync_account_to_project_origins(view);
         }
+        // The JavaScript blocker keeps an error page's own scripts from running (it stands at the website's address), so
+        // its language is put in from here.
+        if (ev == WEBKIT_LOAD_FINISHED && app->config_.js_blocker_enabled && tab->uri.rfind("perow://", 0) != 0 &&
+            reinterpret_cast<intptr_t>(g_object_get_data(view, "pw-error-page")) == 2) {
+            const std::string js = ui_i18n::page_script(app->config_.ui_language);
+            if (!js.empty()) webkit_web_view_evaluate_javascript(view, js.c_str(), -1, "perow_i18n", nullptr, nullptr, nullptr, nullptr);
+        }
         // Two sites that share one icon address give no notify::favicon, so look again at the end.
         if (ev == WEBKIT_LOAD_FINISHED) app->update_tab_icon(tab);
         if (ev == WEBKIT_LOAD_FINISHED && !tab->udp && !tab->isolated && !tab->tor_enabled && !tab->own_wdm && app->wdm_ && is_web_uri(tab->uri))
@@ -11993,7 +12000,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
             const auto fb = http_fallback_for(uri, error ? g_quark_to_string(error->domain) : "", error ? error->code : 0, false, msg);
             if (fb && fb->rfind("http://", 0) == 0) {
                 g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));
-                webkit_web_view_load_html(view, build_http_fallback_page_html(app->config_, uri, *fb).c_str(), uri.c_str());
+                webkit_web_view_load_html(view, finish_builtin_page(build_http_fallback_page_html(app->config_, uri, *fb), app->config_, false).c_str(), uri.c_str());
                 app->show_status_toast("The secure connection to this site failed.", 5000);
                 return 1;
             }
@@ -12008,7 +12015,7 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
         : build_load_error_page_html(app->config_, uri, reason, typed_for_err, settings_engine_name(app->config_),
                                      app->config_.search_url_for(url_encode(typed_for_err)), net);
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));  // 2 once the error page commits
-    webkit_web_view_load_html(view, html.c_str(), uri.c_str());
+    webkit_web_view_load_html(view, finish_builtin_page(html, app->config_, false).c_str(), uri.c_str());
     app->show_status_toast(load_failed_toast(reason, msg, net));
     return 1;
 }

@@ -1808,6 +1808,14 @@ inline std::string settings_row(const std::string& title, const std::string& des
            (desc.empty() ? std::string() : "<span class=\"row-desc\">" + desc + "</span>") + "</div><div class=\"row-ctl\">" + ctl + "</div></div>";
 }
 
+// settings_row with an element of its own under the description (settings_row itself is handed to cards as it is).
+inline std::string settings_row_noted(const std::string& title, const std::string& desc, const std::string& keywords,
+                                      const std::string& ctl, const std::string& note = "") {
+    std::string row = settings_row(title, desc, keywords, ctl);
+    if (!note.empty()) row.insert(row.rfind("</div><div class=\"row-ctl\">"), note);
+    return row;
+}
+
 // Toggle posting "<key>:1|0" (cfg_* bridge messages).
 inline std::string settings_switch(const std::string& key, bool on, const std::string& label) {
     return "<label class=\"switch\"><span class=\"sr-only\">" + label + "</span><input type=\"checkbox\" role=\"switch\" data-post=\"" + key + "\"" +
@@ -2651,13 +2659,13 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "confirm close window tabs ask warn several many",
                         settings_switch("cfg_confirm_close", cfg.confirm_close_tabs, "Ask before closing a window with several tabs"))
         << link_tab_rows_html(cfg)
-        << settings_row("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does."
-#if defined(__linux__) && !defined(__APPLE__)
-                        + reading_aids::dark_note(cfg.aid_contrast)
-#endif
-                        ,
+        << settings_row_noted("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
                         "dark mode websites force dark night theme invert experimental",
-                        settings_switch("cfg_force_dark", cfg.force_dark_web, "Make websites dark (experimental)"))
+                        settings_switch("cfg_force_dark", cfg.force_dark_web, "Make websites dark (experimental)")
+#if defined(__linux__) && !defined(__APPLE__)
+                        , reading_aids::dark_note(cfg.aid_contrast)
+#endif
+                        )
         << settings_row("Split-screen tabs", "View two tabs side by side (" + shortcut_text("Ctrl+\\") + ")", "split screen tabs side by side",
                         "<button type=\"button\" class=\"btn\" onclick=\"post('split_toggle')\">Toggle split screen</button>")
         << settings_row("Default page zoom (" + std::to_string(zoom_pct) + "%)", "Applied to new tabs", "zoom page size default percent",

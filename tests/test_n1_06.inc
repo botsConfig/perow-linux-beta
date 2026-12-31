@@ -130,7 +130,7 @@ static int run_n1_06_tests() {
     horeyeus::ExtensionsManager exts;
     const std::string page = horeyeus::build_settings_page_html(all, exts, "browsing", nullptr, horeyeus::AccountSession(), true);
     CHECK(n1_06_has(page, "id=\"reading-aids\"") && n1_06_has(page, "data-post=\"cfg_aid:focus\"") &&
-              n1_06_has(page, "<span id=\"aid-dark-note\">"),
+              n1_06_has(page, "<span class=\"row-desc\" id=\"aid-dark-note\">"),
           "n1-06: the card is on the Linux page, and the dark row says that High contrast decides");
 #endif
     const std::string card = ra::card_html(
