@@ -140,7 +140,7 @@ static int n1_09b_report() {
 static int n1_09b_wiring() {
     const std::string src = n1_09b_file(fs::path(__FILE__).parent_path().parent_path() / "src" / "browser_ui.cpp");
     const size_t a = src.find("} else if (msg.rfind(\"resources:\", 0) == 0) {");
-    const size_t b = src.find("} else if (msg.rfind(blocked_report::kPrefix, 0) == 0) {", a);
+    const size_t b = src.find("} else if (msg.rfind(\"blocked-hosts:\", 0) == 0) {", a);
     CHECK(a != std::string::npos && b != std::string::npos, "09b: both message branches are found");
     CHECK(src.substr(a, b - a).find("note_blocked") == std::string::npos,
           "09b strict cookie blocking: hosts that did load are not counted as blocked");

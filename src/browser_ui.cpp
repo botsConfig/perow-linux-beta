@@ -9966,7 +9966,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         return;
     }
     else if (msg.rfind("resources:",0)==0) { if(msg.size()>4106)return; }
-    else if (msg.rfind(blocked_report::kPrefix,0)==0) { if(msg.size()>blocked_report::kMaxMessage)return; }
+    else if (msg.rfind("blocked-hosts:",0)==0) { if(msg.size()>blocked_report::kMaxMessage)return; }
     else if (msg.rfind("scroll-pos:", 0) == 0) {
         // Plain web content (the page's own script): never trusted, only ever a number that is remembered in memory.
         if (msg.size() > 64 || !is_web_uri(source_uri) || sender->udp) return;
@@ -11264,7 +11264,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 for (const auto& h : hosts) if (PrivacyManager::is_tracker_domain(h)) app->privacy_.note_cookies_refused(h);
             app->update_privacy_badge();
         }
-    } else if (msg.rfind(blocked_report::kPrefix, 0) == 0) {
+    } else if (msg.rfind("blocked-hosts:", 0) == 0) {
         // Page content: hosts of elements that failed to load. Only those the loaded filter list names count as blocked.
         if (g_filter && sender && !sender->isolated && !sender->tor_enabled && !app->config_.tor_whole_browser)
             for (const auto& h : blocked_report::parse(msg))
