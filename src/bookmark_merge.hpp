@@ -4,6 +4,7 @@
 // base = the list as this window last read or wrote it, mine = this window's list now, disk = the file now.
 // The key is the address (an address listed twice is matched in order of appearance).
 
+#include "bookmark_tags.hpp"
 #include "bookmarks.hpp"
 
 #include <cstddef>
@@ -17,7 +18,7 @@ namespace horeyeus::bookmark_merge {
 
 inline bool same(const PageBookmark& a, const PageBookmark& b) {
     return a.url == b.url && a.title == b.title && a.added_at == b.added_at && a.folder == b.folder &&
-           a.keyword == b.keyword;
+           a.keyword == b.keyword && a.tags == b.tags;
 }
 
 inline bool same_list(const std::vector<PageBookmark>& a, const std::vector<PageBookmark>& b) {
@@ -55,7 +56,8 @@ inline void add_missing(const std::vector<PageBookmark>& base, std::vector<PageB
 
 // Both windows' changes stay. The same bookmark changed in both: `mine` (the later change). Changed on one side and
 // removed on the other: it stays. Order: this window's; what only the disk has comes first, where new bookmarks go.
-// A keyword used twice stays with the earlier bookmark.
+// A keyword used twice stays with the earlier bookmark. Tags changed in both: the union, without the ones one side
+// removed.
 inline std::vector<PageBookmark> merge(const std::vector<PageBookmark>& base, const std::vector<PageBookmark>& mine,
                                        const std::vector<PageBookmark>& disk) {
     const auto in_base = index_of(base);
@@ -79,6 +81,9 @@ inline std::vector<PageBookmark> merge(const std::vector<PageBookmark>& base, co
             if (!unchanged_here) out.push_back(mine[i]);  // else: removed there
         } else {
             out.push_back(unchanged_here ? *there->second : mine[i]);
+            if (!unchanged_here)
+                out.back().tags = bookmark_tags::merge(was == in_base.end() ? std::string() : was->second->tags,
+                                                       mine[i].tags, there->second->tags);
         }
     }
     std::set<std::string> keywords;
