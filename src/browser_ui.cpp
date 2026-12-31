@@ -75,6 +75,7 @@
 #include "updater.hpp"
 // Self-contained parts of this file, moved out.
 #include "gtk_theme_css.hpp"
+#include "text_helpers.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -106,14 +107,6 @@ namespace horeyeus {
 namespace {
 
 // ==================== SMALL STRING AND GTK HELPERS ====================
-std::string trim_ws(const std::string& s) {
-    size_t i = 0;
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-    size_t j = s.size();
-    while (j > i && std::isspace(static_cast<unsigned char>(s[j - 1]))) --j;
-    return s.substr(i, j - i);
-}
-
 void clear_container(GtkWidget* container) {
     if (!container) return;
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(container));
@@ -154,84 +147,6 @@ GtkWidget* make_wrapped_lbl(const std::string& text, const char* css_cls, int ma
     gtk_label_set_line_wrap_mode(reinterpret_cast<GtkLabel*>(l), 2);
     gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(l), max_chars);
     return l;
-}
-
-std::string origin_of_url(const std::string& raw) {
-    size_t pos = raw.find("://");
-    if (pos == std::string::npos) return {};
-    size_t start = pos + 3;
-    size_t end = raw.find_first_of("/?#", start);
-    std::string host = (end == std::string::npos) ? raw.substr(start) : raw.substr(start, end - start);
-    std::string scheme = raw.substr(0, pos);
-    for (char& c : scheme) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    if (host.empty()) return {};
-    return scheme + "://" + host;
-}
-
-std::string path_to_file_uri(const fs::path& p) {
-    std::string s = fs::absolute(p).generic_string();
-    std::string out = "file://";
-    for (unsigned char c : s) {
-        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~') {
-            out.push_back(static_cast<char>(c));
-        } else {
-            char buf[4];
-            std::snprintf(buf, sizeof(buf), "%%%02X", static_cast<unsigned int>(c));
-            out += buf;
-        }
-    }
-    return out;
-}
-
-std::string strip_ctrl_chars(std::string s) {
-    s.erase(std::remove_if(s.begin(), s.end(), [](unsigned char c) {
-        return c < 0x20 || c == 0x7f;
-    }), s.end());
-    return s;
-}
-
-std::string extract_json_string_field(const std::string& json, const std::string& key) {
-    const std::string pat = "\"" + key + "\"";
-    size_t k = json.find(pat);
-    if (k == std::string::npos) return {};
-    size_t col = json.find(':', k + pat.size());
-    if (col == std::string::npos) return {};
-    size_t i = col + 1;
-    while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
-    if (i >= json.size() || json[i] != '"') return {};
-    ++i;
-    std::string val;
-    while (i < json.size()) {
-        char ch = json[i++];
-        if (ch == '\\' && i < json.size()) {
-            char esc = json[i++];
-            if (esc == 'n') val.push_back('\n');
-            else if (esc == 'r') val.push_back('\r');
-            else if (esc == 't') val.push_back('\t');
-            else val.push_back(esc);
-        } else if (ch == '"') {
-            return val;
-        } else {
-            val.push_back(ch);
-        }
-    }
-    return {};
-}
-
-int extract_json_int_field(const std::string& json, const std::string& key, int fallback = 0) {
-    const std::string pat = "\"" + key + "\"";
-    size_t k = json.find(pat);
-    if (k == std::string::npos) return fallback;
-    size_t col = json.find(':', k + pat.size());
-    if (col == std::string::npos) return fallback;
-    size_t i = col + 1;
-    while (i < json.size() && std::isspace(static_cast<unsigned char>(json[i]))) ++i;
-    size_t j = i;
-    if (j < json.size() && (json[j] == '-' || json[j] == '+')) ++j;
-    while (j < json.size() && std::isdigit(static_cast<unsigned char>(json[j]))) ++j;
-    if (j == i) return fallback;
-    try { return std::stoi(json.substr(i, j - i)); } catch (...) { return fallback; }
 }
 
 // ==================== WINDOW SPAWN AND ALIVE FLAG ====================
@@ -637,17 +552,6 @@ std::string web_pages_only_js(const std::string& script) {
     return "if(/^https?:$/.test(location.protocol)){" + script + "\n}";
 }
 
-// Collects the string members of a JSON object text ("" for anything else: not an object, other value types, too deep).
-bool json_string_members(const std::string& payload, std::map<std::string, std::string>& out, size_t max_bytes = 4096) {
-    passkeys::Json j;
-    if (payload.size() > max_bytes || !passkeys::json_parse(payload, j, 4) || !j.is_object()) return false;
-    for (const auto& m : j.members) {
-        if (!m.second.is_string()) return false;
-        out[m.first] = m.second.string;
-    }
-    return true;
-}
-
 // Adds one style sheet to the page (the page's own policy cannot stop an adopted sheet). Used for hidden elements.
 std::string site_css_js(const std::string& css) {
     return "(function(){try{var D=document,css=" + content_scripts_detail::js_literal(css) +
@@ -724,23 +628,6 @@ bool source_viewable(const std::string& url) {
 // Named sessions live in <data_root>/sessions. Only ordinary web and file tabs are saved: never isolated, Tor,
 // goudp or built-in pages, so a session file holds nothing a private tab or a vault page showed.
 std::string sessions_dir() { return (std::filesystem::path(UserConfig::data_root_dir()) / "sessions").string(); }
-bool session_url_ok(const std::string& u) {
-    return u.size() < 4096 && (u.rfind("http://", 0) == 0 || u.rfind("https://", 0) == 0);
-}
-
-// Cookie manager. The site key of a cookie is its domain without leading dots and "www.", lower-case.
-std::string cookie_site_key(const char* domain) {
-    std::string d = domain ? domain : "";
-    while (!d.empty() && d.front() == '.') d.erase(d.begin());
-    for (auto& ch : d) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    if (d.rfind("www.", 0) == 0) d.erase(0, 4);
-    return d;
-}
-bool cookie_domain_under(const std::string& key, const std::string& site) {
-    return key == site || (key.size() > site.size() && key.compare(key.size() - site.size(), site.size(), site) == 0 &&
-                           key[key.size() - site.size() - 1] == '.');
-}
-
 // Spell checking follows Settings -> Writing on the shared and on every private context.
 void apply_spell_to_context(WebKitWebContext* ctx, const UserConfig& cfg) {
     if (!ctx) return;
@@ -1304,14 +1191,6 @@ void beta_move_into_box(GtkWidget* w, GtkWidget* box, gint position, bool expand
         gtk_box_set_child_packing(reinterpret_cast<GtkBox*>(box), w, expand ? 1 : 0, expand ? 1 : 0, padding, 0 /* GTK_PACK_START */);
     }
     if (position >= 0) gtk_box_reorder_child(reinterpret_cast<GtkBox*>(box), w, position);
-}
-
-std::string ascii_upper(std::string s) {
-    for (char& ch : s) {
-        const unsigned char u = static_cast<unsigned char>(ch);
-        if (u < 0x80) ch = static_cast<char>(std::toupper(u));
-    }
-    return s;
 }
 
 }  // namespace

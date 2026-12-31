@@ -4,22 +4,17 @@ files :: [(FilePath, String)]
 files =
     [ ("src/browser_ui.cpp", "Linux browser window and tabs: GTK3 + WebKitGTK UI, menus, drag, page bridge, perow:// pages.")
     , ("src/gtk_theme_css.hpp", "GTK3 theme CSS builders of the Linux window: base theme, beta tab layouts, reduced motion.")
+    , ("src/text_helpers.hpp", "Pure string helpers of the Linux port: trim, origin, file URI, small JSON reads, cookie domains.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
 symbols =
     [ ("src/browser_ui.cpp",
       [
-        ("trim_ws", "Returns the string without leading and trailing whitespace."),
         ("clear_container", "Destroys every child widget of a GTK container, used before re-filling menus and lists."),
         ("normalize_user_input", "Turns typed address-bar text into a URL or search, via normalize_browser_input and the config."),
         ("finish_scheme_with_string", "Answers a WebKit custom-scheme request with an in-memory body and MIME type."),
         ("make_wrapped_lbl", "Creates a left-aligned GTK label that wraps at a maximum character width and has a CSS class."),
-        ("origin_of_url", "Returns scheme://host (lower case) of a URL, or empty when it has no host."),
-        ("path_to_file_uri", "Converts a filesystem path to a percent-encoded file:// URI."),
-        ("strip_ctrl_chars", "Removes control characters (below space and DEL) from a string."),
-        ("extract_json_string_field", "Tiny JSON helper: reads a string value for a key, with simple escapes, or empty if missing."),
-        ("extract_json_int_field", "Tiny JSON helper: reads an integer value for a key, or the fallback if missing or invalid."),
         ("spawn_browser_window", "Starts another detached browser window of the same binary on a URL (double fork, Linux only)."),
         ("app_alive_flag", "Shared flag that turns false when the app dies; async callbacks check it before touching state."),
         ("BrowserApp::BrowserApp", "Creates the app: new bridge token, Tor proxy URI, account session and the alive flag."),
@@ -29,7 +24,6 @@ symbols =
         ("BrowserApp::apply_js_policy_for_tab", "Applies the JS blocker to a tab: page scripts off when blocked, perow:// pages stay on."),
         ("BrowserApp::apply_theme_css", "Rebuilds the theme CSS and installs it as the application style provider on the screen."),
         ("beta_move_into_box", "Moves a widget into a GtkBox at a position with packing, keeping it alive during the reparent."),
-        ("ascii_upper", "Upper-cases only the ASCII letters of a string."),
         ("BrowserApp::tab_label_chars", "Max characters shown in a tab title for the current tab placement (inline, left or top)."),
         ("BrowserApp::apply_beta_layout", "Applies reskin/beta layout: tab placement, new-tab button, toolbar order and tab label width."),
         ("BrowserApp::homebar_fit_hidden", "Lists toolbar buttons to hide at the current window-width tier, least used first."),
@@ -240,5 +234,14 @@ symbols =
       , ("build_beta_css", "Extra GTK CSS for the reskin/dev beta tab style, tab position and density (non-classic only).")
       , ("animations_enabled", "Reads GTK's animation setting or HOREYEUS_REDUCE_MOTION to decide if CSS transitions are used.")
       , ("build_theme_css", "Builds the whole GTK CSS for toolbar, tabs, menus and panels from the theme palette and UI scale.")
+      ])
+    , ("src/text_helpers.hpp",
+      [ ("trim_ws", "Returns the string without leading and trailing whitespace.")
+      , ("origin_of_url", "Returns scheme://host (lower case) of a URL, or empty when it has no host.")
+      , ("path_to_file_uri", "Converts a filesystem path to a percent-encoded file:// URI.")
+      , ("strip_ctrl_chars", "Removes control characters (below space and DEL) from a string.")
+      , ("extract_json_string_field", "Tiny JSON helper: reads a string value for a key, with simple escapes, or empty if missing.")
+      , ("extract_json_int_field", "Tiny JSON helper: reads an integer value for a key, or the fallback if missing or invalid.")
+      , ("ascii_upper", "Upper-cases only the ASCII letters of a string.")
       ])
     ]
