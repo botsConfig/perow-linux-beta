@@ -50,11 +50,15 @@ static int run_fix2_09_tests() {
 
     // ---- our own pages under a web address ----
     const horeyeus::UserConfig cfg;
-    for (const std::string& page : {horeyeus::build_load_error_page_html(cfg, "https://gone.example/", "not found"),
-                                    horeyeus::https_only::page_html(cfg, "http://gone.example/")}) {
+    // The error page links its start page, the HTTPS-only page goes there from its "Go back" button.
+    const std::pair<std::string, const char*> ours[] = {
+        {horeyeus::build_load_error_page_html(cfg, "https://gone.example/", "not found"), "href=\"perow://home/\""},
+        {horeyeus::https_only::page_html(cfg, "http://gone.example/"), "location.href='perow://home/'"}};
+    for (const auto& [page, link] : ours) {
         const std::string out = pa::for_web_address(page);
-        CHECK(has(page, "href=\"perow://") && !has(out, "href=\"perow://") && !has(out, "location.href='perow://") &&
-                  has(out, "href=\"perow-nav://home/\""),
+        std::string written = link;
+        written.replace(written.find("perow://"), 8, "perow-nav://");
+        CHECK(has(page, link) && !has(out, "href=\"perow://") && !has(out, "href='perow://") && has(out, written),
               "fix2-09: the links of our own pages under a web address are written so that they still work");
     }
     CHECK(pa::linked_address("perow-nav://settings/?tab=general#downloads") == "perow://settings/?tab=general#downloads" &&
