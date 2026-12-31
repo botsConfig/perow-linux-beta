@@ -566,7 +566,7 @@ inline bool remove_profile(const std::filesystem::path& apps, const std::filesys
 inline std::vector<App> list() { return list_in(applications_dir()); }
 
 inline std::string create(const std::string& name, const std::string& url, const std::string& icon_png, std::string& id_out,
-                          bool* updated = nullptr) {
+                          bool* updated) {
     return create_in(applications_dir(), std::filesystem::path(UserConfig::data_root_dir()), name, url, icon_png, id_out,
                      profiles::active_id(), updated);
 }
