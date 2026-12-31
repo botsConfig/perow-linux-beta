@@ -14,6 +14,7 @@
 #include "page_art.hpp"
 #include "extensions_manager.hpp"
 #include "feeds_page.hpp"
+#include "history_select.hpp"
 #include "kept_cookies.hpp"
 #include "navigation.hpp"
 #include "net_state.hpp"
@@ -929,7 +930,7 @@ inline std::string build_history_page_dated_html(const std::vector<HistoryEntry>
 .hist-list{position:absolute;right:0;top:calc(100% + 4px);z-index:6;display:grid;gap:4px;min-width:176px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:var(--e2)}.hist-list .btn{justify-content:flex-start}
 .hist-tips{margin:0 0 12px}.hist-tips>summary{cursor:pointer;width:max-content}.hist-tips>div{margin-top:4px}
 )HCSS"
-        << "</style><script>"
+        << "</style>" << history_select::style_html() << "<script>"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
         << "function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}"
         << R"HJS(
@@ -994,6 +995,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "</div></div></div>"
         << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
         << "<a class=\"btn\" href=\"perow://settings/?tab=privacy\">Saved sites</a>"
+        << history_select::head_button_html(!none)
         // The menu stays outside any .card: "Angled" corners clip cards.
         << "<details class=\"hist-menu\" id=\"hist-exp\"" << (none ? " hidden" : "") << "><summary class=\"btn\">Export</summary><div class=\"hist-list\">"
         << "<button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"post('history-export:csv')\">Export as CSV</button>"
@@ -1011,7 +1013,8 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<span class=\"badge\" id=\"hist-cnt\" role=\"status\" aria-live=\"polite\" style=\"flex:none;white-space:nowrap\">"
         << rows.size() << (rows.size() == 1 ? " page" : " pages") << "</span></div>"
         << "<details class=\"hist-tips\"><summary class=\"muted\">Search tips</summary>"
-        << "<div class=\"muted\" id=\"hist-hint\">Search words, or narrow with site:example.com, title:word, after:2026-01-31 and before:2026-12-31.</div></details>";
+        << "<div class=\"muted\" id=\"hist-hint\">Search words, or narrow with site:example.com, title:word, after:2026-01-31 and before:2026-12-31.</div></details>"
+        << history_select::bar_html();
 
     std::string last_label;
     bool first = true;
@@ -1025,7 +1028,8 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         const std::string safe_u = normalize_browser_input(row.url, cfg);
         out << "<div class=\"row hist-row\" data-hist data-url=\"" << extra_html_escape(row.url) << "\""
             << (row.ts > 0 ? " data-ts=\"" + std::to_string(row.ts) + "\"" : std::string())
-            << (row.title.empty() ? std::string() : " data-title=\"" + extra_html_escape(row.title) + "\"") << ">";
+            << (row.title.empty() ? std::string() : " data-title=\"" + extra_html_escape(row.title) + "\"")
+            << history_select::row_visits_attr(row.visits) << ">" << history_select::row_tick_html(extra_html_escape(row.link_text));
         if (!row.time_text.empty()) out << "<span class=\"muted hist-t\">" << row.time_text << "</span>";
         out << "<div class=\"hist-m\"><a class=\"hist-a\" translate=\"no\" href=\"" << extra_html_escape(safe_u) << "\" title=\"" << extra_html_escape(row.url) << "\">"
             << extra_html_escape(row.link_text) << "</a>";
@@ -1056,7 +1060,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<div class=\"empty\" id=\"hist-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"hist-nomatch-t\"></p><p class=\"muted\"><a href=\"#\" onclick=\"clearHistSearch();return false\">Clear search</a></p></div>"
         << "</section><footer><span>PEROW &middot; History</span><span>by roman a. s. arco</span></footer>"
-        << "</main>" << slash_focus_script("hist-q") << "</body></html>";
+        << "</main>" << history_select::toast_html() << slash_focus_script("hist-q") << history_select::script_html() << "</body></html>";
     return out.str();
 }
 
