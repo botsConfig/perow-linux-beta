@@ -84,6 +84,7 @@ inline const std::vector<Message>& all() {
         {"cfg_confirm_close:", kAll}, {"cfg_force_dark:", kAll}, {"cfg_search_keywords:", kAll}, {"cfg_reset_defaults", kAll},
         {"totp-refresh:", kAll}, {"totp-set:", kAll}, {"history-export:", kAll}, {"download-retry:", kAll},
         {"hide-element:", kAll}, {"gesture:", kPending},  // [fix] item 1: no page posts it and no port handles it; Linux recognises mouse gestures in the host
+        {"blocked-hosts:", kLinux},  // the script of blocked_report.hpp: hosts of elements that failed to load
         {"vault-export", kAll}, {"import-bookmarks-html", kAll},
         {"set-default-browser", kAll},  // all ports: the Windows and macOS handlers are added next to the Linux one
         {"cfg_startup_url:", kAll}, {"cfg_spell_langs:", kAll}, {"cfg_filter_list:", kAll},

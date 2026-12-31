@@ -761,7 +761,8 @@ inline std::string cookies_html(const std::string& rows_json, const UserConfig* 
 // json: {"blocked_total":N,"top_blocked":[["domain",count],...],"cookie_sites":N,"cookies_total":N}. A top_blocked entry may
 // also be {"domain":..,"count":..}. Plain numbers and a two-column table, no charts. Links: perow://site-settings,
 // perow://cookies and perow://clear-data (nothing is posted). "cookies_only":true (only Linux sets it) words the page for
-// trackers whose cookies were blocked while their requests went through.
+// trackers whose cookies were blocked while their requests went through. With "kept_total" and "top_kept" (Linux) both are
+// shown, each under its own heading, and the blocked number is a lower bound ("At least N").
 inline std::string privacy_report_html(const std::string& json, const UserConfig* cfg = nullptr) {
     namespace d = tools_pages_detail;
     passkeys::Json root;
@@ -770,9 +771,11 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
         const long long n = ok ? static_cast<long long>(root.get_number(key, 0)) : 0;
         return n < 0 ? 0LL : n;
     };
-    std::vector<std::pair<std::string, long long>> top;
-    if (ok) {
-        if (const passkeys::Json* t = root.find("top_blocked"); t && t->is_array()) {
+    using Rows = std::vector<std::pair<std::string, long long>>;
+    auto rows_of = [&](const char* key) {
+        Rows rows;
+        if (!ok) return rows;
+        if (const passkeys::Json* t = root.find(key); t && t->is_array()) {
             for (const auto& it : t->items) {
                 std::string dom;
                 long long n = 0;
@@ -783,28 +786,44 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
                     dom = it.get_string("domain");
                     n = static_cast<long long>(it.get_number("count"));
                 }
-                if (!dom.empty()) top.emplace_back(dom, n < 0 ? 0 : n);
+                if (!dom.empty()) rows.emplace_back(dom, n < 0 ? 0 : n);
             }
         }
-    }
+        return rows;
+    };
+    const Rows top = rows_of("top_blocked");
+    const bool both = ok && root.find("top_kept") != nullptr;
     const long long blocked = num("blocked_total");
     const long long cookie_sites = num("cookie_sites");
     const long long cookies_total = num("cookies_total");
     const bool cookies_only = ok && root.get_bool("cookies_only");
     const char* const done = cookies_only ? "kept from storing cookies" : "blocked";
     std::ostringstream body;
+    auto table = [&](const Rows& rows, const char* column) {
+        if (rows.empty()) return;
+        body << "<div class=\"tablewrap\"><table class=\"sitegrid\"><thead><tr><th>Domain</th><th>" << column << "</th></tr></thead><tbody>";
+        for (const auto& t : rows) body << "<tr><td style=\"word-break:break-all\">" << d::esc(t.first) << "</td><td>" << t.second << "</td></tr>";
+        body << "</tbody></table></div>";
+    };
     body << "<section class=\"card\"><h2>Trackers " << done << " this session</h2>";
     if (blocked == 0 && top.empty()) {
         body << "<div class=\"empty\"><p class=\"empty-title\">Nothing has been " << done << " yet this session.</p></div>";
     } else {
-        body << "<p><strong style=\"font-size:24px\">" << blocked << "</strong> <span class=\"muted\">" << done << "</span></p>";
+        body << "<p>" << (both ? "At least " : "") << "<strong style=\"font-size:24px\">" << blocked << "</strong> <span class=\"muted\">" << done << "</span></p>";
         if (cookies_only)
             body << "<p>Their requests were not blocked. A filter list in Settings, Privacy and security, blocks those too.</p>";
-        if (!top.empty()) {
-            body << "<div class=\"tablewrap\"><table class=\"sitegrid\"><thead><tr><th>Domain</th><th>"
-                 << (cookies_only ? "Times seen" : "Blocked") << "</th></tr></thead><tbody>";
-            for (const auto& t : top) body << "<tr><td style=\"word-break:break-all\">" << d::esc(t.first) << "</td><td>" << t.second << "</td></tr>";
-            body << "</tbody></table></div>";
+        table(top, cookies_only ? "Times seen" : "Blocked");
+    }
+    if (both) {
+        const Rows kept = rows_of("top_kept");
+        const long long kept_total = num("kept_total");
+        body << "</section><section class=\"card\"><h2>Trackers kept from storing cookies this session</h2>";
+        if (kept_total == 0 && kept.empty()) {
+            body << "<div class=\"empty\"><p class=\"empty-title\">Nothing has been kept from storing cookies yet this session.</p></div>";
+        } else {
+            body << "<p><strong style=\"font-size:24px\">" << kept_total << "</strong> <span class=\"muted\">kept from storing cookies</span></p>"
+                 << "<p>Their requests were not blocked.</p>";
+            table(kept, "Times seen");
         }
     }
     body << "</section><section class=\"card\"><h2>Cookies</h2><p>" << cookies_total << (cookies_total == 1 ? " cookie" : " cookies")

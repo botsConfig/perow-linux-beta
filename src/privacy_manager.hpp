@@ -70,6 +70,9 @@ public:
     // up to n (domain, count) pairs, highest count first, ties alphabetical. Safe to call from any thread.
     void note_blocked(const std::string& domain);
     std::vector<std::pair<std::string, int>> top_blocked(size_t n) const;
+    // The same counting for tracker hosts that strict blocking keeps from storing cookies: their requests went through.
+    void note_cookies_refused(const std::string& domain);
+    std::vector<std::pair<std::string, int>> top_cookies_refused(size_t n) const;
 
     // Record observed third-party hosts and history URLs during browsing
     void observe_third_party_hosts(const std::vector<std::string>& hosts);
@@ -152,11 +155,16 @@ public:
     const std::string& saved_dir() const { return saved_dir_; }
     const std::vector<std::string>& restored_tabs() const { return restored_tabs_; }
     const std::vector<std::string>& history() const { return history_; }
+    // Tracker hosts seen since the start, and those of the saved log (trackers.txt); only the first are counted.
     const std::set<std::string>& observed_trackers() const { return observed_trackers_; }
+    const std::set<std::string>& saved_trackers() const { return saved_trackers_; }
+    // Empties both lists and deletes the saved log.
+    void clear_trackers();
     const PrivacyStats& stats() const { return stats_; }
 
 private:
     bool persist_saved_sites_index() const;
+    std::set<std::string> all_trackers() const;  // seen since the start and saved: what "save all" writes
     // "Keep history" (history_keep.hpp).
     std::string keep_setting() const;  // as config.ini beside saved_dir_ says now
     void keep_new_pages();             // after a visit: write what is not on disk yet, drop what is too old
@@ -177,7 +185,9 @@ private:
 
     mutable std::mutex blocked_mu_;
     std::map<std::string, int> blocked_counts_;
+    std::map<std::string, int> refused_counts_;  // kept from storing cookies; also under blocked_mu_
     std::set<std::string> observed_trackers_;
+    std::set<std::string> saved_trackers_;
     std::set<std::string> saved_sites_;
     std::vector<std::string> history_;
     std::vector<int64_t> history_times_;  // parallel to history_, 0 = unknown

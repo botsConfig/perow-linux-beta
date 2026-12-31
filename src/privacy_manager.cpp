@@ -121,10 +121,10 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     {
         std::ifstream tin(fs::path(saved_dir_) / "trackers.txt");
         std::string line;
+        saved_trackers_.clear();
         while (std::getline(tin, line)) {
-            if (!line.empty()) observed_trackers_.insert(line);
+            if (!line.empty()) saved_trackers_.insert(line);
         }
-        stats_.observed_trackers = observed_trackers_.size();
     }
 
     // Restore saved open tabs if present
@@ -370,12 +370,29 @@ void PrivacyManager::observe_third_party_hosts(const std::vector<std::string>& h
 }
 
 // ==================== BLOCKED TRACKER COUNTS ====================
-void PrivacyManager::note_blocked(const std::string& domain) {
+namespace {
+
+// Hosts come from web pages, so a map takes only this many different ones.
+constexpr size_t kMaxCountedHosts = 10000;
+
+void count_host(std::map<std::string, int>& counts, const std::string& domain) {
     const std::string key = trim_dot(domain);
-    if (key.empty()) return;
-    std::lock_guard<std::mutex> lock(blocked_mu_);
-    int& n = blocked_counts_[key];
+    if (key.empty() || (counts.size() >= kMaxCountedHosts && !counts.count(key))) return;
+    int& n = counts[key];
     if (n < std::numeric_limits<int>::max()) ++n;
+}
+
+std::vector<std::pair<std::string, int>> highest_first(std::vector<std::pair<std::string, int>> all, size_t n) {
+    std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    if (all.size() > n) all.resize(n);
+    return all;
+}
+
+}  // namespace
+
+void PrivacyManager::note_blocked(const std::string& domain) {
+    std::lock_guard<std::mutex> lock(blocked_mu_);
+    count_host(blocked_counts_, domain);
 }
 
 std::vector<std::pair<std::string, int>> PrivacyManager::top_blocked(size_t n) const {
@@ -384,9 +401,36 @@ std::vector<std::pair<std::string, int>> PrivacyManager::top_blocked(size_t n) c
         std::lock_guard<std::mutex> lock(blocked_mu_);
         all.assign(blocked_counts_.begin(), blocked_counts_.end());
     }
-    std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-    if (all.size() > n) all.resize(n);
+    return highest_first(std::move(all), n);
+}
+
+void PrivacyManager::note_cookies_refused(const std::string& domain) {
+    std::lock_guard<std::mutex> lock(blocked_mu_);
+    count_host(refused_counts_, domain);
+}
+
+std::vector<std::pair<std::string, int>> PrivacyManager::top_cookies_refused(size_t n) const {
+    std::vector<std::pair<std::string, int>> all;
+    {
+        std::lock_guard<std::mutex> lock(blocked_mu_);
+        all.assign(refused_counts_.begin(), refused_counts_.end());
+    }
+    return highest_first(std::move(all), n);
+}
+
+std::set<std::string> PrivacyManager::all_trackers() const {
+    std::set<std::string> all = saved_trackers_;
+    all.insert(observed_trackers_.begin(), observed_trackers_.end());
     return all;
+}
+
+void PrivacyManager::clear_trackers() {
+    observed_trackers_.clear();
+    saved_trackers_.clear();
+    stats_.observed_trackers = 0;
+    if (saved_dir_.empty()) return;
+    std::error_code ec;
+    fs::remove(fs::path(saved_dir_) / "trackers.txt", ec);
 }
 
 // ==================== HISTORY ====================
@@ -889,7 +933,7 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
     // 3. Save trackers list
     {
         std::ofstream out(fs::path(saved_dir_) / "trackers.txt", std::ios::trunc);
-        for (const auto& t : observed_trackers_) out << t << "\n";
+        for (const auto& t : all_trackers()) out << t << "\n";
     }
 
     // 4. Save history
@@ -902,7 +946,7 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
 #if defined(__linux__)
     if (!cookie_mgr_) {
         if (on_done) {
-            on_done("SAVED ALL DATA (" + std::to_string(observed_trackers_.size()) +
+            on_done("SAVED ALL DATA (" + std::to_string(all_trackers().size()) +
                     " trackers, " + std::to_string(saved_tabs) + " tabs) -> " + saved_dir_ +
                     " [cache still auto-deletes on close]");
         }
@@ -953,7 +997,7 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
             if (c->cb) {
                 std::ostringstream msg;
                 msg << "SAVED ALL DATA: " << count << " cookies (" << trk_cookies << " tracker), "
-                    << c->self->observed_trackers_.size() << " tracker hosts, "
+                    << c->self->all_trackers().size() << " tracker hosts, "
                     << c->saved_tabs << " tabs -> " << c->self->saved_dir_
                     << " (cache still auto-deletes on close)";
                 c->cb(msg.str());
@@ -963,7 +1007,7 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
         ctx);
 #else
     if (on_done) {
-        on_done("SAVED ALL DATA (" + std::to_string(observed_trackers_.size()) +
+        on_done("SAVED ALL DATA (" + std::to_string(all_trackers().size()) +
                 " trackers, " + std::to_string(saved_tabs) + " tabs) -> " + saved_dir_ +
                 " [cache still auto-deletes on close]");
     }
@@ -978,12 +1022,8 @@ void PrivacyManager::remove_trackers(const std::vector<WebKitWebView*>& views,
     fs::remove_all(fs::path(saved_dir_) / "webkit_data", snapshot_ec);
     fs::remove(fs::path(saved_dir_) / "cookies_export.tsv", snapshot_ec);
     stats_.session_saved = false;
-    const size_t cleared_hosts = observed_trackers_.size();
-    observed_trackers_.clear();
-    stats_.observed_trackers = 0;
-
-    std::error_code ec;
-    fs::remove(fs::path(saved_dir_) / "trackers.txt", ec);
+    const size_t cleared_hosts = all_trackers().size();
+    clear_trackers();
 
 #if defined(__linux__)
     for (WebKitWebView* v : views) {
