@@ -484,7 +484,7 @@ inline DownloadState download_state(const std::string& status) {
 
 // Live numbers for a running download that DownloadItemInfo does not carry: total size (bytes, 0 = unknown) and speed (bytes/s,
 // 0 = unknown). Keyed by download id; optional everywhere, without them a row shows what it always showed.
-struct DownloadLive { uint64_t total = 0; double speed = 0; };
+struct DownloadLive { uint64_t total = 0; double speed = 0; bool pausable = false; bool resumable = false; };
 using DownloadLiveMap = std::map<uint64_t, DownloadLive>;
 
 // 4.2 MB, 18 MB, 512 KB, 12 B (1024 based; one decimal below 10, none above). The page script has a twin: dlHuman.

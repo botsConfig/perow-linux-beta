@@ -90,6 +90,7 @@
 #include "app_alive.hpp"
 #include "gtk_desktop_notify.hpp"
 #include "gtk_page_pictures.hpp"  // "Pictures on this page"
+#include "gtk_download_resume.hpp"  // Pause and Continue of downloads
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_find_list.hpp"
 #include "gtk_permission_prompts.hpp"
@@ -179,7 +180,11 @@ std::function<void(bool)> g_downloads_push;
 DownloadLiveMap g_download_live;
 std::map<uint64_t, std::pair<gint64, uint64_t>> g_download_sample;  // id -> time (monotonic us) and bytes of the last sample
 std::set<uint64_t> g_download_private;  // downloads that ran in an isolated or Tor tab's own context (never retried elsewhere)
-void download_live_forget(uint64_t id) { g_download_live.erase(id); g_download_sample.erase(id); }
+void download_live_forget(uint64_t id) {
+    g_download_live.erase(id);
+    g_download_sample.erase(id);
+    DownloadResume::instance().keep_live(id);  // paused and stopped rows keep their size
+}
 
 // ==================== PAGE SCRIPT HELPERS (forced dark mode, scroll restore) ====================
 // Evaluates a script in a view and tells the result when it is the boolean true. The view is handed back from the
@@ -622,6 +627,7 @@ void BrowserApp::release_tab_context(BrowserTab* tab) {
     if (!tab) return;
     if (tab->web_view) perm_drop_view(tab->web_view);  // nothing may answer a prompt of a view that is going away
     if (tab->content_manager) { g_object_unref(tab->content_manager); tab->content_manager = nullptr; }
+    DownloadResume::instance().context_gone(tab->own_ctx);  // its downloads can no longer be continued
     if (tab->own_ctx) { g_object_unref(tab->own_ctx); tab->own_ctx = nullptr; }
     if (tab->own_wdm) { g_object_unref(tab->own_wdm); tab->own_wdm = nullptr; }
 }
@@ -3197,8 +3203,37 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         download_log::switched(*dl_log, on, UserConfig::data_root_dir());
         if (on && g_downloads_push) g_downloads_push(true);
     };
+    {   // Paused downloads come back after the remembered list.
+        DownloadResumeHost host;
+        host.data_root = UserConfig::data_root_dir();
+        host.rows = &downloads_;
+        host.next_id = &next_download_id_;
+        host.private_ids = &g_download_private;
+        host.live = &g_download_live;
+        host.refresh = [this](uint64_t id) {
+            // The page patches only badge and bar of a row it has: mark this one stale so that it is built again.
+            const std::string stale = "document.querySelectorAll('#dl-list [data-dl]').forEach(function(r){if(r.dataset.id==='" +
+                                      std::to_string(id) + "')delete r.dataset.js;});";
+            for (const auto& t : tabs_)
+                if (t->web_view && t->uri.rfind("perow://downloads", 0) == 0)
+                    webkit_web_view_evaluate_javascript(t->web_view, stale.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+            update_downloads_button();
+            if (g_downloads_push) g_downloads_push(true);
+        };
+        host.toast = [this](const std::string& text) { show_status_toast(text, 6000); };
+        host.tab_of = [this](WebKitWebContext* ctx) -> uint64_t {
+            for (const auto& t : tabs_)
+                if (ctx && t->own_ctx == ctx) return t->tab_id;
+            return 0;
+        };
+        host.shared = [this]() { return web_ctx_; };
+        host.tor_whole = [this]() { return config_.tor_whole_browser; };
+        host.folder = [this]() { return config_.download_folder(platform::downloads_dir()).string(); };
+        host.agent = [this]() { return build_user_agent(); };
+        DownloadResume::instance().start(std::move(host));
+    }
     g_downloads_push = [this, dl_log](bool force) {
-        if (force) download_log::changed(*dl_log, config_, UserConfig::data_root_dir(), downloads_, g_download_private);
+        if (force) download_log::changed(*dl_log, config_, UserConfig::data_root_dir(), DownloadResume::instance().log_rows(downloads_), g_download_private);
         static gint64 last_push = 0;
         const gint64 now = g_get_monotonic_time();
         if (!force && now - last_push < 250000) return;
@@ -8821,6 +8856,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     }
     app->life_recovery_end();  // [life] B92: a clean exit leaves no lock and no addresses
     if (app_alive_flag()) app_alive_flag()->store(false);
+    DownloadResume::instance().shutdown();  // parts of downloads that cannot come back are removed
     if(app->toast_source_id_) {g_source_remove(app->toast_source_id_);app->toast_source_id_=0;}
     app->toast_bar_=nullptr;
     app->tab_dnd_reset();
@@ -8915,7 +8951,8 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
     auto* app = static_cast<BrowserApp*>(data);
     if (!app || !download) return;
     DownloadItemInfo item;
-    item.id = app->next_download_id_++;
+    const uint64_t continued = DownloadResume::instance().claim(download);  // the missing part of a paused one: same row
+    item.id = continued ? continued : app->next_download_id_++;
     if (from_ctx != app->web_ctx_) g_download_private.insert(item.id);
     if (WebKitURIRequest* req = webkit_download_get_request(download)) {
         const gchar* u = webkit_uri_request_get_uri(req);
@@ -8924,8 +8961,9 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
     item.filename = "perow-download";
     item.status = "downloading";
     item.progress = 0.0;
-    app->downloads_.push_back(item);
+    if (!continued) app->downloads_.push_back(item);
     app->active_downloads_.push_back({item.id, download});
+    DownloadResume::instance().watch(download, item.id, from_ctx, from_ctx != app->web_ctx_);
     app->update_downloads_button();
     if (g_downloads_push) g_downloads_push(true);
     // [fix] item 4: the "Downloading to ..." toast is shown from decide-destination, once the destination is known.
@@ -8942,6 +8980,11 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
         reinterpret_cast<GCallback>(+[](WebKitDownload* dl, const gchar* suggested, gpointer d) -> gboolean {
             auto* c = static_cast<DlCtx*>(d);
             if (!c || !c->alive || !c->alive->load()) return 0;
+            if (const std::string rest = DownloadResume::instance().rest_destination(c->id, dl); !rest.empty()) {
+                webkit_download_set_allow_overwrite(dl, 1);
+                webkit_download_set_destination(dl, path_to_file_uri(fs::path(rest)).c_str());
+                return 1;  // a continued download keeps its name and folder: nothing is asked or announced
+            }
             // [sugg] B54: the suggested name keeps letters of every alphabet; "../", device names and control characters are made safe.
             fs::path dest = sugg_safe_download_path(c->app->config_.download_folder(platform::downloads_dir()), suggested ? suggested : "");
             bool ask = c->app->config_.ask_download_location;
@@ -9014,6 +9057,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                     live.speed = live.speed > 0 ? live.speed * 0.6 + inst * 0.4 : inst;
                     smp = {now_us, bytes};
                 }
+                DownloadResume::instance().progress(c->id, dl, live, p, bytes);
             }
             for (auto& entry : c->app->downloads_) {
                 if (entry.id == c->id) {
@@ -9028,16 +9072,17 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
 
     g_signal_connect_data(
         download, "failed",
-        reinterpret_cast<GCallback>(+[](WebKitDownload*, GError* err, gpointer d) {
+        reinterpret_cast<GCallback>(+[](WebKitDownload* dl, GError* err, gpointer d) {
             auto* c = static_cast<DlCtx*>(d);
             if (!c || !c->alive || !c->alive->load()) return;
             std::string name = "download";
             bool canceled = false;
             download_live_forget(c->id);
+            const int held = DownloadResume::instance().stopped(c->id, dl, err ? err->code : 0);  // 1 paused, 2 stopped: the word stays
             for (auto& entry : c->app->downloads_) {
                 if (entry.id == c->id) {
                     canceled = entry.status == "canceled";
-                    if (!canceled) entry.status = std::string("failed: ") + (err ? port::download_failure_reason(g_quark_to_string(err->domain), err->code, err->message ? err->message : "") : "Download failed");
+                    if (!canceled && !held) entry.status = std::string("failed: ") + (err ? port::download_failure_reason(g_quark_to_string(err->domain), err->code, err->message ? err->message : "") : "Download failed");
                     name = entry.filename;
                     break;
                 }
@@ -9048,7 +9093,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                 c->app->active_downloads_.end());
             c->app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
-            c->app->show_status_toast((canceled ? "Download cancelled: " : "DOWNLOAD FAILED: ") + name, 6000);  // [fix] item 4
+            if (held != 1) c->app->show_status_toast((canceled ? "Download cancelled: " : "DOWNLOAD FAILED: ") + name, 6000);  // [fix] item 4
         }),
         new DlCtx{app, item.id, alive}, +[](gpointer d, void*) { delete static_cast<DlCtx*>(d); }, 0);
 
@@ -9059,6 +9104,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             if (!c || !c->alive || !c->alive->load()) return;
             std::string name = "download";
             std::string dest;
+            if (DownloadResume::instance().finishing(c->id, dl)) return;  // the parts are put together, then this runs again
             download_live_forget(c->id);
             bool completed = false;  // "finished" also follows a failure or a cancel
             for (auto& entry : c->app->downloads_) {
@@ -9068,7 +9114,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                         entry.progress = 1.0;
                     }
                     completed = entry.status == "completed";
-                    entry.bytes = webkit_download_get_received_data_length(dl);
+                    entry.bytes = DownloadResume::instance().bytes_of(c->id, webkit_download_get_received_data_length(dl));
                     name = entry.filename;
                     dest = entry.dest_path;
                     break;
@@ -10412,11 +10458,12 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (t && ct.pinned) app->set_tab_pinned(t, true, false);
         }
     } else if (msg == "dl_clear_done:") {
-        port::drop_finished_downloads(app->downloads_);
+        DownloadResume::instance().drop_finished(app->downloads_);  // paused and stopped rows stay
         app->update_downloads_button();
         if (g_downloads_push) g_downloads_push(true);
     } else if (msg.rfind("dl_cancel:", 0) == 0) {
         const std::string id = msg.substr(10);
+        if (DownloadResume::instance().discard(id)) return;  // paused or stopped: the part goes with it
         for (auto& d : app->downloads_) {
             if (std::to_string(d.id) != id || d.status != "downloading") continue;
             d.status = "canceled";  // the "failed" signal keeps this
@@ -10456,6 +10503,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 else open_path_detached(dest.string());
             }
         }
+    } else if (trusted && DownloadResume::instance().handle_message(msg)) {
+        // download-pause:, download-resume:, and "Start again" for a download that had a part.
     } else if (trusted && msg.rfind("download-retry:", 0) == 0) {
         // Starts a failed download again from its stored address. The id must be one of our own failed entries.
         const std::string id = msg.substr(15);
@@ -10747,7 +10796,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         }
         if (what.count("downloads")) {
             // The list keeps no times: finished, failed and cancelled rows go whatever the range; running ones stay.
-            port::drop_finished_downloads(app->downloads_);
+            DownloadResume::instance().drop_finished(app->downloads_);
             app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
         }
