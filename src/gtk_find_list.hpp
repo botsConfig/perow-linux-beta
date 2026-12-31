@@ -8,6 +8,7 @@
 #include "gtk_webkit_abi.hpp"
 
 #include <algorithm>
+#include <dlfcn.h>
 #include <functional>
 #include <memory>
 #include <string>
@@ -80,9 +81,25 @@ inline void hide_bar_marks() {
     find_ui_refresh();
 }
 
+// WebKit throws a named script world away, with the ranges kept in it, once nothing holds it. A message handler (never
+// used; page scripts cannot reach it) holds the world for as long as the tab lives.
+inline void keep_world(WebKitWebView* view) {
+    using ManagerFn = WebKitUserContentManager* (*)(WebKitWebView*);
+    using RegisterFn = gboolean (*)(WebKitUserContentManager*, const gchar*, const gchar*);
+    static const auto manager_of = reinterpret_cast<ManagerFn>(dlsym(RTLD_DEFAULT, "webkit_web_view_get_user_content_manager"));
+    static const auto add = reinterpret_cast<RegisterFn>(
+        dlsym(RTLD_DEFAULT, "webkit_user_content_manager_register_script_message_handler_in_world"));
+    if (!manager_of || !add) return;
+    WebKitUserContentManager* manager = manager_of(view);
+    if (!manager || g_object_get_data(manager, "pw-find-world")) return;
+    add(manager, "perowFindList", kWorld);
+    g_object_set_data(manager, "pw-find-world", manager);
+}
+
 inline void eval_in_world(WebKitWebView* view, const std::string& js, std::function<void(bool, std::string)> done) {
     struct Ctx { std::shared_ptr<std::atomic<bool>> alive; std::function<void(bool, std::string)> done; };
     auto* c = new Ctx{app_alive_flag(), std::move(done)};
+    keep_world(view);
     webkit_web_view_evaluate_javascript(
         view, js.c_str(), -1, kWorld, nullptr, nullptr,
         +[](GObject* src, GAsyncResult* res, gpointer d) {
@@ -131,16 +148,29 @@ inline void stop_timer() {
     g_list.timer = 0;
 }
 
-// Jumps to the match of line i; when the page changed since the search, the list is renewed once.
-inline void choose(int i) {
+inline find_list::Options options_now() {
+    find_list::Options o;
+    o.match_case = ticked(g_list.host.case_btn);
+    o.whole_words = ticked(g_list.words);
+    o.ignore_accents = ticked(g_list.accents);
+    o.pattern = ticked(g_list.pattern);
+    return o;
+}
+
+// Jumps to the match of line i. When the page changed since the search, the list is renewed once. When the page no longer
+// has the search at all, search and jump run again in one script (`again`: that happens once only).
+inline void choose(int i, bool again = false) {
     set_current(i);
     WebKitWebView* view = g_list.host.view();
     if (g_list.current < 0 || !view || view != g_list.view || g_list.host.udp()) return;
     const unsigned seq = g_list.seq;
-    eval_in_world(view, find_list::go_script(g_list.result.rows[g_list.current].index),
-                  [view, seq](bool has, std::string answer) {
-                      if (has && answer == "gone" && seq == g_list.seq && is_open() && g_list.host.view() == view) search_now();
-                  });
+    std::string js = find_list::go_script(g_list.result.rows[g_list.current].index);
+    if (again) js = find_list::search_script(entry_text(), options_now()) + ";\n" + js;
+    eval_in_world(view, js, [view, seq, again, line = g_list.current](bool has, std::string answer) {
+        if (!has || seq != g_list.seq || !is_open() || g_list.host.view() != view) return;
+        if (answer == "lost" && !again) choose(line, true);
+        else if (answer == "gone") search_now();
+    });
 }
 
 // Enter, F3 and Shift+F3 while the list has matches of its own. False = the find bar handles them.
@@ -162,9 +192,14 @@ inline gboolean on_line_key(GtkWidget* line, GdkEvent* event, gpointer) {
     gdk_event_get_keyval(event, &keyval);
     const bool up = keyval == GDK_KEY_Up || keyval == 0xff97;      // KP_Up
     const bool down = keyval == GDK_KEY_Down || keyval == 0xff99;  // KP_Down
-    if (!up && !down) return 0;
+    const bool jump = keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter || keyval == 0x20;  // space
+    if (!up && !down && !jump) return 0;
     const auto at = std::find(g_list.lines.begin(), g_list.lines.end(), line);
     if (at == g_list.lines.end()) return 0;
+    if (jump) {  // handled here: GTK's own key activation of a button waits for a keyboard grab that can fail
+        choose(static_cast<int>(at - g_list.lines.begin()));
+        return 1;
+    }
     const int i = static_cast<int>(at - g_list.lines.begin()) + (down ? 1 : -1);
     if (i < 0) {
         gtk_widget_grab_focus(g_list.host.entry);
@@ -234,11 +269,7 @@ inline void search_now() {
     const std::string text = entry_text();
     WebKitWebView* view = g_list.host.view();
     g_list.view = view;
-    find_list::Options options;
-    options.match_case = ticked(g_list.host.case_btn);
-    options.whole_words = ticked(g_list.words);
-    options.ignore_accents = ticked(g_list.accents);
-    options.pattern = ticked(g_list.pattern);
+    const find_list::Options options = options_now();
     find_list::Result none;
     if (g_list.host.udp()) none.error = "goudp:// pages cannot be searched.";
     else if (!view) none.error = find_list::kUnsearchable;

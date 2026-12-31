@@ -20,6 +20,9 @@ static int run_n1_08_tests() {
     CHECK(!has(script, "CSS.highlights"), "n1_08 the search text is only quoted 6");
     CHECK(has(fl::go_script(7), "})(7)"), "n1_08 the search text is only quoted 7");
 
+    CHECK(has(fl::go_script(7), "return 'lost'") && has(fl::go_script(7), "return 'gone'"), "n1_08 jump answers");
+    CHECK(has(script, "globalThis.pwFindList=hits"), "n1_08 the matches stay in the script world");
+
     // Patterns that are not run at all.
     CHECK(fl::refuse(std::string(201, 'a')) == fl::kTooSlow, "n1_08 refuse 1");
     CHECK(fl::refuse(std::string(200, 'a')).empty(), "n1_08 refuse 2");

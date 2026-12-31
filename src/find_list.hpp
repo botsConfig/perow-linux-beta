@@ -146,10 +146,13 @@ return JSON.stringify(out);
            ",ww:" + flag(o.whole_words) + ",acc:" + flag(o.ignore_accents) + ",re:" + flag(o.pattern) + "})";
 }
 
-// Scrolls the match of the last search to the middle and selects it. "gone" when the page changed since then.
+// Scrolls the match of the last search to the middle and selects it. "gone" when the page changed since then, "lost" when
+// nothing of that search is stored any more.
 inline std::string go_script(int index) {
     static const char* const kBody = R"JS((function(i){
-var e=globalThis.pwFindList&&globalThis.pwFindList[i];
+var h=globalThis.pwFindList;
+if(!h)return 'lost';
+var e=h[i];
 if(!e)return 'gone';
 var r=e[0];
 if(!r.startContainer.isConnected||r.toString()!==e[1])return 'gone';
