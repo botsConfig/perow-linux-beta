@@ -4,6 +4,7 @@
 #include <string>
 #if !defined(_WIN32) && !defined(__APPLE__)
 #include "gtk_webkit_abi.hpp"
+#include "ui_i18n.hpp"
 
 namespace horeyeus {
 
@@ -13,7 +14,7 @@ inline bool close_anyway(GtkWidget* window, const std::string& heading, const st
     GtkWidget* dlg = window ? gtk_dialog_new() : nullptr;
     if (!dlg) return true;
     gtk_widget_set_name(dlg, "ext-dialog");  // the theme's panel colors: the heading is unreadable on a plain dialog
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), "Downloads still running");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), horeyeus::ui_i18n::say("Downloads still running").c_str());
     gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(window));
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     // The window can go while the question is open (a signal ends the program). The question goes with it:
@@ -32,10 +33,11 @@ inline bool close_anyway(GtkWidget* window, const std::string& heading, const st
         gtk_widget_set_margin_end(l, 16);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), l, 0, 0, padding);
     };
-    add_label(heading, "panel-title", 12);
-    add_label(detail, nullptr, 6);
-    GtkWidget* keep = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Keep downloading", 1);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Close anyway", 2);
+    add_label(horeyeus::ui_i18n::say(heading), "panel-title", 12);
+    const size_t last = detail.rfind('\n') + 1;  // above the last line stands the file's name: never looked up
+    add_label(detail.substr(0, last) + horeyeus::ui_i18n::say(detail.substr(last)), nullptr, 6);
+    GtkWidget* keep = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), horeyeus::ui_i18n::say("Keep downloading").c_str(), 1);
+    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), horeyeus::ui_i18n::say("Close anyway").c_str(), 2);
     gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
     gtk_widget_grab_focus(keep);
     gtk_widget_show_all(box);

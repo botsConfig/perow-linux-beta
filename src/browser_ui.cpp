@@ -139,6 +139,9 @@ void finish_scheme_with_string(WebKitURISchemeRequest* req, const std::string& b
     g_object_unref(stream);
 }
 
+// Set just before a toast whose words come from a page or an extension: it is shown as it is, never looked up.
+bool g_toast_verbatim = false;
+
 GtkWidget* make_wrapped_lbl(const std::string& text, const char* css_cls, int max_chars = 44) {
     GtkWidget* l = gtk_label_new(text.c_str());
     if (css_cls && *css_cls) gtk_style_context_add_class(gtk_widget_get_style_context(l), css_cls);
@@ -465,7 +468,7 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
         gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(g_ask_lbl), 3);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_ask_bar), g_ask_lbl, 1, 1, 0);
         for (const bool yes_btn : {true, false}) {
-            GtkWidget* b = gtk_button_new_with_label(yes_btn ? yes_label : "Cancel");
+            GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(yes_btn ? yes_label : "Cancel").c_str());
             gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
             g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                 if (!app_alive_flag() || !app_alive_flag()->load()) return;
@@ -485,8 +488,8 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
         gtk_widget_set_no_show_all(g_ask_bar, 1);
     }
     if (GtkWidget* yb = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<GObject*>(g_ask_bar), "yes-btn")))
-        gtk_button_set_label(reinterpret_cast<GtkButton*>(yb), yes_label);
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_ask_lbl), text.c_str());
+        gtk_button_set_label(reinterpret_cast<GtkButton*>(yb), ui_i18n::say(yes_label).c_str());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_ask_lbl), ui_i18n::say(text).c_str());
     g_ask_yes = std::move(yes);
     gtk_widget_set_no_show_all(g_ask_bar, 0);
     gtk_widget_show_all(g_ask_bar);
@@ -1088,6 +1091,7 @@ void BrowserApp::run_extension_action(const std::string& payload) {
     }
     if (target != current_tab_) select_tab(target);
     webkit_web_view_evaluate_javascript(target->web_view, act.script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    g_toast_verbatim = true;  // the extension wrote both
     show_status_toast(act.ext->name + ": " + act.label, 2500);
 }
 
@@ -1571,7 +1575,7 @@ void BrowserApp::share_current_url(BrowserTab* tab) {
         gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
         const char* labels[3] = {"Copy link", "Copy as Markdown link", "QR code"};
         for (int k = 0; k < 3; ++k) {
-            GtkWidget* mi = gtk_menu_item_new_with_label(labels[k]);
+            GtkWidget* mi = gtk_menu_item_new_with_label(ui_i18n::say(labels[k]).c_str());
             g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer p) {
                 auto* a = static_cast<ShareAct*>(p);
                 BrowserApp* app = a->app;
@@ -1963,7 +1967,7 @@ void BrowserApp::update_downloads_button() {
         if (badge) gtk_widget_hide(badge);
         if (!downloads_.empty()) tip += ": " + std::to_string(downloads_.size()) + " total";
     }
-    gtk_widget_set_tooltip_text(downloads_btn_, tip.c_str());
+    gtk_widget_set_tooltip_text(downloads_btn_, ui_i18n::say(tip).c_str());
     // Hidden until the first download exists; the narrow-window and minimal-toolbar rules still win.
     const bool room = homebar_fit_tier_ < 2 && config_.beta.get(beta::kToolbar) != "minimal";
     if (!downloads_.empty() && room) {
@@ -2080,7 +2084,7 @@ void BrowserApp::open_extensions_popover() {
     gtk_widget_set_margin_end(outer, 6);
     gtk_widget_set_margin_top(outer, 6);
     gtk_widget_set_margin_bottom(outer, 6);
-    GtkWidget* title = gtk_label_new("Extensions");
+    GtkWidget* title = gtk_label_new(ui_i18n::say("Extensions").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(title), "menu-group-lbl");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(outer), title, 0, 1, 0);
@@ -2090,7 +2094,7 @@ void BrowserApp::open_extensions_popover() {
     struct ExtSw { BrowserApp* app; std::string id; };
     const auto& exts = extensions_.all();
     if (exts.empty()) {
-        GtkWidget* empty = gtk_label_new("No extensions installed");
+        GtkWidget* empty = gtk_label_new(ui_i18n::say("No extensions installed").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(empty), "menu-key");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(empty), 0.0f);
         gtk_widget_set_margin_start(empty, 10);
@@ -2152,7 +2156,7 @@ void BrowserApp::open_extensions_popover() {
     GtkWidget* mic = gtk_icons::make("sliders", false, 18);
     gtk_style_context_add_class(gtk_widget_get_style_context(mic), "icon-sm");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(mrow), mic, 0, 0, 0);
-    GtkWidget* mlbl = gtk_label_new("Manage extensions");
+    GtkWidget* mlbl = gtk_label_new(ui_i18n::say("Manage extensions").c_str());
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(mlbl), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(mrow), mlbl, 1, 1, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(manage), mrow);
@@ -2404,7 +2408,7 @@ void BrowserApp::render_menu_items() {
     for (size_t c = 0; c < menu_cats_.size(); ++c) {
         const auto& items = menu_cats_[c].second;
         if (items.empty()) continue;
-        GtkWidget* title = gtk_label_new(menu_cats_[c].first.c_str());
+        GtkWidget* title = gtk_label_new(ui_i18n::say(menu_cats_[c].first).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(title), "menu-group-lbl");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(list), title, 0, 1, 0);
@@ -2424,7 +2428,7 @@ void BrowserApp::render_menu_items() {
                 gtk_style_context_add_class(gtk_widget_get_style_context(sp), "icon-sm");
                 gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), sp, 0, 0, 0);
             }
-            GtkWidget* lbl = gtk_label_new(mp.label.c_str());
+            GtkWidget* lbl = gtk_label_new(ui_i18n::say(mp.label).c_str());
             gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(lbl), 0.0f);
             gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);
             gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 30);
@@ -2484,7 +2488,7 @@ void BrowserApp::rename_tab(BrowserTab* tab) {
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget* entry = gtk_entry_new();
     gtk_entry_set_text(reinterpret_cast<GtkEntry*>(entry), tab->custom_title.empty() ? tab->title.c_str() : tab->custom_title.c_str());
-    gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(entry), "Tab name (empty = page title)");
+    gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(entry), ui_i18n::say("Tab name (empty = page title)").c_str());
     gtk_entry_set_width_chars(reinterpret_cast<GtkEntry*>(entry), 28);
     gtk_entry_set_max_length(reinterpret_cast<GtkEntry*>(entry), 80);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), entry, 1, 1, 0);
@@ -2577,16 +2581,16 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     if (asking) return;
     asking = true;
     GtkWidget* dlg = gtk_dialog_new();
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), "Forget this site");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), ui_i18n::say("Forget this site").c_str());
     gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(window_));
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
     GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-    GtkWidget* lbl = gtk_label_new(("Forget " + site + "?\nIts history, cookies and stored data, its site settings and its recently closed tabs are deleted. Bookmarks stay.").c_str());
+    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings and its recently closed tabs are deleted. Bookmarks stay.").c_str());
     gtk_label_set_line_wrap(reinterpret_cast<GtkLabel*>(lbl), 1);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Cancel", 1);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Forget this site", 2);
+    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
+    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Forget this site").c_str(), 2);
     gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
     gtk_widget_show_all(box);
     const gint answer = gtk_dialog_run(reinterpret_cast<GtkDialog*>(dlg));
@@ -2610,8 +2614,9 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
     GtkWidget* menu = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
     struct MAct { BrowserApp* app; BrowserTab* tab; std::function<void(BrowserApp*, BrowserTab*)> fn; };
-    auto item = [&](GtkWidget* parent, const std::string& label, std::function<void(BrowserApp*, BrowserTab*)> fn) {
-        GtkWidget* mi = gtk_menu_item_new_with_label(label.c_str());
+    // as_is: the label is a name the user gave.
+    auto item = [&](GtkWidget* parent, const std::string& label, std::function<void(BrowserApp*, BrowserTab*)> fn, bool as_is = false) {
+        GtkWidget* mi = gtk_menu_item_new_with_label((as_is ? label : ui_i18n::say(label)).c_str());
         g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
             auto* a = static_cast<MAct*>(d);
             if (a->app->tab_alive(a->tab) && a->fn) a->fn(a->app, a->tab);
@@ -2620,7 +2625,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
     };
     auto sep = [&](GtkWidget* parent) { gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(parent), gtk_separator_menu_item_new()); };
     auto submenu = [&](const std::string& label) {
-        GtkWidget* mi = gtk_menu_item_new_with_label(label.c_str());
+        GtkWidget* mi = gtk_menu_item_new_with_label(ui_i18n::say(label).c_str());
         GtkWidget* sub = gtk_menu_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(sub), "tab-menu");
         gtk_menu_item_set_submenu(reinterpret_cast<GtkMenuItem*>(mi), sub);
@@ -2659,7 +2664,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
             const std::string cur_ua = g_site_prefs.user_agent(site);
             for (const auto& up : ua_presets()) {
                 const bool on = up.ua == cur_ua;
-                item(uam, (on ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + up.label, [site, up](BrowserApp* app, BrowserTab* t) {
+                item(uam, (on ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + ui_i18n::say(up.label), [site, up](BrowserApp* app, BrowserTab* t) {
                     g_site_prefs.set_user_agent(site, up.ua);
                     site_prefs_save();
                     apply_site_view_settings(t->web_view, t->uri, false, false, app->build_user_agent(), app->config_.allow_popups);
@@ -2671,7 +2676,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
         GtkWidget* modes = submenu("Always open " + domain);
         const std::string cur = site_rules_.mode_for(host);
         for (const auto& [m, lbl] : {std::pair<std::string, std::string>{"iso", "Isolated [ISO]"}, {"tor", "Over Tor [TOR]"}, {"std", "Standard"}}) {
-            item(modes, (cur == m ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + lbl, [domain, m](BrowserApp* app, BrowserTab* t) {
+            item(modes, (cur == m ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + ui_i18n::say(lbl), [domain, m](BrowserApp* app, BrowserTab* t) {
                 app->site_rules_.set(domain, m);
                 app->site_rules_.save(UserConfig::data_root_dir());
                 app->show_status_toast(domain + ": " + site_modes::mode_label(m) + " from now on (typed links).", 5000);
@@ -2730,7 +2735,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
             size_t shown = 0;
             for (int g : group_ids) {
                 if (++shown > 20) break;
-                item(sub, uitabs::group_chip_label(tab_groups_.name(g)), [g](BrowserApp* app, BrowserTab* t) { app->tab_group_assign(t, g); });
+                item(sub, uitabs::group_chip_label(tab_groups_.name(g)), [g](BrowserApp* app, BrowserTab* t) { app->tab_group_assign(t, g); }, true);
             }
         }
         if (tab_groups_.group_of(tab->tab_id))
@@ -2748,7 +2753,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
 void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
     GtkWidget* dlg = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(dlg, "ext-dialog");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), "INSTALL PEROW EXTENSION");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), ui_i18n::say("INSTALL PEROW EXTENSION").c_str());
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(dlg), 520, 260);
     gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(window_));
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
@@ -2759,11 +2764,11 @@ void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
 
     std::string hdr = "INSTALL EXTENSION: " + (incoming.name.empty() ? incoming.id : incoming.name) +
                       " (v" + (incoming.version.empty() ? "1.0.0" : incoming.version) + ")";
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), make_wrapped_lbl(hdr, "panel-title", 58), 0, 1, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), make_wrapped_lbl(ui_i18n::say(hdr), "panel-title", 58), 0, 1, 0);
 
     std::string desc = incoming.description.empty()
-        ? "Use this extension GLOBALLY across all websites, or only on specific website(s)?\n(Auto-imported into PEROW next session.)"
-        : incoming.description + "\n\nUse GLOBALLY across all websites, or only on specific website(s)? (Auto-imported next session.)";
+        ? ui_i18n::say("Use this extension GLOBALLY across all websites, or only on specific website(s)?\n(Auto-imported into PEROW next session.)")
+        : incoming.description + "\n\n" + ui_i18n::say("Use GLOBALLY across all websites, or only on specific website(s)? (Auto-imported next session.)");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), make_wrapped_lbl(desc, "panel-summary", 60), 0, 1, 0);
 
     GtkWidget* site_entry = gtk_entry_new();
@@ -2777,12 +2782,12 @@ void BrowserApp::prompt_install_extension(const HoreyeusExtension& incoming) {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), site_entry, 0, 1, 0);
 
     GtkWidget* btn_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget* global_btn = gtk_button_new_with_label("YES — USE GLOBALLY (ALL SITES)");
+    GtkWidget* global_btn = gtk_button_new_with_label(ui_i18n::say("YES — USE GLOBALLY (ALL SITES)").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(global_btn), "plain-btn");
     gtk_style_context_add_class(gtk_widget_get_style_context(global_btn), "bm-active");
-    GtkWidget* site_btn = gtk_button_new_with_label("NO — SPECIFIC SITE ONLY");
+    GtkWidget* site_btn = gtk_button_new_with_label(ui_i18n::say("NO — SPECIFIC SITE ONLY").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(site_btn), "plain-btn");
-    GtkWidget* cancel_btn = gtk_button_new_with_label("CANCEL");
+    GtkWidget* cancel_btn = gtk_button_new_with_label(ui_i18n::say("CANCEL").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(cancel_btn), "plain-btn");
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(btn_row), global_btn, 1, 1, 0);
@@ -2867,7 +2872,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
 
     split_tab_ = tab;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(split_title_lbl_),
-                       ("SPLIT: " + (tab->title.empty() ? tab->uri : tab->title)).c_str());
+                       ui_i18n::say("SPLIT: " + (tab->title.empty() ? tab->uri : tab->title)).c_str());
     gtk_widget_show_all(split_container_);
     gint w = gtk_widget_get_allocated_width(workspace_paned_);
     if (w > 400) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(workspace_paned_), w / 2);
@@ -3118,6 +3123,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     // Installer hand-off (reskins picked in the installer): consumed once, then deleted.
     if (reskin::consume_seed_file(config_, UserConfig::data_root_dir())) config_.save();
     if (ui_i18n::consume_language_seed(config_, UserConfig::data_root_dir())) config_.save();
+    ui_i18n::ui_language_source() = &config_.ui_language;  // the texts GTK draws follow it
     site_rules_.load(UserConfig::data_root_dir());
     keymap_.load(UserConfig::data_root_dir());
     closed_tabs_load(UserConfig::data_root_dir(), config_);
@@ -3414,18 +3420,18 @@ void BrowserApp::build_window() {
         if (!app->config_.confirm_close_tabs || app->config_.restore_tabs || app->tabs_.size() < 2) return 0;
         asking = true;
         GtkWidget* dlg = gtk_dialog_new();
-        gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), "Close tabs");
+        gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), ui_i18n::say("Close tabs").c_str());
         gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(app->window_));
         gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
         gtk_window_set_destroy_with_parent(reinterpret_cast<GtkWindow*>(dlg), 1);  // or it keeps the program running after a signal
         gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
         GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-        GtkWidget* lbl = gtk_label_new(("Close " + std::to_string(app->tabs_.size()) + " tabs?").c_str());
-        GtkWidget* again = gtk_check_button_new_with_label("Don't ask again");
+        GtkWidget* lbl = gtk_label_new(ui_i18n::say("Close " + std::to_string(app->tabs_.size()) + " tabs?").c_str());
+        GtkWidget* again = gtk_check_button_new_with_label(ui_i18n::say("Don't ask again").c_str());
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), again, 0, 0, 6);
-        gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Cancel", 1);
-        gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Close tabs", 2);
+        gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
+        gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Close tabs").c_str(), 2);
         gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
         gtk_widget_show_all(box);
         g_object_ref(dlg);  // still valid to destroy below if it went with its window
@@ -3493,7 +3499,7 @@ void BrowserApp::build_window() {
         // Plus icon; a "New tab" caption joins it in a vertical tab bar (see apply_beta_layout).
         GtkWidget* nbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(nbox), gtk_icons::make("plus"), 0, 0, 0);
-        GtkWidget* ncap = gtk_label_new("New tab");
+        GtkWidget* ncap = gtk_label_new(ui_i18n::say("New tab").c_str());
         gtk_widget_set_no_show_all(ncap, 1);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(nbox), ncap, 0, 0, 0);
         g_object_set_data(new_tab_btn_, "caption", ncap);
@@ -3502,7 +3508,7 @@ void BrowserApp::build_window() {
         gtk_widget_set_name(new_tab_btn_, "new-tab-btn");
         gtk_widget_set_halign(new_tab_btn_, GTK_ALIGN_START);
     }
-    gtk_widget_set_tooltip_text(new_tab_btn_, "New Tab (Ctrl+T)");
+    gtk_widget_set_tooltip_text(new_tab_btn_, ui_i18n::say("New Tab (Ctrl+T)").c_str());
     horeyeus_signal_connect(new_tab_btn_, "clicked", reinterpret_cast<GCallback>(on_new_tab_clicked), this);
     // [tabs] A45: right click on the + button lists the recently closed tabs.
     g_signal_connect_data(new_tab_btn_, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, GdkEvent* ev, gpointer d) -> gboolean {
@@ -3523,7 +3529,7 @@ void BrowserApp::build_window() {
         gtk_container_add(reinterpret_cast<GtkContainer*>(sbtn), sbox);
         gtk_widget_set_name(sbtn, "tab-search-btn");
         gtk_widget_set_halign(sbtn, GTK_ALIGN_START);
-        gtk_widget_set_tooltip_text(sbtn, "Search tabs (Ctrl+Shift+E)");
+        gtk_widget_set_tooltip_text(sbtn, ui_i18n::say("Search tabs (Ctrl+Shift+E)").c_str());
         horeyeus_signal_connect(sbtn, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             if (!app_alive_flag() || !app_alive_flag()->load()) return;
             static_cast<BrowserApp*>(d)->toggle_tab_search();
@@ -3548,7 +3554,7 @@ void BrowserApp::build_window() {
             gtk_style_context_add_class(gtk_widget_get_style_context(b), "traffic");
             gtk_style_context_add_class(gtk_widget_get_style_context(b), cls);
             gtk_container_add(reinterpret_cast<GtkContainer*>(b), gtk_label_new(glyph));
-            gtk_widget_set_tooltip_text(b, tip);
+            gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
             horeyeus_signal_connect(b, "clicked", cb, window_);
             gtk_box_pack_start(reinterpret_cast<GtkBox*>(win_btns_), b, 0, 0, 0);
         };
@@ -3578,13 +3584,13 @@ void BrowserApp::build_window() {
         GtkWidget* b = gtk_button_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "icon-btn");
         if (icon[0] == '#') {  // "#:" = text-only button (the command-bar toggle)
-            gtk_container_add(reinterpret_cast<GtkContainer*>(b), gtk_label_new(icon + 1));
+            gtk_container_add(reinterpret_cast<GtkContainer*>(b), gtk_label_new(ui_i18n::say(icon + 1).c_str()));
         } else {
             GtkWidget* ic = gtk_icons::make(icon);
             g_object_set_data(b, "icon", ic);
             gtk_container_add(reinterpret_cast<GtkContainer*>(b), ic);
         }
-        gtk_widget_set_tooltip_text(b, tip);
+        gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
         horeyeus_signal_connect(b, "clicked", cb, self);
         return b;
     };
@@ -3604,7 +3610,7 @@ void BrowserApp::build_window() {
         gtk_container_add(reinterpret_cast<GtkContainer*>(b), box);
         g_object_set_data(b, "icon", ic);
         g_object_set_data(b, "badge", badge);
-        gtk_widget_set_tooltip_text(b, tip);
+        gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
         horeyeus_signal_connect(b, "clicked", cb, self);
         return b;
     };
@@ -3614,7 +3620,7 @@ void BrowserApp::build_window() {
     reload_btn_ = make_plain("rotate-cw", "Reload / stop (Ctrl+R)", reinterpret_cast<GCallback>(on_reload_clicked), this);
     home_btn_ = make_plain("house", "Home", reinterpret_cast<GCallback>(on_home_clicked), this);
 
-    sec_badge_ = gtk_label_new("Local");
+    sec_badge_ = gtk_label_new(ui_i18n::say("Local").c_str());
     gtk_widget_set_name(sec_badge_, "sec-badge");
     gtk_widget_set_valign(sec_badge_, GTK_ALIGN_CENTER);
     // The badge opens the page info of the tab when clicked (a label takes no clicks, so it sits in a clear event box).
@@ -3622,7 +3628,7 @@ void BrowserApp::build_window() {
     gtk_event_box_set_visible_window(g_sec_box, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(g_sec_box), sec_badge_);
     gtk_widget_add_events(g_sec_box, GDK_BUTTON_PRESS_MASK);
-    gtk_widget_set_tooltip_text(g_sec_box, "Page info");
+    gtk_widget_set_tooltip_text(g_sec_box, ui_i18n::say("Page info").c_str());
     g_signal_connect_data(g_sec_box, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer, gpointer d) -> gboolean {
         static_cast<BrowserApp*>(d)->run_action("page_info");
         return 1;
@@ -3631,7 +3637,7 @@ void BrowserApp::build_window() {
     url_entry_ = gtk_entry_new();
     gtk_widget_set_name(url_entry_, "url-entry");
     gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(url_entry_),
-                                   "Search or enter a web address");
+                                   ui_i18n::say("Search or enter a web address").c_str());
     horeyeus_signal_connect(url_entry_, "activate", reinterpret_cast<GCallback>(on_url_activate), this);
     // Suggestions: the "changed" handler rebuilds the themed popover under the entry; picking a row opens it.
     horeyeus_signal_connect(url_entry_, "changed", reinterpret_cast<GCallback>(on_url_changed), this);
@@ -3640,7 +3646,7 @@ void BrowserApp::build_window() {
         if (!popup || !g_type_check_instance_is_a(popup, gtk_menu_shell_get_type())) return;  // touch popovers are not menus
         auto* shell = reinterpret_cast<GtkMenuShell*>(popup);
         {   // [sugg] A35: "Paste and go" next to the stock Paste entry
-            GtkWidget* pg = gtk_menu_item_new_with_label("Paste and go");
+            GtkWidget* pg = gtk_menu_item_new_with_label(ui_i18n::say("Paste and go").c_str());
             g_signal_connect_data(pg, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer app) {
                 static_cast<BrowserApp*>(app)->sugg_paste_and_go();
             }), d, nullptr, 0);
@@ -3650,7 +3656,7 @@ void BrowserApp::build_window() {
         GtkWidget* sep = gtk_separator_menu_item_new();
         gtk_widget_show(sep);
         gtk_menu_shell_append(shell, sep);
-        GtkWidget* mi = gtk_menu_item_new_with_label("Share page\xE2\x80\xA6");
+        GtkWidget* mi = gtk_menu_item_new_with_label(ui_i18n::say("Share page\xE2\x80\xA6").c_str());
         g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer app) {
             static_cast<BrowserApp*>(app)->share_current_url();
         }), d, nullptr, 0);
@@ -3753,7 +3759,7 @@ void BrowserApp::build_window() {
     gtk_event_box_set_visible_window(g_zoom_box, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(g_zoom_box), g_zoom_chip);
     gtk_widget_add_events(g_zoom_box, GDK_BUTTON_PRESS_MASK);
-    gtk_widget_set_tooltip_text(g_zoom_box, "Zoom level: click to reset (Ctrl+0)");
+    gtk_widget_set_tooltip_text(g_zoom_box, ui_i18n::say("Zoom level: click to reset (Ctrl+0)").c_str());
     g_signal_connect_data(g_zoom_box, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer, gpointer d) -> gboolean {
         static_cast<BrowserApp*>(d)->run_action("zoom_reset");
         return 1;
@@ -3819,21 +3825,21 @@ void BrowserApp::build_window() {
     for (auto [label, mode, tip] : {std::tuple<const char*, const char*, const char*>{"Always isolated", "iso", "Open this site in its own isolated container, now and every time (1)"},
                                     {"Always Tor", "tor", "Open this site over Tor, now and every time (2)"},
                                     {"Neither (standard)", "std", "Open normally and remember it as a standard site (Enter)"}}) {
-        GtkWidget* b = gtk_button_new_with_label(label);
+        GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(label).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
-        gtk_widget_set_tooltip_text(b, tip);
+        gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
         g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             auto* sb = static_cast<SiteBtn*>(d);
             sb->app->answer_site_mode_bar(sb->mode);
         }), new SiteBtn{this, mode}, +[](gpointer d, void*) { delete static_cast<SiteBtn*>(d); }, 0);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), b, 0, 0, 0);
     }
-    site_bar_noask_ = gtk_check_button_new_with_label("Don't ask again");
+    site_bar_noask_ = gtk_check_button_new_with_label(ui_i18n::say("Don't ask again").c_str());
     gtk_widget_set_name(site_bar_noask_, "site-bar-noask");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_bar_noask_, 0, 0, 0);
     GtkWidget* site_x = gtk_button_new_with_label("x");
     gtk_style_context_add_class(gtk_widget_get_style_context(site_x), "plain-btn");
-    gtk_widget_set_tooltip_text(site_x, "Cancel (Esc)");
+    gtk_widget_set_tooltip_text(site_x, ui_i18n::say("Cancel (Esc)").c_str());
     horeyeus_signal_connect(site_x, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         static_cast<BrowserApp*>(d)->answer_site_mode_bar("cancel");
     }), this);
@@ -3888,7 +3894,7 @@ void BrowserApp::build_window() {
     gtk_widget_set_name(split_container_, "split-container");
     split_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_name(split_bar_, "split-bar");
-    split_title_lbl_ = gtk_label_new("SPLIT VIEW");
+    split_title_lbl_ = gtk_label_new(ui_i18n::say("SPLIT VIEW").c_str());
     gtk_widget_set_name(split_title_lbl_, "split-title");
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(split_title_lbl_), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(split_title_lbl_), 0.0f);
@@ -3951,11 +3957,11 @@ void BrowserApp::build_window() {
     // ==================== FIND, TOAST AND COMMAND BARS ====================
     find_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
     gtk_widget_set_name(find_bar_, "find-bar");
-    GtkWidget* flbl = gtk_label_new("FIND:");
+    GtkWidget* flbl = gtk_label_new(ui_i18n::say("FIND:").c_str());
     find_entry_ = gtk_entry_new();
     gtk_widget_set_name(find_entry_, "find-entry");
     gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(find_entry_),
-                                   "Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...");
+                                   ui_i18n::say("Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...").c_str());
     horeyeus_signal_connect(find_entry_, "changed", reinterpret_cast<GCallback>(on_find_changed), this);
     horeyeus_signal_connect(find_entry_, "key-press-event", reinterpret_cast<GCallback>(on_find_key_press), this);
     GtkWidget* fprev = make_plain("PREV", "Previous match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
@@ -3978,7 +3984,7 @@ void BrowserApp::build_window() {
     g_find.count_label = gtk_label_new("");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), g_find.count_label, 0, 0, 4);
     g_find.case_btn = gtk_check_button_new_with_label("Aa");
-    gtk_widget_set_tooltip_text(g_find.case_btn, "Match case");
+    gtk_widget_set_tooltip_text(g_find.case_btn, ui_i18n::say("Match case").c_str());
     horeyeus_signal_connect(g_find.case_btn, "toggled", reinterpret_cast<GCallback>(+[](GtkToggleButton*, gpointer d) {
         auto* app = static_cast<BrowserApp*>(d);
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(app->find_entry_));
@@ -4185,7 +4191,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
                 });
             }
         }), act, +[](gpointer d, void*) { delete static_cast<LifeMenuAct*>(d); }, 0);
-        webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(reinterpret_cast<GAction*>(action), label.c_str(), nullptr));
+        webkit_context_menu_append(menu, webkit_context_menu_item_new_from_gaction(reinterpret_cast<GAction*>(action), ui_i18n::say(label).c_str(), nullptr));
         g_life_menu_actions.push_back(action);
     };
     BrowserTab* src = nullptr;
@@ -4437,6 +4443,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         BrowserTab* ntab = nullptr;
         for (const auto& t : app->tabs_) if (t->web_view == view) { ntab = t.get(); break; }
         auto toast = [app, line = notification_line(host, ntitle, nbody)]() {
+            g_toast_verbatim = true;  // the page wrote it
             app->show_status_toast(line, 7000);
             notice_window_if_unfocused(app->window_);
         };
@@ -4587,7 +4594,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab_dot, 0, 0, 0);
     tab->tab_btn = gtk_button_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->tab_btn), "tab-btn");
-    tab->tab_label = gtk_label_new("New Tab");
+    tab->tab_label = gtk_label_new(ui_i18n::say("New Tab").c_str());
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(tab->tab_label), 3);
     size_tab_label(tab.get());
     const bool vertical_tabs = config_.beta.get(beta::kTabPosition) == "left";
@@ -4620,7 +4627,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         gtk_style_context_add_class(gtk_widget_get_style_context(cx), "icon-sm");
         gtk_container_add(reinterpret_cast<GtkContainer*>(tab->close_btn), cx);
     }
-    gtk_widget_set_tooltip_text(tab->close_btn, "Close tab");
+    gtk_widget_set_tooltip_text(tab->close_btn, ui_i18n::say("Close tab").c_str());
     // Pin marker for a pinned tab in the side strip; shown by fit_tabs_to_window().
     tab->pin_icon = gtk_icons::make("pin", false, 18);
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->pin_icon), "tab-pin");
@@ -4878,16 +4885,16 @@ static bool gaps_confirm(GtkWidget* window, const char* title, const std::string
     if (asking || !window) return false;
     asking = true;
     GtkWidget* dlg = gtk_dialog_new();
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), title);
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(dlg), ui_i18n::say(title).c_str());
     gtk_window_set_transient_for(reinterpret_cast<GtkWindow*>(dlg), reinterpret_cast<GtkWindow*>(window));
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
     GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-    GtkWidget* lbl = gtk_label_new(text.c_str());
+    GtkWidget* lbl = gtk_label_new(ui_i18n::say(text).c_str());
     gtk_label_set_line_wrap(reinterpret_cast<GtkLabel*>(lbl), 1);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), "Cancel", 1);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), action, 2);
+    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
+    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say(action).c_str(), 2);
     gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
     gtk_widget_show_all(box);
     const gint answer = gtk_dialog_run(reinterpret_cast<GtkDialog*>(dlg));
@@ -5055,7 +5062,7 @@ void BrowserApp::update_tab_label(BrowserTab* tab) {
     std::string prefix;
     if (tab->tor_enabled || config_.tor_whole_browser) prefix += "[TOR] ";
     else if (tab->isolated) prefix += "[ISO] ";
-    std::string base = !tab->custom_title.empty() ? tab->custom_title : (tab->title.empty() ? "New Tab" : tab->title);
+    std::string base = !tab->custom_title.empty() ? tab->custom_title : (tab->title.empty() ? ui_i18n::say("New Tab") : tab->title);
     if (config_.beta.get(beta::kTabStyle) == "bracket") base = ascii_upper(base);
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(tab->tab_label), (prefix + base).c_str());
     // [tabs] B51: the tooltip (full title and address, plain text) is built by the tab button's query-tooltip handler,
@@ -5068,7 +5075,7 @@ void BrowserApp::update_tab_audio(BrowserTab* tab) {
     if (!tab || !tab->mute_btn) return;
     const bool playing = tab->web_view && webkit_web_view_is_playing_audio(tab->web_view);
     gtk_icons::set(tab->mute_icon, tab->muted ? "volume-x" : "volume-2");
-    gtk_widget_set_tooltip_text(tab->mute_btn, tab->muted ? "Unmute tab" : "Mute tab");
+    gtk_widget_set_tooltip_text(tab->mute_btn, ui_i18n::say(tab->muted ? "Unmute tab" : "Mute tab").c_str());
     if (playing || tab->muted) gtk_widget_show(tab->mute_btn);
     else gtk_widget_hide(tab->mute_btn);
     fit_tabs_to_window();  // the button changes how much room the tab needs
@@ -5805,7 +5812,7 @@ void BrowserApp::show_recent_closed_menu(GdkEvent* event) {
     }
     GtkWidget* menu = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
-    GtkWidget* head = gtk_menu_item_new_with_label("Recently closed");
+    GtkWidget* head = gtk_menu_item_new_with_label(ui_i18n::say("Recently closed").c_str());
     GtkWidget* sub = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(sub), "tab-menu");
     gtk_menu_item_set_submenu(reinterpret_cast<GtkMenuItem*>(head), sub);
@@ -5825,7 +5832,7 @@ void BrowserApp::show_recent_closed_menu(GdkEvent* event) {
         gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(sub), mi);
     }
     if (n == 0) {
-        GtkWidget* none = gtk_menu_item_new_with_label("No recently closed tabs");
+        GtkWidget* none = gtk_menu_item_new_with_label(ui_i18n::say("No recently closed tabs").c_str());
         gtk_widget_set_sensitive(none, 0);
         gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(sub), none);
     }
@@ -5888,7 +5895,7 @@ void BrowserApp::tab_groups_refresh() {
                 gtk_widget_show(lbl);
                 gtk_container_add(reinterpret_cast<GtkContainer*>(t->group_chip), lbl);
                 g_object_set_data(t->group_chip, "chip-label", lbl);
-                gtk_widget_set_tooltip_text(t->group_chip, "Collapse or expand this group");
+                gtk_widget_set_tooltip_text(t->group_chip, ui_i18n::say("Collapse or expand this group").c_str());
                 // [fix3] 2: one toggle function; the mouse press toggles at once (a GtkButton only reports "clicked" after a full
                 // press and release on it, which a tester's quick click did not produce), "clicked" stays for the keyboard.
                 // A press is used up here, so one mouse click never toggles twice.
@@ -5946,7 +5953,7 @@ void BrowserApp::tab_group_new(BrowserTab* tab) {
     gtk_style_context_add_class(gtk_widget_get_style_context(pop), "menu-popover");
     GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget* entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(entry), "Group name");
+    gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(entry), ui_i18n::say("Group name").c_str());
     gtk_entry_set_width_chars(reinterpret_cast<GtkEntry*>(entry), 24);
     gtk_entry_set_max_length(reinterpret_cast<GtkEntry*>(entry), static_cast<gint>(uitabs::kGroupNameChars));
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), entry, 1, 1, 0);
@@ -6055,7 +6062,7 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
     gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(tl), 36);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), tl, 0, 0, 0);
     // [gaps] B51: the second line is the address (middle-ellipsised; a built-in page only by its name), else the host as before
-    std::string host = tab->uri.rfind("file://", 0) == 0 ? std::string("Local file") : uitabs::hover_host(tab->uri);
+    std::string host = tab->uri.rfind("file://", 0) == 0 ? ui_i18n::say("Local file") : uitabs::hover_host(tab->uri);
     if (tab->uri.rfind("file://", 0) != 0) { const std::string addr = ui_gaps::tab_address_line(tab->uri); if (!addr.empty()) host = addr; }
     if (!host.empty()) {
         GtkWidget* hl = gtk_label_new(host.c_str());
@@ -6226,7 +6233,7 @@ void BrowserApp::update_nav_buttons() {
     gtk_widget_set_sensitive(forward_btn_, webkit_web_view_can_go_forward(current_tab_->web_view));
     gtk_icons::set(static_cast<GtkWidget*>(g_object_get_data(reload_btn_, "icon")), page_is_loading_ ? "x" : "rotate-cw");
     // [keys] B34 / B82: the tooltip follows the button's role (the icon switch above already exists)
-    gtk_widget_set_tooltip_text(reload_btn_, page_is_loading_ ? "Stop loading (Esc)" : "Reload (Ctrl+R), Shift+click to bypass cache");
+    gtk_widget_set_tooltip_text(reload_btn_, ui_i18n::say(page_is_loading_ ? "Stop loading (Esc)" : "Reload (Ctrl+R), Shift+click to bypass cache").c_str());
 }
 
 // ==================== PASSWORDS AND PDF ====================
@@ -6286,11 +6293,11 @@ void BrowserApp::fill_password(const std::string& entry_id) {
 }
 
 void BrowserApp::open_file_dialog() {
-    GtkFileChooserNative* dlg = gtk_file_chooser_native_new("Open file", reinterpret_cast<GtkWindow*>(window_),
-                                                            0 /* GTK_FILE_CHOOSER_ACTION_OPEN */, "_Open", "_Cancel");
+    GtkFileChooserNative* dlg = gtk_file_chooser_native_new(ui_i18n::say("Open file").c_str(), reinterpret_cast<GtkWindow*>(window_),
+                                                            0 /* GTK_FILE_CHOOSER_ACTION_OPEN */, ui_i18n::say("_Open").c_str(), ui_i18n::say("_Cancel").c_str());
     auto offer = [dlg](const char* name, const std::vector<std::string>& endings) {
         GtkFileFilter* filter = gtk_file_filter_new();
-        gtk_file_filter_set_name(filter, name);
+        gtk_file_filter_set_name(filter, ui_i18n::say(name).c_str());
         for (const auto& e : endings) gtk_file_filter_add_pattern(filter, open_file::glob(e).c_str());
         gtk_file_chooser_add_filter(reinterpret_cast<GtkFileChooser*>(dlg), filter);
     };
@@ -6501,7 +6508,7 @@ void BrowserApp::open_password_menu() {
     GtkWidget* menu = gtk_menu_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
     auto item = [&](const std::string& label, bool enabled, std::function<void(BrowserApp*)> fn) {
-        GtkWidget* mi = gtk_menu_item_new_with_label(label.c_str());
+        GtkWidget* mi = gtk_menu_item_new_with_label(ui_i18n::say(label).c_str());
         g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
             auto* a = static_cast<PwAct*>(d);
             a->fn(a->app);
@@ -6641,15 +6648,15 @@ void BrowserApp::update_security_badge() {
             gtk_style_context_add_class(sc, "sec-https");
             break;
         case addrbar::Security::Secure:
-            gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), "Secure");
+            gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), ui_i18n::say("Secure").c_str());
             gtk_style_context_add_class(sc, "sec-https");
             break;
         case addrbar::Security::Local:
-            gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), "Local");
+            gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), ui_i18n::say("Local").c_str());
             gtk_style_context_add_class(sc, "sec-local");
             break;
         case addrbar::Security::NotSecure:
-            gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), "Not secure");
+            gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), ui_i18n::say("Not secure").c_str());
             gtk_style_context_add_class(sc, "sec-http");
             break;
     }
@@ -6836,7 +6843,7 @@ void BrowserApp::show_site_mode_bar(const std::string& url, const std::string& h
     site_bar_url_ = url;
     site_bar_host_ = host;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(site_bar_lbl_),
-                       ("How should " + host + " open?  1 Isolated   2 Tor   Enter Standard   Esc Cancel").c_str());
+                       ui_i18n::say("How should " + host + " open?  1 Isolated   2 Tor   Enter Standard   Esc Cancel").c_str());
     gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(site_bar_noask_), 0);
     gtk_widget_show_all(site_bar_);
 }
@@ -6965,8 +6972,9 @@ void BrowserApp::close_command_prompt() {
 }
 
 void BrowserApp::show_status_toast(const std::string& msg, int duration_ms) {
+    const bool verbatim = std::exchange(g_toast_verbatim, false);
     if(!toast_bar_)return;
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(toast_lbl_), msg.c_str());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(toast_lbl_), (verbatim ? msg : ui_i18n::say(msg)).c_str());
     gtk_widget_show_all(toast_bar_);
     if (auto* act_btn = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<gpointer>(toast_bar_), "data-act-btn")))
         gtk_widget_hide(act_btn);  // [data] B94: a plain toast has no action
@@ -6999,7 +7007,7 @@ void BrowserApp::show_status_toast_action(const std::string& msg, const std::str
             if (run && app_alive_flag() && app_alive_flag()->load()) run();
         }), this);
     }
-    gtk_button_set_label(reinterpret_cast<GtkButton*>(btn), action_label.c_str());
+    gtk_button_set_label(reinterpret_cast<GtkButton*>(btn), ui_i18n::say(action_label).c_str());
     g_object_set_data_full(reinterpret_cast<gpointer>(btn), "data-act-fn", new std::function<void()>(std::move(action)),
                            +[](gpointer p) { delete static_cast<std::function<void()>*>(p); });
     show_status_toast(msg, duration_ms);
@@ -7190,7 +7198,7 @@ void BrowserApp::update_privacy_badge() {
         std::ostringstream ss;
         ss << "Privacy shield: trackers " << st.observed_trackers << ", cookies " << ck_count
            << (st.tracker_blocking_active ? ", blocking on" : "");
-        gtk_widget_set_tooltip_text(privacy_btn_, ss.str().c_str());
+        gtk_widget_set_tooltip_text(privacy_btn_, ui_i18n::say(ss.str()).c_str());
         if (auto* badge = static_cast<GtkWidget*>(g_object_get_data(privacy_btn_, "badge"))) {
             gtk_label_set_text(reinterpret_cast<GtkLabel*>(badge), std::to_string(st.observed_trackers).c_str());
             if (st.observed_trackers > 0) gtk_widget_show(badge);
@@ -7536,7 +7544,7 @@ void BrowserApp::rebuild_bookmarks_bar() {
     const int side = static_cast<int>(std::lround(16 * sc));
     const auto& all = bookmarks_.page_bookmarks();
     if (all.empty()) {
-        GtkWidget* empty = gtk_label_new("Bookmark a page with Ctrl+D and it shows up here");
+        GtkWidget* empty = gtk_label_new(ui_i18n::say("Bookmark a page with Ctrl+D and it shows up here").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(empty), "bm-empty");
         gtk_widget_set_margin_start(empty, 4);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(bm_bar_), empty, 0, 0, 0);
@@ -7564,7 +7572,7 @@ void BrowserApp::rebuild_bookmarks_bar() {
     bm_more_btn_ = gtk_button_new_with_label("\xC2\xBB");
     gtk_widget_set_focus_on_click(bm_more_btn_, 0);
     gtk_style_context_add_class(gtk_widget_get_style_context(bm_more_btn_), "bm-more");
-    gtk_widget_set_tooltip_text(bm_more_btn_, "More bookmarks");
+    gtk_widget_set_tooltip_text(bm_more_btn_, ui_i18n::say("More bookmarks").c_str());
     gtk_widget_set_no_show_all(bm_more_btn_, 1);
     horeyeus_signal_connect(bm_more_btn_, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         if (!app_alive_flag() || !app_alive_flag()->load()) return;
@@ -7635,7 +7643,7 @@ void BrowserApp::show_bookmark_menu(GtkWidget* anchor, const std::string& url) {
         GtkWidget* ic = gtk_icons::make(r.icon, false, 18);
         gtk_style_context_add_class(gtk_widget_get_style_context(ic), "icon-sm");
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), ic, 0, 0, 0);
-        GtkWidget* lbl = gtk_label_new(r.label);
+        GtkWidget* lbl = gtk_label_new(ui_i18n::say(r.label).c_str());
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(lbl), 0.0f);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
         gtk_container_add(reinterpret_cast<GtkContainer*>(b), row);
@@ -7754,10 +7762,10 @@ void BrowserApp::render_privacy_panel() {
          << "Window Scale  : " << scale_pct << "%\n"
          << "Cache Policy  : AUTO-DELETE ON EXIT\n"
          << "Trackers / Ck : " << st.observed_trackers << " trackers | " << st.cookie_count << " cookies";
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(info.str(), "panel-summary"), 0, 1, 2);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(info.str()), "panel-summary"), 0, 1, 2);
 
     auto add_btn = [&](const std::string& lbl, const char* cls, std::function<void()> fn) {
-        GtkWidget* b = gtk_button_new_with_label(lbl.c_str());
+        GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(lbl).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
         if (cls && *cls) gtk_style_context_add_class(gtk_widget_get_style_context(b), cls);
         auto* cb = new std::function<void()>(std::move(fn));
@@ -7768,7 +7776,7 @@ void BrowserApp::render_privacy_panel() {
     };
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl("PER-SITE DATA & OPT-IN PRIVACY:", "panel-title"), 0, 1, 4);
+                       make_wrapped_lbl(ui_i18n::say("PER-SITE DATA & OPT-IN PRIVACY:"), "panel-title"), 0, 1, 4);
 
     if (!cur_host.empty() && !cur_iso && !cur_tor && !config_.tor_whole_browser) {
         const std::string keep_site = site_modes::base_domain(cur_host);
@@ -7806,7 +7814,7 @@ void BrowserApp::render_privacy_panel() {
 
     // Window Scale Changer row
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl("WINDOW SCALE CHANGER (" + std::to_string(scale_pct) + "%):", "panel-title"), 0, 1, 4);
+                       make_wrapped_lbl(ui_i18n::say("WINDOW SCALE CHANGER (" + std::to_string(scale_pct) + "%):"), "panel-title"), 0, 1, 4);
     GtkWidget* srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     auto add_scale_btn = [&](const char* lbl, double val, bool is_delta) {
         GtkWidget* b = gtk_button_new_with_label(lbl);
@@ -7827,7 +7835,7 @@ void BrowserApp::render_privacy_panel() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), srow, 0, 1, 2);
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl("SESSION & TRACKER SHIELD:", "panel-title"), 0, 1, 4);
+                       make_wrapped_lbl(ui_i18n::say("SESSION & TRACKER SHIELD:"), "panel-title"), 0, 1, 4);
     add_btn("SAVE ALL BROWSING DATA", "", [this]() { execute_command("s"); });
     add_btn("REMOVE TRACKERS ONLY", "", [this]() { execute_command("rt"); });
     add_btn("REMOVE ALL COOKIES", "", [this]() { execute_command("rc"); });
@@ -7836,13 +7844,13 @@ void BrowserApp::render_privacy_panel() {
     add_btn("SPLIT-SCREEN TABS", "", [this]() { toggle_split_screen(); });
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl("All settings & site data controls are built into Settings (Ctrl+,).", "panel-meta"), 0, 1, 4);
+                       make_wrapped_lbl(ui_i18n::say("All settings & site data controls are built into Settings (Ctrl+,)."), "panel-meta"), 0, 1, 4);
 
     {   // [gaps] A48: the top 3 blocked trackers of this session (memory only) as plain rows, and a link row to the full page
         const std::vector<std::string> rows = ui_gaps::top_blocked_rows(privacy_.top_blocked(3), 3);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl("TOP BLOCKED TRACKERS (THIS SESSION):", "panel-title"), 0, 1, 4);
-        if (rows.empty()) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl("Nothing blocked yet.", "panel-meta"), 0, 1, 2);
+                           make_wrapped_lbl(ui_i18n::say("TOP BLOCKED TRACKERS (THIS SESSION):"), "panel-title"), 0, 1, 4);
+        if (rows.empty()) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say("Nothing blocked yet."), "panel-meta"), 0, 1, 2);
         for (const auto& r : rows) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(r, "panel-meta"), 0, 1, 2);
         add_btn("PRIVACY REPORT", "", [this]() { open_tab("perow://privacy-report/", true); });
     }
@@ -7852,7 +7860,7 @@ void BrowserApp::render_privacy_panel() {
         tl << "Observed Tracker Hosts (" << privacy_.observed_trackers().size() << "):\n";
         for (const auto& h : privacy_.observed_trackers()) tl << "  - " << h << "\n";
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl(tl.str(), "panel-meta"), 0, 1, 4);
+                           make_wrapped_lbl(ui_i18n::say(tl.str()), "panel-meta"), 0, 1, 4);
     }
 
     gtk_widget_show_all(privacy_body_box_);
@@ -8339,7 +8347,7 @@ void BrowserApp::start_shortcut_recording(const std::string& action) {
     if (!a) return;
     kb_recording_ = action;
     tap_pending_.clear();
-    show_status_toast(std::string("Press the new shortcut for \"") + a->label + "\" (Esc cancels). A quick tap on a single modifier such as Right Shift also works.", 10000);
+    show_status_toast(std::string("Press the new shortcut for \"") + ui_i18n::say(a->label) + "\" (Esc cancels). A quick tap on a single modifier such as Right Shift also works.", 10000);
 }
 
 void BrowserApp::finish_shortcut_recording(const std::string& combo) {
@@ -8439,7 +8447,7 @@ void BrowserApp::open_tab_switcher() {
     capture_tab_thumb(current_tab_, true);
     switcher_win_ = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(switcher_win_, "tab-switcher");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(switcher_win_), "Tabs");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(switcher_win_), ui_i18n::say("Tabs").c_str());
     gtk_window_set_decorated(reinterpret_cast<GtkWindow*>(switcher_win_), 0);
     gtk_window_set_skip_taskbar_hint(reinterpret_cast<GtkWindow*>(switcher_win_), 1);
     gtk_window_set_type_hint(reinterpret_cast<GtkWindow*>(switcher_win_), GDK_WINDOW_TYPE_HINT_DIALOG);
@@ -8451,7 +8459,7 @@ void BrowserApp::open_tab_switcher() {
 
     GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_container_add(reinterpret_cast<GtkContainer*>(switcher_win_), outer);
-    GtkWidget* title = gtk_label_new(("TABS (" + std::to_string(tabs_.size()) + ")   Arrows/Tab move · Enter opens · Esc closes").c_str());
+    GtkWidget* title = gtk_label_new(ui_i18n::say("TABS (" + std::to_string(tabs_.size()) + ")   Arrows/Tab move · Enter opens · Esc closes").c_str());
     gtk_widget_set_name(title, "switch-title");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(outer), title, 0, 0, 0);
@@ -8648,8 +8656,8 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             fs::path dest = sugg_safe_download_path(c->app->config_.download_folder(platform::downloads_dir()), suggested ? suggested : "");
             if (c->app->config_.ask_download_location) {
                 // Ask where to save: a modal save dialog, started in the download folder with the suggested name.
-                GtkFileChooserNative* dlg = gtk_file_chooser_native_new("Save download", reinterpret_cast<GtkWindow*>(c->app->window_),
-                                                                        1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, "_Save", "_Cancel");
+                GtkFileChooserNative* dlg = gtk_file_chooser_native_new(ui_i18n::say("Save download").c_str(), reinterpret_cast<GtkWindow*>(c->app->window_),
+                                                                        1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, ui_i18n::say("_Save").c_str(), ui_i18n::say("_Cancel").c_str());
                 auto* chooser = reinterpret_cast<GtkFileChooser*>(dlg);
                 gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
                 gtk_file_chooser_set_current_folder(chooser, dest.parent_path().string().c_str());
@@ -8846,7 +8854,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
     GtkWidget* pwin = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(pwin, "horeyeus-window");
-    gtk_window_set_title(reinterpret_cast<GtkWindow*>(pwin), "PEROW POP-UP");
+    gtk_window_set_title(reinterpret_cast<GtkWindow*>(pwin), ui_i18n::say("PEROW POP-UP").c_str());
     gtk_window_set_default_size(reinterpret_cast<GtkWindow*>(pwin), 860, 620);
 
     GtkWidget* pbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -8858,10 +8866,10 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         WebKitURIRequest* r = webkit_navigation_action_get_request(action);
         if (r && webkit_uri_request_get_uri(r)) req_uri = webkit_uri_request_get_uri(r);
     }
-    GtkWidget* purl = gtk_label_new(req_uri.empty() ? "POP-UP WINDOW" : req_uri.c_str());
+    GtkWidget* purl = gtk_label_new(req_uri.empty() ? ui_i18n::say("POP-UP WINDOW").c_str() : req_uri.c_str());
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(purl), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(purl), 0.0f);
-    GtkWidget* dock_btn = gtk_button_new_with_label("OPEN IN TAB");
+    GtkWidget* dock_btn = gtk_button_new_with_label(ui_i18n::say("OPEN IN TAB").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(dock_btn), "plain-btn");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(pbar), purl, 1, 1, 4);
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(pbar), dock_btn, 0, 0, 0);
@@ -9072,7 +9080,7 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
         gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);  // end
         gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 10);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
-        GtkWidget* kl = gtk_label_new(kind);
+        GtkWidget* kl = gtk_label_new(ui_i18n::say(kind).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(kl), "menu-key");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(kl), 1.0f);
         gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), kl, 0, 0, 0);
@@ -9225,9 +9233,9 @@ void BrowserApp::toggle_palette() {
         gtk_container_add(reinterpret_cast<GtkContainer*>(palette_pop_), box);
         palette_entry_ = gtk_entry_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(palette_entry_), "palette-entry");
-        gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(palette_entry_), "Find tabs, actions, bookmarks and history");
+        gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(palette_entry_), ui_i18n::say("Find tabs, actions, bookmarks and history").c_str());
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), palette_entry_, 0, 0, 0);
-        palette_hint_ = gtk_label_new("Prefix:  > actions    @ tabs    * bookmarks    # history");
+        palette_hint_ = gtk_label_new(ui_i18n::say("Prefix:  > actions    @ tabs    * bookmarks    # history").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(palette_hint_), "palette-hint");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(palette_hint_), 0.0f);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), palette_hint_, 0, 0, 0);
@@ -9316,7 +9324,7 @@ void BrowserApp::palette_refill() {
             if (!a) return;
             PaletteRow r;
             r.kind = PaletteKind::Action;
-            r.label = a->label;
+            r.label = ui_i18n::say(a->label);
             r.shortcut = key_of(id);
             r.icon = palette_action_icon(id);
             r.action = id;
@@ -9325,7 +9333,7 @@ void BrowserApp::palette_refill() {
         auto extra = [&](const std::string& label, const char* icon, std::function<void()> fn) {
             PaletteRow r;
             r.kind = PaletteKind::Action;
-            r.label = label;
+            r.label = ui_i18n::say(label);
             r.icon = icon;
             r.fn = std::move(fn);
             add(std::move(r));
@@ -9410,7 +9418,7 @@ void BrowserApp::palette_refill() {
     if (all && !q.text.empty()) {
         PaletteRow r;
         r.kind = PaletteKind::Web;
-        r.label = "Search the web for \"" + q.text + "\"";
+        r.label = ui_i18n::say("Search the web for \"" + q.text + "\"");
         r.detail = q.text;
         r.icon = "search";
         rows.push_back(std::move(r));
@@ -9448,7 +9456,7 @@ void BrowserApp::palette_refill() {
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
         const char* kind = r.kind == PaletteKind::Tab ? "Tab" : r.kind == PaletteKind::Action ? "Action"
                            : r.kind == PaletteKind::Bookmark ? "Bookmark" : r.kind == PaletteKind::History ? "History" : "Web";
-        GtkWidget* kl = gtk_label_new(kind);
+        GtkWidget* kl = gtk_label_new(ui_i18n::say(kind).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(kl), "menu-key");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(kl), 1.0f);
         gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), kl, 0, 0, 0);
@@ -9473,7 +9481,7 @@ void BrowserApp::palette_refill() {
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(palette_list_), b, 0, 1, 0);
     }
     if (palette_rows_.empty()) {
-        GtkWidget* none = gtk_label_new("No matches");
+        GtkWidget* none = gtk_label_new(ui_i18n::say("No matches").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(none), "palette-hint");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(none), 0.0f);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(palette_list_), none, 0, 0, 0);
@@ -9585,7 +9593,7 @@ void BrowserApp::toggle_tab_search() {
         gtk_container_add(reinterpret_cast<GtkContainer*>(tab_search_pop_), box);
         tab_search_entry_ = gtk_entry_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(tab_search_entry_), "palette-entry");
-        gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(tab_search_entry_), "Search open tabs");
+        gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(tab_search_entry_), ui_i18n::say("Search open tabs").c_str());
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), tab_search_entry_, 0, 0, 0);
         tab_search_scroll_ = gtk_scrolled_window_new(nullptr, nullptr);
         gtk_scrolled_window_set_policy(reinterpret_cast<GtkScrolledWindow*>(tab_search_scroll_), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -9682,7 +9690,7 @@ void BrowserApp::tab_search_refill() {
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_search_list_), b, 0, 1, 0);
     }
     if (tab_search_rows_.empty()) {
-        GtkWidget* none = gtk_label_new("No matching tabs");
+        GtkWidget* none = gtk_label_new(ui_i18n::say("No matching tabs").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(none), "palette-hint");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(none), 0.0f);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_search_list_), none, 0, 0, 0);
@@ -10423,8 +10431,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (!app->vault_->load(all)) { app->show_status_toast("The vault could not be read.", 4000); return; }
             std::string csv = export_vault_csv(all);
             Vault::wipe(all);
-            GtkFileChooserNative* dlg = gtk_file_chooser_native_new("Export passwords", reinterpret_cast<GtkWindow*>(app->window_),
-                                                                    1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, "_Save", "_Cancel");
+            GtkFileChooserNative* dlg = gtk_file_chooser_native_new(ui_i18n::say("Export passwords").c_str(), reinterpret_cast<GtkWindow*>(app->window_),
+                                                                    1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, ui_i18n::say("_Save").c_str(), ui_i18n::say("_Cancel").c_str());
             auto* chooser = reinterpret_cast<GtkFileChooser*>(dlg);
             gtk_file_chooser_set_do_overwrite_confirmation(chooser, 1);
             gtk_file_chooser_set_current_name(chooser, "perow-passwords.csv");
@@ -11392,7 +11400,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
                                      (t->title + " \xE2\x80\x94 PEROW").c_str());
             }
             if (t.get() == app->split_tab_ && app->split_title_lbl_) {
-                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ("SPLIT: " + t->title).c_str());
+                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + t->title).c_str());
             }
             break;
         }
