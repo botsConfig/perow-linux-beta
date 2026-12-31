@@ -117,6 +117,11 @@ static int run_n2_04a_tests() {
               "n2-04a: an unchanged window takes the tags of the file");
         CHECK(one.remove_page("https://a.test/") && one.restore_last_removed() && tags_of(one, "https://a.test/") == "keep,second,first",
               "n2-04a: undo brings the tags back");
+        if (horeyeus::bookmark_backups::kAutomatic) {
+            const auto kept = horeyeus::bookmark_backups::names(horeyeus::bookmark_backups::folder(dir.string()));
+            CHECK(!kept.empty() && one.restore_backup(kept.back()).status == BookmarkManager::RestoreStatus::Done &&
+                  tags_of(one, "https://a.test/") == "old,keep", "n2-04a: a backup holds the tags");
+        }
     }
 
     // Import and export.
