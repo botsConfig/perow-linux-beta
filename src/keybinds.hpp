@@ -176,7 +176,7 @@ inline bool has_key_name(const std::string& shown) {
 // store a shortcut nobody can press. (Names with other letters or with a space are refused anyway.)
 inline bool is_translated_name(const std::string& key) {
     static const char* k[] = {
-        "strg", "umschalt", "eingabe", "entf", "einfg", "pos1", "ende", "links", "rechts", "oben", "unten", "hoch",
+        "strg", "altgr", "umschalt", "eingabe", "entf", "einfg", "pos1", "ende", "links", "rechts", "oben", "unten", "hoch",
         "runter", "leertaste", "leer", "druck", "maj", "suppr", "inser", "origine", "fin", "gauche", "droite", "haut",
         "bas", "espace", "retour", "impr", "echap", "entree", "intro", "mayus", "supr", "inicio", "izquierda",
         "derecha", "arriba", "abajo", "espacio", "retroceso", "imprimir", "pausa", "insertar"};
