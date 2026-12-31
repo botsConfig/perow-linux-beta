@@ -84,6 +84,7 @@ inline const std::vector<Message>& all() {
         {"storage-delete:", kLinux},
         {"tabs-select:", kLinux}, {"tabs-close:", kLinux}, {"tabs-bookmark:", kLinux},
         {"download-open:", kAll}, {"download-show:", kAll}, {"download-copy-link:", kAll},
+        {"download-pause:", kPending}, {"download-resume:", kPending},
         {"cookie-delete:", kAll},
         {"password-generate:", kAll},
         {"history-remove:", kAll},

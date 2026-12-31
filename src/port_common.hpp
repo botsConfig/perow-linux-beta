@@ -706,9 +706,11 @@ inline std::vector<uint64_t> tabs_to_unload(const std::vector<TabActivity>& tabs
     return out;
 }
 
-// "Clear finished": running downloads stay in the list.
+// "Clear finished": running, paused and stopped downloads stay in the list.
 inline void drop_finished_downloads(std::vector<DownloadItemInfo>& list) {
-    list.erase(std::remove_if(list.begin(), list.end(), [](const DownloadItemInfo& d) { return d.status != "downloading"; }), list.end());
+    list.erase(std::remove_if(list.begin(), list.end(), [](const DownloadItemInfo& d) {
+                   return d.status != "downloading" && d.status != "paused" && d.status != "stopped" && d.status != "finishing";
+               }), list.end());
 }
 
 // ==================== BACK AND FORWARD LIST ====================
