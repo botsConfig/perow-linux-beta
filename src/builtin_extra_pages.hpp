@@ -157,8 +157,18 @@ struct LoadErrorInfo {
     std::string heading;  // the cause in plain words
     std::string text;     // one sentence of explanation
     std::string hint;     // one thing to try
+    bool lookup = false;  // the name lookup failed
 };
 
+inline void set_offline_error(LoadErrorInfo& e) {
+    e.cause = "offline";
+    e.art = "error/offline";
+    e.heading = "You appear to be offline";
+    e.text = "PEROW could not reach the internet.";
+    e.hint = "Check your internet connection or Wi-Fi, then try again.";
+}
+
+// `net` only changes what a failed name lookup says; Unknown goes by the reason text alone.
 inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net = NetState::Unknown) {
     std::string low = reason;
     for (auto& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -196,11 +206,7 @@ inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net
         e.text = "No server with this address exists, or the address is mistyped.";
         e.hint = "Check the address for typing mistakes.";
     } else if (lookup_down || has("unreachable") || has("no route") || has("offline") || has("network is down") || has("no internet")) {
-        e.cause = "offline";
-        e.art = "error/offline";
-        e.heading = "You appear to be offline";
-        e.text = "PEROW could not reach the internet.";
-        e.hint = "Check your internet connection or Wi-Fi, then try again.";
+        set_offline_error(e);
     } else if (has("refused") || has("reset") || has("could not connect")) {
         e.cause = "refused";
         e.art = "error/disconnected";
@@ -208,11 +214,20 @@ inline LoadErrorInfo classify_load_error(const std::string& reason, NetState net
         e.text = "It may be down, or it may not accept connections right now.";
         e.hint = "Try again later. If it keeps happening, the site itself is probably down.";
     }
+    // A failed name lookup also comes without a connection: what the system says about the network decides how it is told.
+    e.lookup = e.cause == "not-found" || (e.cause == "offline" && lookup_down);
+    if (e.lookup) {
+        if (net == NetState::Offline) set_offline_error(e);
+        else if (net == NetState::NoInternet)
+            e.hint = "Check the address for typing mistakes. If other websites do not open either, check your internet connection.";
+        else if (net == NetState::Portal) e.hint = "This network may ask you to sign in first.";
+    }
     return e;
 }
 
-// The toast beside the error page.
+// The toast beside the error page: without a network a failed name lookup is not shown in the system's words.
 inline std::string load_failed_toast(const std::string& reason, const std::string& message, NetState net) {
+    if (net == NetState::Offline && classify_load_error(reason, net).lookup) return "You appear to be offline.";
     return "Page did not load: " + message;
 }
 
@@ -256,7 +271,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
     if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
     const auto pal = cfg.palette();
-    const LoadErrorInfo err = classify_load_error(reason);
+    const LoadErrorInfo err = classify_load_error(reason, net);
     const bool no_retry = err.cause == "missing-page";
     const bool cert = err.cause == "certificate";
 
