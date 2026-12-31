@@ -172,6 +172,26 @@ static fs::path test_tmp_path(const std::string& name) {
 #include "test_f04.inc"
 #include "test_f05.inc"
 #include "test_text_util.inc"
+#include "test_n1_01a.inc"
+#include "test_n1_01b.inc"
+#include "test_n1_02a.inc"
+#include "test_n1_02b.inc"
+#include "test_n1_03a.inc"
+#include "test_n1_03b.inc"
+#include "test_n1_03c.inc"
+#include "test_n1_04.inc"
+#include "test_n1_05a.inc"
+#include "test_n1_05b.inc"
+#include "test_n1_06.inc"
+#include "test_n1_07a.inc"
+#include "test_n1_07b.inc"
+#include "test_n1_08.inc"
+#include "test_n1_09a.inc"
+#include "test_n1_09b.inc"
+#include "test_n1_09c.inc"
+#include "test_n1_10a.inc"
+#include "test_n1_10b.inc"
+#include "test_n1_10c.inc"
 
 // ==================== TEST MAIN ====================
 // Code under test saves to the default profile path, so point that at a throwaway folder: a test run must never
@@ -3338,6 +3358,26 @@ int main(int argc, char** argv) {
     if (run_f04_tests() != 0) return 1;
     if (run_f05_tests() != 0) return 1;
     if (run_text_util_tests() != 0) return 1;
+    if (run_n1_01a_tests() != 0) return 1;
+    if (run_n1_01b_tests() != 0) return 1;
+    if (run_n1_02a_tests() != 0) return 1;
+    if (run_n1_02b_tests() != 0) return 1;
+    if (run_n1_03a_tests() != 0) return 1;
+    if (run_n1_03b_tests() != 0) return 1;
+    if (run_n1_03c_tests() != 0) return 1;
+    if (run_n1_04_tests() != 0) return 1;
+    if (run_n1_05a_tests() != 0) return 1;
+    if (run_n1_05b_tests() != 0) return 1;
+    if (run_n1_06_tests() != 0) return 1;
+    if (run_n1_07a_tests() != 0) return 1;
+    if (run_n1_07b_tests() != 0) return 1;
+    if (run_n1_08_tests() != 0) return 1;
+    if (run_n1_09a_tests() != 0) return 1;
+    if (run_n1_09b_tests() != 0) return 1;
+    if (run_n1_09c_tests() != 0) return 1;
+    if (run_n1_10a_tests() != 0) return 1;
+    if (run_n1_10b_tests() != 0) return 1;
+    if (run_n1_10c_tests() != 0) return 1;
 
     std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
     return 0;
