@@ -162,6 +162,7 @@ static int run_fix2_09_tests() {
     // ---- what was left over: the menu of a link on our own page, and the focus after Remove ----
     CHECK(has(browser, "webkit_context_menu_remove_all(menu);\n        life_menu_add(\"Open Link in New Tab\", 0, perow_access::linked_address(to));"),
           "fix2-09: the menu of a link on an error page never copies the stand-in address");
+    CHECK(has(source("page_pictures.hpp"), "if(k==='Tab'||e.keyCode===9){"), "fix2-09: Shift+Tab stays in the panel of the pictures");
     CHECK(has(apps, horeyeus::question_keys_js()), "fix2-09: Tab stays in the question of the apps page");
     CHECK(has(apps, "(all[Math.min(+t[1]||0,all.length-1)]||$('ap-list')).focus()"), "fix2-09: after Remove the app in its place has the focus");
     CHECK(has(choose, "if(next)fdAsk(next,false);else fdSet('fd-gone',fdNow());post('feed-remove:'+row.dataset.url);") &&

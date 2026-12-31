@@ -312,7 +312,7 @@ function key(e){
   var at=root.activeElement,n=boxes.indexOf(at),k=e.key;
   if(!host.isConnected){close();return;}
   if(k==='Escape'){e.preventDefault();close();return;}
-  if(k==='Tab'){
+  if(k==='Tab'||e.keyCode===9){  // WebKitGTK names Shift+Tab "Unidentified"
     e.preventDefault();
     var stops=[boxes[stop],all,copy,save,shut].filter(function(x){return x&&!x.hidden&&!x.disabled;});
     var i=stops.indexOf(n<0?at:boxes[stop]);

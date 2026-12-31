@@ -221,14 +221,14 @@ static int run_fix2_18_tests() {
 
     // ==================== 4: KEYBOARD ====================
     {
-        // The script of the page frame: Tab in an open question.
+        // The script of the page frame: Tab in an open question. Shift+Tab as WebKitGTK sends it (seen with 2.54.5).
         const std::string frame =
             "var handler,at='';var document={addEventListener:function(t,f){if(t==='keydown')handler=f;}};"
             "function button(n){return {name:n,disabled:false,offsetParent:1,focus:function(){at=n;}};}"
             "var yes=button('yes'),no=button('no'),out=button('out');"
             "var box={querySelectorAll:function(){return [yes,no];}};yes.closest=no.closest=function(){return box;};"
             "out.closest=function(){return null;};var stopped=false;"
-            "function tab(target,shift){at='';stopped=false;handler({key:'Tab',shiftKey:shift,target:target,preventDefault:function(){stopped=true;}});"
+            "function tab(target,shift){at='';stopped=false;handler({key:shift?'Unidentified':'Tab',keyCode:9,shiftKey:shift,target:target,preventDefault:function(){stopped=true;}});"
             "return at+':'+stopped;}";
         const std::string keys = horeyeus::tools_pages_detail::question_keys_js();
         CHECK(js({frame, keys}, "tab(no,false)") == "yes:true", "fix2_18: Tab goes from the last button to the first");
