@@ -72,22 +72,19 @@ static int run_fix2_02_tests() {
     {
         names.answers["a.test"] = {{pub, pub6}};
         names.answers["mixed.test"] = {{pub, "127.0.0.1"}};
+        names.answers["x%41.a.test"] = {{pub}};
         std::vector<std::string> got;
-        CHECK(ai::resolve_public("https://A.test/x", got) && got == std::vector<std::string>({pub, pub6}) && names.asked.size() == 1,
-              "fix2_02: one look-up, its answer is handed on");
+        const bool handed = ai::resolve_public("https://A.test/x", got) && got == std::vector<std::string>({pub, pub6}) && names.asked.size() == 1;
         const bool mixed = !ai::resolve_public("https://mixed.test/", got) && !ai::is_public_http_url("https://mixed.test/", true);
         names.asked.clear();
-        CHECK(mixed && ai::resolve_public("http://93.184.215.14/", got) && got.empty() && names.asked.empty(),
-              "fix2_02: a public and a private answer together are refused; a number is not looked up");
-        names.answers["x%41.a.test"] = {{pub}};
-        CHECK(!ai::resolve_public("https://x%41.a.test/", got) && names.asked.empty(), "fix2_02: a name curl would rewrite is refused");
-        CHECK(ai::resolve_entry("https://Ex.COM:8443/a?b#c", {pub, pub6}) == "ex.com:8443:93.184.215.14,[2a00:1450::1]",
-              "fix2_02: the entry, with port and IPv6 in brackets");
-        CHECK(ai::resolve_entry("http://ex.com./", {pub}) == "ex.com.:80:93.184.215.14" &&
-                  ai::resolve_entry("https://ex.com", {pub}) == "ex.com:443:93.184.215.14",
-              "fix2_02: the host as written, the usual ports");
-        CHECK(ai::resolve_entry("https://-ex.com/", {pub}).empty() && ai::resolve_entry("https://+ex.com/", {pub}).empty(),
-              "fix2_02: no entry that means something else to curl");
+        const bool number = ai::resolve_public("http://93.184.215.14/", got) && got.empty() && names.asked.empty();
+        CHECK(handed && mixed && number && !ai::resolve_public("https://x%41.a.test/", got) && names.asked.empty(),
+              "fix2_02: one look-up, handed on; mixed answers and names curl would rewrite are refused; a number is not looked up");
+        CHECK(ai::resolve_entry("https://Ex.COM:8443/a?b#c", {pub, pub6}) == "ex.com:8443:93.184.215.14,[2a00:1450::1]" &&
+                  ai::resolve_entry("http://ex.com./", {pub}) == "ex.com.:80:93.184.215.14" &&
+                  ai::resolve_entry("https://ex.com", {pub}) == "ex.com:443:93.184.215.14" &&
+                  ai::resolve_entry("https://-ex.com/", {pub}).empty() && ai::resolve_entry("https://+ex.com/", {pub}).empty(),
+              "fix2_02: the entry: host as written, port, IPv6 in brackets, nothing that means something else to curl");
     }
 
     // Feeds.
