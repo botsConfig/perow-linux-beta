@@ -55,7 +55,7 @@ inline std::string one_line(const std::string& raw, size_t max) {
     std::string s = passkeys::sanitize_utf8(raw.substr(0, max * 4 + 64));
     for (char& c : s)
         if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
-    s = trim_space(s);
+    s = trim_space(without_turning(s));  // also a title that was stored before
     size_t i = 0;
     for (size_t seen = 0; i < s.size(); ++i)
         if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80 && seen++ == max) break;

@@ -13,6 +13,7 @@
 #include "page_facts.hpp"
 #include "popup_address.hpp"
 #include "site_apps_api.hpp"
+#include "text_util.hpp"
 
 #include <functional>
 #include <string>
@@ -84,21 +85,10 @@ inline bool valid_address(const std::string& url) {
 
 // Text of a page on a line of the browser: no control characters and nothing that turns the reading direction around.
 inline std::string printable(const std::string& s) {
-    std::string out;
-    for (size_t i = 0; i < s.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(s[i]);
-        if (c < 0x20 || c == 0x7f) { out.push_back(' '); continue; }
-        if (c == 0xE2 && i + 2 < s.size()) {
-            const unsigned char b = static_cast<unsigned char>(s[i + 1]), d = static_cast<unsigned char>(s[i + 2]);
-            // U+200E, U+200F, U+2028 to U+202E and U+2066 to U+2069
-            if ((b == 0x80 && (d == 0x8E || d == 0x8F || (d >= 0xA8 && d <= 0xAE))) || (b == 0x81 && d >= 0xA6 && d <= 0xA9)) {
-                i += 2;
-                continue;
-            }
-        }
-        out.push_back(s[i]);
-    }
-    return out;
+    std::string out = s;
+    for (char& c : out)
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
+    return without_turning(out);
 }
 
 // ==================== THIS PROCESS ====================

@@ -983,7 +983,8 @@ input.addEventListener('keydown',e=>{
 });
 // perow://home/?q=<text> fills the box and opens the list; it never searches by itself.
 let asked='';try{asked=new URLSearchParams(location.search||window.__pageQuery||'').get('q')||'';}catch(_){}
-if(asked){input.value=asked;input.focus();input.setSelectionRange(input.value.length,input.value.length);render();}
+if(asked){input.value=asked;input.focus();input.setSelectionRange(input.value.length,input.value.length);render();
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'&&input.value===asked)e.preventDefault();});}
 });
 )SUGG";
 }

@@ -152,11 +152,13 @@ if(ad){if(result){fdSet('fd-adding',null);}else if(n>ad.n){fdSet('fd-adding',nul
 else if(fdNow()-ad.t<30){fdBusy(true);setTimeout(function(){fdSet('fd-adding',null);fdBusy(false);},(30-fdNow()+ad.t)*1000);}
 else fdSet('fd-adding',null);}
 var pick=document.querySelector('.fd-pick');
-if(pick)pick.focus();else if(given)q.focus();
+if(pick){var head=fdEl('fd-choose-t');if(head)head.focus();}else if(given)q.focus();
 else if(st&&st.k){var f=st.k.charAt(0)==='#'?fdEl(st.k.slice(1)):fdAll('[data-k]').filter(function(x){return x.dataset.k===st.k;})[0];
 if(f)f.focus({preventScroll:true});}
 if(st&&!result)window.scrollTo(0,st.y||0);
 if(given||result){try{history.replaceState(null,'','perow://feeds/');}catch(_){}}
+// Filled from the address: Enter adds nothing until the address was changed by hand.
+if(given)q.addEventListener('keydown',function(e){if(e.key==='Enter'&&q.value===given)e.preventDefault();});
 var load=fdGet('fd-load');
 var due=+root.dataset.due;
 if(load&&(result||(load.all?+root.dataset.tried>=load.since-2:!due)||fdNow()-load.since>600)){load=null;fdSet('fd-load',null);}
@@ -280,7 +282,7 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
          << "<button type=\"submit\" class=\"btn btn-primary\" id=\"fd-add\" disabled>Add</button></div>"
          << "<p id=\"fd-error\" role=\"alert\"" << (field_error ? ">" + escape_html(error) : std::string(" hidden>")) << "</p></form></div>";
     if (!choices.empty()) {
-        body << "<div class=\"card\" id=\"fd-choose\"><p>"
+        body << "<div class=\"card\" id=\"fd-choose\"><p id=\"fd-choose-t\" tabindex=\"-1\">"
              << (choices.size() == 1 ? std::string("This website has 1 feed. Choose one.")
                                      : "This website has " + std::to_string(choices.size()) + " feeds. Choose one.")
              << "</p>";

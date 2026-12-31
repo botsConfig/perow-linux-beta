@@ -117,6 +117,9 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var c
 var t=0;try{t=+sessionStorage.getItem(KEY);sessionStorage.removeItem(KEY);}catch(_){}
 if(t&&Date.now()-t<5000)$('ap-list').focus();
 else if(name.hasAttribute('data-focus')){name.focus();name.select();}
+// Filled from the address: Enter creates nothing until something in the form was changed by hand.
+if(url.dataset.value)form.addEventListener('keydown',function(e){
+ if(e.key==='Enter'&&e.target.tagName==='INPUT'&&name.value===name.dataset.value&&url.value===url.dataset.value)e.preventDefault();});
 })();)APJS";
 }
 

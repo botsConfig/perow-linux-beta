@@ -7,6 +7,8 @@
 // pages cannot forge it), runs each message through the same handler the bridge uses, then returns to
 // the page it came from. The bridge itself is unchanged.
 
+#include "perow_access.hpp"
+
 #include <cctype>
 #include <string>
 #include <utility>
@@ -63,8 +65,9 @@ struct ActRequest {
 };
 
 // ==================== ACT REQUEST AND RETURN PAGE ====================
-// Validates a perow://act/ URI against the bridge token. back must be a perow:// page.
-inline ActRequest parse_act(const std::string& uri, const std::string& token) {
+// Validates a perow://act/ URI against the bridge token. back must be a perow:// page. `source` is the page of the view
+// that sent the request: back= only says where to return, and only on that same built-in host.
+inline ActRequest parse_act(const std::string& uri, const std::string& token, const std::string& source = "") {
     ActRequest r;
     if (token.empty() || uri.size() > 2 * 1024 * 1024) return r;
     const auto q = parse_query(uri);
@@ -77,6 +80,7 @@ inline ActRequest parse_act(const std::string& uri, const std::string& token) {
     if (back.rfind("perow://", 0) == 0 && back.rfind("perow://act", 0) != 0 && back.find('"') == std::string::npos &&
         back.find('<') == std::string::npos)
         r.back = back;
+    if (perow_access::is_internal(source) && perow_access::host_of(r.back) != perow_access::host_of(source)) r.back = source;
     r.ok = !r.messages.empty();
     return r;
 }
