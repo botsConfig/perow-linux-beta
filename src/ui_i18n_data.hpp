@@ -256,19 +256,25 @@ R"HXI18N(
   function keyName(d, n) { var k = "key:" + n; return has(d, k) && d[k] ? unesc(d[k]) : n; }
   function keyParts(combo) { return String(combo).split(/\+(?!$)/); }
   function keyCombo(d, combo, glue) { return keyParts(combo).map(function (n) { return keyName(d, n); }).join(glue); }
+  var shownKeys = Object.create(null);   // results: "Remove Home from Home page" holds the word twice, swap it once
   function inOptedOut(el) { for (; el && el.nodeType === 1; el = el.parentNode) if (optedOut(el)) return true; return false; }
   function swapText(el, swap) {
     var n, s;
     for (n = el.firstChild; n; n = n.nextSibling) {
       if (n.nodeType === 1) swapText(n, swap);
-      else if (n.nodeType === 3 && (s = swap(n.nodeValue)) !== n.nodeValue) { n.nodeValue = s; keep(s); }
+      else if (n.nodeType === 3 && (s = swap(n.nodeValue)) !== n.nodeValue) n.nodeValue = s;
     }
   }
   function keyList(el, d, many) {
     var combos = many.split("|").filter(function (c) { return keyCombo(d, c, "+") !== c; });
     if (!combos.length) return;
     combos.sort(function (a, b) { return b.length - a.length; });   // "Ctrl+Tab" before "Ctrl+T"
-    function swap(s) { return combos.reduce(function (s, c) { return s.replace(c, function () { return keyCombo(d, c, "+"); }); }, s); }
+    function swap(s) {
+      if (shownKeys[s]) return s;
+      var out = combos.reduce(function (s, c) { return s.replace(c, function () { return keyCombo(d, c, "+"); }); }, s);
+      if (out !== s) { shownKeys[out] = 1; keep(out); }
+      return out;
+    }
     var find = el.getAttribute("data-find"), text = el.getAttribute("data-text");
     if (find !== null) {   // the search finds both names
       combos.forEach(function (c) {
