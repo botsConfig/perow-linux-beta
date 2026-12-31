@@ -298,7 +298,7 @@ static int run_fix2_18_tests() {
         fs::create_directories(base);
         std::string mine, work, theirs;
         CHECK(us::add(root, script, mine).empty() && us::set_on(root, mine, true).empty(), "fix2_18: Main has a script");
-        std::ofstream(base / "config.ini") << "theme=light\n";
+        std::ofstream(base / "config.ini") << "vim_mode_enabled=0\n";
         CHECK(pf::create(root, "Work", work).empty(), "fix2_18: a second profile");
         const auto before = test_fix2_18_detail::main_files(base);
         CHECK(before.count("config.ini") && before.count("userscripts/state.tsv"), "fix2_18: what Main has");
@@ -308,7 +308,7 @@ static int run_fix2_18_tests() {
         CHECK(fs::path(own) == pf::dir_of(root, work), "fix2_18: its data folder is its own");
         horeyeus::UserConfig cfg;
         cfg.load();
-        cfg.theme = "oled";
+        cfg.vim_mode_enabled = true;
         cfg.save();
         CHECK(fs::exists(fs::path(own) / "config.ini"), "fix2_18: its settings are written there");
         CHECK(us::list(own).empty() && us::add(own, script, theirs).empty() && us::set_on(own, theirs, true).empty(),
