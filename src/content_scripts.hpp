@@ -238,8 +238,6 @@ inline std::string vim_scroll_js() {
 try{
   var W=window,D=document;
   if(W.top!==W) return;
-  if(W.__horeyeusVimScroll) return;
-  W.__horeyeusVimScroll=true;
   var LINE=48,pendingG=0;
   function editable(el){
     try{

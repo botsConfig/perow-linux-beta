@@ -53,7 +53,7 @@ static int run_scripts_tests() {
     {
         const std::string v = vim_scroll_js();
         CHECK(v.rfind("(function(){", 0) == 0, "vim script is an IIFE");
-        CHECK(v.find("__horeyeusVimScroll") != std::string::npos, "vim script guards double injection");
+        CHECK(v.find("horeyeusVim") == std::string::npos, "vim script leaves no mark a website could read the switch from");
         for (const char* k : {"case 'j'", "case 'k'", "case 'd'", "case 'u'", "case 'G'", "case 'H'", "case 'L'", "k==='g'"})
             CHECK(v.find(k) != std::string::npos, std::string("vim script handles ") + k);
         CHECK(v.find("history.back()") != std::string::npos && v.find("history.forward()") != std::string::npos,

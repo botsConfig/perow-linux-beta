@@ -324,20 +324,18 @@ public:
            << "    }\n"
            << "    document.querySelectorAll('[data-horeyeus-ext=\"' + id + '\"]').forEach(function(el){ el.remove(); });\n"
            << "    if (window.__horeyeusExtensions) delete window.__horeyeusExtensions[id];\n"
+           // the reskin's colours are on a website only while an extension is active there
+           << "    var skin = window.__HOREYEUS_SKIN__;\n"
+           << "    if (skin && skin.source === 'browser' && !Object.keys(window.__horeyeusExtensions || {}).length) delete window.__HOREYEUS_SKIN__;\n"
            << "  } catch(_) {}\n"
            << "})();\n";
         return js.str();
     }
 
-    static std::string build_live_apply_script(const HoreyeusExtension& ext) {
-        if (!ext.enabled) return build_live_remove_script(ext.id);
+    // The matcher of one extension inside the page: defines matchSite() for the address in `href`.
+    static std::string match_site_js(const HoreyeusExtension& ext) {
         std::ostringstream js;
-        js << "(function(){\n"
-           << "  try {\n"
-           << "    var href = String(location.href || '');\n"
-           << "    if (href.indexOf('perow://') === 0 || href.indexOf('about:') === 0) return;\n"
-           << "    var host = String(location.hostname || '').toLowerCase();\n"
-           << "    var isGlobal = " << (ext.global ? "true" : "false") << ";\n"
+        js << "    var isGlobal = " << (ext.global ? "true" : "false") << ";\n"
            << "    var pattern = " << js_string_literal(ext.site_pattern) << ";\n"
            << "    function matchSite() {\n"
            << "      var u; try {u=new URL(href);} catch(_){return false;}\n"
@@ -355,7 +353,19 @@ public:
            << "          return (u.hostname===p.hostname||(wildcard&&u.hostname.endsWith('.'+p.hostname)))&&(!absolute||u.protocol===p.protocol)&&u.port===p.port&&u.pathname.indexOf(p.pathname)===0;\n"
            << "        }catch(_){return false;}\n"
            << "      });\n"
-           << "    }\n"
+           << "    }\n";
+        return js.str();
+    }
+
+    static std::string build_live_apply_script(const HoreyeusExtension& ext) {
+        if (!ext.enabled) return build_live_remove_script(ext.id);
+        std::ostringstream js;
+        js << "(function(){\n"
+           << "  try {\n"
+           << "    var href = String(location.href || '');\n"
+           << "    if (href.indexOf('perow://') === 0 || href.indexOf('about:') === 0) return;\n"
+           << "    var host = String(location.hostname || '').toLowerCase();\n"
+           << match_site_js(ext)
            << "    var id = " << js_string_literal(ext.id) << ";\n"
            << "    window.__horeyeusExtCleanup = window.__horeyeusExtCleanup || {};\n"
            << "    window.__horeyeusExtensions = window.__horeyeusExtensions || {};\n"
@@ -415,6 +425,25 @@ public:
             }
         }
         return out.str();
+    }
+
+    // Whether an extension of the user is active on the page at `url`.
+    bool active_on(const std::string& url) const {
+        for (const auto& ext : extensions_) {
+            if (matches_url(ext, url) && !host_is_excluded(ext, url)) return true;
+        }
+        return false;
+    }
+
+    // `body` run once, and only in a page where an extension of the user is active. Empty with no extension enabled.
+    std::string build_if_active_script(const std::string& body) const {
+        std::ostringstream tests;
+        for (const auto& ext : extensions_) {
+            if (ext.enabled) tests << "on = on || (function(){\n" << match_site_js(ext) << "return matchSite();\n})();\n";
+        }
+        if (tests.str().empty()) return std::string();
+        return "(function(){try{var href=String(location.href||''),on=false;\n" + tests.str() + "if(on){" + body +
+               "}\n}catch(_){}})();";
     }
 
     // ==================== EXPORT AND PAYLOAD PARSING ====================

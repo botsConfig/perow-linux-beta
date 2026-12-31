@@ -13,6 +13,20 @@ inline constexpr const char* kBootUserScript = R"JS(
   if (window.__horeyeusBooted) return;
   window.__horeyeusBooted = true;
 
+  // The user's switches. Where the browser fills them in (page_identity.hpp), they stay inside this function, so a website
+  // cannot read them, and a change reaches the open page as an event under a name only the browser knows. The other ports
+  // leave the marks as they are and set window globals.
+  let own = /*perow-switches*/null;
+  function vimOn() { return own ? own.vim : !!window.__HOREYEUS_VIM_MODE__; }
+  function autoFsOn() { return own ? own.autoFs : window.__HOREYEUS_AUTO_FS_VIDEO__ === true; }
+  function smoothOn() { return own ? own.smooth : window.__HOREYEUS_SMOOTH_MEDIA__ !== false; }
+  if (own && typeof document !== 'undefined' && document && document.addEventListener) {
+    document.addEventListener(/*perow-event*/'', function(e) {
+      const bits = e.detail | 0;
+      own = { vim: !!(bits & 1), autoFs: !!(bits & 2), smooth: !!(bits & 4) };
+    }, true);
+  }
+
   window.__HOREYEUS_BROWSER__ = window.__HOREYEUS_BROWSER__ || { product: 'HOR EYE US', bridge: true };
   window.perowBridge = window.perowBridge || window.horeyeusBridge || {
     post: function(msg) {
@@ -58,7 +72,7 @@ inline constexpr const char* kBootUserScript = R"JS(
   }
 
   window.addEventListener('keydown', function(e) {
-    if (window.__HOREYEUS_VIM_MODE__ && e.key === ':' && !e.ctrlKey && !e.altKey && !e.metaKey && !isEditable(e.target) && !isEditable(document.activeElement)) {
+    if (vimOn() && e.key === ':' && !e.ctrlKey && !e.altKey && !e.metaKey && !isEditable(e.target) && !isEditable(document.activeElement)) {
       e.preventDefault();
       e.stopPropagation();
       try {
@@ -255,7 +269,7 @@ inline constexpr const char* kBootUserScript = R"JS(
     window.__horeyeusExitMediaFs = function() { exitMediaFullscreen(true); };
 
     function isAutoFullscreenCandidate(v) {
-      if (window.__HOREYEUS_AUTO_FS_VIDEO__ !== true || !isWebPage()) return false;
+      if (!autoFsOn() || !isWebPage()) return false;
       if (document.hidden || getFsEl() || autoFsState.active) return false;
       if (!v || v.tagName !== 'VIDEO' || !v.isConnected) return false;
       if (v.paused || v.ended || v.readyState < 2) return false;
@@ -303,7 +317,7 @@ inline constexpr const char* kBootUserScript = R"JS(
     }
 
     function enhanceSmoothVideo(v) {
-      if (window.__HOREYEUS_SMOOTH_MEDIA__ === false) return;
+      if (!smoothOn()) return;
       ensureMediaStyle();
       try {
         v.classList.add('horeyeus-smooth-video');
@@ -315,7 +329,7 @@ inline constexpr const char* kBootUserScript = R"JS(
     function scheduleAutoFs(v) {
       if (!v || v.tagName !== 'VIDEO') return;
       enhanceSmoothVideo(v);
-      if (window.__HOREYEUS_AUTO_FS_VIDEO__ !== true || !isWebPage()) return;
+      if (!autoFsOn() || !isWebPage()) return;
       const old = pendingTimers.get(v);
       if (old) clearTimeout(old);
       pendingTimers.set(v, setTimeout(function() {
@@ -397,7 +411,7 @@ inline constexpr const char* kBootUserScript = R"JS(
 
     window.addEventListener('message', function(e) {
       if (window.top !== window || !e.data || e.data.__horeyeusAutoFsFrame !== true) return;
-      if (window.__HOREYEUS_AUTO_FS_VIDEO__ !== true || getFsEl() || autoFsState.active || document.hidden) return;
+      if (!autoFsOn() || getFsEl() || autoFsState.active || document.hidden) return;
       const frames = document.querySelectorAll('iframe');
       for (const f of frames) {
         try {
@@ -418,7 +432,7 @@ inline constexpr const char* kBootUserScript = R"JS(
       try {
         document.querySelectorAll('video').forEach(function(v) {
           enhanceSmoothVideo(v);
-          if (window.__HOREYEUS_AUTO_FS_VIDEO__ === true && !v.paused && !v.ended) scheduleAutoFs(v);
+          if (autoFsOn() && !v.paused && !v.ended) scheduleAutoFs(v);
         });
       } catch (_) {}
     }, { once: true });

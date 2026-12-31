@@ -1551,7 +1551,7 @@ struct BrowserApp::Impl {
     // ==================== USER AGENT, FULLSCREEN, CLIPBOARD ====================
     std::string build_user_agent() const {
         return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
-               horeyeus::user_agent_product(updater::kHorEyeUsVersion) + " (Theme/" + config.theme_name() + ")";
+               horeyeus::user_agent_product(updater::kHorEyeUsVersion);
     }
 
     void set_media_fullscreen(bool enter) {

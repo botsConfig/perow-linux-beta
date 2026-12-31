@@ -39,6 +39,7 @@
 
 #include "builtin_pages.hpp"
 #include "js_payloads.hpp"
+#include "page_identity.hpp"
 #include "passkeys_gtk.hpp"
 #include "passkeys_openssl.hpp"
 #include "vault.hpp"
@@ -446,6 +447,12 @@ bool g_reader_auto = false;
 std::string site_ua_for(const std::string& url, bool private_tab) {
     if (private_tab || !is_web_uri(url)) return std::string();
     return g_site_prefs.user_agent(SitePrefs::host_of(url));
+}
+
+// The address of the page a tab's view shows. webkit_web_view_get_uri names the address asked for while a page loads.
+static std::string shown_page(WebKitWebView* view) {
+    const auto* shown = static_cast<const std::string*>(g_object_get_data(view, "pw-shown-page"));
+    return shown ? *shown : std::string();
 }
 
 // [fix] item 3: Settings -> smallest text size (set by apply_media_settings); applied here per page, to web pages only.
@@ -1252,27 +1259,15 @@ void BrowserApp::send_reskin_vote(const std::string& payload) {
 
 // ==================== USER AGENT, THEME SYNC AND MEDIA SETTINGS ====================
 std::string BrowserApp::build_user_agent() const {
-    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) " +
-           user_agent_product(updater::kHorEyeUsVersion) + " (Theme/" + config_.theme_name() + ")";
+    return page_identity::user_agent(updater::kHorEyeUsVersion);
 }
 
 void BrowserApp::sync_theme_to_webviews() {
     std::string ua = build_user_agent();
-    std::string tname = config_.theme_name();
-    std::string acct_js = account_.is_signed_in()
-        ? ("{signedIn:true,username:" + ExtensionsManager::js_string_literal(account_.username) +
-           ",karma:" + std::to_string(account_.karma) + "}")
-        : "{signedIn:false,username:'',karma:0}";
-    std::string js =
-        "(function(){try{"
-        "window.__HOREYEUS_VIM_MODE__=" + std::string(config_.vim_mode_enabled ? "true" : "false") + ";"
-        "window.__HOREYEUS_AUTO_FS_VIDEO__=" + std::string(config_.auto_fullscreen_videos ? "true" : "false") + ";"
-        "window.__HOREYEUS_SMOOTH_MEDIA__=" + std::string(config_.smooth_media_playback ? "true" : "false") + ";"
-        "window.__HOREYEUS_THEME__=" + ExtensionsManager::js_string_literal(tname) + ";"
-        "window.__HOREYEUS_ACCOUNT__=" + acct_js + ";"
-        "window.__HOREYEUS_BROWSER__=Object.assign(window.__HOREYEUS_BROWSER__||{},{product:'HorEYEuS',tier:'Unified',version:'" + std::string(updater::kHorEyeUsVersion) + "',theme:window.__HOREYEUS_THEME__});"
-        "window.dispatchEvent(new CustomEvent('horeyeus-theme-change',{detail:{theme:window.__HOREYEUS_THEME__}}));"
-        "}catch(_){}})();" + reskin::build_skin_broadcast_js(config_);
+    const std::string js = page_identity::own_script(config_, account_, true);  // only for a page that qualifies
+    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
+    const std::string switched = page_identity::switches_changed_script(config_);
+    const std::string origin = page_identity::project_origin(account_.api_origin);
     for (const auto& t : tabs_) {
         if (!t->web_view) continue;
         WebKitSettings* st = webkit_web_view_get_settings(t->web_view);
@@ -1282,11 +1277,17 @@ void BrowserApp::sync_theme_to_webviews() {
             webkit_settings_set_user_agent(st, (site_ua.empty() ? ua : site_ua).c_str());
         }
         if (t->udp) continue;
-        webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        webkit_web_view_evaluate_javascript(t->web_view, switched.c_str(), -1, page_identity::kSwitchWorld, nullptr, nullptr, nullptr, nullptr);
+        const std::string shown = shown_page(t->web_view);
+        if (page_identity::may_tell(shown, origin, t->isolated || t->tor_enabled || config_.tor_whole_browser))
+            webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (!skin_js.empty() && extensions_.active_on(shown))
+            webkit_web_view_evaluate_javascript(t->web_view, skin_js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
     if (ai_panel_tab_ && ai_panel_tab_->web_view) {
         if (WebKitSettings* st = webkit_web_view_get_settings(ai_panel_tab_->web_view)) webkit_settings_set_user_agent(st, ua.c_str());
-        webkit_web_view_evaluate_javascript(ai_panel_tab_->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (!config_.tor_whole_browser)
+            webkit_web_view_evaluate_javascript(ai_panel_tab_->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         refresh_ai_panel_if_stale();  // the panel page has its colours baked in
     }
     sync_reading_aids();
@@ -1340,17 +1341,13 @@ void BrowserApp::apply_media_settings(WebKitSettings* settings) {
 }
 
 void BrowserApp::sync_media_settings_to_webviews() {
-    std::string js =
-        "(function(){try{"
-        "window.__HOREYEUS_AUTO_FS_VIDEO__=" + std::string(config_.auto_fullscreen_videos ? "true" : "false") + ";"
-        "window.__HOREYEUS_SMOOTH_MEDIA__=" + std::string(config_.smooth_media_playback ? "true" : "false") + ";"
-        "}catch(_){}})();";
+    const std::string js = page_identity::switches_changed_script(config_);
     for (const auto& t : tabs_) {
         if (!t->web_view) continue;
         apply_media_settings(webkit_web_view_get_settings(t->web_view));
         if (t->udp) continue;
         apply_site_view_settings(t->web_view, t->uri, t->isolated, t->tor_enabled || config_.tor_whole_browser, build_user_agent(), config_.allow_popups);
-        webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, page_identity::kSwitchWorld, nullptr, nullptr, nullptr, nullptr);
     }
     if (ai_panel_tab_ && ai_panel_tab_->web_view) apply_media_settings(webkit_web_view_get_settings(ai_panel_tab_->web_view));
 }
@@ -1486,8 +1483,9 @@ void BrowserApp::rebuild_user_scripts() {
     });
     if (!page_decides) cookie_banners::apply(manager, config_.hide_cookie_banners);
 
+    const std::string boot_js = page_identity::boot_script(kBootUserScript, config_);
     WebKitUserScript* boot = webkit_user_script_new(
-        kBootUserScript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+        boot_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
     webkit_user_content_manager_add_script(manager, boot);
     webkit_user_script_unref(boot);
@@ -1510,23 +1508,38 @@ void BrowserApp::rebuild_user_scripts() {
         webkit_user_script_unref(pk);
     }
 
-    std::string acct_js = account_.is_signed_in()
-        ? ("{signedIn:true,username:" + ExtensionsManager::js_string_literal(account_.username) +
-           ",karma:" + std::to_string(account_.karma) + "}")
-        : "{signedIn:false,username:'',karma:0}";
-    std::string theme_boot =
-        "(function(){window.__HOREYEUS_VIM_MODE__=" + std::string(config_.vim_mode_enabled ? "true" : "false") + ";"
-        "window.__HOREYEUS_AUTO_FS_VIDEO__=" + std::string(config_.auto_fullscreen_videos ? "true" : "false") + ";"
-        "window.__HOREYEUS_SMOOTH_MEDIA__=" + std::string(config_.smooth_media_playback ? "true" : "false") + ";"
-        "window.__HOREYEUS_THEME__=" + ExtensionsManager::js_string_literal(config_.theme_name()) + ";"
-        "window.__HOREYEUS_ACCOUNT__=" + acct_js + ";"
-        "window.__HOREYEUS_BROWSER__={product:'HorEYEuS',tier:'Unified',version:'" + std::string(updater::kHorEyeUsVersion) + "',theme:window.__HOREYEUS_THEME__,bridge:true};})();" +
-        reskin::build_skin_broadcast_js(config_);
-    WebKitUserScript* tscript = webkit_user_script_new(
-        theme_boot.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+    // What a page learns about the user (page_identity.hpp). Every page: only the product and the bridge.
+    const std::string web_js = page_identity::web_script();
+    WebKitUserScript* wscript = webkit_user_script_new(
+        web_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-    webkit_user_content_manager_add_script(manager, tscript);
-    webkit_user_script_unref(tscript);
+    webkit_user_content_manager_add_script(manager, wscript);
+    webkit_user_script_unref(wscript);
+    // The account, theme, version and switches: a second script, only for perow:// and the project's website, and none at
+    // all in an isolated or Tor tab.
+    if (!config_.tor_whole_browser && std::none_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
+            return t->content_manager == manager && (t->isolated || t->tor_enabled);
+        })) {
+        const std::string own_js = page_identity::own_script(config_, account_, false);
+        const std::vector<std::string> patterns = page_identity::allow_list(page_identity::project_origin(account_.api_origin));
+        std::vector<const gchar*> allowed;
+        for (const std::string& p : patterns) allowed.push_back(p.c_str());
+        allowed.push_back(nullptr);
+        WebKitUserScript* oscript = webkit_user_script_new(
+            own_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, allowed.data(), nullptr);
+        webkit_user_content_manager_add_script(manager, oscript);
+        webkit_user_script_unref(oscript);
+    }
+    // The reskin's colours for a website: only where an extension of the user is active.
+    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
+    if (!skin_js.empty()) {
+        WebKitUserScript* kscript = webkit_user_script_new(
+            skin_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
+        webkit_user_content_manager_add_script(manager, kscript);
+        webkit_user_script_unref(kscript);
+    }
 
     std::string ext_bundle = extensions_.build_all_active_script();
     if (!ext_bundle.empty()) {
@@ -1593,8 +1606,11 @@ void BrowserApp::rebuild_user_scripts() {
 
 void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) {
     const std::string script = never_internal(ExtensionsManager::build_live_apply_script(ext));
+    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
     for (const auto& t : tabs_) {
         if (!t->web_view || t->udp || t->uri.rfind("perow://", 0) == 0) continue;
+        if (!skin_js.empty() && extensions_.active_on(shown_page(t->web_view)))  // before the extension, which may read it
+            webkit_web_view_evaluate_javascript(t->web_view, skin_js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         webkit_web_view_evaluate_javascript(t->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     }
 }
@@ -2092,24 +2108,13 @@ void BrowserApp::update_downloads_button() {
 
 void BrowserApp::sync_account_to_project_origins(WebKitWebView* view) {
     if (!account_.is_signed_in()) return;
-    const std::string allowed_origin = origin_of_url(account_.api_origin.empty() ? "https://horeyeus.com" : account_.api_origin);
-    std::string script =
-        "(function(){try{"
-        "localStorage.setItem('horeyeus_comm_token'," + ExtensionsManager::js_string_literal(account_.token) + ");"
-        "window.__HOREYEUS_ACCOUNT__={signedIn:true,username:" + ExtensionsManager::js_string_literal(account_.username) + ",karma:" + std::to_string(account_.karma) + "};"
-        "window.dispatchEvent(new CustomEvent('horeyeus-account-change',{detail:window.__HOREYEUS_ACCOUNT__}));"
-        "}catch(_){}})();";
-    auto apply_one = [&](WebKitWebView* wv) {
-        if (!wv) return;
-        const std::string u = committed_uri(wv);
-        if (u.empty()) return;
-        if (origin_of_url(u) == allowed_origin || u.rfind("perow://", 0) == 0) {
-            const std::string here = only_on(u, script);
-            webkit_web_view_evaluate_javascript(wv, here.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-        }
-    };
-    if (view) apply_one(view);
-    else for (const auto& t : tabs_) apply_one(t->web_view);
+    const std::string origin = page_identity::project_origin(account_.api_origin);
+    const std::string script = page_identity::sign_in_script(account_);
+    for (const auto& t : tabs_) {
+        if (!t->web_view || t->udp || (view && t->web_view != view)) continue;
+        if (page_identity::may_tell(shown_page(t->web_view), origin, t->isolated || t->tor_enabled || config_.tor_whole_browser))
+            webkit_web_view_evaluate_javascript(t->web_view, script.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+    }
 }
 
 void BrowserApp::check_for_updates_now() {
@@ -11303,6 +11308,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (!orig.empty() && orig.rfind("https://", 0) == 0) app->account_.api_origin = orig;
             save_account_session(app->account_, UserConfig::data_root_dir());
             app->apply_ai_settings();
+            app->rebuild_user_scripts();  // pages loaded from now on
             app->sync_theme_to_webviews();
             app->sync_account_to_project_origins();
             if (app->current_tab_ && app->current_tab_->uri.rfind("perow://account", 0) == 0)
@@ -11315,15 +11321,14 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->account_ = AccountSession{};
         app->apply_ai_settings();
         clear_account_session(UserConfig::data_root_dir());
+        app->rebuild_user_scripts();  // pages loaded from now on
+        const std::string signed_out = page_identity::sign_out_script(allowed_proj_origin);
+        const std::string old_origin = page_identity::project_origin(allowed_proj_origin);
         for (const auto& t : app->tabs_) {
-            if (!t->web_view) continue;
-            const std::string wu = committed_uri(t->web_view);
-            std::string wo = wu.empty() ? std::string() : origin_of_url(wu);
-            if (wo == allowed_proj_origin || wu.rfind("perow://", 0) == 0) {
-                const std::string out = only_on(wu,
-                    "try{localStorage.removeItem('horeyeus_comm_token');window.__HOREYEUS_ACCOUNT__={signedIn:false,username:'',karma:0};}catch(_){}");
-                webkit_web_view_evaluate_javascript(t->web_view, out.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-            }
+            if (!t->web_view || t->udp) continue;
+            if (page_identity::may_tell(shown_page(t->web_view), old_origin,
+                                        t->isolated || t->tor_enabled || app->config_.tor_whole_browser))
+                webkit_web_view_evaluate_javascript(t->web_view, signed_out.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         }
         app->sync_theme_to_webviews();
         if (app->current_tab_ && app->current_tab_->uri.rfind("perow://account", 0) == 0)
@@ -12194,6 +12199,9 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
     if (!tab) return;
 
     const gchar* cur_uri = webkit_web_view_get_uri(view);
+    if (ev == WEBKIT_LOAD_COMMITTED)
+        g_object_set_data_full(view, "pw-shown-page", new std::string(cur_uri ? cur_uri : ""),
+                               +[](gpointer shown) { delete static_cast<std::string*>(shown); });
     // Failed load -> built-in error page (marked 1 by on_load_failed): its commit makes the address bar badge
     // "Not secure" (2); the commit of any other page clears the mark.
     if (ev == WEBKIT_LOAD_COMMITTED) {

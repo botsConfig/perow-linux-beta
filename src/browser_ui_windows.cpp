@@ -1215,7 +1215,7 @@ struct BrowserApp::Impl {
 
     std::string build_user_agent() const {
         return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-               user_agent_product(updater::kHorEyeUsVersion) + " (Theme/" + config.theme_name() + ")";
+               user_agent_product(updater::kHorEyeUsVersion);
     }
 
     std::string build_boot_flags_js() const {
