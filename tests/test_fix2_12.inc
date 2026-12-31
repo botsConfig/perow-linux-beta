@@ -18,6 +18,7 @@ struct DownloadResumeProbe {
         return e.may_ask(it, from, url);
     }
     static bool may_load_again(DownloadResume& e, uint64_t id) { return e.may_load_again(e.items_[id]); }
+    static void keep_session(DownloadResume& e, Item& it, WebKitWebContext* from) { e.keep_session(it, from); }
     static void late_append(DownloadResume& e, uint64_t id, const std::string& part) { e.appended(id, 1, part); }
 };
 }  // namespace horeyeus
@@ -57,8 +58,9 @@ static int run_fix2_12_tests() {
 
     {   // Point 9: "loaded of total" shows the full size only when everything is there
         const uint64_t mb = 1024 * 1024;
-        CHECK(download_progress_text(20 * mb - 65536, 20 * mb, 0) == "19 MB of 20 MB", "fix2_12: 64 KiB missing is not the full size");
-        CHECK(download_progress_text(20 * mb, 20 * mb, 0) == "20 MB of 20 MB", "fix2_12: all bytes read as the full size");
+        CHECK(download_progress_text(20 * mb - 65536, 20 * mb, 0) == "19 MB of 20 MB" &&
+                  download_progress_text(20 * mb, 20 * mb, 0) == "20 MB of 20 MB",
+              "fix2_12: 64 KiB missing is not the full size, all bytes are");
         CHECK(download_progress_text(21076378, 21390951, 0) == "19 MB of 20 MB", "fix2_12: 20.1 of 20.4 MB does not read like the total");
         CHECK(download_progress_text(mb - 1, mb, 0) == "1023 KB of 1 MB", "fix2_12: one byte short of a unit");
         DownloadItemInfo row;
@@ -66,8 +68,9 @@ static int run_fix2_12_tests() {
         row.bytes = 20 * mb - 65536;
         DownloadLive live;
         live.total = 20 * mb;
-        CHECK(download_rows::words(row, &live).lead == "Paused, 19 MB of 20 MB", "fix2_12: a paused row rounds the same way");
-        CHECK(download_human_bytes(static_cast<double>(20 * mb - 65536)) == "20 MB", "fix2_12: a plain size is rounded as before");
+        CHECK(download_rows::words(row, &live).lead == "Paused, 19 MB of 20 MB" &&
+                  download_human_bytes(static_cast<double>(row.bytes)) == "20 MB",
+              "fix2_12: a paused row rounds the same way, a plain size as before");
     }
 
     {   // Points 7 and 8 and the texts of point 3
@@ -75,19 +78,20 @@ static int run_fix2_12_tests() {
         list[0].id = 1;
         list[0].status = "paused";
         const close_guard::Running paused_only = close_guard::running(list, {1});
-        CHECK(std::string(close_title(close_guard::detail(paused_only))) == "Paused downloads", "fix2_12: nothing runs, the title says paused");
         list.push_back(list[0]);
         list[1].id = 2;
         list[1].status = "downloading";
-        CHECK(std::string(close_title(close_guard::detail(close_guard::running(list, {1})))) == "Downloads still running",
-              "fix2_12: running and paused together keep the old title");
+        CHECK(std::string(close_title(close_guard::detail(paused_only))) == "Paused downloads" &&
+                  std::string(close_title(close_guard::detail(close_guard::running(list, {1})))) == "Downloads still running",
+              "fix2_12: nothing runs: the title says paused; with a running one it is as before");
         CHECK(has(fix_01_source("gtk_close_ask.hpp"), "say(close_title(detail))"), "fix2_12: the question takes that title");
         UserConfig cfg;
         cfg.remember_downloads = false;
-        CHECK(has(build_downloads_page_html({}, cfg, "/d"), "This list clears when PEROW closes. Paused downloads stay. Your files stay in "),
-              "fix2_12: the note says that paused downloads stay");
+        const std::string plain = build_downloads_page_html({}, cfg, "/d");
         cfg.tor_whole_browser = true;
-        CHECK(!has(build_downloads_page_html({}, cfg, "/d"), "Paused downloads stay."), "fix2_12: not under Tor for the whole browser");
+        CHECK(has(plain, "This list clears when PEROW closes. Paused downloads stay. Your files stay in ") &&
+                  !has(build_downloads_page_html({}, cfg, "/d"), "Paused downloads stay."),
+              "fix2_12: the note says that paused downloads stay, not under Tor for the whole browser");
         CHECK(has(clear_data_form::things()[3].sentence, "paused or stopped downloads"), "fix2_12: the delete page names paused downloads");
     }
 
@@ -104,10 +108,10 @@ static int run_fix2_12_tests() {
 
     {   // Point 2: the addresses Continue may ask
         using dl_pause::hop_allowed;
-        CHECK(hop_allowed("", "http://a.example/f", false) && hop_allowed("http://a.example/f", "https://b.example/f", false),
-              "fix2_12: web addresses, also from http to https");
-        CHECK(!hop_allowed("https://a.example/f", "http://a.example/f", false) && !hop_allowed("HTTPS://a.example/", "HTTP://b.example/", false),
-              "fix2_12: never from https on to http");
+        CHECK(hop_allowed("", "http://a.example/f", false) && hop_allowed("http://a.example/f", "https://b.example/f", false) &&
+                  !hop_allowed("https://a.example/f", "http://a.example/f", false) &&
+                  !hop_allowed("HTTPS://a.example/", "HTTP://b.example/", false),
+              "fix2_12: web addresses, also from http to https, never from https on to http");
         CHECK(!hop_allowed("", "http://a.example/f", true) && hop_allowed("", "https://a.example/f", true), "fix2_12: only secure connections");
         for (const char* bad : {"perow://downloads/", "file:///etc/passwd", "data:text/plain,x", "goudp://x", "", "https://"})
             CHECK(!hop_allowed("", bad, false), std::string("fix2_12: not asked: ") + bad);
@@ -162,12 +166,13 @@ static int run_fix2_12_tests() {
         Fix212Window w;
         w.start(dir / "data", dir / "files");
         Probe::Item it;
-        CHECK(Probe::may_ask(w.engine, it, "", "http://example.org/f"), "fix2_12: http is asked while the setting is off");
+        const bool while_off = Probe::may_ask(w.engine, it, "", "http://example.org/f");
         w.config.https_only = true;
-        CHECK(!Probe::may_ask(w.engine, it, "", "http://example.org/f"), "fix2_12: Only secure connections refuses http");
+        const bool while_on = Probe::may_ask(w.engine, it, "", "http://example.org/f");
         it.private_ = true;
         it.allowed.insert("example.org");
-        CHECK(Probe::may_ask(w.engine, it, "", "http://example.org/f"), "fix2_12: a host the private tab continued to");
+        CHECK(while_off && !while_on && Probe::may_ask(w.engine, it, "", "http://example.org/f"),
+              "fix2_12: Only secure connections refuses http, but not a host the private tab continued to");
         DownloadResumeHost host;
         host.data_root = (dir / "data").string();
         host.blocked = [](const std::string& url, const std::string& site, bool) {
@@ -215,14 +220,58 @@ static int run_fix2_12_tests() {
         w.engine.view_closed(ctx);
         CHECK(w.held == 1 && there(part) && Probe::may_load_again(w.engine, 5), "fix2_12: the pop-up keeps the session like a tab");
         w.engine.view_closed(ctx);
-        CHECK(w.held == 0, "fix2_12: the reference goes with the last view");
-        CHECK(!there(part) && !there(store(dir)), "fix2_12: the private part and its line go with it");
+        CHECK(w.held == 0 && !there(part) && !there(store(dir)),
+              "fix2_12: the reference goes with the last view, and the private part and its line with it");
         CHECK(!Probe::may_load_again(w.engine, 5), "fix2_12: a session without a view is never used again");
         const std::string window = fix_01_source("browser_ui.cpp");
         CHECK(has(window, "DownloadResume::instance().view_opened(tab->own_ctx);") &&
                   has(window, "DownloadResume::instance().view_closed(tab->own_ctx);") &&
                   has(window, "DownloadResume::instance().popup_opened(popup_wv, t->own_ctx);"),
               "fix2_12: the window counts tabs and pop-ups");
+    }
+
+    {   // Point 1: a private download that begins after the last view of its session has gone
+        const sfs::path dir = fresh("fix212_gone");
+        std::vector<std::string> said;
+        std::vector<DownloadItemInfo> rows(1);
+        rows[0].id = 7;
+        rows[0].status = "stopped";
+        uint64_t next_id = 8;
+        std::set<uint64_t> private_ids = {7};
+        int held = 0, token = 0;
+        WebKitWebContext* ctx = reinterpret_cast<WebKitWebContext*>(&token);
+        DownloadResumeHost host;
+        host.data_root = (dir / "data").string();
+        host.rows = &rows;
+        host.next_id = &next_id;
+        host.private_ids = &private_ids;
+        host.toast = [&said](const std::string& text) { said.push_back(text); };
+        host.hold = [&held](WebKitWebContext*) {
+            ++held;
+            return std::shared_ptr<void>();
+        };
+        DownloadResume engine;
+        engine.start(std::move(host));
+        engine.view_opened(ctx);
+        engine.view_closed(ctx);
+        Probe::Item late;
+        late.state = {dl_pause::Phase::Stopped, true};
+        late.private_ = true;
+        late.url = "https://secret.example/a";
+        // A pointer to a session that no tab has, as was kept before: it is not used.
+        late.own_ctx = std::shared_ptr<void>(static_cast<void*>(&token), [](void*) {});
+        Probe::items(engine)[7] = late;
+        CHECK(!Probe::may_load_again(engine, 7), "fix2_12: a session that no view has is not used, though the pointer is there");
+        said.clear();
+        Probe::Item& it = Probe::items(engine)[7];
+        it.own_ctx.reset();
+        Probe::keep_session(engine, it, ctx);
+        const bool none = !it.own_ctx && held == 0;
+        const bool asked = engine.handle_message("download-retry:7") && engine.handle_message("download-resume:7");  // Start again, Continue
+        const std::string private_tab = "This download came from a private tab: open the link there again.";
+        CHECK(none && asked && said == std::vector<std::string>({private_tab, private_tab}) && rows.size() == 1 &&
+                  rows[0].status == "stopped" && Probe::items(engine).count(7),
+              "fix2_12: a download that begins late holds no session: Start again and Continue only say where it came from");
     }
 
     {   // Point 10: a private part left by a crash is removed at the next start, never offered again
@@ -253,9 +302,9 @@ static int run_fix2_12_tests() {
         put(old_part, "old");
         put(new_part, "new");
         Probe::late_append(w.engine, 77, old_part);  // the worker of a cancelled download comes back
-        CHECK(!there(old_part) && read(new_part) == "new", "fix2_12: it removes its own files only");
-        dl_pause::Saved legacy = saved(dead, "paused", 3, file, file + ".perow-part");
-        CHECK(dl_pause::parse(dl_pause::serialize({legacy})).size() == 1, "fix2_12: the old part names are still read");
+        const dl_pause::Saved legacy = saved(dead, "paused", 3, file, file + ".perow-part");
+        CHECK(!there(old_part) && read(new_part) == "new" && dl_pause::parse(dl_pause::serialize({legacy})).size() == 1,
+              "fix2_12: it removes its own files only; the old part names are still read");
     }
 
     {   // Point 5: only recorded files are removed
@@ -309,7 +358,7 @@ static int run_fix2_12_tests() {
         second.start(dir / "data", dir / "files");
         put(store(dir), kept_line);
         w.start(dir / "data", dir / "files");
-        CHECK(w.rows.size() == 1 && second.rows.empty(), "fix2_12: one window holds the paused download");
+        const bool one_holds = w.rows.size() == 1 && second.rows.empty();
         put(left, "def");
         put(theirs, "ghi");
         auto lines = dl_pause::parse(read(store(dir)));
@@ -318,8 +367,8 @@ static int run_fix2_12_tests() {
         put(store(dir), dl_pause::serialize(lines));
         port::drop_deleted_downloads(second.rows);
         second.engine.delete_held();
-        CHECK(!there(left), "fix2_12: the part a closed window left is deleted");
-        CHECK(there(theirs) && there(mine), "fix2_12: an open window deletes its own");
+        CHECK(one_holds && !there(left) && there(theirs) && there(mine),
+              "fix2_12: the part a closed window left is deleted, an open window deletes its own");
         w.engine.follow();
         CHECK(!there(mine) && w.rows.empty(), "fix2_12: that window deletes it when it sees the mark");
         const auto after = dl_pause::parse(read(store(dir)));
@@ -364,10 +413,10 @@ static int run_fix2_12_tests() {
         {"paused while the engine had not removed its file", 9, false, false, "paused", 6, false},
     };
     int n = 0;
+    std::string broken;  // the steps after which the start did not do what it must
     for (const Step& step : steps) {
         const sfs::path dir = fresh(("fix212_crash" + std::to_string(++n)).c_str());
         const std::string target = (dir / "files" / "big.bin").string(), part = dl_pause::part_name(target, "0a1b2c3d");
-        const std::string at = std::string("fix2_12: after \"") + step.after + "\": ";
         if (step.part) put(part, whole.substr(0, step.part));
         if (step.target && step.linked) sfs::create_hard_link(part, target);
         else if (step.target) put(target, whole);
@@ -375,14 +424,17 @@ static int run_fix2_12_tests() {
         if (*step.line) put(store(dir), dl_pause::serialize({saved(dead, step.line, step.have, target, part)}));
         Fix212Window w;
         w.start(dir / "data", dir / "files");
-        if (step.complete) {
-            CHECK(read(target) == whole && !there(part) && !there(store(dir)), at + "the whole file, no part, no line");
-            CHECK(w.rows.empty() || (w.rows[0].status == "completed" && w.rows[0].dest_path == target), at + "the row is completed");
-        } else {
-            CHECK(!there(target) && read(part) == whole.substr(0, read(part).size()) && read(part).size() >= 6, at + "a part that goes on");
-            CHECK(w.rows.size() == 1 && w.rows[0].status == "paused" && w.rows[0].bytes == read(part).size(), at + "offered again");
-        }
+        const std::string kept = read(part);
+        const bool ok =
+            step.complete  // the whole file under its name, no part, no line, a row that says completed
+                ? read(target) == whole && !there(part) && !there(store(dir)) &&
+                      (w.rows.empty() || (w.rows[0].status == "completed" && w.rows[0].dest_path == target))
+                // else a part that goes on, offered again
+                : !there(target) && kept.size() >= 6 && kept == whole.substr(0, kept.size()) && w.rows.size() == 1 &&
+                      w.rows[0].status == "paused" && w.rows[0].bytes == kept.size();
+        if (!ok) broken += std::string(" [") + step.after + "]";
     }
+    CHECK(broken.empty(), "fix2_12: after every single step the whole file or a part that goes on:" + broken);
 
     {   // The same with other names in the way
         const sfs::path dir = fresh("fix212_taken");

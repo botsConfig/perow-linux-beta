@@ -160,7 +160,7 @@ public:
                 }
             }
             it.private_ = is_private;
-            if (is_private && views_.alive(from) && host_.hold) it.own_ctx = host_.hold(from);
+            if (is_private) keep_session(it, from);
             it.tor_whole = host_.tor_whole && host_.tor_whole();
             if (WebKitWebView* view = webkit_download_get_web_view(dl)) {
                 if (host_.site) it.site = host_.site(view);
@@ -644,6 +644,11 @@ private:
         webkit_download_cancel(dl);  // "failed" follows and closes the part
     }
 
+    // A private download holds its session only while that session has a view; one that begins later gets none.
+    void keep_session(Item& it, WebKitWebContext* from) {
+        if (views_.alive(from) && host_.hold) it.own_ctx = host_.hold(from);
+    }
+
     // False: the tab the download came from is gone, or it went through Tor and Tor is off now.
     bool may_load_again(const Item& it) {
         if (it.private_ && (!it.own_ctx || !views_.alive(it.own_ctx.get()))) {
@@ -714,6 +719,7 @@ private:
         const std::string url = it.url;
         WebKitWebContext* ctx = context_of(it);
         if (!ctx) return;
+        const std::shared_ptr<void> session = it.own_ctx;  // forget() drops the item's reference; the load still needs it
         forget(id);
         if (host_.live) host_.live->erase(id);
         erase_row(id);  // the new attempt takes its place
