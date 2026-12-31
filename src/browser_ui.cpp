@@ -12023,7 +12023,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const size_t colon = msg.find(':');
         std::map<std::string, std::string> f;
         if (colon == std::string::npos || msg.size() > 1024 || !json_string_members(msg.substr(colon + 1), f)) return;
-        const std::string toast = profiles_gtk::handle(msg.substr(0, colon), f["id"], f["name"]);
+        const std::string toast = profiles_gtk::handle(msg.substr(0, colon + 1), f["id"], f["name"]);
         if (!toast.empty()) app->show_status_toast(toast, 4000);
     } else if (trusted && msg.rfind("bookmarks-bulk:", 0) == 0 && source_uri.rfind("perow://bookmarks", 0) == 0) {
         // Many bookmarks or a whole folder at once (bookmarks_bulk.hpp): one message, one save, one reload.

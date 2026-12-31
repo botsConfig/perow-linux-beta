@@ -1143,9 +1143,13 @@ int main(int argc, char** argv) {
                 std::ifstream shared(src / "port_common.hpp");
                 code.append(std::istreambuf_iterator<char>(shared), std::istreambuf_iterator<char>());
             }
-            if (code.find("app_window::page_message(") != std::string::npos) {  // app-...: the branch hands them over
-                std::ifstream apps(src / "app_window.hpp");
-                code.append(std::istreambuf_iterator<char>(apps), std::istreambuf_iterator<char>());
+            // Branches that hand their messages over to a header of the feature.
+            for (const auto& [call, header] : {std::pair<const char*, const char*>{"app_window::page_message(", "app_window.hpp"},
+                                               {"gtk_user_scripts::parse_message(", "gtk_user_scripts.hpp"},
+                                               {"profiles_gtk::handle(", "profiles_gtk.hpp"}}) {
+                if (code.find(call) == std::string::npos) continue;
+                std::ifstream part(src / header);
+                code.append(std::istreambuf_iterator<char>(part), std::istreambuf_iterator<char>());
             }
             for (const auto& m : pmsg::all()) {
                 if (!(m.ports & bit)) continue;

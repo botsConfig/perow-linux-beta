@@ -114,7 +114,7 @@ inline bool open_window(const std::string& id, bool in_use) {
 }
 
 // ==================== THE PAGE'S BUTTONS ====================
-// verb: profile-create, profile-rename, profile-delete or profile-open. id and name come from the page: the calls of
+// verb: "profile-create:", "profile-rename:", "profile-delete:" or "profile-open:". id and name come from the page: the calls of
 // profiles.hpp check them, and only an id that is in the list ever reaches a command line. Returns the toast ("" =
 // none). The page loads itself again after each of its messages, so nothing is reloaded from here.
 inline std::string handle(const std::string& verb, const std::string& id, const std::string& name) {
@@ -125,19 +125,19 @@ inline std::string handle(const std::string& verb, const std::string& id, const 
             if (p.id == wanted) { found = p; return true; }
         return false;
     };
-    if (verb == "profile-create") {
+    if (verb == "profile-create:") {
         std::string made;
         const std::string error = profiles::create(root, name, made);
         if (!error.empty()) return error;
         return "Profile " + (find(made) ? found.name : name) + " created.";
     }
-    if (verb == "profile-rename") return profiles::rename(root, id, name);
-    if (verb == "profile-delete") {
+    if (verb == "profile-rename:") return profiles::rename(root, id, name);
+    if (verb == "profile-delete:") {
         const std::string was = find(id) ? found.name : id;
         const std::string error = profiles::remove(root, id);
         return error.empty() ? "Profile " + was + " deleted." : error;
     }
-    if (verb == "profile-open" && find(id) && !open_window(found.id, found.in_use)) return "Could not open a new window.";
+    if (verb == "profile-open:" && find(id) && !open_window(found.id, found.in_use)) return "Could not open a new window.";
     return {};
 }
 #endif
