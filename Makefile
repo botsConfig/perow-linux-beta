@@ -3,7 +3,7 @@ CXX      := g++
 CXXFLAGS := -std=c++20 -O2 -pthread -Wall -Wextra -Wno-unused-parameter
 LAUNCHER_CXXFLAGS :=
 PREFIX   ?= $(HOME)/.local
-VERSION  ?= 2.8.1
+VERSION  ?= 2.9.0
 
 CORE_OBJS := \
   build/bookmarks.o \

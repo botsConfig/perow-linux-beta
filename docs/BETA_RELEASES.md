@@ -1,5 +1,21 @@
 # PEROW Linux beta releases
 
+## beta-2.9.0-1 (2026-12-31)
+
+New
+- Secure connections only: a switch in Settings under Privacy and security. PEROW opens websites with https and asks before it opens one without protection. You can allow a website once or always.
+- PEROW offers to save your passwords: after you sign in, a bar offers "Save" and "Never for this site", or "Update" when a password has changed. It asks only when the form belongs to the page itself, never in isolated or Tor tabs.
+- More say about your privacy: PEROW tells websites not to sell or share your data, can hide cookie banners, and can switch the blocking off for a single website that needs it.
+- Camera, microphone and screen in use: a bar shows which website is using them, with Pause and Stop. "Block" in Page info ends it at once.
+- Highlights: mark text on a page with Ctrl+Alt+G, add a note and a colour, and find everything again on one page. The marks are still there after a restart.
+- Reading aids for websites: stronger contrast, more space, underlined links, a clear keyboard frame, less motion and a reading line. Single websites can be left alone.
+- Video and pictures: fill the tab with a video (Ctrl+Alt+V), repeat it or save a picture of it. "Pictures on this page" saves the ones you tick.
+- Find with a list: Ctrl+Alt+J shows every match with its sentence. Click one to jump there.
+
+Fixed
+- Privacy and permissions: "Block" now really blocks messages, also after a one-time "Allow" and in other windows. "Strict third-party tracker blocking" works on Linux now, pop-ups always show their present address, and "Not secure" is red.
+- Settings, languages and safety: a change in one window counts in all of them. German, Spanish, French, Russian and Chinese now cover menus, bars, messages and pages. Your settings survive a power cut, and PEROW no longer closes at the start when the accessibility service of the system does not answer.
+
 ## beta-2.8.0-1 (2026-12-27)
 
 New
