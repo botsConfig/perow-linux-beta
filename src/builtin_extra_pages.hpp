@@ -1463,8 +1463,22 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
     }
     out << "<section class=\"card\"><h2>About</h2><p class=\"muted\">"
         << "Nothing is filled or saved automatically. On an https page use the menu: Page &rarr; Fill password on this page "
-        << "(exact site name only). The vault stays unlocked until you press Lock or close the browser.</p></section>"
-        << "<footer><span>PEROW &middot; Passwords</span><span>by roman a. s. arco</span></footer>"
+        << "(exact site name only). The vault stays unlocked until you press Lock or close the browser.</p>"
+#if defined(__linux__)  // only the Linux port notices sign-ins
+        << "<p class=\"muted\">After a sign-in PEROW asks whether to save the password. Sign-ins that never send a form "
+        << "(some sites do it by script alone) are not noticed.</p>"
+#endif
+        << "</section>";
+    std::istringstream never_in(UserConfig::sanitize_password_never_sites(cfg.password_never_sites));
+    std::string never_host, never_rows;
+    while (std::getline(never_in, never_host, ',')) {
+        const std::string h = extra_html_escape(never_host);
+        never_rows += "<div class=\"row\"><div><strong>" + h + "</strong></div><div class=\"actions\">"
+                      "<button type=\"button\" class=\"btn btn-sm\" data-host=\"" + h + "\" onclick=\"post('password-ask-again:'+this.dataset.host)\">"
+                      "Ask again</button></div></div>";
+    }
+    if (!never_rows.empty()) out << "<section class=\"card\"><h2>Sites PEROW does not ask about</h2>" << never_rows << "</section>";
+    out << "<footer><span>PEROW &middot; Passwords</span><span>by roman a. s. arco</span></footer>"
         << "</main>" << slash_focus_script("pw-q") << "</body></html>";
     return out.str();
 }

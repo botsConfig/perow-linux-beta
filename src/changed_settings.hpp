@@ -194,6 +194,7 @@ inline const std::set<std::string>& not_listed() {
         "ai_mode", "ai_onboarded_version", "ai_autoopen_shown", "ai_local_model", "ai_idle_unload_min",  // the AI page
         "release_seen", "hidden_home_cards", "hidden_top_sites",
         "home_pins", "autofill_profile",  // data, not settings
+        "password_never_sites",           // data, shown on the passwords page
         "update_manifest_url"};           // has no row in Settings
     return keys;
 }
