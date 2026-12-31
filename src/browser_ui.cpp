@@ -1999,10 +1999,10 @@ void BrowserApp::sync_account_to_project_origins(WebKitWebView* view) {
 }
 
 void BrowserApp::check_for_updates_now() {
-    const fs::path launcher = find_program(platform::executable_dir(), kLauncherNames);
+    const fs::path launcher = find_program(updater::live_app_dir(platform::executable_dir()), kLauncherNames);
     if (launcher.empty()) {
         debuglog::log("update", "launcher binary not found");
-        show_status_toast("Check for updates on https://horeyeus.com (launcher binary not colocated).", 6000);
+        show_status_toast("The updater is missing. Download PEROW again from horeyeus.com.", 6000);
         return;
     }
     show_status_toast("Checking & downloading PEROW updates...", 3000);
