@@ -9,9 +9,11 @@
 #include "bookmark_backups.hpp"
 #include "config.hpp"
 #include "favicon_cache.hpp"
+#include "feeds_store.hpp"
 #include "page_art.hpp"
 #include "page_style.hpp"
 #include "text_util.hpp"
+#include "user_scripts.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -76,6 +78,10 @@ inline const std::vector<Kind>& kinds() {
         {"notes", "collected", "Notes", "Your notes and boards.", "Open notes", "perow://notes/", "", ""},
         {"highlights", "collected", "Highlights", "Passages you marked on websites, with your notes.", "Open highlights",
          "perow://highlights/", "highlight", "highlights"},
+        {"feeds", "collected", "Feeds", "Websites you follow, with their newest entries.", "Open feeds", "perow://feeds/", "feed", "feeds"},
+        {"user-scripts", "set-up", "User scripts", "Small programs you added for websites.", "Open user scripts", "perow://scripts/",
+         "script", "scripts"},
+        {"apps", "set-up", "Website apps", "Icons and window sizes of websites you made into apps.", "Open apps", "perow://apps/", "", ""},
         {"passwords", "collected", "Passwords", "Your saved logins, encrypted.", "Open passwords", "perow://passwords/", "", ""},
         {"passkeys", "collected", "Passkeys", "For signing in without a password. Their private keys are encrypted.", "Open passkeys",
          "perow://passkeys/", "", ""},
@@ -175,12 +181,13 @@ inline const char* kind_of(const std::string& rel) {
         if (ends_with(n, ".tmp")) n.resize(n.size() - 4);
         if (n == "closed_tabs.txt") return "closed-tabs";
         if (n == "open-tabs.txt" || n == "open-tab-groups.txt" || (n.rfind("running-", 0) == 0 && ends_with(n, ".lock"))) return "next-tabs";
-        if (n == "downloads.tsv") return "downloads";
+        if (n == "downloads.tsv" || n == "downloads-paused.tsv") return "downloads";
         if (n.rfind("bookmarks.tsv", 0) == 0) return "bookmarks";
         if (n == "reading_list.tsv" || n == "reading_words.tsv") return "reading";
         if (n == "reading_offline.tsv") return "offline";
         if (n.rfind("notes_boards.json", 0) == 0) return "notes";
         if (n == "highlights.tsv") return "highlights";
+        if (n == "userscripts.changed") return "user-scripts";
         if (n == "vault.bin") return "passwords";
         if (n == "passkeys.json") return "passkeys";
         if (n == "account.ini") return "account";
@@ -199,6 +206,9 @@ inline const char* kind_of(const std::string& rel) {
         return n == "history.txt" || n == "history_times.txt" ? "history" : "session-data";
     }
     if (top == "sessions") return "sessions";
+    if (top == "feeds") return "feeds";
+    if (top == "userscripts") return "user-scripts";
+    if (top == "app-icons" || top == "app-windows") return "apps";
     if (top == "bookmark-backups") return "backups";
     if (top == "reading_offline") return "offline";
     if (top == "extensions") return "extensions";
@@ -249,9 +259,18 @@ inline bool entries_of(const std::string& kind, const std::string& rel, const st
     if (kind == "bookmarks") return rel != "bookmarks.tsv" || count_lines(file, 2, false, out);
     if (kind == "reading") return rel != "reading_list.tsv" || count_lines(file, 3, false, out);
     if (kind == "highlights") return rel != "highlights.tsv" || count_lines(file, 9, false, out);
+    if (kind == "feeds") {  // the feeds of the list, as feeds_store reads it
+        if (rel != "feeds/list.tsv") return true;
+        std::vector<feeds::store_detail::Listed> list;
+        if (!feeds::store_detail::load_list(file.parent_path().parent_path().string(), list)) return false;
+        for (const auto& l : list) out += l.feed ? 1 : 0;
+        return true;
+    }
     const size_t slash = rel.find('/');
     const bool direct = slash != std::string::npos && rel.find('/', slash + 1) == std::string::npos;
-    if (kind == "sessions") out = direct && ends_with(rel, ".session") ? 1 : 0;
+    if (kind == "user-scripts")
+        out = direct && ends_with(rel, ".js") && user_scripts::valid_id(rel.substr(slash + 1, rel.size() - slash - 4)) ? 1 : 0;
+    else if (kind == "sessions") out = direct && ends_with(rel, ".session") ? 1 : 0;
     else if (kind == "extensions") out = direct && ends_with(rel, ".pext") ? 1 : 0;
     else if (kind == "backups") out = direct && bookmark_backups::valid_name(rel.substr(slash + 1)) ? 1 : 0;
     else if (kind == "offline") out = direct ? 1 : 0;
