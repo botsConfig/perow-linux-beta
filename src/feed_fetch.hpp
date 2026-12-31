@@ -75,8 +75,10 @@ inline bool public_address(const std::string& url, bool resolve) {
     const size_t start = clean.find("://") + 3;
     const size_t end = clean.find_first_of("/?#", start);
     std::string host = clean.substr(start, end == std::string::npos ? std::string::npos : end - start);
-    if (host.front() == '[')  // an IPv6 number: only global unicast (2000::/3) counts as public
-        return host.size() > 2 && (host[1] == '2' || host[1] == '3');
+    if (host.front() == '[') {  // an IPv6 number
+        const size_t close = host.find(']');
+        return close != std::string::npos && ai::address_is_public(host.substr(1, close - 1));
+    }
     host = host.substr(0, host.find(':'));
     if (host.find_first_not_of("0123456789.") == std::string::npos)  // a leading 0 means octal to curl: not trusted
         for (size_t i = 0; i + 1 < host.size(); ++i)
@@ -84,14 +86,42 @@ inline bool public_address(const std::string& url, bool resolve) {
     return ai::is_public_http_url("http://" + host + "/", resolve);
 }
 
+// The check of one step of a request, and the curl entry that pins it: the name is looked up once and both use that
+// answer. With Tor nothing is looked up. False: not to be requested. `from_public` says that an earlier step was on the
+// public web and is set once one is; only an address the user typed for his own network may lead to a private one.
+inline bool checked_step(const std::string& url, bool tor, bool& from_public, std::string& pin) {
+    pin.clear();
+    bool is_public = public_address(url, false);
+    const size_t start = url.find("://") + 3;
+    const size_t end = url.find_first_of("/?#", start);
+    std::string host = url.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    if (!tor && !host.empty() && host.front() != '[') {
+        host = host.substr(0, host.find(':'));
+        for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        const bool ascii = std::all_of(host.begin(), host.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; });
+        if (!ascii) {
+            // curl rewrites such a name, so it can be neither checked nor pinned: only as typed, never led to.
+            if (from_public) return false;
+        } else if (host.find_first_not_of("0123456789.") != std::string::npos) {  // a name, not a number
+            std::vector<std::string> addresses;
+            if (!ai::lookup_fn()(host, addresses)) return false;
+            is_public = is_public && std::all_of(addresses.begin(), addresses.end(), ai::address_is_public);
+            pin = ai::resolve_entry(url, addresses);
+            if (pin.empty()) return false;
+        }
+    }
+    if (from_public && !is_public) return false;
+    from_public = from_public || is_public;
+    return true;
+}
+
 // A public address never leads to a private or local one. An address the user typed for his own network does.
+// Without `resolve` (Tor) no name is looked up.
 inline bool redirect_allowed(const std::string& from, const std::string& to, bool resolve) {
-    if (clean_address(to).empty()) return false;
-    if (public_address(to, resolve)) return true;
-    bool from_public = public_address(from, false);
-    const bool ascii = std::all_of(from.begin(), from.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80; });
-    if (from_public && resolve && ascii) from_public = public_address(from, true);
-    return !from_public;
+    bool from_public = false;
+    std::string pin;
+    const std::string a = clean_address(from), b = clean_address(to);
+    return !a.empty() && !b.empty() && checked_step(a, !resolve, from_public, pin) && checked_step(b, !resolve, from_public, pin);
 }
 
 // ==================== ONE REQUEST ====================
@@ -126,7 +156,7 @@ inline std::string secured(const Policy& policy, const std::string& url) {
 }
 
 inline std::vector<std::string> curl_args(const std::string& url, const std::string& user_agent, const std::string& proxy,
-                                          int seconds) {
+                                          int seconds, const std::string& resolve = {}) {
 #if defined(_WIN32)
     const std::string curl_bin = "curl.exe";
 #else
@@ -139,6 +169,7 @@ inline std::vector<std::string> curl_args(const std::string& url, const std::str
                                      "-H", "Accept: application/rss+xml,application/atom+xml,application/xml;q=0.9,"
                                            "text/xml;q=0.9,text/html;q=0.8,*/*;q=0.5"};
     if (!proxy.empty()) args.insert(args.end(), {"--proxy", proxy, "--noproxy", ""});  // NO_PROXY must not open a way past
+    if (!resolve.empty()) args.insert(args.end(), {"--resolve", resolve});  // curl must not look the name up again
     args.insert(args.end(), {"-w", "\n__HXF__%{http_code} %{redirect_url}", url});
     return args;
 }
@@ -149,10 +180,12 @@ struct Answer {
     std::string error;  // "" = `body` is the answer
     std::string body;
     std::string final_url;
+    bool from_public = false;  // a step of the request was on the public web: what it names must be there too
 };
 
 // One GET, redirects followed by hand (at most kMaxRedirects, every hop checked). `run` is replaced in tests only.
-inline Answer get(const std::string& address, const Policy& policy, const Runner& run = {}) {
+// `public_only`: the address was named by a public web page, not typed, so it may not be a private one.
+inline Answer get(const std::string& address, const Policy& policy, const Runner& run = {}, bool public_only = false) {
     Answer answer;
     answer.error = kNotReachable;
     const std::string proxy = policy.tor ? socks_proxy(policy.tor_proxy) : std::string();
@@ -164,10 +197,13 @@ inline Answer get(const std::string& address, const Policy& policy, const Runner
     if (cur.empty()) return answer;
     cur = secured(policy, cur);
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kSeconds);
+    bool from_public = public_only;
     for (int hop = 0; hop <= kMaxRedirects; ++hop) {
+        std::string pin;
+        if (!checked_step(cur, policy.tor, from_public, pin)) return answer;
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
         if (left <= 0) return answer;
-        const std::vector<std::string> args = curl_args(cur, policy.user_agent, proxy, static_cast<int>((left + 999) / 1000));
+        const std::vector<std::string> args = curl_args(cur, policy.user_agent, proxy, static_cast<int>((left + 999) / 1000), pin);
         std::string out;
         int code = -1;
         if (run) run(args, out, code);
@@ -181,14 +217,16 @@ inline Answer get(const std::string& address, const Policy& policy, const Runner
         std::string next = sp == std::string::npos ? std::string() : info.substr(sp + 1);
         while (!next.empty() && (next.back() == '\n' || next.back() == '\r')) next.pop_back();
         if (status >= 300 && status < 400 && !next.empty()) {
-            if (!redirect_allowed(cur, next, !policy.tor)) return answer;
-            cur = secured(policy, clean_address(next));
+            const std::string to = clean_address(next);
+            if (to.empty()) return answer;
+            cur = secured(policy, to);  // checked at the top of the loop
             continue;
         }
         if (code != 0 || status < 200 || status >= 300 || out.size() > kMaxBytes) return answer;
         answer.error.clear();
         answer.body = std::move(out);
         answer.final_url = cur;
+        answer.from_public = from_public;
         return answer;
     }
     return answer;  // too many redirects
@@ -260,7 +298,8 @@ struct Added {
 };
 
 // Adds what was typed: a feed, or a web page that names exactly one. Nothing is stored unless a feed was read.
-inline Added add_address(const std::string& data_root, const std::string& typed, const Policy& policy, int64_t now) {
+inline Added add_address(const std::string& data_root, const std::string& typed, const Policy& policy, int64_t now,
+                         const Runner& run = {}) {
     Added res;
     std::string url = clean_address(typed);
     if (url.empty()) {
@@ -275,7 +314,7 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
         res.error = known(url) ? kHaveIt : kFull;
         return res;
     }
-    Answer page = get(url, policy);
+    Answer page = get(url, policy, run);
     if (!page.error.empty()) {
         res.error = page.error;
         return res;
@@ -285,7 +324,7 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
         std::vector<std::string> links;
         for (const std::string& link : feeds::find_feed_links(page.body, page.final_url)) {
             const std::string c = clean_address(link);
-            if (c.empty() || !redirect_allowed(page.final_url, c, !policy.tor)) continue;
+            if (c.empty() || (page.from_public && !public_address(c, !policy.tor))) continue;
             if (links.size() < kMaxChoices && std::find(links.begin(), links.end(), c) == links.end()) links.push_back(c);
         }
         if (links.empty()) {
@@ -306,7 +345,7 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
             res.error = kHaveIt;
             return res;
         }
-        const Answer feed = get(url, policy);
+        const Answer feed = get(url, policy, run, page.from_public);
         if (!feed.error.empty()) {
             res.error = feed.error;
             return res;
