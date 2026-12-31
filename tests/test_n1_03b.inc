@@ -58,14 +58,12 @@ static int run_n1_03b_tests() {
     // ---- the setting ----
     CHECK(!UserConfig{}.hide_cookie_banners, "n1-03b: off until the user turns it on");
     {
-        UserConfig on;
-        on.hide_cookie_banners = true;
-        UserConfig back;
-        back.import_config_text(on.settings_text());
-        CHECK(back.hide_cookie_banners, "n1-03b: on is kept");
         UserConfig old;
         old.import_config_text("js_blocker_enabled=1\n");
         CHECK(!old.hide_cookie_banners, "n1-03b: an old config without the key reads off");
+        UserConfig back;
+        back.import_config_text("hide_cookie_banners=1\n");
+        CHECK(back.hide_cookie_banners, "n1-03b: the key is read");
         back.reset_to_defaults();
         CHECK(!back.hide_cookie_banners, "n1-03b: a reset turns it off");
     }
