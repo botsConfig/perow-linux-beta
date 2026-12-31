@@ -181,12 +181,14 @@ inline bool forget(UserConfig& cfg, const std::string& host) {
     return found;
 }
 
-// Settings: the rows below the switch, one per stored host. "" while the mode is off and nothing is stored.
+// Settings: the list below the switch, one row per stored host. It is always written and stays hidden while the mode is off
+// and nothing is stored; the script shows and hides it with the switch. A change in another window loads the page again.
 inline std::string sites_html(const UserConfig& cfg) {
     const std::vector<std::string> hosts = detail::stored_hosts(cfg);
-    if (!cfg.https_only && hosts.empty()) return {};
     const std::string row = "<div class=\"row\" data-keywords=\"https secure connection protection sites\"><div>";
-    std::string out = row + "<span class=\"row-title\">Sites that may open without protection</span>" +
+    std::string out = std::string("<div id=\"https-only-sites\" data-optional") + (hosts.empty() ? " data-empty" : "") +
+                      (!cfg.https_only && hosts.empty() ? " hidden" : "") + ">" + row +
+                      "<span class=\"row-title\">Sites that may open without protection</span>" +
                       (hosts.empty() ? "<span class=\"row-desc\">None yet.</span>" : "") + "</div></div>";
     for (const std::string& host : hosts) {
         const std::string h = escape_html(host);  // stored hosts hold letters, digits, dots, dashes and underscores only
@@ -194,7 +196,10 @@ inline std::string sites_html(const UserConfig& cfg) {
                "<button type=\"button\" class=\"btn btn-sm\" aria-label=\"Remove " + h +
                "\" onclick=\"post('cfg_https_only_remove:" + h + "');setTimeout(()=>location.reload(),150)\">Remove</button></div></div>";
     }
-    return out;
+    return out + "</div><script>document.addEventListener('change',function(e){var s=e.target;"
+                 "if(!s||!s.dataset||s.dataset.post!=='cfg_https_only')return;var l=document.getElementById('https-only-sites');"
+                 "l.hidden=!s.checked&&l.hasAttribute('data-empty');var q=document.getElementById('s-q');"
+                 "if(q&&q.value)filterSettings(q.value);});</script>";
 }
 
 }  // namespace horeyeus::https_only

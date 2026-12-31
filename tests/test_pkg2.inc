@@ -1224,7 +1224,7 @@ static int run_pkg2_round2_tests() {
               "head: General keeps the old title and line");
         CHECK(pkg2_has(gen, "function setHead(id)") && pkg2_has(gen, " setHead(id);") && pkg2_has(gen, "setHead(CUR_SEC);return;}") && pkg2_has(gen, " setHead('');"),
               "head: the script follows section changes and the search");
-        CHECK(pkg2_has(gen, "<select style=\"width:240px;max-width:100%\" class=\"ctl-mid\" data-post=\"cfg_tab_close\""),
+        CHECK(pkg2_has(gen, "<select style=\"min-width:min(240px,60vw)\" class=\"ctl-mid\" data-post=\"cfg_tab_close\""),
               "head: the Close button on tabs list has the width of Links open");
         CHECK(pkg2_has(gen, "<select class=\"ctl-mid\" data-post=\"cfg_tab_min\""), "head: the list beside it is unchanged");
     }

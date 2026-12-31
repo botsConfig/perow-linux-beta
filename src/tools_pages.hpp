@@ -245,7 +245,8 @@ inline std::string page_info_choices(const PageInfoData& info, int default_zoom)
     if (!parse(info.perms_json, stored)) stored = passkeys::Json();
     const sc::SiteView v = sc::site_view(info.host, stored);  // an unknown value is "ask", never "allow"
     out << sc::style_html() << "<p class=\"muted\">For all pages of " << esc(info.host)
-        << ". Camera, microphone, location and notifications count the next time the site asks.</p><div class=\"pi-g\">";
+        << ". Block counts at once for the camera, the microphone and notifications. Allow and Ask count the next time the "
+           "site asks. Location counts when the page is loaded again.</p><div class=\"pi-g\">";
 
     static const char* const kLabels[sc::kPerms] = {"Camera",        "Microphone",     "Location",
                                                     "Notifications", "Pop-up windows", "Sound and video start by themselves"};
@@ -319,13 +320,15 @@ inline std::string page_info_data(const PageInfoData& info) {
 inline const char* page_info_script() {
     return R"JS(
 var livepost=post;
-function saved(kind,host){var t='Saved. It counts the next time the site asks.';
-if(kind==='popups'||kind==='zoom')t='Saved. Open tabs of '+host+' follow now.';
+function saved(kind,host,value){var t='Saved. It counts the next time the site asks.';
+if((value==='block'&&(kind==='camera'||kind==='microphone'))||(kind==='notifications'&&value!=='allow'))t='Saved. It counts at once.';
+else if(kind==='location')t='Saved. It counts when the page is loaded again.';
+else if(kind==='popups'||kind==='zoom')t='Saved. Open tabs of '+host+' follow now.';
 else if(kind==='autoplay')t='Saved. It counts when the page is loaded again.';
 else if(kind==='reader')t='Saved. It counts the next time a page of '+host+' is opened.';
 else if(kind==='blocking')t='Saved. Open tabs of '+host+' are loaded again.';
 document.getElementById('pi-say').textContent=t;}
-function setPref(s){post('site-pref-set:'+JSON.stringify({host:s.dataset.host,kind:s.dataset.kind,value:s.value}));saved(s.dataset.kind,s.dataset.host);
+function setPref(s){post('site-pref-set:'+JSON.stringify({host:s.dataset.host,kind:s.dataset.kind,value:s.value}));saved(s.dataset.kind,s.dataset.host,s.value);
 var n=document.querySelector('[data-refused="'+s.dataset.kind+'"]');
 if(n)n.textContent=s.value==='allow'?'Refused for all sites, but allowed here.':'Refused for all sites.';}
 function setReader(c){post('site-pref-set:'+JSON.stringify({host:c.dataset.host,kind:'reader',value:c.checked?'1':'0'}));saved('reader',c.dataset.host);}

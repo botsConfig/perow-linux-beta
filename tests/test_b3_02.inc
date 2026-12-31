@@ -234,8 +234,8 @@ static int run_b3_02_tests() {
         CHECK(ask != std::string::npos && links != std::string::npos && closing != std::string::npos && dark != std::string::npos &&
                   ask < links && links < closing && closing < dark,
               "b3-02: the two rows stand after the question about closing a window");
-        CHECK(has(page, "<select style=\"width:240px;max-width:100%\" class=\"ctl-mid\" data-post=\"cfg_tab_links\"") &&
-                  has(page, "<select style=\"width:240px;max-width:100%\" class=\"ctl-mid\" data-post=\"cfg_tab_after_close\""),
+        CHECK(has(page, "<select style=\"min-width:min(240px,60vw)\" class=\"ctl-mid\" data-post=\"cfg_tab_links\"") &&
+                  has(page, "<select style=\"min-width:min(240px,60vw)\" class=\"ctl-mid\" data-post=\"cfg_tab_after_close\""),
               "b3-02: both lists are equally wide");
         CHECK(has(page, "<option value=\"beside\" selected>Beside the page</option><option value=\"end\">At the end</option>"),
               "b3-02: the choices of Links open");

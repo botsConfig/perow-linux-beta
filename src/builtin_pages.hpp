@@ -1912,14 +1912,17 @@ inline const char* settings_page_css() {
 .sec{display:none}.sec.active{display:block}
 .nores{padding:32px 16px;text-align:center;color:var(--muted)}
 .ctl-wide{width:min(240px,100%)}.ctl-mid{width:180px}.ctl-short{width:120px}
+.settings select{max-width:100%;text-overflow:ellipsis}select.ctl-mid{width:auto;min-width:min(180px,60vw)}select.ctl-short{width:auto;min-width:min(120px,60vw)}
+[data-optional]>.row:last-child{border-bottom:1px solid var(--border)}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px;margin-bottom:16px}
-.theme-tile{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg);cursor:pointer}
+.theme-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg);cursor:pointer}
 .theme-tile:hover{border-color:var(--strong)}
 .theme-tile.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .theme-tile-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .theme-tile-name{font-size:14px;font-weight:500}
 .swatches{display:flex;height:14px;border-radius:999px;overflow:hidden;border:1px solid var(--border)}.swatches i{flex:1}
-.theme-tile-foot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.theme-tile-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.theme-tile-foot>*{min-width:0}.theme-tile-foot .btn{max-width:100%;margin-left:auto;white-space:normal;text-align:center}
 .theme-preview{display:grid;grid-template-rows:auto auto 1fr;min-height:132px;max-width:420px;margin-bottom:16px;border:1px solid var(--pv-border);border-radius:var(--r-card);overflow:hidden;background:var(--pv-bg);color:var(--pv-fg)}
 .pv-tabs{display:flex;gap:4px;padding:8px 8px 0;background:var(--pv-bar)}.pv-tabs i{display:block;width:64px;height:12px;border-radius:6px 6px 0 0;background:var(--pv-card)}.pv-tabs i.on{background:var(--pv-bg)}
 .pv-bar{display:flex;align-items:center;gap:8px;padding:8px;background:var(--pv-bg);border-bottom:1px solid var(--pv-border)}.pv-bar span{flex:1;height:12px;border-radius:999px;background:var(--pv-card);border:1px solid var(--pv-border)}.pv-bar b{width:8px;height:8px;border-radius:50%;background:var(--pv-muted)}
@@ -2007,7 +2010,7 @@ inline std::string home_sites_rows_html(const UserConfig& cfg) {
     if (change != std::string::npos) source.insert(change + 12, ";homeSitesSource(this)");
     const size_t width = count.find("ctl-mid");
     if (width != std::string::npos) count.replace(width, 7, "ctl-short");
-    source.insert(7, std::string(" style=\"width:300px;max-width:100%\"") + (on ? "" : " disabled"));  // 7: after "<select"
+    source.insert(7, std::string(" style=\"min-width:min(300px,60vw)\"") + (on ? "" : " disabled"));  // 7: after "<select"
     if (!on || own) count.insert(7, " disabled");
     return settings_row("Sites to show", on ? about_source : first, "top sites tiles start page bookmarks visited most used own", source) +
            settings_row("Number of sites", !on ? first : own ? unused_count : about_count, "top sites tiles number how many count start page", count) +
@@ -2025,7 +2028,7 @@ inline std::string link_tab_rows_html(const UserConfig& cfg) {
     std::string closing = settings_choice("cfg_tab_after_close", cfg.tab_after_close,
                                           {{"opener", "The page it came from"}, {"recent", "The tab I used before"}, {"next", "The next tab"}},
                                           "After closing a tab, show");
-    for (std::string* list : {&links, &closing}) list->insert(7, " style=\"width:240px;max-width:100%\"");  // 7: after "<select"
+    for (std::string* list : {&links, &closing}) list->insert(7, " style=\"min-width:min(240px,60vw)\"");  // 7: after "<select"
     return settings_row("<span id=\"links-open\">Links open</span>",
                         "Where the tab stands when you open a link in a new tab. Empty new tabs follow Appearance, Layout, New tabs open.",
                         "links open new tab place position beside next end order opener middle click background", links) +
@@ -2130,7 +2133,7 @@ inline std::string history_keep_select_html(const std::string& current, bool som
     static const std::pair<const char*, const char*> kChoices[] = {
         {"session", "Until I close PEROW"}, {"7", "7 days"}, {"30", "30 days"}, {"90", "90 days"}, {"365", "1 year"},
         {"max", "As long as there is room (5000 pages)"}};
-    std::string o = "<select id=\"hk-keep\" class=\"ctl-mid\" style=\"width:280px;max-width:100%\" aria-label=\"Keep history\" data-now=\"" +
+    std::string o = "<select id=\"hk-keep\" class=\"ctl-mid\" style=\"min-width:min(280px,60vw)\" aria-label=\"Keep history\" data-now=\"" +
                     html_escape(current) + "\" data-saved=\"" + (something_saved ? "1" : "0") + "\" onchange=\"hkPick(this)\">";
     for (const auto& [v, l] : kChoices)
         o += std::string("<option value=\"") + v + "\" data-row=\"" + html_escape(history_keep::keep_text(v).row) + "\"" +
@@ -2250,7 +2253,7 @@ function filterSettings(raw){
  let total=0;
  secs.forEach(s=>{
   let any=0;
-  s.querySelectorAll('.row').forEach(r=>{const tt=r.querySelector('.row-title');const hit=((tt?tt.textContent:'')+' '+(r.dataset.keywords||'')).toLowerCase().includes(q);r.hidden=!hit;if(hit)any++;});
+  s.querySelectorAll('.row').forEach(r=>{const tt=r.querySelector('.row-title');const hit=!r.closest('[data-optional][hidden]')&&((tt?tt.textContent:'')+' '+(r.dataset.keywords||'')).toLowerCase().includes(q);r.hidden=!hit;if(hit)any++;});
   s.querySelectorAll('.card').forEach(c=>{
    const rows=c.querySelectorAll('.row');let vis;
    if(rows.length)vis=Array.from(rows).some(r=>!r.hidden);
@@ -2671,7 +2674,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Close button on tabs", "Small tabs show it only on the active tab. A middle click closes any tab.",
                         "tab close button x hover middle click",
                         settings_choice("cfg_tab_close", cfg.tab_close_button, {{"hover", "When pointing at a tab"}, {"always", "On every tab"}, {"active", "Only on the active tab"}}, "Close button on tabs")
-                            .insert(7, " style=\"width:240px;max-width:100%\""))  // 7: after "<select"
+                            .insert(7, " style=\"min-width:min(240px,60vw)\""))  // 7: after "<select"
         << settings_row("Rearrange tabs by dragging", "Drag a tab left or right and the other tabs make room as you go. Off keeps every tab in its place; you can still pull a tab out into its own window.",
                         "tab drag move reorder rearrange order animation slide",
                         settings_choice("cfg_tab_drag", cfg.tab_drag_mode, {{"animated", "Animated"}, {"instant", "No animation"}, {"off", "Off"}}, "Rearrange tabs by dragging"));

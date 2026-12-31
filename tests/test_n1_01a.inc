@@ -155,7 +155,7 @@ static int run_n1_01a_tests() {
         namespace pm = horeyeus::page_messages;
         UserConfig c;
         CHECK(pm::find("cfg_https_only:") && pm::find("cfg_https_only_remove:"), "n1-01a: the messages are listed");
-        CHECK(ho::sites_html(c).empty(), "n1-01a: no list while off and empty");
+        CHECK(has(ho::sites_html(c), "data-optional data-empty hidden>"), "n1-01a: the list is hidden while off and empty");
         c.https_only = true;
         CHECK(has(ho::sites_html(c), "Sites that may open without protection"), "n1-01a: the list while on");
         c.https_only = false;
