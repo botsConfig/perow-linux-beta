@@ -18,6 +18,8 @@
 // beyond the cap. Comments, the [Adblock ...] header and empty lines are ignored and not counted.
 #pragma once
 
+#include "text_util.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -26,14 +28,7 @@
 namespace horeyeus {
 namespace filter_list_detail {
 
-inline std::string trim(const std::string& s) {
-    size_t b = 0, e = s.size();
-    while (b < e && (s[b] == ' ' || s[b] == '\t' || s[b] == '\r' || s[b] == '\n' || s[b] == '\f' || s[b] == '\v')) ++b;
-    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\r' || s[e - 1] == '\n' || s[e - 1] == '\f' ||
-                     s[e - 1] == '\v'))
-        --e;
-    return s.substr(b, e - b);
-}
+inline std::string trim(const std::string& s) { return trim_space(s); }
 
 inline bool starts_with(const std::string& s, const char* p) {
     size_t n = 0;

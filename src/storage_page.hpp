@@ -11,6 +11,7 @@
 #include "favicon_cache.hpp"
 #include "page_art.hpp"
 #include "page_style.hpp"
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -445,21 +446,7 @@ inline bool is_request(const std::string& url) {
 
 namespace detail {
 
-inline std::string esc(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 16);
-    for (char c : s) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&#39;"; break;
-            default: out.push_back(c); break;
-        }
-    }
-    return out;
-}
+inline std::string esc(const std::string& s) { return escape_html(s); }
 
 inline std::string lower(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));

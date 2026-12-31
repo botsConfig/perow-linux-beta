@@ -19,6 +19,7 @@
 #include "privacy_manager.hpp"
 #include "reading_list.hpp"
 #include "site_modes.hpp"
+#include "text_util.hpp"
 #include "vault.hpp"
 
 #include <algorithm>
@@ -36,21 +37,7 @@
 namespace horeyeus {
 
 // ==================== SHARED HELPERS AND LOGO ====================
-inline std::string extra_html_escape(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 16);
-    for (char c : s) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&#39;"; break;
-            default: out.push_back(c); break;
-        }
-    }
-    return out;
-}
+inline std::string extra_html_escape(const std::string& s) { return escape_html(s); }
 
 // ==================== SHORTCUT LABELS ====================
 // "Ctrl+Shift+T" as this platform writes it: unchanged on Linux and Windows, the Mac symbols on macOS (Ctrl is the Command key there,

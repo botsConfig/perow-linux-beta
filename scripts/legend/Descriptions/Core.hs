@@ -30,11 +30,17 @@ files =
   , ("src/web_suggest.hpp", "Live search suggestions from the search provider: URL rules, OpenSearch parser, merge, fetch.")
   , ("src/port_common.hpp", "Port code shared by all three ports: settings messages, API calls, downloads, reopened tabs, keys.")
   , ("src/legacy_names.hpp", "Names of earlier releases (addresses, programs, variables, ids) and how each is carried forward.")
+  , ("src/text_util.hpp", "Text helpers shared by all ports: HTML escaping and whitespace trimming.")
   ]
 
 symbols :: [(FilePath, [(String, String)])]
 symbols =
-  [ ( "src/legacy_names.hpp"
+  [ ( "src/text_util.hpp"
+    , [ ("escape_html", "Escapes & < > \" ' so text can be put safely into HTML.")
+      , ("trim_space", "The string without leading and trailing space, tab, CR, LF, form feed and vertical tab.")
+      ]
+    )
+  , ( "src/legacy_names.hpp"
     , [ ("migrate_legacy_scheme", "Rewrites an address of an older internal scheme to perow://; others are unchanged.")
       , ("has_legacy_scheme", "True for an address that starts with an older internal scheme.")
       , ("find_program", "First of the new and the earlier program name that is a file in a folder.")

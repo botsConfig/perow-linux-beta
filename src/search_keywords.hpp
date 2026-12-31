@@ -2,6 +2,8 @@
 // Pure C++, header-only, no GTK. The address bar wiring calls expand_keyword / keyword_hint.
 #pragma once
 
+#include "text_util.hpp"
+
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -36,12 +38,7 @@ inline std::string lower_str(std::string s) {
 
 inline bool is_space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v'; }
 
-inline std::string trim(const std::string& s) {
-    size_t b = 0, e = s.size();
-    while (b < e && is_space(s[b])) ++b;
-    while (e > b && is_space(s[e - 1])) --e;
-    return s.substr(b, e - b);
-}
+inline std::string trim(const std::string& s) { return trim_space(s); }
 
 // True if the text starts with "scheme:" (letter, then letters/digits/+.-, then a colon).
 inline bool starts_with_scheme(const std::string& s) {
