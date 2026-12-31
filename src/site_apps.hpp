@@ -4,12 +4,14 @@
 // Desktop Entry rules. Only files PEROW wrote itself (X-Perow-App=1) are ever listed, replaced or removed. No GTK: the
 // rules and the files are unit-tested.
 //
-// The id depends on the address alone, so that a window started with --app=<address> finds its own entry. The program
-// name of that window (and StartupWMClass of the entry) is wm_class(id).
+// An app belongs to the browser profile it was made in. The id depends on that profile and the address, so that a window
+// started with --app=<address> finds its own entry. The program name of that window (and StartupWMClass of the entry) is
+// wm_class(id).
 
 #include "config.hpp"
 #include "favicon_cache.hpp"
 #include "platform.hpp"
+#include "profiles.hpp"
 #include "site_apps_api.hpp"
 
 #include <algorithm>
@@ -139,8 +141,9 @@ inline std::string host_name(const std::string& url) {
     return detail::split(url, a) ? a.host : std::string();
 }
 
-// "<host>-<16 hex digits of the address>": small letters, digits and '-' only.
-inline std::string id_for_url(const std::string& url) {
+// "<host>-<16 hex digits>": small letters, digits and '-' only. The digits come from the address for Main, and from the
+// profile and the address for every other one.
+inline std::string id_for(const std::string& url, const std::string& profile) {
     const std::string full = canonical_url(url);
     if (full.empty()) return "";
     std::string slug;
@@ -152,8 +155,10 @@ inline std::string id_for_url(const std::string& url) {
     }
     while (!slug.empty() && slug.back() == '-') slug.pop_back();
     if (slug.empty()) slug = "app";
-    return slug + "-" + favicon_cache::hash_name(full);
+    return slug + "-" + favicon_cache::hash_name(profile == profiles::kMainId ? full : profile + "\n" + full);
 }
+
+inline std::string id_for_url(const std::string& url) { return id_for(url, profiles::active_id()); }
 
 inline bool valid_id(const std::string& id) {
     if (id.empty() || id.size() > 100 || id[0] == '-') return false;
@@ -232,14 +237,18 @@ inline std::string exec_argument(const std::string& arg) {
 inline std::string wm_class(const std::string& id) { return "perow-app-" + id; }
 inline std::string file_name(const std::string& id) { return wm_class(id) + ".desktop"; }
 
-// The text of the entry. `name` is cleaned and `url` canonical already; `icon` is a file path or an icon name.
-inline std::string desktop_entry(const std::string& id, const std::string& name, const std::string& url, const std::string& icon) {
+// The text of the entry. `name` is cleaned and `url` canonical already; `icon` is a file path or an icon name. "" when
+// `profile` is not a profile id: nothing else ever goes into Exec.
+inline std::string desktop_entry(const std::string& id, const std::string& name, const std::string& url, const std::string& icon,
+                                 const std::string& profile = profiles::kMainId) {
+    if (!profiles::valid_id(profile)) return "";
+    const std::string option = profiles::profile_option(profile);  // "" for Main
     std::ostringstream out;
     out << "[Desktop Entry]\n"
         << "Version=1.0\n"
         << "Type=Application\n"
         << "Name=" << escape_value(name) << "\n"
-        << "Exec=perow-launcher " << exec_argument("--app=" + url) << "\n"
+        << "Exec=perow-launcher " << option << (option.empty() ? "" : " ") << exec_argument("--app=" + url) << "\n"
         << "TryExec=perow-launcher\n"
         << "Icon=" << escape_value(icon) << "\n"
         << "Terminal=false\n"
@@ -247,13 +256,14 @@ inline std::string desktop_entry(const std::string& id, const std::string& name,
         << "StartupWMClass=" << wm_class(id) << "\n"
         << "X-Perow-App=1\n"
         << "X-Perow-App-URL=" << escape_value(url) << "\n";
+    if (!option.empty()) out << "X-Perow-App-Profile=" << profile << "\n";
     return out.str();
 }
 
-// Name and address of an entry PEROW wrote; false for every other text.
+// Name, address and profile of an entry PEROW wrote; false for every other text.
 inline bool parse_entry(const std::string& text, App& out) {
     std::istringstream in(text);
-    std::string line, name, url, mark;
+    std::string line, name, url, mark, exec, profile = profiles::kMainId;
     bool inside = false;
     while (std::getline(in, line)) {
         if (!line.empty() && line[0] == '[') { inside = line == "[Desktop Entry]"; continue; }
@@ -264,11 +274,20 @@ inline bool parse_entry(const std::string& text, App& out) {
         if (key == "Name") name = unescape_value(value);
         else if (key == "X-Perow-App") mark = value;
         else if (key == "X-Perow-App-URL") url = unescape_value(value);
+        else if (key == "X-Perow-App-Profile") profile = value;
+        else if (key == "Exec") exec = value;
     }
     name = clean_name(name);
-    if (mark != "1" || name.empty() || !valid_url(url)) return false;
+    if (mark != "1" || name.empty() || !valid_url(url) || !profiles::valid_id(profile)) return false;
+    // The profile the entry starts, read before the quoted address, is the one it says it belongs to.
+    const std::string head = exec.substr(0, exec.find('"'));
+    const std::size_t at = head.find("--profile=");
+    const std::string started =
+        at == std::string::npos ? std::string(profiles::kMainId) : head.substr(at + 10, head.find(' ', at) - at - 10);
+    if (started != profile) return false;
     out.name = name;
     out.url = url;
+    out.profile = profile;
     return true;
 }
 
@@ -299,8 +318,8 @@ inline bool read_entry(const std::filesystem::path& apps, const std::string& id,
     return true;
 }
 
-// The apps in `apps`, by name.
-inline std::vector<App> list_in(const std::filesystem::path& apps) {
+// The apps of `profile` in `apps`, by name.
+inline std::vector<App> list_in(const std::filesystem::path& apps, const std::string& profile = profiles::active_id()) {
     std::vector<App> out;
     if (apps.empty()) return out;
     const std::string front = "perow-app-", back = ".desktop";
@@ -311,7 +330,8 @@ inline std::vector<App> list_in(const std::filesystem::path& apps) {
             name.compare(name.size() - back.size(), back.size(), back) != 0)
             continue;
         App app;
-        if (read_entry(apps, name.substr(front.size(), name.size() - front.size() - back.size()), app)) out.push_back(app);
+        if (read_entry(apps, name.substr(front.size(), name.size() - front.size() - back.size()), app) && app.profile == profile)
+            out.push_back(app);
     }
     std::sort(out.begin(), out.end(), [](const App& a, const App& b) {
         std::string x = a.name, y = b.name;
@@ -341,24 +361,27 @@ inline std::string store_icon(const std::filesystem::path& data, const std::stri
     return detail::plain_text(path) ? path : "perow";
 }
 
-// Writes the entry (a second one for the same address replaces the first). "" for success, else the sentence for the
-// user; nothing is written then.
+// Writes the entry (a second one for the same address and profile replaces the first). "" for success, else the sentence
+// for the user; nothing is written then. `data` is the data folder of `profile`.
 inline std::string create_in(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& name,
-                             const std::string& url, const std::string& icon_png, std::string& id_out) {
+                             const std::string& url, const std::string& icon_png, std::string& id_out,
+                             const std::string& profile = profiles::active_id()) {
     id_out.clear();
     const std::string shown = clean_name(name);
     if (shown.empty()) return kNoName;
     const std::size_t a = url.find_first_not_of(" \t\r\n"), b = url.find_last_not_of(" \t\r\n");
     const std::string full = a == std::string::npos ? std::string() : canonical_url(url.substr(a, b - a + 1));
     if (full.empty()) return kBadAddress;
-    const std::string id = id_for_url(full);
-    if (apps.empty()) return kNotWritten;
+    const std::string id = id_for(full, profile);
+    if (apps.empty() || !profiles::valid_id(profile)) return kNotWritten;
     std::error_code ec;
     std::filesystem::create_directories(apps, ec);
     const std::filesystem::path file = apps / file_name(id);
     App there;
-    if (std::filesystem::exists(std::filesystem::symlink_status(file, ec)) && !read_entry(apps, id, there)) return kNotWritten;
-    if (!platform::write_private_file(file, desktop_entry(id, shown, full, store_icon(data, id, full, icon_png)), true))
+    if (std::filesystem::exists(std::filesystem::symlink_status(file, ec)) &&
+        !(read_entry(apps, id, there) && there.profile == profile))
+        return kNotWritten;
+    if (!platform::write_private_file(file, desktop_entry(id, shown, full, store_icon(data, id, full, icon_png), profile), true))
         return kNotWritten;
     id_out = id;
     return "";
@@ -376,17 +399,32 @@ inline void remove_icon(const std::filesystem::path& data, const std::string& id
 }
 
 // Removes the entry and its icon copy, nothing else. An entry that is already gone is a success; a file PEROW did not
-// write stays, and so does the icon then.
-inline std::string remove_in(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& id) {
+// write or that belongs to another profile stays, and so does the icon then.
+inline std::string remove_in(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& id,
+                             const std::string& profile = profiles::active_id()) {
     if (apps.empty() || !valid_id(id)) return kNotRemoved;
     const std::filesystem::path file = apps / file_name(id);
     std::error_code ec;
     if (std::filesystem::symlink_status(file, ec).type() != std::filesystem::file_type::not_found) {
         App there;
-        if (!read_entry(apps, id, there) || !std::filesystem::remove(file, ec) || ec) return kNotRemoved;
+        if (!read_entry(apps, id, there) || there.profile != profile || !std::filesystem::remove(file, ec) || ec)
+            return kNotRemoved;
     }
     remove_icon(data, id);
     return "";
+}
+
+// Every entry of a profile that is being deleted, with its icon copy. Never one of another profile, and none for Main.
+// false: one stayed, or the program menu could not be read.
+inline bool remove_profile(const std::filesystem::path& apps, const std::filesystem::path& data, const std::string& profile) {
+    if (apps.empty() || profile == profiles::kMainId || !profiles::valid_id(profile)) return true;
+    std::error_code ec;
+    const std::filesystem::directory_iterator readable(apps, ec);
+    if (ec) return ec == std::errc::no_such_file_or_directory;
+    bool all = true;
+    for (const App& app : list_in(apps, profile))
+        if (!remove_in(apps, data, app.id, profile).empty()) all = false;
+    return all;
 }
 
 // ==================== WHAT THE BROWSER CALLS ====================

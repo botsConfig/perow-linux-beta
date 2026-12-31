@@ -105,6 +105,14 @@ inline std::function<bool(const std::string&)>& keyring_erase() {
     return erase;
 }
 
+// ==================== THE PROGRAM MENU ====================
+// Set by the program at start: takes the website apps of a deleted profile, whose folder is now `dir`, out of the program
+// menu; false when one stayed. Unset: there is nothing to do.
+inline std::function<bool(const std::string&, const std::filesystem::path&)>& apps_erase() {
+    static std::function<bool(const std::string&, const std::filesystem::path&)> erase;
+    return erase;
+}
+
 // ==================== THE ACTIVE PROFILE ====================
 namespace detail {
 
@@ -425,19 +433,23 @@ inline std::string remove(const std::string& base_root, const std::string& id) {
     std::filesystem::rename(root / id, root / (".deleted-" + id), ec);
     if (ec) return kFailed;
     detail::write_name(base_root, id, "");
-    bool all = true, keys = true;
+    bool all = true, keys = true, menu = true;
     std::vector<std::filesystem::path> dead;  // with what an earlier, interrupted removal left
     for (std::filesystem::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec))
         if (it->path().filename().string().rfind(".deleted-", 0) == 0) dead.push_back(it->path());
     for (const auto& path : dead) {
         const std::string was = path.filename().string().substr(9);  // ".deleted-"
         // Never for "main" and never for a profile that is there: those entries are in use.
-        if (valid_id(was) && !exists(base_root, was) && !detail::forget_keyring(base_root, was, path)) keys = false;
+        if (valid_id(was) && !exists(base_root, was)) {
+            if (!detail::forget_keyring(base_root, was, path)) keys = false;
+            if (apps_erase() && !apps_erase()(was, path)) menu = false;
+        }
         std::filesystem::remove_all(path, ec);
         if (ec) all = false;
     }
     if (!all) return "Not everything of this profile could be deleted.";
-    return keys ? "" : "The profile was deleted, but its key could not be removed from the system keyring.";
+    if (!keys) return "The profile was deleted, but its key could not be removed from the system keyring.";
+    return menu ? "" : "The profile was deleted, but its apps are still in the program menu.";
 }
 
 }  // namespace horeyeus::profiles
