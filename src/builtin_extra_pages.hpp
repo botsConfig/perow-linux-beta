@@ -8,6 +8,7 @@
 #include "did_you_mean.hpp"
 #include "storage_page.hpp"
 #include "retry_page.hpp"
+#include "site_apps_page.hpp"
 #include "perow_logo_data.hpp"
 #include "perow_mark_data.hpp"
 #include "page_art.hpp"
@@ -343,6 +344,7 @@ inline std::string build_load_error_page_html(const UserConfig& cfg, const std::
     if (is_pages_request(url)) return pages_html(cfg);  // perow://pages/ reaches this builder like any unknown page
     if (storage_page::is_request(url)) return storage_page::page_html(cfg, storage_page::measure(cfg.data_root_dir()));
     if (help_page::is_request(url)) return help_page::page_html(cfg);  // perow://help/, "Where is it?"
+    if (site_apps_page::is_request(url)) return site_apps_page::page_html(cfg, url);  // perow://apps/, websites as apps
     const auto pal = cfg.palette();
     const LoadErrorInfo err = classify_load_error_at(url, reason, net);
     const bool no_retry = err.cause == "missing-page";
