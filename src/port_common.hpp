@@ -143,7 +143,7 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         // Shortcut preset picked on Settings or the setup page; an unknown name changes nothing.
         if (keybinds::apply_preset(keys, msg.substr(10))) {
             keys.save(data_root);
-            r.toast = "Shortcuts set to the " + msg.substr(10) + " preset";
+            r.toast = "Shortcuts set to the " + ui_i18n::say(msg.substr(10) == "firefox" ? "Firefox" : "PEROW default") + " preset";
             r.pages_changed = true;
         }
     } else if (is("site_mode_set:")) {
@@ -403,9 +403,9 @@ inline std::string save_recorded_shortcut(const std::string& action, const std::
     const std::string previous = keys.action_for(canon);
     if (!keys.add(action, canon)) return "Not saved: that key can't be used as a shortcut.";
     keys.save(data_root);
-    std::string note = "Shortcut saved: " + ui_i18n::say_keys(keybinds::display(canon)) + " -> " + a->label;
+    std::string note = "Shortcut saved: " + ui_i18n::say_keys(keybinds::display(canon)) + " -> " + ui_i18n::say(a->label);
     const keybinds::Action* p = previous != action ? keybinds::find_action(previous) : nullptr;
-    if (p) note += std::string(" (removed from \"") + p->label + "\")";
+    if (p) note += std::string(" (removed from \"") + ui_i18n::say(p->label) + "\")";
     return note;
 }
 

@@ -1112,7 +1112,7 @@ void PrivacyManager::remove_trackers(const std::vector<WebKitWebView*>& views,
     if (!cookie_mgr_) {
         if (on_done) {
             on_done("TRACKERS REMOVED: cleared " + std::to_string(cleared_hosts) +
-                    " tracker hosts + DOM trackers; ITP & 3rd-party blocking ON.");
+                    " tracker hosts + DOM trackers; strict tracker blocking ON.");
         }
         return;
     }
@@ -1164,10 +1164,10 @@ void PrivacyManager::remove_trackers(const std::vector<WebKitWebView*>& views,
             c->self->stats_.cookie_count = kept_cookies;
             if (c->cb) {
                 std::ostringstream msg;
-                msg << "TRACKERS REMOVED (:rt): purged " << removed_cookies
+                msg << "TRACKERS REMOVED: purged " << removed_cookies
                     << " tracker cookies & " << c->cleared_hosts
                     << " tracker hosts (" << kept_cookies
-                    << " non-tracker cookies kept) | ITP + 3P block ON";
+                    << " non-tracker cookies kept) | strict tracker blocking ON";
                 c->cb(msg.str());
             }
             delete c;
@@ -1176,7 +1176,7 @@ void PrivacyManager::remove_trackers(const std::vector<WebKitWebView*>& views,
 #else
     (void)views;
     if (on_done) {
-        on_done("TRACKERS REMOVED (:rt): cleared " + std::to_string(cleared_hosts) +
+        on_done("TRACKERS REMOVED: cleared " + std::to_string(cleared_hosts) +
                 " tracker hosts + DOM trackers; strict tracker blocking ON.");
     }
 #endif
@@ -1212,7 +1212,7 @@ void PrivacyManager::remove_all_cookies(const std::vector<WebKitWebView*>& views
 
     if (on_done) {
         std::ostringstream msg;
-        msg << "ALL COOKIES REMOVED (:rc): purged all cookies across every domain"
+        msg << "ALL COOKIES REMOVED: purged all cookies across every domain"
             << (prev > 0 ? " (previously " + std::to_string(prev) + ")" : "") << ".";
         on_done(msg.str());
     }

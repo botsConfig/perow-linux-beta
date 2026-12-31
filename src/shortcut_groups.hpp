@@ -164,7 +164,8 @@ inline std::string row_html(const keybinds::Action& a, const keybinds::Keymap& k
         const std::string shown = keybinds::display(c), text = shortcut_text(shown), find = find_text(shown);
         words += " " + keybinds::lower(shown) + " " + find;
         const std::string remove = "Remove " + extra_html_escape(text) + " from " + name;
-        chips += "<span class=\"pill kb-chip\" translate=\"no\" data-c=\"" + extra_html_escape(c) + "\" data-text=\"" + extra_html_escape(text) +
+        // Not translate="no": the button's "Remove ... from ..." follows the language; the key caps are never looked up anyway.
+        chips += "<span class=\"pill kb-chip\" data-c=\"" + extra_html_escape(c) + "\" data-text=\"" + extra_html_escape(text) +
                  "\" data-find=\"" + extra_html_escape(find) + "\"" + keys_attr({shown}) + ">" + shortcut_kbd(shown) +
                  "<button type=\"button\" class=\"btn btn-ghost\" data-kb=\"del\"" + keys_attr({shown}) + " title=\"" + remove + "\" aria-label=\"" + remove +
                  "\">&times;</button></span>";

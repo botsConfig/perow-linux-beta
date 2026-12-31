@@ -323,6 +323,9 @@ private:
     void start_shortcut_recording(const std::string& action);
     void finish_shortcut_recording(const std::string& combo);
     void reload_shortcuts_pages();
+    std::string shown_keys(const char* action) const;  // first shortcut as shown, "" with none
+    std::string reload_tip() const;                    // the reload button in its current role
+    void apply_shortcut_tips();                        // every tooltip that names a shortcut
     std::string kb_recording_;
     std::string tap_pending_;
     guint tap_time_ = 0;

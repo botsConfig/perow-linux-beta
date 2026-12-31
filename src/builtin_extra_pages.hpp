@@ -97,6 +97,29 @@ inline std::string shortcut_kbd(const std::string& combo, bool apple = kShortcut
     return o;
 }
 
+// ==================== KEYS NAMED IN A TEXT ====================
+// A text that names a shortcut takes it from the keymap, so it says the key that works now; with none it says no key.
+// The keymap as its file has it (the way the Shortcuts section of Settings reads it): for the pages.
+inline keybinds::Keymap saved_keymap() {
+    keybinds::Keymap keys;
+    keys.load(UserConfig::data_root_dir());
+    return keys;
+}
+// The first shortcut of an action as it is written ("Ctrl+J"), "" when it has none.
+inline std::string first_keys(const keybinds::Keymap& keys, const std::string& action) {
+    const auto list = keys.combos(action);
+    return list.empty() ? std::string() : keybinds::display(list.front());
+}
+// "Downloads (Ctrl+J)", or "Downloads" without a key.
+inline std::string with_keys(const std::string& text, const std::string& keys) {
+    return keys.empty() ? text : text + " (" + keys + ")";
+}
+// A sentence of a page that holds these keys: the names of keys in it follow the page's language.
+inline std::string keys_sentence(const std::string& html, const std::vector<std::string>& shown, bool apple = kShortcutsUseMacKeys) {
+    const std::string attr = keys_attr(shown, apple);
+    return attr.empty() ? html : "<span" + attr + ">" + html + "</span>";
+}
+
 inline std::string extra_json_string(const std::string& s);  // defined below, with the other page script helpers
 
 // Brand mark drawn on built-in pages (start page header, Settings side header, Settings logo tiles). `logo` is one of
@@ -627,6 +650,12 @@ inline std::string build_downloads_update_js(const std::vector<DownloadItemInfo>
 }
 
 // `folder` is where files are saved (shown in the note); empty says "your Downloads folder".
+// The sentence of the empty downloads list (markup).
+inline std::string downloads_empty_text() {
+    const std::string keys = first_keys(saved_keymap(), "downloads");
+    return keys_sentence("Files you download appear here" + (keys.empty() ? std::string() : " (" + extra_html_escape(shortcut_text(keys)) + ")") + ".", {keys});
+}
+
 inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>& downloads,
                                               const UserConfig& cfg, const std::string& folder = "",
                                               const DownloadLiveMap* live = nullptr) {
@@ -761,7 +790,7 @@ document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.targe
     group("finished", "Finished", false);
     out << "</div>"
         << "<div class=\"empty\" id=\"dl-empty\"" << (downloads.empty() ? "" : " hidden") << ">" << art::img("empty/downloads", pal.is_light, 220, 132)
-        << "<p class=\"empty-title\">No downloads yet</p><p class=\"muted\">Files you download appear here (" << shortcut_text("Ctrl+J") << ").</p></div>"
+        << "<p class=\"empty-title\">No downloads yet</p><p class=\"muted\">" << downloads_empty_text() << "</p></div>"
         << "<div class=\"empty\" id=\"dl-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"dl-nomatch-t\"></p><p class=\"muted\"><a href=\"#\" onclick=\"dlClearSearch();return false\">Clear search</a></p></div>"
         << "</section><footer><span>PEROW &middot; Downloads</span><span>by roman a. s. arco</span></footer>"

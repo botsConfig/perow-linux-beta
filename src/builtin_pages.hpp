@@ -1226,14 +1226,19 @@ const act=t.dataset.extAction||'';if(!/^[a-z0-9_-]{1,24}$/.test(act))return;post
 // ==================== START PAGE TIPS ====================
 // One short tip under the search box, a different one on each load, with a "Hide tips" link. Plain text and <kbd> only (trusted, built here).
 // The link posts the existing cfg_home_show message ("tips:0"); Settings -> Start page has the switch that brings the tips back (show_tips).
-inline std::vector<std::string> home_tips(bool apple = kShortcutsUseMacKeys) {
-    auto key = [&](const char* combo) { return kbd_html(shortcut_text(combo, apple), apple); };
-    return {
-        "Tip: " + key("Ctrl+K") + " opens Quick find for tabs, actions and bookmarks",
-        "Tip: " + key("Ctrl+Shift+T") + " reopens the tab you closed last",
-        "Tip: " + key("Ctrl+L") + " jumps to the address bar",
-        "Tip: type a search keyword and your words in the address bar, for example <kbd>w cats</kbd>, to search one site",
-        "Tip: " + key("Ctrl+Shift+Delete") + " clears your browsing data"};
+// A tip about an action without a shortcut is left out.
+inline std::vector<std::string> home_tips(bool apple = kShortcutsUseMacKeys, const keybinds::Keymap& keys = saved_keymap()) {
+    std::vector<std::string> tips;
+    auto tip = [&](const char* action, const char* what) {
+        const std::string k = first_keys(keys, action);
+        if (!k.empty()) tips.push_back("Tip: " + kbd_html(shortcut_text(k, apple), apple) + what);
+    };
+    tip("palette", " opens Quick find for tabs, actions and bookmarks");
+    tip("reopen_tab", " reopens the tab you closed last");
+    tip("focus_url", " jumps to the address bar");
+    tips.push_back("Tip: type a search keyword and your words in the address bar, for example <kbd>w cats</kbd>, to search one site");
+    tip("clear_data", " clears your browsing data");
+    return tips;
 }
 
 // The next tip to show: every load takes the following one, starting at a different tip on each run of the browser.
@@ -1544,6 +1549,12 @@ struct BookmarkPageRow {
 //                                                          bookmark's address after the edit; keyword "" clears it
 // The edit form (bookmark_form.hpp) sends edit, keyword, move in this order, each only for what changed.
 // duplicates: groups of two or more bookmark addresses that point at the same page (find_duplicate_bookmarks); nullptr = none to show.
+// The sentence of a bookmarks page without bookmarks (markup); `keys` is the shortcut it names, "" with none.
+inline std::string bookmarks_empty_text(const std::string& keys) {
+    if (keys.empty()) return "Click the star to save a page.";
+    return "Press " + extra_html_escape(shortcut_text(keys)) + " or click the star to save a page.";
+}
+
 inline std::string build_bookmarks_page_html(const std::vector<BookmarkPageRow>& rows, const UserConfig& cfg,
                                              const std::set<std::string>* icon_hosts = nullptr,
                                              const std::vector<std::vector<std::string>>* duplicates = nullptr,
@@ -1661,9 +1672,10 @@ function bmRow(el){return el.closest('[data-saved-page]');}
         for (size_t i = 0; i < rows.size(); ++i) if (rows[i].folder == f) out << html_rows[i];
         out << "</div></details>";
     }
-    out << "</section>" << bookmark_form::script_html() << bookmarks_bulk::script_html() << "<div class=\"empty\" id=\"library-empty\"" << (order ? " hidden" : "") << ">"
+    const std::string add_keys = first_keys(saved_keymap(), "bookmark");
+    out << "</section>" << bookmark_form::script_html() << bookmarks_bulk::script_html() << "<div class=\"empty\" id=\"library-empty\"" << (order ? " hidden" : "") << keys_attr({add_keys}) << ">"
         << (order ? art::img("empty/search", pal.is_light, 220, 132) + "<p class=\"empty-title\">No matches</p><p class=\"muted\">Try a different title or address.</p>"
-                  : art::img("empty/bookmarks", pal.is_light, 220, 132) + "<p class=\"empty-title\">No bookmarks yet</p><p class=\"muted\">Press " + shortcut_text("Ctrl+D") + " or click the star to save a page.</p>")
+                  : art::img("empty/bookmarks", pal.is_light, 220, 132) + "<p class=\"empty-title\">No bookmarks yet</p><p class=\"muted\">" + bookmarks_empty_text(add_keys) + "</p>")
         << "</div>" << backups_html << "<footer>" << build_creator_arch_svg(pal.fg)
         << "<span>Copyright &copy; 2026 Roman A. S. Arco &middot; by roman a. s. arco &middot; All rights reserved</span></footer></main></body></html>";
     return out.str();
@@ -1829,6 +1841,25 @@ inline std::string settings_msg_switch(const std::string& msg, bool on, const st
            (reload ? "" : " data-reload=\"0\"") + (on ? " checked" : "") + " onchange=\"toggle(this)\"><span class=\"track\"></span></label>";
 }
 
+// Descriptions that name shortcuts: taken from the keymap, a row whose action has none says no key.
+inline std::string settings_keys_text(const std::string& text, const char* action) {
+    const std::string keys = first_keys(saved_keymap(), action);
+    return keys_sentence(keys.empty() ? text : text + " (" + extra_html_escape(shortcut_text(keys)) + ")", {keys});
+}
+inline std::string settings_bookmarks_bar_text() {
+    const std::string text = "Show your bookmarks in a row under the toolbar.", keys = first_keys(saved_keymap(), "bookmarks_bar");
+    return keys.empty() ? text : keys_sentence(text + " " + extra_html_escape(shortcut_text(keys)) + " turns it on or off.", {keys});
+}
+// Both shortcuts of the developer tools ("F12 or Ctrl+Shift+I"), one, or none.
+inline std::string settings_inspector_text() {
+    std::vector<std::string> shown;
+    for (const auto& combo : saved_keymap().combos("devtools")) if (shown.size() < 2) shown.push_back(keybinds::display(combo));
+    std::string text = "Inspect DOM, network and console on the active tab";
+    if (!shown.empty())
+        text += " (" + extra_html_escape(shortcut_text(shown[0])) + (shown.size() > 1 ? " or " + extra_html_escape(shortcut_text(shown[1])) : std::string()) + ")";
+    return keys_sentence(text, shown);
+}
+
 // ==================== SEARCH KEYWORDS (Settings -> General) ====================
 // One address-bar keyword: type "w cats" to search Wikipedia. The browser keeps them in config.search_keywords
 // (opaque text made by search_keywords.hpp); the settings page only needs the rows to show and a way to read the edit back.
@@ -1906,6 +1937,7 @@ inline std::string settings_keywords_card_html(const std::vector<SettingsKeyword
 inline const char* settings_page_css() {
     return R"CSS(
 .settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1120px;margin:0 auto;padding:32px}
+.segmented>button{white-space:nowrap}
 .side{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:16px}
 .side-head{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
 .side nav{display:flex;flex-direction:column;gap:2px}
@@ -2113,6 +2145,26 @@ inline std::string settings_engine_name(const UserConfig& cfg) {
     return "DuckDuckGo";
 }
 
+// The words Settings shows for a value, for the status line after a choice (never the raw value).
+inline std::string settings_engine_label(const UserConfig& cfg) {
+    const std::string& e = cfg.search_engine;
+    if (e == "brave") return "Brave";
+    if (e == "startpage") return "Startpage";
+    if (e == "wikipedia" || e == "wiki") return "Wikipedia";
+    if (e == "scholar") return "Scholar";
+    if (e == "custom") return search_presets::label_for(cfg.custom_search_url, "Custom");
+    return "DuckDuckGo";
+}
+inline const char* settings_bookmarks_bar_label(const std::string& mode) {
+    return mode == "new_tab_only" ? "Only on the new tab page" : mode == "never" ? "Never" : "Always";
+}
+
+// "Save and apply" of the colour editor marks its theme: the status line calls it saved, not shared. The mark is one
+// field more than the theme code has, which the reader of the code leaves alone.
+inline bool is_own_theme_message(const std::string& msg) {
+    return msg.rfind("theme_import:", 0) == 0 && msg.size() > 17 && msg.compare(msg.size() - 4, 4, "|own") == 0;
+}
+
 // ==================== DEFAULT ZOOM CHOICES ====================
 // The percentages the default-zoom select offers; picking one posts "cfg_zoom:<percent>" and the browser stores percent / 100
 // in config.default_zoom (limits 0.5 .. 2.5).
@@ -2231,7 +2283,7 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "function loadConfigIniFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('cfg-export-box').value=String(r.result||'');importConfigIni();};r.readAsText(f);}"
         << "function applySharedThemeInput(){const v=document.getElementById('theme-share-in').value.trim();if(v)post('theme_import:'+v);}"
         << "function loadPthemeFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('theme-share-in').value=String(r.result||'');applySharedThemeInput();};r.readAsText(f);}"
-        << "function saveCustomTheme(){const nm=(document.getElementById('ct-name').value.trim()||'Custom Shared').replace(/[|]/g,' ');const code=['PTHEME1:'+encodeURIComponent(nm),document.getElementById('ct-bg').value.slice(1),document.getElementById('ct-bar').value.slice(1),document.getElementById('ct-fg').value.slice(1),document.getElementById('ct-acc').value.slice(1),document.getElementById('ct-ok').value.slice(1),document.getElementById('ct-danger').value.slice(1),document.getElementById('ct-border').value.slice(1)].join('|');post('theme_import:'+code);}"
+        << "function saveCustomTheme(){const nm=(document.getElementById('ct-name').value.trim()||'Custom Shared').replace(/[|]/g,' ');const code=['PTHEME1:'+encodeURIComponent(nm),document.getElementById('ct-bg').value.slice(1),document.getElementById('ct-bar').value.slice(1),document.getElementById('ct-fg').value.slice(1),document.getElementById('ct-acc').value.slice(1),document.getElementById('ct-ok').value.slice(1),document.getElementById('ct-danger').value.slice(1),document.getElementById('ct-border').value.slice(1)].join('|');post('theme_import:'+code+'|own');}"
         << "function shareThemeToStore(){location.href=STORE_URL+(STORE_URL.includes('?')?'&':'?')+'share_theme='+encodeURIComponent(ACTIVE_THEME_SHARE);}"
         << (beta::dev_enabled() ? "function betaSet(k,v){post('cfg_beta:'+k+'='+v);setTimeout(()=>location.reload(),150);}function betaPreset(id){post('cfg_beta_preset:'+id);setTimeout(()=>location.reload(),150);}" : "")
         << "document.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.target.closest('[data-reskin-use]'):null;if(!b||b.disabled)return;const id=b.dataset.reskinUse||'';if(!" << beta::preset_ids_js() << ".includes(id))return;post('reskin_switch:'+id);setTimeout(()=>location.reload(),150);});"
@@ -2366,7 +2418,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     out << sec_open("general", "General")
         << "<div class=\"card\" id=\"search\">" << card_title("launch", "Search and startup") << "";
     {
-        std::string seg = "<div class=\"segmented\" role=\"group\" aria-label=\"Search engine\">";
+        std::string seg = "<div class=\"segmented\" role=\"group\" aria-label=\"Search engine\">";  // a button may move to a second row
         for (const auto& [ek, el] : std::vector<std::pair<std::string, std::string>>{
                  {"ddg", "DuckDuckGo"}, {"brave", "Brave"}, {"startpage", "Startpage"}, {"wikipedia", "Wikipedia"}, {"scholar", "Scholar"},
                  {"custom", search_presets::label_for(cfg.custom_search_url, "Custom")}}) {
@@ -2410,7 +2462,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const std::string keep = history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path());
     out << "</div>" << startup_pages::card_html(cfg, card_title("power", "When PEROW starts"), settings_row, settings_switch)
         << settings_keywords_card_html(keyword_rows) << "<div class=\"card\" id=\"downloads\">" << card_title("history", "Downloads and history") << ""
-        << settings_row("Downloads", "See saved files and progress (" + shortcut_text("Ctrl+J") + ")", "downloads files folder", "<a class=\"btn\" href=\"perow://downloads/\">Open downloads</a>")
+        << settings_row("Downloads", settings_keys_text("See saved files and progress", "downloads"), "downloads files folder", "<a class=\"btn\" href=\"perow://downloads/\">Open downloads</a>")
         << settings_row("Download folder", "Full path of the folder new downloads go to. Empty: your Downloads folder.", "download folder directory save location path",
                         "<input id=\"cfg-dl-dir\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" + html_escape(cfg.download_dir) +
                             "\" aria-label=\"Download folder\"><button type=\"button\" class=\"btn\" onclick=\"post('cfg_download_dir:'+document.getElementById('cfg-dl-dir').value)\">Save</button>")
@@ -2674,7 +2726,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         , reading_aids::dark_note(cfg.aid_contrast)
 #endif
                         )
-        << settings_row("Split-screen tabs", "View two tabs side by side (" + shortcut_text("Ctrl+\\") + ")", "split screen tabs side by side",
+        << settings_row("Split-screen tabs", settings_keys_text("View two tabs side by side", "split"), "split screen tabs side by side",
                         "<button type=\"button\" class=\"btn\" onclick=\"post('split_toggle')\">Toggle split screen</button>")
         << settings_row("Default page zoom (" + std::to_string(zoom_pct) + "%)", "Applied to new tabs", "zoom page size default percent",
                         settings_zoom_select(cfg.default_zoom))
@@ -2691,7 +2743,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Rearrange tabs by dragging", "Drag a tab left or right and the other tabs make room as you go. Off keeps every tab in its place; you can still pull a tab out into its own window.",
                         "tab drag move reorder rearrange order animation slide",
                         settings_choice("cfg_tab_drag", cfg.tab_drag_mode, {{"animated", "Animated"}, {"instant", "No animation"}, {"off", "Off"}}, "Rearrange tabs by dragging"));
-    out << settings_row("Bookmarks bar", "Show your bookmarks in a row under the toolbar. " + shortcut_text("Ctrl+Shift+B") + " turns it on or off.",
+    out << settings_row("Bookmarks bar", settings_bookmarks_bar_text(),
                         "bookmarks bar toolbar favorites row shortcut",
                         settings_choice("cfg_bmbar_mode", cfg.bookmarks_bar_mode_effective(),
                                         {{"always", "Always"}, {"new_tab_only", "Only on the new tab page"}, {"never", "Never"}}, "Bookmarks bar"));
@@ -2740,7 +2792,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Vim-style command prompt", "Press : to open a command bar. Off by default; every action is also in the menu and Settings",
                         "vim command prompt keyboard power user",
                         settings_switch("cfg_vim_mode", cfg.vim_mode_enabled, "Vim-style command prompt"))
-        << settings_row("Web inspector", "Inspect DOM, network and console on the active tab (F12 or " + shortcut_text("Ctrl+Shift+I") + ")", "devtools developer inspector f12",
+        << settings_row("Web inspector", settings_inspector_text(), "devtools developer inspector f12",
                         "<button type=\"button\" class=\"btn btn-primary\" onclick=\"post('devtools')\">Open developer tools</button>")
         << "</div></section>";
 
