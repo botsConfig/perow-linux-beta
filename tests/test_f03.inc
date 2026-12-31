@@ -65,7 +65,7 @@ static int run_f03_tests() {
         SitePrefs a;
         a.load_file(file);
         a.set_permission(h, "camera", Perm::Ask);
-        CHECK(a.save_file(file) && a.permission(h, "camera") == Perm::Ask && f03_read(file).empty(),
+        CHECK(a.save_file(file) && a.permission(h, "camera") == Perm::Ask && f03_read(file) == SitePrefs().serialize(),
               "F-03: Block changed to Ask in one window stays Ask and leaves no empty entry");
     }
 

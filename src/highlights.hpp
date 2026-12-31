@@ -18,7 +18,9 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -52,6 +54,8 @@ inline std::string page_key(const std::string& url) {
 }
 
 namespace detail {
+
+inline size_t file_loads = 0, file_saves = 0;  // how often highlights.tsv was read and written, for the tests
 
 // ==================== TEXT ====================
 // The characters JavaScript's \s matches, and the ASCII control characters: the scripts flatten the page's text the same way.
@@ -196,6 +200,7 @@ inline bool load(const std::string& data_dir, std::vector<Line>& out) {
     if (ec || st.type() != std::filesystem::file_type::regular) return false;
     const std::uintmax_t size = std::filesystem::file_size(file, ec);
     if (ec || size > kMaxFileBytes) return false;
+    ++file_loads;
     std::ifstream in(file, std::ios::binary);
     if (!in) return false;
     std::string line;
@@ -212,9 +217,10 @@ inline bool load(const std::string& data_dir, std::vector<Line>& out) {
 }
 
 inline bool save(const std::string& data_dir, const std::vector<Line>& lines) {
+    ++file_saves;
     std::string out;
     for (const Line& l : lines) out += (l.mark ? write_line(*l.mark) : l.raw) + '\n';
-    return platform::write_private_file(file_of(data_dir), out);
+    return platform::write_private_file(file_of(data_dir), out, true);
 }
 
 inline std::string new_id() {
@@ -312,6 +318,29 @@ inline std::string change(const std::string& data_dir, const std::string& id, co
         return detail::save(data_dir, lines) ? std::string() : std::string(kSaveFailedMessage);
     }
     return gone;
+}
+
+// Stores for each of `seen` whether its text was not found on the page (its id is in `missing`): one read and one write
+// for all of them. A highlight that is gone by now stays gone. False when the file could not be read or written.
+inline bool set_missing(const std::string& data_dir, const std::vector<Mark>& seen, const std::set<std::string>& missing) {
+    std::map<std::string, bool> turned;  // id -> the new state
+    for (const Mark& m : seen) {
+        const bool gone = missing.count(m.id) != 0;
+        if (gone != m.missing) turned[m.id] = gone;
+    }
+    if (turned.empty() || data_dir.empty()) return true;
+    const platform::FolderLock lock(data_dir);
+    std::vector<detail::Line> lines;
+    if (!detail::load(data_dir, lines)) return false;
+    bool differs = false;
+    for (auto& l : lines) {
+        if (!l.mark) continue;
+        const auto it = turned.find(l.mark->id);
+        if (it == turned.end() || it->second == l.mark->missing) continue;
+        l.mark->missing = it->second;
+        differs = true;
+    }
+    return !differs || detail::save(data_dir, lines);
 }
 
 // True when something was deleted. "*" empties the file, lines that cannot be read included.

@@ -373,7 +373,7 @@ public:
             Keymap disk;
             if (read_overrides(path(data_root), disk)) merged.overrides = combine(disk.overrides);
         }
-        if (!platform::write_private_file(path(data_root), merged.serialize())) return false;
+        if (!platform::write_private_file(path(data_root), merged.serialize(), true)) return false;
         overrides = merged.overrides;
         base_ = overrides;
         replace_all_ = false;
@@ -396,7 +396,9 @@ private:
         if (!std::filesystem::is_regular_file(file, ec)) return false;
         std::ifstream in(file, std::ios::binary);
         if (!in) return false;
-        out.parse(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (text.empty()) return false;  // emptied from outside (a written file has a first line): as if missing
+        out.parse(text);
         return true;
     }
 

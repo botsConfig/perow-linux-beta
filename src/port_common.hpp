@@ -79,7 +79,7 @@ inline void save_open_session(const UserConfig& cfg, const std::vector<SavedTab>
     // The file lists what the user browses: owner-only from creation, replaced atomically.
     std::string body;
     for (const auto& t : keep) body += std::string(t.pinned ? "pin " : "") + t.url + "\n";
-    platform::write_private_file(path, body);
+    platform::write_private_file(path, body, true);
 }
 inline void save_open_tabs(const UserConfig& cfg, const std::vector<std::string>& urls, const std::string& data_root) {
     std::vector<SavedTab> tabs;

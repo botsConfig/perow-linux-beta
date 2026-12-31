@@ -72,10 +72,15 @@ inline bool changed(const std::filesystem::path& file, bool* filled = nullptr) {
 }
 
 // Per-site settings another window stored. True when something is different now.
+// They count at once: without waiting for the focus and without a toast, also an Allow or "blocking off" that protects
+// less (weaker values of config.ini wait, see check()). Each one is the owner's own click for that one site a moment
+// ago, and a page of the site here has to behave as the window said in which the click was made.
 inline bool follow_sites(unsigned& effects) {
     State& s = *g_state;
     Host& h = s.host;
-    if (!h.sites || h.sites_file.empty() || !changed(h.sites_file)) return false;
+    bool filled = false;
+    if (!h.sites || h.sites_file.empty() || !changed(h.sites_file, &filled)) return false;
+    if (!filled) h.sites->save_file(h.sites_file);  // emptied from outside: this window's copy goes back
     const SitePrefs before = *h.sites;
     h.sites->refresh(h.sites_file);  // what is pending here stays
     const std::vector<std::string> off = h.sites->blocking_off_hosts();
@@ -168,14 +173,16 @@ inline void check() {
     }
 
     const std::string root = UserConfig::data_root_dir();
-    if (changed(keybinds::Keymap::path(root), &filled) && filled) {
+    if (changed(keybinds::Keymap::path(root), &filled)) {
         const std::string before = h.keys->serialize();
-        h.keys->load(root);
+        if (filled) h.keys->load(root);
+        else h.keys->save(root);  // emptied from outside, as above
         if (h.keys->serialize() != before) any = true;
     }
-    if (changed(site_modes::Rules::path(root), &filled) && filled) {
+    if (changed(site_modes::Rules::path(root), &filled)) {
         const std::string before = h.rules->serialize();
-        h.rules->load(root);
+        if (filled) h.rules->load(root);
+        else h.rules->save(root);
         if (h.rules->serialize() != before) any = true;
     }
     if (follow_sites(effects)) any = true;

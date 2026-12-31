@@ -143,12 +143,24 @@ inline bool missing_ids(const std::string& json, std::set<std::string>& out) {
 }
 
 // ==================== THE STORE, AS THE BROWSER USES IT ====================
-// The highlights of the page with this key.
+// The highlights of the page with this key. Every finished load asks, so the parsed list is kept until the file is
+// another one. A stored address is the page's key already (highlights::add).
 inline std::vector<highlights::Mark> marks_of(const std::string& data_dir, const std::string& key) {
+    static struct { std::string dir; platform::FileStamp stamp; std::vector<highlights::Mark> marks; bool filled = false; } kept;
     std::vector<highlights::Mark> out;
-    if (key.empty()) return out;
-    for (auto& m : highlights::read(data_dir))
-        if (highlights::page_key(m.url) == key) out.push_back(std::move(m));
+    if (key.empty() || data_dir.empty()) return out;
+    const platform::FileStamp stamp = platform::file_stamp(highlights::detail::file_of(data_dir));  // before the read
+    if (!kept.filled || kept.dir != data_dir || !(kept.stamp == stamp)) {
+        std::vector<highlights::detail::Line> lines;
+        kept.filled = highlights::detail::load(data_dir, lines);  // unreadable: read again next time
+        kept.dir = data_dir;
+        kept.stamp = stamp;
+        kept.marks.clear();
+        for (auto& l : lines)
+            if (l.mark) kept.marks.push_back(std::move(*l.mark));
+    }
+    for (const auto& m : kept.marks)
+        if (m.url == key) out.push_back(m);
     return out;
 }
 
@@ -307,10 +319,7 @@ inline void paint(const std::shared_ptr<Painting>& p, bool last) {
         if (!read) return;
         if (!p->scroll_to.empty() && missing.count(p->scroll_to)) p->say(kTextGone);
         if (!p->remember()) return;
-        for (const auto& m : marks) {
-            const bool gone = missing.count(m.id) != 0;
-            if (gone != m.missing) highlights::change(p->data_dir, m.id, "missing", gone ? "1" : "0");
-        }
+        highlights::set_missing(p->data_dir, marks, missing);
     });
 }
 
