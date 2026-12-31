@@ -11,7 +11,7 @@
       <media:title>not this one</media:title>
       <link>/posts/1</link>
       <guid isPermaLink="false">post-1</guid>
-      <description>&lt;p&gt;First &lt;em&gt;para&lt;/em&gt;graph.&lt;/p&gt;&lt;p&gt;Ampersand &amp;amp; sign &amp;amp;lt; here&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src="https://tracker.example/x.gif"&gt;</description>
+      <description>&lt;p&gt;First &lt;em&gt;para&lt;/em&gt;graph.&lt;/p&gt;&lt;p&gt;Ampersand &amp;amp; sign &amp;lt; here&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src="https://tracker.example/x.gif"&gt;</description>
       <pubDate>Tue, 10 Jun 2003 04:00:00 GMT</pubDate>
     </item>
     <item>

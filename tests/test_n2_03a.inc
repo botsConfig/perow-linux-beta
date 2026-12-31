@@ -141,7 +141,8 @@ static int run_n2_03a_tests() {
         CHECK(big.entries[0].text.size() <= 303 && big.entries[0].text.size() > 290, "n2_03a: text cut at 300");
         CHECK(big.entries[0].id.size() == 18 && big.entries[0].link.empty(), "n2_03a: long id hashed, long link dropped");
 
-        const fd::Parsed many = fd::parse(rss(times("<item><title>t</title></item><item><guid>g</guid></item>", 3)), base);
+        const std::string twice = "<item><title>t</title></item><item><guid>g</guid><title>u</title></item>";
+        const fd::Parsed many = fd::parse(rss(times(twice, 3)), base);
         CHECK(many.ok && many.entries.size() == 2, "n2_03a: the same entry written again appears once");
         const fd::Parsed same = fd::parse(rss("<item><title>a</title><link>http://s.example/</link></item>"
                                               "<item><title>b</title><link>http://s.example/</link></item>"),
