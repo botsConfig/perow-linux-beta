@@ -206,6 +206,9 @@ static int run_fix_23_tests() {
     for (const char* gone : {"__HOREYEUS_ACCOUNT__", "__HOREYEUS_THEME__", "__HOREYEUS_BROWSER__", "Theme/"})
         CHECK(browser.find(gone) == std::string::npos, std::string("fix 23: browser_ui.cpp no longer writes ") + gone);
 
+    CHECK(browser.find("origin_of_url(shown_page(sender->web_view)) != allowed_proj_origin) return;") != std::string::npos,
+          "fix 23: sign-in and sign-out are taken only from the page shown, not from one that is still loading");
+
     // Which pages have an active extension.
     const horeyeus::ExtensionsManager none;
     CHECK(!none.active_on("https://example.org/") && none.build_if_active_script("x();").empty(),

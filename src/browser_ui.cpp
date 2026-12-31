@@ -10701,7 +10701,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (msg.rfind("theme_install:",0)==0) {
         if(msg.size()>65536 || !parse_web_address(source_uri).valid || source_uri.rfind("https://",0)!=0)return;
     } else if (msg.rfind("account_sync:", 0) == 0 || msg == "account_signout:") {
-        if (src_origin.empty() || src_origin != allowed_proj_origin || msg.size() > 8192) return;
+        // The page shown must be the project's: while its website loads, the old page can still post, under the new address.
+        if (src_origin.empty() || src_origin != allowed_proj_origin || msg.size() > 8192 ||
+            origin_of_url(shown_page(sender->web_view)) != allowed_proj_origin) return;
     } else return;
     // ==================== TOR-BLOCKED PAGE ACTIONS ====================
     if (trusted && (msg == "tor_retry" || msg == "tor_direct")) {
