@@ -2566,7 +2566,7 @@ static const N1Text10b kN1Texts10b[] = {
 {R"N1(The file on the server changed.)N1", 0},
 {R"N1(The library libcurl is not installed.)N1", 0},
 {R"N1(The list, and paused or stopped downloads. Finished files stay. Always the whole list, whatever the time range.)N1", 0},
-{R"N1(The local model is not downloaded yet. Press Download in AI settings.)N1", 0},
+{R"N1(The local model is not downloaded yet. Press Set up in AI settings.)N1", 0},
 {R"N1(The model is downloaded.)N1", 0},
 {R"N1(The model is not downloaded yet.)N1", 0},
 {R"N1(The network could not be started.)N1", 0},
