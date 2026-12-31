@@ -84,6 +84,9 @@ uint32_t g_quark_from_static_string(const gchar* string);
 GError* g_error_new_literal(uint32_t domain, gint code, const gchar* message);
 SoupMessageHeaders* soup_message_headers_new(SoupMessageHeadersType type);
 void soup_message_headers_append(SoupMessageHeaders* headers, const char* name, const char* value);
+const char* soup_message_headers_get_one(SoupMessageHeaders* headers, const char* name);
+void soup_message_headers_replace(SoupMessageHeaders* headers, const char* name, const char* value);
+void g_signal_emit_by_name(gpointer instance, const gchar* detailed_signal, ...);
 
 gpointer g_object_new(GType object_type, const gchar* first_property_name, ...);
 gpointer g_object_ref(gpointer object);
@@ -893,6 +896,14 @@ WebKitDownload* webkit_web_context_download_uri(WebKitWebContext* context, const
 // "Pictures on this page": a download in the view's own context (an isolated or Tor tab stays in its own), and what was sent.
 WebKitDownload* webkit_web_view_download_uri(WebKitWebView* web_view, const gchar* uri);
 const gchar* webkit_uri_response_get_mime_type(WebKitURIResponse* response);
+// Pause and Continue of downloads (gtk_download_resume.hpp): the request for the missing part and its answer.
+WebKitWebView* webkit_download_get_web_view(WebKitDownload* download);
+void webkit_web_view_load_request(WebKitWebView* web_view, WebKitURIRequest* request);
+WebKitURIRequest* webkit_uri_request_new(const gchar* uri);
+SoupMessageHeaders* webkit_uri_request_get_http_headers(WebKitURIRequest* request);
+guint webkit_uri_response_get_status_code(WebKitURIResponse* response);
+SoupMessageHeaders* webkit_uri_response_get_http_headers(WebKitURIResponse* response);
+WebKitURIResponse* webkit_response_policy_decision_get_response(WebKitResponsePolicyDecision* decision);
 // Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). GPtrArray has GLib's public layout.
 struct GPtrArray { gpointer* pdata; guint len; };
 struct WebKitFormSubmissionRequest;
