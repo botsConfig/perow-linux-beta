@@ -11,81 +11,59 @@ static int run_n1_02a_tests() {
 
     // ---- which field is the password ----
     const std::string at = "https://Example.com/login?next=/a";
-    // The answer of the scan for one form: password fields and, unless `user` is null, the user field before them.
-    const auto form = [](const sl::Fields& passwords, const std::pair<std::string, std::string>* user = nullptr) {
-        std::string p, pv;
-        for (const auto& f : passwords) {
-            p += (p.empty() ? "" : ",") + horeyeus::passkeys::json_quote(f.first);
-            pv += (pv.empty() ? "" : ",") + horeyeus::passkeys::json_quote(f.second);
-        }
-        std::string out = "{\"p\":[" + p + "],\"pv\":[" + pv + "]";
-        if (user)
-            out += ",\"u\":" + horeyeus::passkeys::json_quote(user->first) + ",\"uv\":" + horeyeus::passkeys::json_quote(user->second);
+    // The answer of the scan: the sent form's password values and, unless `user` is null, the user name before them.
+    using Values = std::vector<std::string>;
+    const auto form = [](const Values& passwords, const char* user = nullptr, const std::string& page = "https://example.com") {
+        std::string p;
+        for (const auto& v : passwords) p += (p.empty() ? "" : ",") + horeyeus::passkeys::json_quote(v);
+        std::string out = "{\"at\":" + horeyeus::passkeys::json_quote(page) + ",\"p\":[" + p + "]";
+        if (user) out += ",\"u\":" + horeyeus::passkeys::json_quote(user);
         return out + "}";
     };
-    const std::pair<std::string, std::string> alice{"user", "alice"};
-    const sl::Fields login = {alice, {"pass", "pw-one"}};
-    const std::string one = "[" + form({{"pass", "pw-one"}}, &alice) + "]";
+    const std::string one = form({"pw-one"}, "alice");
     sl::Login got;
-    CHECK(sl::pick(at, login, one, got) && got.host == "example.com" && got.user == "alice" && got.password == "pw-one",
+    CHECK(sl::pick(at, one, got) && got.host == "example.com" && got.user == "alice" && got.password == "pw-one",
           "n1-02a: a login form gives host, user and password");
-    CHECK(sl::pick("https://example.com/?q=" + std::string(5000, 'x'), {{"pass", "pw-one"}}, "[" + form({{"pass", "pw-one"}}) + "]",
-                   got) && got.host == "example.com" && got.user.empty(),
+    CHECK(sl::pick("https://example.com/?q=" + std::string(5000, 'x'), form({"pw-one"}), got) && got.host == "example.com" &&
+              got.user.empty(),
           "n1-02a: a very long address and a form without a user name");
-    const std::pair<std::string, std::string> mail{"mail", "a@x.org"}, empty_user{"user", ""};
-    const std::string two_forms = "[" + form({{"pass", ""}}, &empty_user) + "," +
-                                  form({{"pass", "pw-new"}, {"again", "pw-new"}}, &mail) + "]";
-    CHECK(sl::pick(at, {{"name", "A"}, mail, {"pass", "pw-new"}, {"again", "pw-new"}}, two_forms, got) && got.user == "a@x.org" &&
-              got.password == "pw-new",
-          "n1-02a: sign-up form among two forms of the page");
-    const std::pair<std::string, std::string> bob{"user", "bob"};
+    CHECK(sl::pick(at, form({"pw-new", "pw-new"}, "a@x.org"), got) && got.user == "a@x.org" && got.password == "pw-new",
+          "n1-02a: a sign-up form with the password twice");
     const auto change = [&](const std::string& a, const std::string& b, const std::string& c) {
         sl::Login out;
-        const bool ok = sl::pick(at, {bob, {"old", a}, {"new", b}, {"rep", c}}, "[" + form({{"old", a}, {"new", b}, {"rep", c}}, &bob) + "]",
-                                 out);
+        const bool ok = sl::pick(at, form({a, b, c}, "bob"), out);
         return ok && out.user == "bob" ? out.password : std::string();
     };
     CHECK(change("pw-old", "pw-new", "pw-new") == "pw-new", "n1-02a: change of password takes the value that occurs twice");
     CHECK(change("a1", "b2", "c3").empty(), "n1-02a: three different values are not offered");
-    const sl::Fields four = {{"a", "x1"}, {"b", "x1"}, {"c", "x1"}, {"d", "x1"}};
-    CHECK(!sl::pick(at, four, "[" + form(four) + "]", got), "n1-02a: four password fields are not offered");
-    const std::pair<std::string, std::string> carol{"", "carol"};
-    CHECK(sl::pick(at, {carol, {"", "pw-bare"}}, "[" + form({{"", "pw-bare"}}, &carol) + "]", got) && got.user == "carol" &&
-              got.password == "pw-bare",
-          "n1-02a: fields without names are told apart by their order");
-    CHECK(!sl::pick(at, {{"q", "shoes"}}, one, got), "n1-02a: another form of the page is not a sign-in");
-    CHECK(!sl::pick(at, {{"otp", "123456"}}, "[]", got), "n1-02a: a one-time code only is not offered");
+    CHECK(!sl::pick(at, form({"x1", "x1", "x1", "x1"}), got), "n1-02a: four password fields are not offered");
+    CHECK(!sl::pick(at, form({}), got), "n1-02a: a form without a password field is not a sign-in");
 
     // ---- only what is really in the main frame ----
     got = sl::Login{};
-    CHECK(!sl::pick(at, {alice, {"pass", "pw-frame"}}, one, got), "n1-02a: same names with another password give no offer");
-    CHECK(!sl::pick(at, {{"user", "mallory"}, {"pass", "pw-one"}}, one, got), "n1-02a: nor with another user name");
-    CHECK(!sl::pick(at, login, "[" + form({{"pass", ""}}, &alice) + "]", got) &&
-              !sl::pick(at, login, "[" + form({{"pass", "pw-one "}}, &alice) + "]", got),
-          "n1-02a: a field the page changed after the send gives no offer");
-    CHECK(!sl::pick(at, login, "", got) && !sl::pick(at, login, "[]", got) &&
-              !sl::pick(at, login, "[{\"u\":\"user\",\"p\":[\"pass\"]}]", got) &&
-              !sl::pick(at, login, "[{\"u\":\"user\",\"p\":[\"pass\"],\"pv\":[\"pw-one\"]}]", got),
-          "n1-02a: no scan, an empty one or one without values gives no offer");
+    CHECK(!sl::pick(at, form({"pw-one"}, "alice", "https://other.example"), got) &&
+              !sl::pick(at, form({"pw-one"}, "alice", "https://example.com.other.example"), got),
+          "n1-02a: values read on another host are never offered under this one");
+    CHECK(!sl::pick(at, "", got) && !sl::pick(at, "{}", got) && !sl::pick(at, "[]", got),
+          "n1-02a: no scan or an empty one gives no offer");
     CHECK(got.password.empty() && got.host.empty(), "n1-02a: nothing is filled in without an offer");
-    for (const char* bad : {"nonsense", "{\"p\":[\"pass\"]}", "[{\"p\":\"pass\",\"pv\":\"pw-one\"}]", "[{\"p\":[1],\"pv\":[1]}]",
-                            "[{\"p\":[],\"pv\":[]}]", "[{\"p\":[\"pass\"],\"pv\":[]}]", "[1,null]"})
-        CHECK(!sl::pick(at, login, bad, got), std::string("n1-02a: wrong scan answer: ") + bad);
+    for (const char* bad : {"nonsense", "[{\"at\":\"https://example.com\",\"p\":[\"pw-one\"]}]", "{\"p\":[\"pw-one\"]}",
+                            "{\"at\":1,\"p\":[\"pw-one\"]}", "{\"at\":\"https://example.com\",\"p\":\"pw-one\"}",
+                            "{\"at\":\"https://example.com\",\"p\":[1]}", "{\"at\":\"https://example.com\",\"p\":[]}",
+                            "{\"at\":\"https://example.com\",\"p\":[\"pw-one\"],\"u\":1}", "{\"at\":\"https://example.com\"}"})
+        CHECK(!sl::pick(at, bad, got), std::string("n1-02a: wrong scan answer: ") + bad);
 
     // ---- limits ----
-    const auto sized = [&](size_t user_bytes, size_t password_bytes, size_t scanned_bytes) {
-        const std::pair<std::string, std::string> u{"user", std::string(user_bytes, 'u')};
+    const auto sized = [&](size_t user_bytes, size_t password_bytes) {
         sl::Login out;
-        return sl::pick(at, {u, {"pass", std::string(password_bytes, 'p')}},
-                        "[" + form({{"pass", std::string(scanned_bytes, 'p')}}, &u) + "]", out);
+        return sl::pick(at, form({std::string(password_bytes, 'p')}, std::string(user_bytes, 'u').c_str()), out);
     };
-    CHECK(!sized(1, 0, 0), "n1-02a: an empty password is not offered");
-    CHECK(sized(256, 1024, 1024), "n1-02a: the longest user name and password");
-    CHECK(!sized(257, 1, 1) && !sized(1, 1025, 1025) && !sized(1, 2000, 1025), "n1-02a: longer or cut ones are not offered");
+    CHECK(!sized(1, 0), "n1-02a: an empty password is not offered");
+    CHECK(sized(256, 1024), "n1-02a: the longest user name and password");
+    CHECK(!sized(257, 1) && !sized(1, 1025), "n1-02a: longer or cut ones are not offered");
     const std::string script = sl::scan_script();
-    CHECK(has(script, "password") && has(script, "one-time-code") && has(script, "pv") && has(script, "uv") &&
-              has(script, "slice(0,1025)"),
-          "n1-02a: the scan gives cut values to compare with");
+    CHECK(has(script, "password") && has(script, "one-time-code") && has(script, "o.p.length<4") && has(script, "slice(0,1025)"),
+          "n1-02a: the scan gives cut values of a few fields");
 
     // ---- what to ask ----
     const sl::Login l{"example.com", "alice", "pw-one"};

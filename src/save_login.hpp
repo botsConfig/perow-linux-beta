@@ -15,7 +15,8 @@ namespace horeyeus::save_login {
 // ==================== LIMITS ====================
 inline constexpr size_t kMaxUserBytes = 256;
 inline constexpr size_t kMaxPasswordBytes = 1024;
-inline constexpr size_t kMaxScanBytes = 1024 * 1024;  // 20 forms of 5 cut values, all escaped
+inline constexpr size_t kMaxScanBytes = 1024 * 1024;  // one form of 5 cut values, all escaped, with room to spare
+inline constexpr int kRecentMs = 1500;                // how old a submit event or a user action may be at the scan
 
 // ==================== HOST AND PERMISSION ====================
 // Host of an http(s) address, "" for anything else. Only scheme://authority is parsed: a sign-in address can be very long.
@@ -49,18 +50,40 @@ inline bool may_ask(const UserConfig& cfg, const std::string& uri, bool isolated
 }
 
 // ==================== WHICH FIELD IS THE PASSWORD ====================
-// Run in the script world "horeyeus_vault" of the main frame before the form is sent. For every form with a password field
-// it gives the names ("p") and present values ("pv") of those fields, and of the text field before the first one ("u",
-// "uv"). At most 20 forms of 5 fields; a value is cut after 1025 characters, which is over every limit here.
+// The engine cannot say what a sent form holds (asking it kills the browser when the form has no text field), so the page
+// is asked. Both scripts run only in the script world "horeyeus_vault" of the main frame: the page's own scripts can
+// neither see nor change what they remember.
+// A user script at document start. It remembers the form of the last submit event and the time of the last click, or of
+// Enter in a field. Events a page script made up are not believed. No value of a field is read or kept here.
+inline std::string listen_script() {
+    return "(function(){if(!/^https?:$/.test(location.protocol))return;"
+           "var s=window.perowSignIn={form:null,sent:0,acted:0};"
+           "addEventListener('submit',function(e){if(e.isTrusted){s.form=e.target;s.sent=performance.now();}},true);"
+           "addEventListener('click',function(e){if(e.isTrusted)s.acted=performance.now();},true);"
+           "addEventListener('keydown',function(e){var t=e.composedPath()[0];"
+           "if(e.isTrusted&&e.key==='Enter'&&t&&t.tagName==='INPUT')s.acted=performance.now();},true);})()";
+}
+
+// Run before the held form is sent. The form is the one of a recent submit event; without that event (form.submit()) it
+// is the only form with a filled password field, and only right after a user action. For that form it gives the address of
+// the page ("at"), the present values of its password fields ("p") and of the text field before the first one ("u"), and
+// "" when there is no such form. A value is cut after 1025 characters, which is over every limit here.
 inline std::string scan_script() {
-    return "(function(){var all=document.querySelectorAll('input'),forms=[],out=[];"
+    const std::string recent = std::to_string(kRecentMs);
+    return "(function(){var s=window.perowSignIn;if(!s)return '';var now=performance.now(),"
+           "recent=function(t){return typeof t==='number'&&t>0&&now-t<=" + recent + ";},"
+           "sent=recent(s.sent)?s.form:null;if(!sent&&!recent(s.acted))return '';"
+           "var all=document.querySelectorAll('input'),forms=[],found=[];"
            "for(var i=0;i<all.length&&i<1000;i++){var e=all[i],f=e.form;if(!f)continue;"
            "if(/one-time-code/i.test(e.getAttribute('autocomplete')||''))continue;"
-           "var k=forms.indexOf(f);if(k<0){k=forms.push(f)-1;out.push({p:[],pv:[]});}"
-           "var o=out[k],t=e.type,n=e.getAttribute('name')||'';"
-           "if(t==='password'){if(o.p.length<4){o.p.push(n);o.pv.push(String(e.value).slice(0,1025));}}"
-           "else if(!o.p.length&&/^(text|email|tel|url|number)$/.test(t)){o.u=n;o.uv=String(e.value).slice(0,1025);}}"
-           "return JSON.stringify(out.filter(function(o){return o.p.length;}).slice(0,20));})()";
+           "var k=forms.indexOf(f);if(k<0){k=forms.push(f)-1;found.push({p:[]});}"
+           "var o=found[k],t=e.type;"
+           "if(t==='password'){if(o.p.length<4)o.p.push(String(e.value).slice(0,1025));}"
+           "else if(!o.p.length&&/^(text|email|tel|url|number)$/.test(t))o.u=String(e.value).slice(0,1025);}"
+           "var one=null;if(sent)one=found[forms.indexOf(sent)];"
+           "else{var filled=found.filter(function(o){return o.p.some(function(v){return v!=='';});});"
+           "if(filled.length===1)one=filled[0];}"
+           "if(!one||!one.p.length)return '';one.at=location.protocol+'//'+location.host;return JSON.stringify(one);})()";
 }
 
 // Overwrites every string of a parsed scan.
@@ -70,71 +93,35 @@ inline void wipe_scan(passkeys::Json& j) {
     for (auto& member : j.members) wipe_scan(member.second);
 }
 
-// `fields` are the text fields of the form being sent, in page order; `scan_json` is the answer of scan_script().
-// False (`out` untouched) when there is nothing to offer.
-// The signal does not say which frame sends the form, and `uri` is that of the main frame. So an offer needs the sent
-// values to be in the main frame, byte for byte: a form in a frame of another site is never offered under this host.
-inline bool pick(const std::string& uri, const Fields& fields, const std::string& scan_json, Login& out) {
+// `scan_json` is the answer of scan_script(). False (`out` untouched) when there is nothing to offer.
+// The signal does not say which frame sends the form, and `uri` is that of the main frame. The values come only from the
+// main frame, so a form in a frame of another site is never offered under this host; and the page they were read from has
+// to be on the host of `uri`, so a page that moved on meanwhile is not either.
+inline bool pick(const std::string& uri, const std::string& scan_json, Login& out) {
     const std::string host = host_of(uri);
     if (host.empty() || scan_json.size() > kMaxScanBytes) return false;
     passkeys::Json scan;
     struct Wipe { passkeys::Json& j; ~Wipe() { wipe_scan(j); } } wipe{scan};
-    if (!passkeys::json_parse(scan_json, scan, 4) || !scan.is_array()) return false;
-    const size_t none = fields.size();
-    const auto find_from = [&](const std::string& name, size_t from) {
-        while (from < none && fields[from].first != name) ++from;
-        return from;
-    };
-    // The scan covers every form of the page: the sent one is a form whose names and values are all among the fields, with
-    // the most password fields, then one with a user name.
-    std::vector<size_t> best;
-    size_t best_user = none;
-    for (const passkeys::Json& form : scan.items) {
-        const passkeys::Json* p = form.find("p");
-        const passkeys::Json* u = form.find("u");
-        const passkeys::Json* pv = form.find("pv");
-        const passkeys::Json* uv = form.find("uv");
-        if (!p || !p->is_array() || p->items.empty() || p->items.size() > 3) continue;
-        if (!pv || !pv->is_array() || pv->items.size() != p->items.size()) continue;
-        const bool has_user = u && u->is_string();
-        if (has_user && (!uv || !uv->is_string())) continue;
-        size_t from = 0;
-        if (has_user) {
-            from = find_from(u->string, 0);
-            if (from == none) continue;
-            ++from;
-        }
-        std::vector<size_t> at;
-        for (size_t n = 0; n < p->items.size(); ++n) {
-            const passkeys::Json &name = p->items[n], &value = pv->items[n];
-            const size_t i = name.is_string() ? find_from(name.string, from) : none;
-            if (i == none || !value.is_string() || fields[i].second != value.string) break;
-            at.push_back(i);
-            from = i + 1;
-        }
-        if (at.size() != p->items.size()) continue;
-        size_t user = none;
-        if (has_user)
-            for (size_t i = 0; i < at.front(); ++i)
-                if (fields[i].first == u->string) user = i;
-        if (has_user && (user == none || fields[user].second != uv->string)) continue;
-        if (at.size() > best.size() || (at.size() == best.size() && best_user == none && user != none)) {
-            best = at;
-            best_user = user;
-        }
-    }
-    if (best.empty()) return false;
+    if (!passkeys::json_parse(scan_json, scan, 4) || !scan.is_object()) return false;
+    const passkeys::Json* at = scan.find("at");
+    const passkeys::Json* u = scan.find("u");
+    const passkeys::Json* p = scan.find("p");
+    if (!at || !at->is_string() || host_of(at->string) != host) return false;
+    if (u && !u->is_string()) return false;
+    if (!p || !p->is_array() || p->items.empty() || p->items.size() > 3) return false;
+    for (const passkeys::Json& value : p->items)
+        if (!value.is_string()) return false;
     // One field: that one. New password and repeat (maybe after the old one): the value that occurs twice.
-    size_t chosen = best.size() == 1 ? best[0] : none;
-    for (size_t a = 0; a < best.size() && chosen == none; ++a)
-        for (size_t b = a + 1; b < best.size(); ++b)
-            if (fields[best[a]].second == fields[best[b]].second) chosen = best[a];
-    if (chosen == none) return false;
-    const std::string& password = fields[chosen].second;
+    const passkeys::Json* chosen = p->items.size() == 1 ? &p->items[0] : nullptr;
+    for (size_t a = 0; a < p->items.size() && !chosen; ++a)
+        for (size_t b = a + 1; b < p->items.size(); ++b)
+            if (p->items[a].string == p->items[b].string) chosen = &p->items[a];
+    if (!chosen) return false;
+    const std::string& password = chosen->string;
     if (password.empty() || password.size() > kMaxPasswordBytes) return false;
-    if (best_user != none && fields[best_user].second.size() > kMaxUserBytes) return false;
+    if (u && u->string.size() > kMaxUserBytes) return false;
     out.host = host;
-    out.user = best_user != none ? fields[best_user].second : std::string();
+    out.user = u ? u->string : std::string();
     out.password = password;
     return true;
 }

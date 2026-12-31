@@ -1,6 +1,7 @@
 #pragma once
 // Offer to save a password at sign-in, browser side of the Linux port: the guard of the held form, the login that waits
-// for an answer, and the question bar. The choice of fields and the words come from save_login.hpp.
+// for an answer, and the question bar. The scripts that find the sent form, the choice of fields and the words come from
+// save_login.hpp. Nothing is asked of the engine's form request but to send it: it crashes on a form without a text field.
 // A password is held in memory only and wiped when the question ends; it is never logged, stored in a setting or shown.
 
 #include "save_login_api.hpp"
@@ -24,6 +25,7 @@ namespace horeyeus::save_login_ui {
 
 inline constexpr int64_t kLifeMs = 5 * 60 * 1000;  // a question, and the wait for the vault to be unlocked
 inline constexpr unsigned kScanWaitMs = 400;       // longest a sign-in waits for the page to be read
+inline constexpr const char* kWorld = "horeyeus_vault";  // the script world of the listener and of the scan
 
 // Lets a held form go exactly once: on the answer of the scan, on the timeout or, through the destructor, on an error path.
 class SubmitGuard {
@@ -264,12 +266,8 @@ inline void ask(WebKitWebView* view, const save_login::Login& login) {
 // A form that is held while the page is asked which of its fields are passwords.
 struct Scan {
     std::string uri;
-    save_login::Fields fields;
     std::shared_ptr<SubmitGuard> guard;
     std::shared_ptr<std::atomic<bool>> alive;
-    ~Scan() {
-        for (auto& f : fields) Vault::wipe(f.second);
-    }
 };
 
 // Runs for the main frame of the sending view, in the script world "horeyeus_vault". The answer holds the password: it
@@ -291,7 +289,7 @@ inline void on_scanned(GObject* source, GAsyncResult* result, gpointer data) {
     if (err) g_error_free(err);
     const bool offer = may_offer(*scan->guard, json) && scan->alive && scan->alive->load();
     save_login::Login login;
-    const bool found = offer && save_login::pick(scan->uri, scan->fields, json, login);
+    const bool found = offer && save_login::pick(scan->uri, json, login);
     Vault::wipe(json);
     if (found) ask(view, login);
     Vault::wipe(login.user);
@@ -305,23 +303,9 @@ inline void on_submit_form(WebKitWebView* view, WebKitFormSubmissionRequest* req
     bool isolated = false, tor = false, udp = false;
     if (!uri || !p.host.tab_of(view, isolated, tor, udp)) return;
     if (!save_login::may_ask(*p.host.config, uri, isolated, tor, udp)) return;
-    GPtrArray* names = nullptr;
-    GPtrArray* values = nullptr;  // both stay owned by the request
-    if (!webkit_form_submission_request_list_text_fields(request, &names, &values) || !names || !values) return;
     auto scan = std::make_unique<Scan>();
     scan->uri = uri;
     scan->alive = app_alive_flag();
-    constexpr guint kMaxFields = 128;
-    constexpr size_t kMaxBytes = 1025;  // one past the password limit, so that a longer one is refused, not cut to fit
-    const guint count = names->len < values->len ? names->len : values->len;
-    scan->fields.reserve(count < kMaxFields ? count : kMaxFields);  // no reallocation leaves copies of a password behind
-    for (guint i = 0; i < count && i < kMaxFields; ++i) {
-        const char* name = static_cast<const char*>(names->pdata[i]);
-        const char* value = static_cast<const char*>(values->pdata[i]);
-        scan->fields.emplace_back();
-        if (name) scan->fields.back().first.assign(name, strnlen(name, kMaxBytes));
-        if (value) scan->fields.back().second.assign(value, strnlen(value, kMaxBytes));
-    }
     g_object_ref(request);
     scan->guard = std::make_shared<SubmitGuard>([request]() {
         webkit_form_submission_request_submit(request);
@@ -333,7 +317,23 @@ inline void on_submit_form(WebKitWebView* view, WebKitFormSubmissionRequest* req
         return 0;
     }, new std::shared_ptr<SubmitGuard>(scan->guard));
     const std::string script = save_login::scan_script();
-    webkit_web_view_evaluate_javascript(view, script.c_str(), -1, "horeyeus_vault", nullptr, nullptr, on_scanned, scan.release());
+    webkit_web_view_evaluate_javascript(view, script.c_str(), -1, kWorld, nullptr, nullptr, on_scanned, scan.release());
+}
+
+// The listener of the sign-in, for a tab that may be asked: a user script of the main frame in the vault's script world.
+// Called whenever the scripts of a content manager are built anew.
+inline void watch(WebKitUserContentManager* manager) {
+    // WebKit throws a named script world away, with everything a script left in it, once nothing holds it. A message
+    // handler (never used; page scripts cannot reach it) holds the world for as long as the tab lives.
+    if (!g_object_get_data(manager, "pw-vault-world")) {
+        webkit_user_content_manager_register_script_message_handler_in_world(manager, "perowVault", kWorld);
+        g_object_set_data(manager, "pw-vault-world", manager);
+    }
+    const std::string source = save_login::listen_script();
+    WebKitUserScript* script = webkit_user_script_new_for_world(source.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, kWorld, nullptr, nullptr);
+    webkit_user_content_manager_add_script(manager, script);
+    webkit_user_script_unref(script);
 }
 
 inline void attach(WebKitWebView* view, Host host) {

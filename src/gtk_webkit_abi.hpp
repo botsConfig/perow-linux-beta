@@ -682,6 +682,9 @@ WebKitUserScript* webkit_user_script_new(const gchar* source,
                                          WebKitUserScriptInjectionTime injection_time,
                                          const gchar* const* allow_list,
                                          const gchar* const* block_list);
+WebKitUserScript* webkit_user_script_new_for_world(const gchar* source, WebKitUserContentInjectedFrames injected_frames,
+                                                   WebKitUserScriptInjectionTime injection_time, const gchar* world_name,
+                                                   const gchar* const* allow_list, const gchar* const* block_list);
 void webkit_user_script_unref(WebKitUserScript* user_script);
 void webkit_user_content_manager_add_script(WebKitUserContentManager* manager, WebKitUserScript* script);
 void webkit_user_content_manager_remove_all_scripts(WebKitUserContentManager* manager);
@@ -893,11 +896,9 @@ WebKitDownload* webkit_web_context_download_uri(WebKitWebContext* context, const
 // "Pictures on this page": a download in the view's own context (an isolated or Tor tab stays in its own), and what was sent.
 WebKitDownload* webkit_web_view_download_uri(WebKitWebView* web_view, const gchar* uri);
 const gchar* webkit_uri_response_get_mime_type(WebKitURIResponse* response);
-// Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). GPtrArray has GLib's public layout.
-struct GPtrArray { gpointer* pdata; guint len; };
+// Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). Never ask the request for the form's fields:
+// WebKitGTK dies there when the form has no text field, and nothing tells that beforehand.
 struct WebKitFormSubmissionRequest;
-gboolean webkit_form_submission_request_list_text_fields(WebKitFormSubmissionRequest* request, GPtrArray** field_names,
-                                                         GPtrArray** field_values);
 void webkit_form_submission_request_submit(WebKitFormSubmissionRequest* request);
 
 // ==================== SITE-MODE BAR, SHORTCUTS, TAB MENU, TAB SWITCHER ====================
