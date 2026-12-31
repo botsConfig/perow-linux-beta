@@ -74,6 +74,8 @@ inline const std::vector<Kind>& kinds() {
         {"reading", "collected", "Reading list", "Pages you saved to read later.", "Open reading list", "perow://reading/", "page", "pages"},
         {"offline", "collected", "Offline copies", "Whole pages from your reading list.", "Open reading list", "perow://reading/", "page", "pages"},
         {"notes", "collected", "Notes", "Your notes and boards.", "Open notes", "perow://notes/", "", ""},
+        {"highlights", "collected", "Highlights", "Passages you marked on websites, with your notes.", "Open highlights",
+         "perow://highlights/", "highlight", "highlights"},
         {"passwords", "collected", "Passwords", "Your saved logins, encrypted.", "Open passwords", "perow://passwords/", "", ""},
         {"passkeys", "collected", "Passkeys", "For signing in without a password. Their private keys are encrypted.", "Open passkeys",
          "perow://passkeys/", "", ""},
@@ -170,6 +172,7 @@ inline const char* kind_of(const std::string& rel) {
         if (n == "reading_list.tsv" || n == "reading_words.tsv") return "reading";
         if (n == "reading_offline.tsv") return "offline";
         if (n.rfind("notes_boards.json", 0) == 0) return "notes";
+        if (n == "highlights.tsv") return "highlights";
         if (n == "vault.bin") return "passwords";
         if (n == "passkeys.json") return "passkeys";
         if (n == "account.ini") return "account";
@@ -236,6 +239,7 @@ inline bool entries_of(const std::string& kind, const std::string& rel, const st
     if (kind == "downloads") return rel != "downloads.tsv" || count_lines(file, 6, false, out);
     if (kind == "bookmarks") return rel != "bookmarks.tsv" || count_lines(file, 2, false, out);
     if (kind == "reading") return rel != "reading_list.tsv" || count_lines(file, 3, false, out);
+    if (kind == "highlights") return rel != "highlights.tsv" || count_lines(file, 9, false, out);
     const size_t slash = rel.find('/');
     const bool direct = slash != std::string::npos && rel.find('/', slash + 1) == std::string::npos;
     if (kind == "sessions") out = direct && ends_with(rel, ".session") ? 1 : 0;

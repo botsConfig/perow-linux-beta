@@ -106,6 +106,7 @@ static int run_b3_06_tests() {
         put(dir / "reading_offline.tsv", address + "\t/x\n");
         put(dir / "reading_offline" / "one.mhtml", "page");
         put(dir / "notes_boards.json", "{}");
+        put(dir / "highlights.tsv", "");
         put(dir / "vault.bin", "v");
         put(dir / "passkeys.json", "{}");
         put(dir / "account.ini", "a=1\n");

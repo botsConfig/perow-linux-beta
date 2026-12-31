@@ -99,6 +99,7 @@ inline const std::vector<Action>& actions() {
         {"fullscreen", "Full screen", {"f11"}},
         {"devtools", "Developer tools", {"f12", "ctrl+shift+i"}},
         {"copy_text_link", "Copy link to selected text", {"ctrl+alt+c"}},
+        {"highlight", "Highlight the selected text", {"ctrl+alt+g"}},
         {"print_selection", "Print selection", {"ctrl+alt+p"}},
         {"copy_markdown", "Copy page as Markdown", {"ctrl+alt+m"}},
         {"hide_element", "Hide an element on this page", {"ctrl+alt+h"}},
