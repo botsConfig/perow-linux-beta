@@ -305,21 +305,23 @@ public:
             if (it.state.phase == Phase::Running && !it.dl) it.state.phase = Phase::Asking;  // accepted, not begun
             drop_view(it);
             it.state = dl_pause::step(it.state, dl_pause::Event::ContextGone);
-            if (joining) continue;
+            if (joining) continue;  // the parts are being put together: they stay
             if (transferring) {
                 // It goes on without Pause. A continued one still needs its part for the end.
                 if (!it.continued) remove_files(it);
                 it.linked = false;
                 if (host_.live) (*host_.live)[id].pausable = false;
-                refresh(id);
                 continue;
             }
             ++it.gen;
             remove_files(it);
-            if (it.state.phase == Phase::Dead) continue;
-            it.have = 0;
-            changed(id);
+            if (it.state.phase != Phase::Dead) it.have = 0;
         }
+        // Redrawn on the next turn of the loop: a tab being closed still holds the pointer to its destroyed view here.
+        if (!ids.empty())
+            on_main([ids]() {
+                for (uint64_t id : ids) instance().changed(id);
+            });
     }
 
     // The window closes: paused and stopped downloads of normal tabs stay for the next start, all other parts go.
@@ -796,9 +798,10 @@ private:
             std::filesystem::create_directories(root, ec);
             const platform::FolderLock lock(root);
             if (save_later::must_wait(lock)) return std::nullopt;
-            const auto all = dl_pause::merge(dl_pause::parse(download_log::read_file(file)), mine, self);
+            const std::string text = download_log::read_file(file);
+            const auto all = dl_pause::merge(dl_pause::parse(text), mine, self);
             if (all.empty()) {
-                std::filesystem::remove(file, ec);
+                if (!text.empty()) std::filesystem::remove(file, ec);  // an unreadable file is left alone
                 return true;
             }
             return platform::write_private_file(file, dl_pause::serialize(all), true);
@@ -818,7 +821,8 @@ private:
             if (std::filesystem::exists(file, ec)) {
                 const platform::FolderLock lock(host_.data_root);
                 if (lock.busy()) return;  // they come back at the next start
-                for (auto& s : dl_pause::parse(download_log::read_file(file))) {
+                const std::string text = download_log::read_file(file);
+                for (auto& s : dl_pause::parse(text)) {
                     if (s.pid != self && download_log::process_alive(s.pid)) others.push_back(s);
                     else if (dl_pause::too_old(s.when, now)) remove_parts(s.part);
                     else {
@@ -829,7 +833,7 @@ private:
                 std::vector<dl_pause::Saved> all = mine;
                 all.insert(all.end(), others.begin(), others.end());
                 if (!all.empty()) platform::write_private_file(file, dl_pause::serialize(all), true);
-                else std::filesystem::remove(file, ec);
+                else if (!text.empty()) std::filesystem::remove(file, ec);  // an unreadable file is left alone
             }
         }
         std::set<std::string> held;
@@ -851,7 +855,8 @@ private:
         if (lost && size_of(s.target) == s.total) return;  // put together just before the browser ended
         DownloadItemInfo* row = nullptr;
         for (auto at = host_.rows->rbegin(); at != host_.rows->rend() && !row; ++at)
-            if (at->dest_path == s.target && at->status != "completed" && download_log::clean_address(at->url) == s.url) row = &*at;
+            if (!items_.count(at->id) && at->dest_path == s.target && at->status != "completed" && download_log::clean_address(at->url) == s.url)
+                row = &*at;
         if (!row) {
             DownloadItemInfo added;
             added.id = (*host_.next_id)++;
