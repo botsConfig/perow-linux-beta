@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -39,28 +40,37 @@ struct Page {
     std::string final_url;
 };
 
+// Runs curl; replaced in tests only.
+using Runner = std::function<void(const std::vector<std::string>& args, std::string& out, int& exit_code)>;
+
 // One GET of an https address, redirects followed by hand (https only, at most kMaxRedirects, every hop checked
-// against the public-address rules). `max_bytes` caps what is kept; `ranged` asks the server for the first bytes only.
-inline Page get(const std::string& url, const std::string& user_agent, size_t max_bytes, bool ranged) {
+// against the public-address rules, and curl is given the very addresses that were checked). `max_bytes` caps what is
+// kept; `ranged` asks the server for the first bytes only.
+inline Page get(const std::string& url, const std::string& user_agent, size_t max_bytes, bool ranged, const Runner& run = {}) {
     Page page;
     std::string cur = url;
     for (int hop = 0; hop <= kMaxRedirects; ++hop) {
         page.final_url = cur;
-        if (cur.compare(0, 8, "https://") != 0 || !updater::is_safe_update_url(cur) || !ai::is_public_http_url(cur, true)) {
+        std::vector<std::string> addresses;
+        const bool allowed = cur.compare(0, 8, "https://") == 0 && updater::is_safe_update_url(cur) && ai::resolve_public(cur, addresses);
+        const std::string pin = ai::resolve_entry(cur, addresses);
+        if (!allowed || (!addresses.empty() && pin.empty())) {
             page.outcome = Outcome::Retry;  // cannot tell a private name from a failed lookup: skip it, ask again next run
             return page;
         }
-        std::vector<std::string> args = {"curl", "--silent", "--fail", "--proto", "=https", "--max-time", "8", "--connect-timeout", "5",
+        std::vector<std::string> args = {"curl", "-q", "--silent", "--fail", "--proto", "=https", "--max-time", "8", "--connect-timeout", "5",
                                          "--max-filesize", std::to_string(max_bytes), "--user-agent", user_agent,
                                          "-H", "Accept: text/html,image/*;q=0.8,*/*;q=0.5"};
         if (ranged) { args.push_back("--range"); args.push_back("0-" + std::to_string(max_bytes - 1)); }
+        if (!pin.empty()) { args.push_back("--resolve"); args.push_back(pin); }
         // No cookie options and no --referer: curl sends neither. The marker after the body carries status + redirect.
         args.push_back("-w");
         args.push_back("\n__HXI__%{http_code} %{redirect_url}");
         args.push_back(cur);
         std::string out;
         int code = -1;
-        updater::detail::run_argv(args, &out, &code);
+        if (run) run(args, out, code);
+        else updater::detail::run_argv(args, &out, &code);
         const size_t mark = out.rfind("\n__HXI__");
         if (mark == std::string::npos) {  // curl printed nothing: no answer at all
             const bool network = code == -1 || code == 5 || code == 6 || code == 7 || code == 28 || code == 127;

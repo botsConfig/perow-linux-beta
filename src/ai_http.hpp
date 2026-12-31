@@ -41,6 +41,9 @@ struct HttpRequest {
     std::size_t max_bytes = 4 * 1024 * 1024; // response cap (ignored when on_data is set)
     std::string proxy;               // e.g. "socks5h://127.0.0.1:9050" for Tor
     std::function<bool(const char*, std::size_t)> on_data; // streaming sink; return false to abort
+    // "host:port:addr[,addr]": connect to these instead of looking the name up again. libcurl only; the WinHTTP
+    // client on Windows does not use it.
+    std::vector<std::string> resolve;
 };
 
 struct HttpResult {
@@ -58,7 +61,7 @@ namespace curl_detail {
 constexpr int kUrl = 10002, kWriteData = 10001, kWriteFn = 20011, kTimeoutMs = 155, kConnectMs = 156, kPost = 47,
               kPostFields = 10015, kPostSize = 60, kHeader = 10023, kNoSignal = 99, kHeaderFn = 20079,
               kHeaderData = 10029, kProxy = 10004, kFollow = 52, kUserAgent = 10018, kInfoCode = 0x200002,
-              kNoProgress = 43, kXferFn = 20219, kXferData = 10057;
+              kNoProgress = 43, kXferFn = 20219, kXferData = 10057, kResolve = 10203;
 using InitFn = void* (*)();
 using CleanupFn = void (*)(void*);
 using SetoptFn = int (*)(void*, int, ...);
@@ -137,8 +140,11 @@ inline HttpResult http_curl(const HttpRequest& req) {
     if (!c) { res.error = "network init failed"; return res; }
     void* hdrs = nullptr;
     for (const auto& h : req.headers) hdrs = a.append(hdrs, h.c_str());
+    void* pins = nullptr;
+    for (const auto& r : req.resolve) pins = a.append(pins, r.c_str());
     curl_detail::Sink sink{&req, &res};
     a.setopt(c, curl_detail::kUrl, req.url.c_str());
+    if (pins) a.setopt(c, curl_detail::kResolve, pins);
     a.setopt(c, curl_detail::kFollow, 0L); // redirects are handled by the caller, which re-checks every address
     a.setopt(c, curl_detail::kNoSignal, 1L);
     a.setopt(c, curl_detail::kTimeoutMs, req.timeout_ms);
@@ -166,6 +172,7 @@ inline HttpResult http_curl(const HttpRequest& req) {
     else if (rc != 0 && !sink.aborted) res.error = sink.too_big ? "response too large" : (a.strerr ? a.strerr(rc) : "network error");
     if (hdrs) a.free_all(hdrs);
     a.cleanup(c);
+    if (pins) a.free_all(pins);
     return res;
 }
 #else
@@ -203,6 +210,7 @@ inline void parse_headers(const std::string& raw, HttpResult& res) {
 
 inline HttpResult http_curl(const HttpRequest& req) {
     using namespace winhttp_detail;
+    // req.resolve is not used here: WinHTTP looks the name up itself.
     HttpResult res;
     if (req.url.rfind("http://", 0) != 0 && req.url.rfind("https://", 0) != 0) { res.error = "only http and https links are allowed"; return res; }
     if (!req.proxy.empty()) { res.error = "the AI client cannot use the Tor proxy on Windows, so it refuses to connect"; return res; }

@@ -29,13 +29,90 @@
 namespace horeyeus::ai {
 
 // ---------- Web safety ----------------------------------------------------------------------------------------
-inline bool ipv4_is_public(unsigned a, unsigned b) {
+inline bool ipv4_is_public(unsigned a, unsigned b, unsigned c = 1) {
     if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
     if (a == 169 && b == 254) return false;
     if (a == 172 && b >= 16 && b <= 31) return false;
     if (a == 192 && b == 168) return false;
     if (a == 100 && b >= 64 && b <= 127) return false;
+    if (a == 192 && b == 0 && c == 0) return false;
+    if (a == 198 && (b == 18 || b == 19)) return false;
     return true;
+}
+
+// Only global unicast (2000::/3) is public, without 6to4 (2002::/16) and Teredo (2001::/32): those carry an IPv4
+// address. ::ffff: is as public as the IPv4 address in it.
+inline bool ipv6_is_public(const unsigned char* ip) {
+    if (std::all_of(ip, ip + 10, [](unsigned char x) { return x == 0; }) && ip[10] == 0xff && ip[11] == 0xff)
+        return ipv4_is_public(ip[12], ip[13], ip[14]);
+    if ((ip[0] & 0xe0) != 0x20) return false;
+    if (ip[0] == 0x20 && ip[1] == 0x02) return false;
+    return !(ip[0] == 0x20 && ip[1] == 0x01 && ip[2] == 0 && ip[3] == 0);
+}
+
+inline bool net_ready() {
+#if defined(_WIN32)
+    static const bool wsa_ok = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }();
+    return wsa_ok;
+#else
+    return true;
+#endif
+}
+
+// An address written as a number, as a look-up gives it. What cannot be read is not public.
+inline bool address_is_public(const std::string& address) {
+    if (!net_ready()) return false;
+    unsigned char ip[16] = {};
+    if (address.find(':') != std::string::npos) return inet_pton(AF_INET6, address.c_str(), ip) == 1 && ipv6_is_public(ip);
+    return inet_pton(AF_INET, address.c_str(), ip) == 1 && ipv4_is_public(ip[0], ip[1], ip[2]);
+}
+
+// The system's look-up of a name: every address as a number. False: nothing was found.
+inline bool system_lookup(const std::string& host, std::vector<std::string>& addresses) {
+    addresses.clear();
+    if (!net_ready()) return false; // cannot check the address, so refuse
+    addrinfo hints{}, *res = nullptr;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res) return false;
+    for (addrinfo* p = res; p; p = p->ai_next) {
+        const void* ip = nullptr;
+        if (p->ai_family == AF_INET) ip = &reinterpret_cast<sockaddr_in*>(p->ai_addr)->sin_addr;
+        else if (p->ai_family == AF_INET6) ip = &reinterpret_cast<sockaddr_in6*>(p->ai_addr)->sin6_addr;
+        char text[64] = {};
+        if (ip && inet_ntop(p->ai_family, ip, text, sizeof(text))) addresses.push_back(text);
+    }
+    freeaddrinfo(res);
+    return !addresses.empty();
+}
+
+using LookupFn = std::function<bool(const std::string& host, std::vector<std::string>& addresses)>;
+inline LookupFn& lookup_fn() { static LookupFn f = system_lookup; return f; } // tests replace it
+
+// The entry that hands looked-up addresses to curl: "host:port:addr[,addr]", IPv6 in brackets. The host is the one
+// written in the URL, in small letters: curl finds the entry by it. "" when there is nothing to pin or no safe entry.
+inline std::string resolve_entry(const std::string& url, const std::vector<std::string>& addresses) {
+    const std::size_t se = url.find("://");
+    if (se == std::string::npos || addresses.empty()) return "";
+    const std::size_t end = url.find_first_of("/?#", se + 3);
+    std::string host = url.substr(se + 3, end == std::string::npos ? std::string::npos : end - se - 3);
+    unsigned long port = url.compare(0, se, "https") == 0 ? 443 : 80;
+    const std::size_t colon = host.find(':');
+    if (colon != std::string::npos) {
+        const std::string text = host.substr(colon + 1);
+        if (text.size() > 5 || text.find_first_not_of("0123456789") != std::string::npos) return "";
+        if (!text.empty()) port = std::stoul(text);
+        host.resize(colon);
+    }
+    for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    // A leading + or - means something else to curl.
+    if (host.empty() || host[0] == '+' || host[0] == '-' || port == 0 || port > 65535 ||
+        host.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-._") != std::string::npos) return "";
+    std::string out = host + ":" + std::to_string(port) + ":";
+    for (std::size_t i = 0; i < addresses.size() && i < 16; ++i) {
+        if (i) out += ",";
+        out += addresses[i].find(':') == std::string::npos ? addresses[i] : "[" + addresses[i] + "]";
+    }
+    return out;
 }
 
 struct UrlParts { bool ok = false; std::string scheme, host, rest; };
@@ -63,9 +140,15 @@ inline UrlParts split_url(const std::string& url) {
     return u;
 }
 
+inline bool resolve_public(const std::string& url, std::vector<std::string>& addresses);
+
 // True when `url` is a public web address. `resolve` also checks what the name resolves to (skipped under Tor so
 // no DNS leaves the proxy). The check is repeated for every redirect.
 inline bool is_public_http_url(const std::string& url, bool resolve) {
+    if (resolve) {
+        std::vector<std::string> addresses;
+        return resolve_public(url, addresses);
+    }
     const UrlParts u = split_url(url);
     if (!u.ok) return false;
     const std::string& h = u.host;
@@ -78,34 +161,21 @@ inline bool is_public_http_url(const std::string& url, bool resolve) {
         unsigned a, b, c, d;
         char tail;
         if (std::sscanf(h.c_str(), "%u.%u.%u.%u%c", &a, &b, &c, &d, &tail) != 4 || a > 255 || b > 255 || c > 255 || d > 255) return false;
-        return ipv4_is_public(a, b);
-    }
-    if (resolve) {
-#if defined(_WIN32)
-        static const bool wsa_ok = [] { WSADATA d; return WSAStartup(MAKEWORD(2, 2), &d) == 0; }();
-        if (!wsa_ok) return false; // cannot check the address, so refuse
-#endif
-        addrinfo hints{}, *res = nullptr;
-        hints.ai_socktype = SOCK_STREAM;
-        if (getaddrinfo(h.c_str(), nullptr, &hints, &res) != 0 || !res) return false;
-        bool ok = true;
-        for (addrinfo* p = res; p; p = p->ai_next) {
-            if (p->ai_family == AF_INET) {
-                const auto* sa = reinterpret_cast<sockaddr_in*>(p->ai_addr);
-                const unsigned char* ip = reinterpret_cast<const unsigned char*>(&sa->sin_addr);
-                if (!ipv4_is_public(ip[0], ip[1])) ok = false;
-            } else if (p->ai_family == AF_INET6) {
-                const auto* sa6 = reinterpret_cast<sockaddr_in6*>(p->ai_addr);
-                const unsigned char* ip = sa6->sin6_addr.s6_addr;
-                const bool loop = std::all_of(ip, ip + 15, [](unsigned char x) { return x == 0; }) && (ip[15] == 1 || ip[15] == 0);
-                const bool mapped = std::all_of(ip, ip + 10, [](unsigned char x) { return x == 0; }) && ip[10] == 0xff && ip[11] == 0xff;
-                if (loop || (ip[0] & 0xfe) == 0xfc || (ip[0] == 0xfe && (ip[1] & 0xc0) == 0x80) || (mapped && !ipv4_is_public(ip[12], ip[13]))) ok = false;
-            }
-        }
-        freeaddrinfo(res);
-        return ok;
+        return ipv4_is_public(a, b, c);
     }
     return true;
+}
+
+// The check with a look-up: `addresses` gets what the name resolved to (nothing for a number), so that the request can
+// be given exactly these (resolve_entry). A name curl would rewrite (non-ASCII, %) is refused: it could not be pinned.
+inline bool resolve_public(const std::string& url, std::vector<std::string>& addresses) {
+    addresses.clear();
+    if (!is_public_http_url(url, false)) return false;
+    const std::string h = split_url(url).host;
+    if (h.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-._") != std::string::npos) return false;
+    if (h.find_first_not_of("0123456789.") == std::string::npos) return true; // a number: nothing to look up
+    if (!lookup_fn()(h, addresses) || addresses.empty()) return false;
+    return std::all_of(addresses.begin(), addresses.end(), address_is_public);
 }
 
 inline std::string html_to_text(const std::string& html, std::size_t max_chars) {
@@ -313,9 +383,15 @@ inline std::string cap_text(std::string s, std::size_t n) {
 inline std::string fetch_public(ToolEnv& env, const std::string& url, bool as_search, std::string& error) {
     std::string cur = url;
     for (int hop = 0; hop < 4; ++hop) {
-        if (!is_public_http_url(cur, !env.tor)) { error = "address not allowed"; return ""; }
+        std::vector<std::string> addresses; // with Tor no name is looked up and nothing is pinned
+        if (env.tor ? !is_public_http_url(cur, false) : !resolve_public(cur, addresses)) { error = "address not allowed"; return ""; }
         HttpRequest req;
         req.url = cur;
+        if (!addresses.empty()) {
+            const std::string pin = resolve_entry(cur, addresses);
+            if (pin.empty()) { error = "address not allowed"; return ""; }
+            req.resolve = {pin};
+        }
         req.proxy = env.proxy;
         req.timeout_ms = 20000;
         req.max_bytes = 1024 * 1024;
