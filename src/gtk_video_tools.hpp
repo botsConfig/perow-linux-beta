@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <dlfcn.h>
 
 namespace horeyeus::video_tools {
 
@@ -23,9 +24,25 @@ inline constexpr const char* kFilledMark = "pw-video-fill";
 
 inline void forget(WebKitWebView* view) { g_object_set_data(view, kFilledMark, nullptr); }
 
+// WebKit throws a named script world away, with everything a script left in it, once nothing holds it. A message
+// handler (never used; page scripts cannot reach it) holds the world for as long as the tab lives.
+inline void keep_world(WebKitWebView* view) {
+    using ManagerFn = WebKitUserContentManager* (*)(WebKitWebView*);
+    using RegisterFn = gboolean (*)(WebKitUserContentManager*, const gchar*, const gchar*);
+    static const auto manager_of = reinterpret_cast<ManagerFn>(dlsym(RTLD_DEFAULT, "webkit_web_view_get_user_content_manager"));
+    static const auto add = reinterpret_cast<RegisterFn>(
+        dlsym(RTLD_DEFAULT, "webkit_user_content_manager_register_script_message_handler_in_world"));
+    if (!manager_of || !add) return;
+    WebKitUserContentManager* manager = manager_of(view);
+    if (!manager || g_object_get_data(manager, "pw-video-world")) return;
+    add(manager, "perowVideo", kWorld);
+    g_object_set_data(manager, "pw-video-world", manager);
+}
+
 // Runs one script of this part in its own world. `done` is not called after the app is gone.
 inline void evaluate(WebKitWebView* view, const std::string& script, std::function<void(WebKitWebView*, const std::string&)> done) {
     struct Ctx { std::shared_ptr<std::atomic<bool>> alive; std::function<void(WebKitWebView*, const std::string&)> done; };
+    keep_world(view);
     webkit_web_view_evaluate_javascript(
         view, script.c_str(), -1, kWorld, nullptr, nullptr,
         +[](GObject* src, GAsyncResult* res, gpointer data) {
