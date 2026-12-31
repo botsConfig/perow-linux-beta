@@ -2908,7 +2908,7 @@ R"HXI18N(
 "Downloads will not be remembered":"No se recordarán las descargas",
 "Extensions store address saved: <1/>":"Dirección de la tienda de extensiones guardada: <1/>",
 "Forum address saved: <1/>":"Dirección del foro guardada: <1/>",
-"Not saved: <1/> would get in the way of typing. Add Ctrl, Alt or Super, or use an F-key.":"No guardado: <1/> estorbaría al escribir. Añada Ctrl, Alt o Súper, o use una tecla F.",
+"Not saved: <1/> would get in the way of typing. Add Ctrl, Alt or Super, or use an F-key.":"No guardado: <1/> estorbaría al escribir. Añada Ctrl, Alt o Super, o use una tecla F.",
 "Not saved: that key can't be used as a shortcut.":"No guardado: esa tecla no se puede usar como atajo.",
 "Shortcut saved: <1/> -> <2/>":"Atajo guardado: <1/> -> <2/>",
 "Shortcut saved: <1/> -> <2/> (removed from \"<3/>\")":"Atajo guardado: <1/> -> <2/> (quitado de «<3/>»)",
@@ -3056,7 +3056,7 @@ R"HXI18N(
 )HXI18N",
 R"HXI18N(
 "The reading line works on websites and files.":"La línea de lectura funciona en sitios web y archivos.",
-"Reading line on. Alt+Up and Alt+Down move it, Escape ends it.":"Línea de lectura activada. Alt+Arriba y Alt+Abajo la mueven; Escape la termina.",
+"Reading line on. Alt+Up and Alt+Down move it, Escape ends it.":"Línea de lectura activada. Alt+Arriba y Alt+Abajo la mueven; Esc la termina.",
 "Turn reading aids on for this site":"Activar las ayudas de lectura para este sitio",
 "Turn reading aids off for this site":"Desactivar las ayudas de lectura para este sitio",
 "The list of sites without reading aids is full.":"La lista de sitios sin ayudas de lectura está llena.",
