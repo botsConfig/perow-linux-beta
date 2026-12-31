@@ -148,8 +148,8 @@ inline void show_page(WebKitWebView* view, const UserConfig& cfg, const std::str
     set_view_text(view, "pw-https-from", http_url);
     set_view_text(view, "pw-https-offer", http_url);
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<std::intptr_t>(1)));  // 2 once it commits
-    gtk_perow_access::load_own_page(view, finish_builtin_page(https_only::page_html(cfg, http_url), cfg, false),
-                                    https_only::secure_form(http_url));
+    gtk_perow_access::load_html(view, finish_builtin_page(https_only::page_html(cfg, http_url), cfg, false).c_str(),
+                                https_only::secure_form(http_url).c_str());
 }
 
 // load-failed: true when the mode's page replaces the error page. tor_proxy is the proxy of a Tor tab ("" otherwise):

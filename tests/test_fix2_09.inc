@@ -83,7 +83,7 @@ static int run_fix2_09_tests() {
               has(browser, "gtk_perow_access::new_window(view, want)") && has(browser, "if (perow_access::is_internal(uri)) return 1;"),
           "fix2-09: navigations, new windows and failed loads are held to the same rule");
     CHECK(!has(browser, "webkit_web_view_load_html(") && !has(https, "webkit_web_view_load_html(") &&
-              count(browser, "gtk_perow_access::load_own_page(") == 2,
+              count(browser, "gtk_perow_access::load_html(") == 2,
           "fix2-09: every page of our own under a web address is marked and rewritten");
     CHECK(has(browser, "parse_act(uri, app->config_.bridge_token, source)") && !has(browser, "handle_page_message(app, sender, act.back"),
           "fix2-09: the handlers get the page the view shows, not back=");

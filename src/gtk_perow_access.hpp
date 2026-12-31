@@ -60,10 +60,10 @@ inline void loading(WebKitWebView* view, const std::string& url) {
     if (perow_access::is_internal(url)) set_text(view, "pw-perow-own", perow_access::host_of(url));
 }
 
-// A page of our own under the address of a website (or a file) that it stands for.
-inline void load_own_page(WebKitWebView* view, const std::string& html, const std::string& address) {
+// Instead of webkit_web_view_load_html, for a page of our own under the address of the website (or file) it stands for.
+inline void load_html(WebKitWebView* view, const char* html, const char* address) {
     set_flag(view, "pw-perow-writing", true);
-    webkit_web_view_load_html(view, perow_access::for_web_address(html).c_str(), address.c_str());
+    webkit_web_view_load_html(view, perow_access::for_web_address(html).c_str(), address);
 }
 
 // Pass: nothing to do with perow://, or allowed. Refuse: stop it. PageLink: a link on one of our own pages under a web
