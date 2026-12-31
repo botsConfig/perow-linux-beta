@@ -13,5 +13,14 @@ static int run_fix_10_tests() {
     CHECK(browser.find("gtk_blocking::dress_popup(popup_wv, g_filter,") != std::string::npos, "fix 10: a pop-up window gets the filter and the sheet");
     CHECK(https.find("now.js_blocker_enabled ? ui_i18n::page_script(now.ui_language)") != std::string::npos,
           "fix 10: the HTTPS-only page of a pop-up is translated with the JavaScript blocker on");
+    using horeyeus::browser_chose_https;
+    const std::string shop = "https://shop.example/";
+    CHECK(browser_chose_https(shop, "shop.example") && !browser_chose_https(shop, shop), "fix 10: https chosen by the browser, called with a bare address");
+    CHECK(browser_chose_https(shop, shop, "shop.example", shop, 5), "fix 10: a typed address that arrives completed still counts as typed without a scheme");
+    CHECK(!browser_chose_https(shop, shop, "https://shop.example", shop, 5) && !browser_chose_https(shop, shop, "", shop, 5),
+          "fix 10: a typed https:// address gets no way to http");
+    CHECK(!browser_chose_https(shop, shop, "other.example", "https://other.example/", 5) && !browser_chose_https(shop, shop, "shop.example", shop, 601),
+          "fix 10: a link after something else was typed, or long after, is no typed address");
+    CHECK(!browser_chose_https("http://shop.example/", "shop.example") && !browser_chose_https(shop, "go://shop.example"), "fix 10: only https, never go://");
     return 0;
 }

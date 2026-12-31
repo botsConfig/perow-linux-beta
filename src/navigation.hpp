@@ -444,6 +444,19 @@ inline std::string https_first(const std::string& typed_url) {
     return typed_url;
 }
 
+// True when the browser, not the user, chose https for `url`. asked is what the load was called with. A typed address
+// arrives there already completed, so what was typed last counts too: typed is that text, typed_url what it became.
+inline bool browser_chose_https(const std::string& url, const std::string& asked, const std::string& typed = {},
+                                const std::string& typed_url = {}, long long seconds_since_typed = 0) {
+    if (url.rfind("https://", 0) != 0 || asked.rfind("go://", 0) == 0) return false;
+    auto no_scheme = [](const std::string& text) {
+        const size_t scheme = text.find("://");
+        return !text.empty() && !(scheme != std::string::npos && text.find_first_of("/?# ") > scheme);
+    };
+    if (no_scheme(asked)) return true;
+    return typed_url == url && seconds_since_typed >= 0 && seconds_since_typed <= 600 && no_scheme(typed);
+}
+
 // http_fallback_for(https_url, error_domain, error_code, tls_error, message): when an https:// address that the
 // browser chose by itself (a scheme-less address, see https_first) could not be reached, the http:// address to
 // offer instead; nullopt when no fallback is allowed. Allowed only for connection-level failures:
