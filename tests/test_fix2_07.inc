@@ -241,6 +241,7 @@ static int check_download_and_link() {
         return err;
     };
     CHECK(link_error(http_answer(200)) == text::kSignInFirst, "fix2_07: linking without an account");
+    acc.username = "u";
     acc.token = "t";
     acc.api_origin = "https://horeyeus.com";
     CHECK(link_error(http_answer(402)) == text::kNoSubscription && link_error(http_answer(500)) == text::kNoSubscriptionService &&
@@ -347,7 +348,8 @@ const fs = require("fs");
 const [runtimeFile, entriesFile, linesFile, pageFile] = process.argv.slice(2);
 const say = (name, wrong) => console.log(wrong ? "no " + name + ": " + wrong : "ok " + name);
 const none = () => {};
-const rw = { document: { readyState: "loading", addEventListener: none }, location: { search: "", href: "perow://ai/" }, setTimeout: none,
+const rw = { document: { readyState: "loading", addEventListener: none, createElement: () => ({}),
+    documentElement: { classList: { add: none, remove: none }, appendChild: none } }, location: { search: "", href: "perow://ai/" }, setTimeout: none,
   localStorage: { getItem: () => null, setItem: none } };
 new Function("window", "module", fs.readFileSync(runtimeFile, "utf8"))(rw, undefined);
 Object.assign(rw.__HOREYEUS_I18N__.d, JSON.parse(fs.readFileSync(entriesFile, "utf8")));
