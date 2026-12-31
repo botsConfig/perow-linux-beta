@@ -1227,7 +1227,7 @@ const act=t.dataset.extAction||'';if(!/^[a-z0-9_-]{1,24}$/.test(act))return;post
 // One short tip under the search box, a different one on each load, with a "Hide tips" link. Plain text and <kbd> only (trusted, built here).
 // The link posts the existing cfg_home_show message ("tips:0"); Settings -> Start page has the switch that brings the tips back (show_tips).
 inline std::vector<std::string> home_tips(bool apple = kShortcutsUseMacKeys) {
-    auto key = [&](const char* combo) { return "<kbd>" + html_escape(shortcut_text(combo, apple)) + "</kbd>"; };
+    auto key = [&](const char* combo) { return kbd_html(shortcut_text(combo, apple), apple); };
     return {
         "Tip: " + key("Ctrl+K") + " opens Quick find for tabs, actions and bookmarks",
         "Tip: " + key("Ctrl+Shift+T") + " reopens the tab you closed last",

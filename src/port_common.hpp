@@ -23,6 +23,7 @@
 #include "startup_pages.hpp"
 #include "storage_page.hpp"
 #include "top_sites.hpp"
+#include "ui_i18n.hpp"
 #include "updater.hpp"
 
 #include <algorithm>
@@ -397,12 +398,12 @@ inline std::string save_recorded_shortcut(const std::string& action, const std::
     if (!a) return "";
     const std::string canon = keybinds::canonical(combo);
     if (!keybinds::is_safe(canon))
-        return "Not saved: " + keybinds::display(canon.empty() ? combo : canon) +
+        return "Not saved: " + ui_i18n::say_keys(keybinds::display(canon.empty() ? combo : canon)) +
                " would get in the way of typing. Add Ctrl, Alt or Super, or use an F-key.";
     const std::string previous = keys.action_for(canon);
     if (!keys.add(action, canon)) return "Not saved: that key can't be used as a shortcut.";
     keys.save(data_root);
-    std::string note = "Shortcut saved: " + keybinds::display(canon) + " -> " + a->label;
+    std::string note = "Shortcut saved: " + ui_i18n::say_keys(keybinds::display(canon)) + " -> " + a->label;
     const keybinds::Action* p = previous != action ? keybinds::find_action(previous) : nullptr;
     if (p) note += std::string(" (removed from \"") + p->label + "\")";
     return note;

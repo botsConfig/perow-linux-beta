@@ -142,13 +142,54 @@ inline bool is_modifier_key(const std::string& key) {
     return false;
 }
 
+// ==================== SHOWN NAMES ====================
+// What is SHOWN of a shortcut may follow the language; what is stored, compared, sent or parsed is the English form.
+// These are the names a language may replace (dictionary entries "key:Ctrl", "key:PgDn"; see ui_i18n::say_keys).
+inline const std::vector<std::string>& key_names() {
+    static const std::vector<std::string> names = {
+        "Ctrl", "Alt", "Shift", "Super", "Esc", "Enter", "Tab", "Space", "Backspace", "Delete", "Insert", "Home", "End",
+        "PgUp", "PgDn", "Left", "Right", "Up", "Down", "Print", "Pause", "Menu", "Right Shift", "Left Shift",
+        "Right Ctrl", "Left Ctrl", "Right Alt", "Left Alt", "Right Super"};
+    return names;
+}
+
+// "Ctrl+Shift+T" -> "Ctrl", "Shift", "T"; a '+' that is the key itself stays one ("Ctrl++").
+inline std::vector<std::string> shown_parts(const std::string& shown) {
+    std::vector<std::string> parts;
+    std::string cur;
+    for (char c : shown) {
+        if (c == '+' && !cur.empty()) { parts.push_back(cur); cur.clear(); } else cur.push_back(c);
+    }
+    if (!cur.empty()) parts.push_back(cur);
+    return parts;
+}
+
+inline bool has_key_name(const std::string& shown) {
+    const auto& names = key_names();
+    for (const auto& part : shown_parts(shown))
+        if (std::find(names.begin(), names.end(), part) != names.end()) return true;
+    return false;
+}
+
+// Names keys have in German, French and Spanish that look like GDK key names but are none: taking one as a key would
+// store a shortcut nobody can press. (Names with other letters or with a space are refused anyway.)
+inline bool is_translated_name(const std::string& key) {
+    static const char* k[] = {
+        "strg", "umschalt", "eingabe", "entf", "einfg", "pos1", "ende", "links", "rechts", "oben", "unten", "hoch",
+        "runter", "leertaste", "leer", "druck", "maj", "suppr", "inser", "origine", "fin", "gauche", "droite", "haut",
+        "bas", "espace", "retour", "impr", "echap", "entree", "intro", "mayus", "supr", "inicio", "izquierda",
+        "derecha", "arriba", "abajo", "espacio", "retroceso", "imprimir", "pausa", "insertar"};
+    for (const char* m : k) if (key == m) return true;
+    return false;
+}
+
 // Readable key name -> GDK key name ("," -> "comma", "Right Shift" -> "shift_r").
 inline std::string key_from_display(std::string k) {
     static const std::map<std::string, std::string> sym = {
         {",", "comma"}, {".", "period"}, {"/", "slash"}, {"\\", "backslash"}, {"+", "plus"}, {"=", "equal"},
         {"-", "minus"}, {";", "semicolon"}, {"'", "apostrophe"}, {"[", "bracketleft"}, {"]", "bracketright"},
         {"`", "grave"}, {"right shift", "shift_r"}, {"left shift", "shift_l"}, {"right ctrl", "control_r"},
-        {"left ctrl", "control_l"}, {"right alt", "alt_r"}, {"left alt", "alt_l"}, {"esc", "escape"},
+        {"left ctrl", "control_l"}, {"right alt", "alt_r"}, {"left alt", "alt_l"}, {"right super", "super_r"}, {"esc", "escape"},
         {"enter", "return"}, {"del", "delete"}, {"pgup", "page_up"}, {"pgdn", "page_down"}};
     const std::string l = lower(k);
     auto it = sym.find(l);
@@ -160,6 +201,7 @@ inline std::string key_from_display(std::string k) {
 // ==================== COMBO CANONICAL FORM ====================
 // Canonical form of any combo text ("Ctrl+Shift+T", "ctrl+,", "SHIFT+ctrl+t") or "" when invalid.
 inline std::string canonical(const std::string& text) {
+    if (lower(text) == "super") return "super_l";  // the tap of the left Super key is shown as "Super"
     std::vector<std::string> parts;
     std::string cur;
     for (size_t i = 0; i < text.size(); ++i) {
@@ -189,7 +231,11 @@ inline std::string canonical(const std::string& text) {
     if (key.empty() || key.size() > 24) return "";
     static const char* kModWords[] = {"ctrl", "control", "primary", "alt", "option", "shift", "super", "win", "meta", "cmd"};
     for (const char* m : kModWords) if (key == m) return "";  // "Ctrl+" has no key
-    for (char c : key) if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) return "";
+    for (char c : key) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        if (u > 127 || !(std::isalnum(u) || c == '_')) return "";
+    }
+    if (is_translated_name(key)) return "";
     if (is_modifier_key(key)) return (ctrl || alt || shift || super) ? "" : key;  // taps stand alone
     std::string out;
     if (ctrl) out += "ctrl+";

@@ -76,11 +76,24 @@ inline std::string shortcut_text(const std::string& combo, bool apple = kShortcu
     for (size_t i = 0; i < keys.size(); ++i) o += (i && !apple ? "+" : "") + keys[i];
     return o;
 }
+// One <kbd>. With a key name in it, data-key repeats the text: the page shows the name in its language by it, and leaves
+// every other <kbd> alone.
+inline std::string kbd_html(const std::string& shown, bool apple = kShortcutsUseMacKeys) {
+    const std::string text = extra_html_escape(shown);
+    return (!apple && keybinds::has_key_name(shown) ? "<kbd data-key=\"" + text + "\">" : std::string("<kbd>")) + text + "</kbd>";
+}
+// " data-keys=..." for an element that shows or searches these combos ("Ctrl+T") as plain words; "" without a key name.
+inline std::string keys_attr(const std::vector<std::string>& shown, bool apple = kShortcutsUseMacKeys) {
+    std::string list;
+    for (const auto& combo : shown)
+        if (!apple && keybinds::has_key_name(combo)) list += (list.empty() ? "" : "|") + combo;
+    return list.empty() ? std::string() : " data-keys=\"" + extra_html_escape(list) + "\"";
+}
 // The same as <kbd> markup: "<kbd>Ctrl</kbd>+<kbd>T</kbd>" or "<kbd>\xE2\x8C\x98</kbd><kbd>T</kbd>".
 inline std::string shortcut_kbd(const std::string& combo, bool apple = kShortcutsUseMacKeys) {
     std::string o;
     const auto keys = shortcut_keys(combo, apple);
-    for (size_t i = 0; i < keys.size(); ++i) o += (i && !apple ? "+" : "") + ("<kbd>" + extra_html_escape(keys[i]) + "</kbd>");
+    for (size_t i = 0; i < keys.size(); ++i) o += (i && !apple ? "+" : "") + kbd_html(keys[i], apple);
     return o;
 }
 

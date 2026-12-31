@@ -178,7 +178,7 @@ static int run_r2_pages_tests() {
 
     // ---- B7: platform shortcut labels ----
     {
-        CHECK(horeyeus::shortcut_text("Ctrl+Shift+T", false) == "Ctrl+Shift+T" && horeyeus::shortcut_kbd("Ctrl+T", false) == "<kbd>Ctrl</kbd>+<kbd>T</kbd>",
+        CHECK(horeyeus::shortcut_text("Ctrl+Shift+T", false) == "Ctrl+Shift+T" && horeyeus::shortcut_kbd("Ctrl+T", false) == "<kbd data-key=\"Ctrl\">Ctrl</kbd>+<kbd>T</kbd>",
               "r2 B7: Linux and Windows keep Ctrl");
         CHECK(horeyeus::shortcut_text("Ctrl+Shift+T", true) == "\xE2\x87\xA7\xE2\x8C\x98T" && horeyeus::shortcut_text("Ctrl+Alt+I", true) == "\xE2\x8C\xA5\xE2\x8C\x98I" &&
                   horeyeus::shortcut_kbd("Ctrl+K", true) == "<kbd>\xE2\x8C\x98</kbd><kbd>K</kbd>" && horeyeus::shortcut_text("F12", true) == "F12",
@@ -193,7 +193,7 @@ static int run_r2_pages_tests() {
         std::string lj, mj;
         for (const auto& t : linux_tips) lj += t + "\n";
         for (const auto& t : mac_tips) mj += t + "\n";
-        CHECK(r2_has(lj, "<kbd>Ctrl+Shift+T</kbd> reopens") && r2_has(lj, "<kbd>Ctrl+K</kbd>") && !r2_has(lj, "\xE2\x8C\x98"), "r2 L2: Linux and Windows tips keep Ctrl");
+        CHECK(r2_has(lj, "<kbd data-key=\"Ctrl+Shift+T\">Ctrl+Shift+T</kbd> reopens") && r2_has(lj, "<kbd data-key=\"Ctrl+K\">Ctrl+K</kbd>") && !r2_has(lj, "\xE2\x8C\x98"), "r2 L2: Linux and Windows tips keep Ctrl");
         CHECK(r2_has(mj, "<kbd>\xE2\x87\xA7\xE2\x8C\x98T</kbd> reopens") && r2_has(mj, "<kbd>\xE2\x8C\x98K</kbd>") && r2_has(mj, "<kbd>\xE2\x87\xA7\xE2\x8C\x98" "Delete</kbd>") &&
                   !r2_has(mj, "Ctrl"),
               "r2 L2: macOS tips show the Command and Shift symbols");

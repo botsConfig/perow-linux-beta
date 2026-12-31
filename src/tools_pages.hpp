@@ -560,7 +560,7 @@ inline std::string shortcuts_help_html(const std::string& rows_json, const UserC
             find += (find.empty() ? "" : "|") + sg::find_text(k);
             keys += (keys.empty() ? "" : " ") + shortcut_kbd(k);
         }
-        body << "<tr data-shortcut><td>" << d::esc(row.name) << "</td><td data-find=\"" << d::esc(find) << "\">"
+        body << "<tr data-shortcut><td>" << d::esc(row.name) << "</td><td data-find=\"" << d::esc(find) << "\"" << keys_attr(row.keys) << ">"
              << (row.keys.empty() ? std::string("<span class=\"muted\">No shortcut</span>") : keys) << "</td><td>";
         if (row.known)
             body << "<a class=\"btn btn-ghost btn-sm\" href=\"perow://settings/?tab=shortcuts#kb-" << d::esc(row.known->id)

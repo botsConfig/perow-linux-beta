@@ -140,6 +140,13 @@ inline std::string set_question_html(const keybinds::Keymap& km) {
     return out + "<p id=\"kb-set-say\" class=\"muted\" role=\"status\" style=\"margin:8px 0 0\" hidden></p>";
 }
 
+// The default combos as keybinds::display() writes them.
+inline std::vector<std::string> shown_defaults(const keybinds::Action& a) {
+    std::vector<std::string> out;
+    for (const auto& c : a.defaults) out.push_back(keybinds::display(c));
+    return out;
+}
+
 // ==================== ROWS OF THE SETTINGS CARD ====================
 // "Ctrl+Shift+T" -> "ctrl shift t", the form the search compares with.
 inline std::string find_text(const std::string& shown) {
@@ -158,8 +165,8 @@ inline std::string row_html(const keybinds::Action& a, const keybinds::Keymap& k
         words += " " + keybinds::lower(shown) + " " + find;
         const std::string remove = "Remove " + extra_html_escape(text) + " from " + name;
         chips += "<span class=\"pill kb-chip\" translate=\"no\" data-c=\"" + extra_html_escape(c) + "\" data-text=\"" + extra_html_escape(text) +
-                 "\" data-find=\"" + extra_html_escape(find) + "\">" + shortcut_kbd(shown) +
-                 "<button type=\"button\" class=\"btn btn-ghost\" data-kb=\"del\" title=\"" + remove + "\" aria-label=\"" + remove +
+                 "\" data-find=\"" + extra_html_escape(find) + "\"" + keys_attr({shown}) + ">" + shortcut_kbd(shown) +
+                 "<button type=\"button\" class=\"btn btn-ghost\" data-kb=\"del\"" + keys_attr({shown}) + " title=\"" + remove + "\" aria-label=\"" + remove +
                  "\">&times;</button></span>";
     }
     if (list.empty()) chips = "<span class=\"muted\">No shortcut</span>";
@@ -168,7 +175,9 @@ inline std::string row_html(const keybinds::Action& a, const keybinds::Keymap& k
     chips += "<button type=\"button\" class=\"btn btn-sm\" data-kb=\"add\" aria-label=\"Add a shortcut to " + name + "\">Add</button>";
     return "<div class=\"row kb-row\" id=\"kb-" + id + "\" data-action=\"" + id + "\" data-keywords=\"" + extra_html_escape(words) +
            "\"><div><span class=\"row-title\">" + name + "</span>" +
-           (changed ? "<span class=\"row-desc\">Default: " + extra_html_escape(default_text(a.id)) + "</span>" : std::string()) +
+           (changed ? "<span class=\"row-desc\"" + keys_attr(shown_defaults(a)) + ">Default: " + extra_html_escape(default_text(a.id)) +
+                          "</span>"
+                    : std::string()) +
            "</div><div class=\"row-ctl\"><div class=\"kb-list\">" + chips +
            "</div></div><p class=\"kb-say\" role=\"status\" aria-live=\"polite\" hidden></p></div>";
 }
