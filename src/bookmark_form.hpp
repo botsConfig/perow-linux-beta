@@ -5,6 +5,7 @@
 // The C++ functions below are twins of the checks in the script, for the tests.
 
 #include "bookmarks.hpp"
+#include "text_util.hpp"
 
 #include <cstddef>
 #include <string>
@@ -20,12 +21,7 @@ inline constexpr size_t kMaxAddressBytes = 4095;
 // Each returns the message shown at the field, or "" when the value can be saved.
 inline bool is_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v'; }
 
-inline std::string trimmed(const std::string& s) {
-    size_t a = 0, b = s.size();
-    while (a < b && is_space(s[a])) ++a;
-    while (b > a && is_space(s[b - 1])) --b;
-    return s.substr(a, b - a);
-}
+inline std::string trimmed(const std::string& s) { return trim_space(s); }
 
 // "word:" in front, but not "host:8080".
 inline bool has_scheme(const std::string& v) {

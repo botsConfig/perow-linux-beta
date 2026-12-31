@@ -6,6 +6,7 @@
 #include "js_payloads.hpp"
 #include "kept_cookies.hpp"
 #include "platform.hpp"
+#include "text_util.hpp"
 #if defined(__linux__)
   #include "gtk_webkit_abi.hpp"
 #endif
@@ -578,21 +579,6 @@ std::string csv_field(const std::string& s) {
     return out;
 }
 
-std::string html_escape_text(const std::string& s) {
-    std::string out;
-    for (char c : s) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&#39;"; break;
-            default: out.push_back(c);
-        }
-    }
-    return out;
-}
-
 bool linkable_scheme(const std::string& url) {
     const std::string low = lower_str(url.substr(0, 8));
     return low.rfind("http://", 0) == 0 || low.rfind("https://", 0) == 0 || low.rfind("file://", 0) == 0;
@@ -614,7 +600,7 @@ std::string PrivacyManager::export_history_html() const {
         "<h1>History</h1>\n<ul>\n";
     for (size_t k = history_.size(); k-- > 0;) {
         const std::string& u = history_[k];
-        const std::string esc = html_escape_text(u);
+        const std::string esc = escape_html(u);
         out += "<li>";
         if (linkable_scheme(u)) out += "<a href=\"" + esc + "\" rel=\"noreferrer\">" + esc + "</a>";
         else out += esc;

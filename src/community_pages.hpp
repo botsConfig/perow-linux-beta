@@ -8,6 +8,7 @@
 #include "extensions_manager.hpp"
 #include "page_art.hpp"
 #include "page_style.hpp"
+#include "text_util.hpp"
 
 #include <sstream>
 #include <string>
@@ -15,20 +16,7 @@
 namespace horeyeus {
 
 // ==================== PAGE HELPERS ====================
-inline std::string community_escape(const std::string& in) {
-    std::string out;
-    for (char c : in) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&#39;"; break;
-            default: out.push_back(c);
-        }
-    }
-    return out;
-}
+inline std::string community_escape(const std::string& in) { return escape_html(in); }
 
 inline std::string community_page_head(const UserConfig& cfg, const std::string& title) {
     std::ostringstream o;

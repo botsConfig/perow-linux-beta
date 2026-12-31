@@ -29,6 +29,7 @@
 #include "engagement.hpp"
 #include "search_presets.hpp"
 #include "shortcut_groups.hpp"
+#include "text_util.hpp"
 #include "gtk_icons.hpp"
 
 #include <algorithm>
@@ -65,21 +66,7 @@ inline std::string settings_nav_icon(const std::string& id) {
     if (id == "shortcuts") return "keyboard";
     return "terminal";
 }
-inline std::string html_escape(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 16);
-    for (char c : s) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&#39;"; break;
-            default: out.push_back(c); break;
-        }
-    }
-    return out;
-}
+inline std::string html_escape(const std::string& s) { return escape_html(s); }
 
 // First letter of a title or address (UTF-8 aware, upper-cased for ASCII) for favicon-style tiles.
 inline std::string favicon_letter(const std::string& text) {

@@ -8,6 +8,7 @@
 #include "navigation.hpp"
 #include "page_art.hpp"
 #include "page_style.hpp"
+#include "text_util.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -81,21 +82,7 @@ inline std::string lower(std::string s) {
     return s;
 }
 
-inline std::string escape(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 16);
-    for (char c : s) {
-        switch (c) {
-            case '&': out += "&amp;"; break;
-            case '<': out += "&lt;"; break;
-            case '>': out += "&gt;"; break;
-            case '"': out += "&quot;"; break;
-            case '\'': out += "&#39;"; break;
-            default: out.push_back(c); break;
-        }
-    }
-    return out;
-}
+inline std::string escape(const std::string& s) { return escape_html(s); }
 
 // Well-known sites a mistyped name is compared with.
 inline const std::vector<std::string>& known_sites() {

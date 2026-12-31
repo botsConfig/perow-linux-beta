@@ -4,6 +4,7 @@
 
 #include "config.hpp"
 #include "start_tiles.hpp"
+#include "text_util.hpp"
 
 #include <cstddef>
 #include <string>
@@ -22,11 +23,7 @@ inline constexpr bool kSeveral = false;
 
 namespace detail {
 
-inline std::string trim(const std::string& s) {
-    const std::size_t a = s.find_first_not_of(" \t\r\n\f\v");
-    if (a == std::string::npos) return {};
-    return s.substr(a, s.find_last_not_of(" \t\r\n\f\v") - a + 1);
-}
+inline std::string trim(const std::string& s) { return trim_space(s); }
 
 inline std::vector<std::string> lines(const std::string& text) {
     std::vector<std::string> out;
@@ -49,18 +46,7 @@ inline bool add_once(std::vector<std::string>& list, const std::string& url) {
     return true;
 }
 
-inline std::string escape(const std::string& s) {
-    std::string out;
-    for (char c : s) {
-        if (c == '&') out += "&amp;";
-        else if (c == '<') out += "&lt;";
-        else if (c == '>') out += "&gt;";
-        else if (c == '"') out += "&quot;";
-        else if (c == '\'') out += "&#39;";
-        else out.push_back(c);
-    }
-    return out;
-}
+inline std::string escape(const std::string& s) { return escape_html(s); }
 
 }  // namespace detail
 

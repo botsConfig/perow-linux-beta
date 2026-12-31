@@ -5,6 +5,7 @@
 #include "config.hpp"
 #include "page_art.hpp"
 #include "release_info.hpp"
+#include "text_util.hpp"
 
 #include <sstream>
 #include <string>
@@ -26,18 +27,7 @@ constexpr size_t kHomeEntries = 3;    // titles named on the start page
 
 namespace detail {
 
-inline std::string esc(const std::string& s) {
-    std::string out;
-    for (const char c : s) {
-        if (c == '&') out += "&amp;";
-        else if (c == '<') out += "&lt;";
-        else if (c == '>') out += "&gt;";
-        else if (c == '"') out += "&quot;";
-        else if (c == '\'') out += "&#39;";
-        else out += c;
-    }
-    return out;
-}
+inline std::string esc(const std::string& s) { return escape_html(s); }
 
 inline std::string trimmed(const std::string& s) {
     const size_t a = s.find_first_not_of(" \t\r\n"), b = s.find_last_not_of(" \t\r\n");

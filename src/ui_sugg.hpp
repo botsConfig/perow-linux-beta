@@ -15,6 +15,7 @@
 #include "history_suggest.hpp"
 #include "navigation.hpp"
 #include "port_common.hpp"
+#include "text_util.hpp"
 
 namespace horeyeus {
 
@@ -92,12 +93,7 @@ inline std::optional<std::string> sugg_intranet_offer(const std::string& raw_inp
     return intranet_candidate(raw_input);
 }
 
-inline std::string sugg_trim(const std::string& s) {
-    const char* ws = " \t\r\n\f\v";
-    const auto a = s.find_first_not_of(ws);
-    if (a == std::string::npos) return {};
-    return s.substr(a, s.find_last_not_of(ws) - a + 1);
-}
+inline std::string sugg_trim(const std::string& s) { return trim_space(s); }
 
 // ==================== B86: SEARCH LINK ON THE ERROR PAGE ====================
 // The text typed in the address bar that led to `failed_url`: only when it is the address that typed text became

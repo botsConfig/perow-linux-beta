@@ -4,6 +4,7 @@
 // as for any custom engine; only the name shown differs. None of them is ever chosen by itself.
 
 #include "config.hpp"
+#include "text_util.hpp"
 
 #include <string>
 #include <vector>
@@ -47,16 +48,7 @@ inline std::string own_host_html(const UserConfig& cfg) {
     std::string host = u.substr(8, u.find_first_of("/?#", 8) - 8);  // 8: length of "https://"
     const size_t at = host.rfind('@');
     if (at != std::string::npos) host.erase(0, at + 1);  // never show a user name or password
-    std::string out;
-    for (char c : host) {
-        if (c == '&') out += "&amp;";
-        else if (c == '<') out += "&lt;";
-        else if (c == '>') out += "&gt;";
-        else if (c == '"') out += "&quot;";
-        else if (c == '\'') out += "&#39;";
-        else out += c;
-    }
-    return out;
+    return escape_html(host);
 }
 
 // The "More search engines" row of the settings page (same markup as settings_row) and its script. The page's post()
