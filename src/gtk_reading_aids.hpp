@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include <dlfcn.h>
 
 namespace horeyeus {
 
@@ -51,7 +52,23 @@ inline void reading_aids_apply(const UserConfig& cfg, bool dark, std::vector<Web
 // ==================== THE READING LINE ====================
 inline constexpr const char* kAidLineWorld = "perow-reading-line";
 
+// WebKit throws a named script world away, with the band's listener and keys, once nothing holds it. A message handler
+// (never used; page scripts cannot reach it) holds the world for as long as the tab lives.
+inline void reading_line_keep_world(WebKitWebView* view) {
+    using ManagerFn = WebKitUserContentManager* (*)(WebKitWebView*);
+    using RegisterFn = gboolean (*)(WebKitUserContentManager*, const gchar*, const gchar*);
+    static const auto manager_of = reinterpret_cast<ManagerFn>(dlsym(RTLD_DEFAULT, "webkit_web_view_get_user_content_manager"));
+    static const auto add = reinterpret_cast<RegisterFn>(
+        dlsym(RTLD_DEFAULT, "webkit_user_content_manager_register_script_message_handler_in_world"));
+    if (!manager_of || !add) return;
+    WebKitUserContentManager* manager = manager_of(view);
+    if (!manager || g_object_get_data(manager, "pw-aid-world")) return;
+    add(manager, "perowReadingLine", kAidLineWorld);
+    g_object_set_data(manager, "pw-aid-world", manager);
+}
+
 inline void reading_line_run(WebKitWebView* view, const std::string& script) {
+    reading_line_keep_world(view);
     webkit_web_view_evaluate_javascript(view, script.c_str(), -1, kAidLineWorld, nullptr, nullptr, nullptr, nullptr);
 }
 
