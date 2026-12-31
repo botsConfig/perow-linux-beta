@@ -53,7 +53,7 @@ static int run_n1_05a_tests() {
               "n1-05a: id, address, date and colour come back");
         CHECK(got.size() == 1 && got[0].text == "one two three\\n" && got[0].title == "A title of two lines",
               "n1-05a: line breaks and runs of spaces become one space");
-        CHECK(got.size() == 1 && got[0].before == "9012345678901234567890123456789 " && got[0].after == " after it 01234567890123456789012",
+        CHECK(got.size() == 1 && got[0].before == "9012345678901234567890123456789 " && got[0].after == " after it 0123456789012345678901",
               "n1-05a: 32 characters before and after, the space beside the text kept");
         CHECK(got.size() == 1 && got[0].note == "first\tline\nsecond \\t line", "n1-05a: a note keeps tabs, lines and backslashes");
 #if !defined(_WIN32)
@@ -102,7 +102,7 @@ static int run_n1_05a_tests() {
           "n1-05a: four sites");
     CHECK(hl::forget_host(d, "site.example") == 2, "n1-05a: a site with its subdomains");
     CHECK(hl::read(d).size() == 2 && hl::read(d)[0].id == "3" && hl::read(d)[1].id == "4", "n1-05a: look-alike names stay");
-    CHECK(hl::forget_host(d, "") == 0 && hl::forget_host(d, "example") == 0, "n1-05a: an empty name forgets nothing");
+    CHECK(hl::forget_host(d, "") == 0 && hl::forget_host(d, "ersite.example") == 0, "n1-05a: neither an empty name nor the end of a word");
 
     // ---- limits ----
     CHECK(hl::add(d, n1_05a_mark("long", "https://l.example/", std::string(2001, 'a'))) ==
