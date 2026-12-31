@@ -78,7 +78,7 @@ const samples = [
 const fill = (d, key, values) => d[key].replace(/\{(t?)(\d+)\}/g, (m, t, n) => t ? d[values[n - 1]] : values[n - 1]);
 
 for (const file of files) {
-  const lang = /-([a-z]{2})\.js$/.exec(file)[1];
+  const lang = /page-([a-z]{2})\b/.exec(file)[1];  // test_tmp_path adds its own tag after the name
   const say = (name, wrong) => console.log((wrong ? "no " : "ok ") + lang + " " + name + (wrong ? " " + wrong : ""));
   const { w, doc, asked } = open(fs.readFileSync(file, "utf8"), lang);
   const d = w.__HOREYEUS_I18N__.d, t = s => w.HoreyeusI18n.t(s);
