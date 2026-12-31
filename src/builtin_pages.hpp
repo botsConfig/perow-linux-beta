@@ -3,6 +3,7 @@
 // settings, reskin chooser and first-run onboarding. Shared by all three ports (GTK, macOS, Windows).
 
 #include "bookmark_form.hpp"
+#include "reading_aids.hpp"
 #include "bookmarks.hpp"
 #include "bookmarks_bulk.hpp"
 #include "builtin_extra_pages.hpp"
@@ -2626,7 +2627,11 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "confirm close window tabs ask warn several many",
                         settings_switch("cfg_confirm_close", cfg.confirm_close_tabs, "Ask before closing a window with several tabs"))
         << link_tab_rows_html(cfg)
-        << settings_row("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
+        << settings_row("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does."
+#if defined(__linux__) && !defined(__APPLE__)
+                        + reading_aids::dark_note(cfg.aid_contrast)
+#endif
+                        ,
                         "dark mode websites force dark night theme invert experimental",
                         settings_switch("cfg_force_dark", cfg.force_dark_web, "Make websites dark (experimental)"))
         << settings_row("Split-screen tabs", "View two tabs side by side (" + shortcut_text("Ctrl+\\") + ")", "split screen tabs side by side",
@@ -2689,6 +2694,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
 #if defined(__linux__) && !defined(__APPLE__)
         // The reader card comes without its closing tag, like the one for email links.
         << "</div>" << reader_look::card_html(cfg, card_title("eye", "Reader mode"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); })
+        << "</div>" << reading_aids::card_html(cfg, card_title("eye", "Reading aids for websites"), settings_row, settings_switch)
 #endif
         << "</div><div class=\"card\">" << card_title("code", "Power users") << ""
         << settings_row("Vim-style command prompt", "Press : to open a command bar. Off by default; every action is also in the menu and Settings",

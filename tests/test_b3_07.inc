@@ -56,6 +56,7 @@ static int b3_07_test_table() {
         {"What sites may ask for", {"id=\"site-asks\""}},
         {"Block ads and trackers with a filter list", {">Block ads and trackers with a filter list<"}},
         {"Privacy and security", {"id=\"cfg-cookie-keep\""}},
+        {"Reading aids for websites", {"id=\"reading-aids\""}},
 #endif
     };
 

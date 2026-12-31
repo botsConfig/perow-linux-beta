@@ -143,6 +143,17 @@ inline const std::vector<Known>& all_known() {
         row("tab_after_close", "After closing a tab, show", kTabs, "cfg_tab_after_close", Kind::Choice,
             "opener=The page it came from|recent=The tab I used before|next=The next tab", kLinuxOnly);
         row("force_dark_web", "Make websites dark (experimental)", kTabs, "cfg_force_dark");
+        // Reading aids: one message "cfg_aid:<name>=1|0", told apart by the name of the switch.
+        auto aid = [&](const char* name, const char* title) {
+            v.push_back({std::string("aid_") + name, title, kTabs, std::string("cfg_aid:") + name + "=",
+                         std::string("[data-post=\"cfg_aid:") + name + "\"]", Kind::Switch, "", true});
+        };
+        aid("contrast", "High contrast");
+        aid("spacing", "More space in text");
+        aid("links", "Underline links");
+        aid("focus", "Show clearly where the keyboard is");
+        aid("motion", "Less motion");
+        add("aid_skip_sites", "Reading aids: not on these sites", kTabs, "", "#aid-skip-add", Kind::Sites, "", kLinuxOnly);
         row("default_zoom", "Default page zoom", kTabs, "cfg_zoom", Kind::Percent);
         row("tab_min_size", "Smallest tab size", kTabs, "cfg_tab_min", Kind::Choice, "tiny=Tiny|small=A few letters|readable=Readable title");
         row("tab_close_button", "Close button on tabs", kTabs, "cfg_tab_close", Kind::Choice,
@@ -312,7 +323,7 @@ inline std::string in_words(const Known& k, const UserConfig& cfg, const std::st
             return out.empty() ? std::string("Ask each time") : out + " refused";
         }
         case Kind::Sites: {
-            const std::string list = UserConfig::sanitize_cookie_keep_sites(value);
+            const std::string list = UserConfig::sanitize_cookie_keep_sites(value, UserConfig::kMaxAidSkipSites);  // the longer of the two lists
             return counted(list.empty() ? 0 : static_cast<size_t>(std::count(list.begin(), list.end(), ',')) + 1, "website");
         }
         case Kind::Pages: return counted(startup_pages::parse(value).size(), "page");

@@ -96,6 +96,9 @@ inline const std::vector<Action>& actions() {
         {"zoom_reset", "Reset zoom", {"ctrl+0"}},
         // [keys] A85: caret browsing (session only)
         {"caret_browsing", "Caret browsing on/off", {"f7"}},
+#if defined(__linux__)
+        {"reading_line", "Reading line", {"ctrl+alt+n"}},
+#endif
         {"fullscreen", "Full screen", {"f11"}},
         {"devtools", "Developer tools", {"f12", "ctrl+shift+i"}},
         {"copy_text_link", "Copy link to selected text", {"ctrl+alt+c"}},

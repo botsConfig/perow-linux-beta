@@ -683,6 +683,14 @@ WebKitUserScript* webkit_user_script_new(const gchar* source,
 void webkit_user_script_unref(WebKitUserScript* user_script);
 void webkit_user_content_manager_add_script(WebKitUserContentManager* manager, WebKitUserScript* script);
 void webkit_user_content_manager_remove_all_scripts(WebKitUserContentManager* manager);
+struct WebKitUserStyleSheet;
+enum WebKitUserStyleLevel : int { WEBKIT_USER_STYLE_LEVEL_USER = 0, WEBKIT_USER_STYLE_LEVEL_AUTHOR = 1 };
+WebKitUserStyleSheet* webkit_user_style_sheet_new(const gchar* source, WebKitUserContentInjectedFrames injected_frames,
+                                                  WebKitUserStyleLevel level, const gchar* const* allow_list,
+                                                  const gchar* const* block_list);
+void webkit_user_style_sheet_unref(WebKitUserStyleSheet* stylesheet);
+void webkit_user_content_manager_add_style_sheet(WebKitUserContentManager* manager, WebKitUserStyleSheet* stylesheet);
+void webkit_user_content_manager_remove_style_sheet(WebKitUserContentManager* manager, WebKitUserStyleSheet* stylesheet);
 struct GBytes;
 GBytes* g_bytes_new(const void* data, gsize size);
 void g_bytes_unref(GBytes* bytes);

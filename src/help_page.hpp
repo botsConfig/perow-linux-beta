@@ -195,6 +195,14 @@ inline const std::vector<Entry>& entries() {
         {kMissing, "Profiles, people, guest window, containers", "Isolated tabs",
          "There are no profiles. An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
          "Menu, New, New isolated tab", ""},
+#if defined(__linux__)
+        {kSettings, "Accessibility, high contrast, reduce motion", "Reading aids for websites",
+         "High contrast, more space in text, underlined links, a clear keyboard mark and less motion.",
+         "perow://settings/?tab=browsing#reading-aids", "", "Settings, Tabs and browsing", "accessibility contrast dyslexia animations"},
+        {kPages, "Reading ruler, line focus", "Reading line",
+         "A clear band of three lines follows the pointer and the rest of the page is dimmed.", "", "reading_line",
+         "Quick find, Reading line", "dyslexia"},
+#endif
     };
     return list;
 }

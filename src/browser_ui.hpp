@@ -187,6 +187,7 @@ public:
     void remove_extension_live_from_all_tabs(const std::string& ext_id);
     void prompt_install_extension(const HoreyeusExtension& incoming);
     void sync_theme_to_webviews();
+    void sync_reading_aids(WebKitUserContentManager* fresh = nullptr);  // reading_aids.hpp
     void sync_popup_setting_to_webviews();
     void sync_media_settings_to_webviews();
     void enter_media_fullscreen(WebKitWebView* view, bool from_auto_media = false);
