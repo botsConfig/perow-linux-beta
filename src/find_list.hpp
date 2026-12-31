@@ -153,6 +153,18 @@ return JSON.stringify(out);
 
 // Scrolls the match of the last search to the middle and selects it. "gone" when the page changed since then, "lost" when
 // nothing of that search is stored any more.
+// The number the find bar shows after a jump to match `index` of the page (from 0): "3 of 13" for index 2. The bar's own
+// count stays; a page that changed since can have fewer matches than the list. 0: the bar has counted nothing.
+inline unsigned bar_number(int index, unsigned total) {
+    if (index < 0 || total == 0) return 0;
+    return std::min(static_cast<unsigned>(index) + 1, total);
+}
+
+// The line (from 0) of the find bar's match `current` (from 1). -1: the two do not hold the same matches.
+inline int line_of_bar(unsigned current, unsigned total, int lines) {
+    return current >= 1 && current <= total && total == static_cast<unsigned>(lines) ? static_cast<int>(current) - 1 : -1;
+}
+
 inline std::string go_script(int index) {
     static const char* const kBody = R"JS((function(i){
 var h=globalThis.pwFindList;

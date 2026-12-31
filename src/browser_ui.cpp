@@ -7101,9 +7101,11 @@ void BrowserApp::find_in_page(const std::string& text, bool next, bool prev) {
     if (same && prev) {
         webkit_find_controller_search_previous(fc);
         g_find.current = find_step_index(g_find.current, g_find.total, false);
+        gtk_find_list::follow_bar();
     } else if (same && next) {
         webkit_find_controller_search_next(fc);
         g_find.current = find_step_index(g_find.current, g_find.total, true);
+        gtk_find_list::follow_bar();
     } else if (next || prev) {
         // A fresh "previous" (closed bar, other tab) searches backwards; next / previous set the direction themselves later.
         webkit_find_controller_search(fc, text.c_str(), prev ? flags | kFindBackwards : flags, 1000);
