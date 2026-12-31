@@ -114,14 +114,10 @@ inline bool open_window(const std::string& id, bool in_use) {
 }
 
 // ==================== THE PAGE'S BUTTONS ====================
-struct Reply {
-    std::string toast;    // "" = none
-    bool reload = false;  // the page shows the list again
-};
-
 // verb: profile-create, profile-rename, profile-delete or profile-open. id and name come from the page: the calls of
-// profiles.hpp check them, and only an id that is in the list ever reaches a command line.
-inline Reply handle(const std::string& verb, const std::string& id, const std::string& name) {
+// profiles.hpp check them, and only an id that is in the list ever reaches a command line. Returns the toast ("" =
+// none). The page loads itself again after each of its messages, so nothing is reloaded from here.
+inline std::string handle(const std::string& verb, const std::string& id, const std::string& name) {
     const std::string root = profiles::base_root();
     profiles::Profile found;
     auto find = [&](const std::string& wanted) {
@@ -132,23 +128,16 @@ inline Reply handle(const std::string& verb, const std::string& id, const std::s
     if (verb == "profile-create") {
         std::string made;
         const std::string error = profiles::create(root, name, made);
-        if (!error.empty()) return {error, false};
-        return {"Profile " + (find(made) ? found.name : name) + " created.", true};
+        if (!error.empty()) return error;
+        return "Profile " + (find(made) ? found.name : name) + " created.";
     }
-    if (verb == "profile-rename") {
-        const std::string error = profiles::rename(root, id, name);
-        return {error, error.empty()};
-    }
+    if (verb == "profile-rename") return profiles::rename(root, id, name);
     if (verb == "profile-delete") {
         const std::string was = find(id) ? found.name : id;
         const std::string error = profiles::remove(root, id);
-        // Reloaded after a refusal too: the row then says why (opened in another window meanwhile).
-        return {error.empty() ? "Profile " + was + " deleted." : error, true};
+        return error.empty() ? "Profile " + was + " deleted." : error;
     }
-    if (verb == "profile-open") {
-        if (!find(id)) return {std::string(), true};  // deleted in another window
-        if (!open_window(found.id, found.in_use)) return {"Could not open a new window.", false};
-    }
+    if (verb == "profile-open" && find(id) && !open_window(found.id, found.in_use)) return "Could not open a new window.";
     return {};
 }
 #endif
