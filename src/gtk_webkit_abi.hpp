@@ -883,6 +883,8 @@ gboolean webkit_hit_test_result_context_is_selection(WebKitHitTestResult* hit_te
 gboolean webkit_hit_test_result_context_is_editable(WebKitHitTestResult* hit_test_result);
 const gchar* webkit_hit_test_result_get_link_uri(WebKitHitTestResult* hit_test_result);
 const gchar* webkit_uri_request_get_uri(WebKitURIRequest* request);
+const gchar* webkit_uri_request_get_http_method(WebKitURIRequest* request);
+const gchar* webkit_uri_response_get_uri(WebKitURIResponse* response);
 gboolean webkit_response_policy_decision_is_mime_type_supported(WebKitResponsePolicyDecision* decision);
 guint64 webkit_uri_response_get_content_length(WebKitURIResponse* response);
 void webkit_policy_decision_use(WebKitPolicyDecision* decision);
