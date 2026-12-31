@@ -141,12 +141,12 @@ static int run_b2_06_tests() {
           "b2-06: sessions written");
     { std::ofstream(se::file_of(pdir, "Broken"), std::ios::binary) << "hello"; }
     const std::string work = horeyeus::sessions_html({"Work"}, nullptr, pdir);
-    CHECK(has(work, "6 tabs, saved just now") && has(work, "mail.example.org, news.example, files.example and 2 more"),
+    CHECK(has(work, "6 tabs, saved just now") && has(work, "<span translate=\"no\">mail.example.org, news.example, files.example</span> and 2 more"),
           "b2-06: number, age and sites");
     CHECK(count(work, "data-tab data-i=") == 6 && count(work, "<span class=\"badge\">Pinned</span>") == 1, "b2-06: one row per tab");
     CHECK(!has(work, "<script>x") && has(work, "&lt;script&gt;x&lt;/script&gt;"), "b2-06: titles are escaped");
     CHECK(!has(work, "secret") && has(work, "href=\"https://files.example/x\""), "b2-06: no user name and password in the page");
-    CHECK(!has(work, "href=\"javascript:") && has(work, "<span class=\"row-title\">Bad</span>"), "b2-06: a javascript address is no link");
+    CHECK(!has(work, "href=\"javascript:") && has(work, "<span class=\"row-title\" translate=\"no\">Bad</span>"), "b2-06: a javascript address is no link");
     CHECK(has(work, "rel=\"noopener\" href=\"perow://home/\">Start</a>") &&
           has(work, "href=\"https://example.com/\">https://example.com/</a></div>"), "b2-06: internal pages link, no title shows the address");
     CHECK(has(work, "Replace the 6 tabs in Work with the tabs of this window?") && has(work, "Isolated, Tor and Driftline tabs are never saved."),

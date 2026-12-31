@@ -490,14 +490,14 @@ static int run_pkg2_round2_tests() {
             {"https://a.example/3", "Also Work", "Work", "2026-12-04"}};
         const std::string html = horeyeus::build_bookmarks_page_html(rows, cfg);
         const size_t top = html.find("data-group=\"\"");
-        const size_t home = html.find("<summary>Home &amp; Garden (1)</summary>");
-        const size_t work = html.find("<summary>Work (2)</summary>");
+        const size_t home = html.find("<summary><span translate=\"no\">Home &amp; Garden</span> (1)</summary>");
+        const size_t work = html.find("<summary><span translate=\"no\">Work</span> (2)</summary>");
         CHECK(top != std::string::npos && home != std::string::npos && work != std::string::npos && top < home && home < work,
               "A29: unfiled bookmarks come first, then the folders in name order, each collapsible");
         CHECK(pkg2_has(html, "<details class=\"folder\" open>") && pkg2_has(html, "data-group=\"Work\""), "A29: folders are collapsible groups");
         CHECK(html.find("Top one") < home && html.find("In Work") > work && html.find("Also Work") > html.find("In Work"), "A29: each row sits in its group");
         CHECK(pkg2_has(html, "data-folder=\"Work\"") && pkg2_has(html, "data-folder=\"\""), "A29: rows carry their folder");
-        CHECK(pkg2_has(html, "<option value=\"f:Work\">Work</option>") && pkg2_has(html, "<option value=\"f:Home &amp; Garden\">Home &amp; Garden</option>") &&
+        CHECK(pkg2_has(html, "<option value=\"f:Work\" translate=\"no\">Work</option>") && pkg2_has(html, "<option value=\"f:Home &amp; Garden\" translate=\"no\">Home &amp; Garden</option>") &&
                   pkg2_has(html, "<option value=\"new\">New folder&hellip;</option>") && pkg2_has(html, "<label class=\"muted\" for=\"bm-folder\">Folder</label>"),
               "A29: the Folder field offers the existing folders and a new one");
         CHECK(pkg2_has(html, "const BM_MOVE_MSG='bookmark-move'") && pkg2_has(html, "JSON.stringify({url:at,folder:folder})"), "A29: the move message carries url and folder");
@@ -525,7 +525,7 @@ static int run_pkg2_round2_tests() {
         const std::string html = horeyeus::build_bookmarks_page_html(rows, cfg);
         CHECK(pkg2_has(html, "data-keyword=\"wiki\"") && pkg2_has(html, "id=\"bm-kw\" class=\"input\" type=\"text\" maxlength=\"32\"") && pkg2_has(html, "el('bm-kw').value=row.dataset.keyword||''"),
               "A97: the edit form has a Keyword field prefilled with the current keyword");
-        CHECK(pkg2_has(html, "<span class=\"meta\" data-kw><span>Keyword:</span> <span>wiki</span></span>"), "A97: a row with a keyword shows it as a small label");
+        CHECK(pkg2_has(html, "<span class=\"meta\" data-kw><span>Keyword:</span> <span translate=\"no\">wiki</span></span>"), "A97: a row with a keyword shows it as a small label");
         CHECK(pkg2_has(html, "data-keyword=\"\"") && pkg2_has(html, "<span class=\"meta\" data-kw hidden></span>"), "A97: a row without a keyword has an empty hidden label");
         CHECK(pkg2_has(html, "Type this word in the address bar to open the bookmark.</p>") && pkg2_has(html, "Put %s in the address where your words go"), "A97: the help line sits in the edit form");
         CHECK(pkg2_has(html, "BM_KEYWORD_MSG='bookmark-keyword'") && pkg2_has(html, "JSON.stringify({url:at,keyword:kw})") && pkg2_has(html, "if(newKw)post(BM_KEYWORD_MSG"),
@@ -533,7 +533,7 @@ static int run_pkg2_round2_tests() {
         CHECK(pkg2_has(html, "if(!/^[a-z0-9-]{1,20}$/.test(kw))say('bm-kw',") && pkg2_has(html, "if(!check())return;"), "A97: the page validates the keyword before posting (no spaces, 20 characters at most)");
         CHECK(html.find("post(BM_EDIT_MSG") < html.find("post(BM_KEYWORD_MSG"), "A97: the edit message is posted first");
         CHECK(!pkg2_has(html, "<script>alert(1)</script>") && pkg2_has(html, "data-keyword=\"&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;\""), "A97: a hostile keyword is escaped in the attributes and the label");
-        CHECK(pkg2_has(html, "<span>Keyword:</span> <span>&quot;&gt;&lt;script&gt;"), "A97: the label text is escaped");
+        CHECK(pkg2_has(html, "<span>Keyword:</span> <span translate=\"no\">&quot;&gt;&lt;script&gt;"), "A97: the label text is escaped");
         horeyeus::BookmarkManager bmk;
         bmk.init((dir / "bmk.txt").string());
         bmk.add_or_update_page("https://k.example/", "K");
@@ -964,7 +964,7 @@ static int run_pkg2_round2_tests() {
         fm.add_or_update_page("https://f.example/2", "Loose");
         fm.move_to_folder("https://f.example/1", "Reading");
         const std::string html = horeyeus::build_bookmarks_page_html(fm, cfg);
-        CHECK(pkg2_has(html, "<summary>Reading (1)</summary>") && pkg2_has(html, "data-folder=\"Reading\"") && pkg2_has(html, "<option value=\"f:Reading\">Reading</option>"), "A29: folders from the bookmark records show up on the page");
+        CHECK(pkg2_has(html, "<summary><span translate=\"no\">Reading</span> (1)</summary>") && pkg2_has(html, "data-folder=\"Reading\"") && pkg2_has(html, "<option value=\"f:Reading\" translate=\"no\">Reading</option>"), "A29: folders from the bookmark records show up on the page");
     }
 
     // ---- Address autofill row follows the password manager ----
@@ -1233,7 +1233,7 @@ static int run_pkg2_round2_tests() {
     {
         const std::vector<horeyeus::BookmarkPageRow> rows = {{"https://wiki.example/?q=%s", "Wiki", "", "2026-12-01", "wiki"}};
         const std::string html = horeyeus::build_bookmarks_page_html(rows, cfg);
-        CHECK(pkg2_has(html, "<span>Keyword:</span> <span>wiki</span>"),
+        CHECK(pkg2_has(html, "<span>Keyword:</span> <span translate=\"no\">wiki</span>"),
               "Clean5: the row label matches its translation key exactly (own text node, no value glued to the label)");
         for (const char* lang : {"fr", "de", "ru", "es", "zh"}) {
             const std::string js = horeyeus::ui_i18n_data::join(horeyeus::ui_i18n_data::dict_parts(lang));

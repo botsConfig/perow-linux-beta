@@ -424,7 +424,7 @@ static int run_pkg3_tests() {
         health.weak = {"id-b"};
         const std::string page = hy::build_passwords_page_html(true, true, {a, b, c}, on, "", &health);
         CHECK(has(page, "<span>Needs attention (2)</span>") && has(page, "id=\"pw-attn\""), "attention filter counts entries needing a look once");
-        const size_t ra = page.find("<strong>a.example</strong>"), rb = page.find("<strong>b.example</strong>"), rc = page.find("<strong>c.example</strong>");
+        const size_t ra = page.find("<strong translate=\"no\">a.example</strong>"), rb = page.find("<strong translate=\"no\">b.example</strong>"), rc = page.find("<strong translate=\"no\">c.example</strong>");
         CHECK(ra != std::string::npos && rb > ra && rc > rb, "rows in order");
         const std::string row_a = page.substr(ra, rb - ra), row_b = page.substr(rb, rc - rb), row_c = page.substr(rc, 400);
         CHECK(has(row_a, ">Reused</span>") && !has(row_a, ">Weak</span>"), "reused row");

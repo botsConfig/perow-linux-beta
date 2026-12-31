@@ -106,7 +106,7 @@ static int run_b3_10_tests() {
         const std::string page = tp::tabs_page_html(rows);
         CHECK(!has(page, "private-bank") && !has(page, "Secret account") && has(page, "data-kind=\"private\" data-site=\"private\""),
               "b3 10: no site of a private tab anywhere in the page");
-        CHECK(!has(page, "<img>") && !has(page, "<b>bold") && has(page, "<h3>&lt;img&gt;x</h3>"), "b3 10: titles and site names are escaped");
+        CHECK(!has(page, "<img>") && !has(page, "<b>bold") && has(page, "<h3 translate=\"no\">&lt;img&gt;x</h3>"), "b3 10: titles and site names are escaped");
         const size_t heads = page.find("<div id=\"tb-heads\""), end = page.find("id=\"tb-empty\"");
         CHECK(heads < end && end != std::string::npos && !has(page.substr(heads, end - heads), "hunter2"),
               "b3 10: no user name or password in a head");

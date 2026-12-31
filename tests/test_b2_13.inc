@@ -126,7 +126,7 @@ static int run_b2_13_tests() {
         CHECK(count(html, "</template>") == 1 && !has(html, "<script>alert(1)") && !has(html, "<i>"),
               "b2-13: titles and folder names cannot close the template or start a script");
         CHECK(has(html, "data-title=\"&lt;/template&gt;&lt;script&gt;alert(1)&lt;/script&gt; &quot;q&quot;\"") &&
-                  has(html, "<option value=\"f:&lt;/template&gt;&quot;&lt;i&gt;\">&lt;/template&gt;&quot;&lt;i&gt;</option>"),
+                  has(html, "<option value=\"f:&lt;/template&gt;&quot;&lt;i&gt;\" translate=\"no\">&lt;/template&gt;&quot;&lt;i&gt;</option>"),
               "b2-13: they are shown as text");
         const std::string script = bf::script_html();
         CHECK(!has(script, "innerHTML") && !has(script, "insertAdjacentHTML"), "b2-13: the script writes text only, also for ?edit=<script>");

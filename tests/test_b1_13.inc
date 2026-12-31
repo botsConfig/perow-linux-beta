@@ -80,7 +80,7 @@ static int b1_13_test_page() {
 
     const std::string html = site_settings_html(
         "[{\"host\":\"maps.example\",\"zoom\":1.25,\"location\":\"allow\",\"reader\":false,\"hidden\":0,\"user_agent\":\"\"}]", presets);
-    CHECK(html.find("<span class=\"muted site-sum\">Zoom 125%, Location allowed</span>") != std::string::npos, "b1-13: closed card summary");
+    CHECK(html.find("<span class=\"muted site-sum\"><span>Zoom 125%</span><span>, </span><span>Location allowed</span></span>") != std::string::npos, "b1-13: closed card summary");
     CHECK(html.find("<details class=\"card site\" data-host=\"maps.example\">") != std::string::npos, "b1-13: card starts closed");
     CHECK(b1_13_count(html, "<h3 class=\"eyebrow\">") == 3, "b1-13: three groups");
     CHECK(b1_13_count(html, " data-changed>") == 2 && b1_13_count(html, ">Changed</span>") == 2, "b1-13: exactly the changed controls are marked");
