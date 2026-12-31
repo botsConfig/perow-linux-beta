@@ -11076,7 +11076,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         else if (range->string == "week") span_s = 7 * 86400;
         const int64_t now_s = static_cast<int64_t>(std::time(nullptr));
         const int64_t since = span_s > 0 ? now_s - span_s : 0;
-        if (what.count("history")) { app->privacy_.clear_history_since(since); g_history_titles.keep_only(app->privacy_.history()); }  // [fix4] 3
+        bool history_kept = false;
+        if (what.count("history")) { app->privacy_.clear_history_since(since); history_kept = app->privacy_.last_removal_failed(); g_history_titles.keep_only(app->privacy_.history()); }  // [fix4] 3
         if (what.count("history") && span_s == 0) {  // [fix] item 9: the saved tab groups go with the history of everything
             std::error_code gec;
             fs::remove(fs::path(UserConfig::data_root_dir()) / "open-tab-groups.txt", gec);
@@ -11108,7 +11109,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 webkit_website_data_manager_clear(app->wdm_, WEBKIT_WEBSITE_DATA_ALL_CACHES, span_us, nullptr, nullptr, nullptr);
         }
         app->update_privacy_badge();
-        app->show_status_toast("Cleared", 4000);
+        // Everything else that was ticked is gone all the same.
+        if (history_kept) app->show_status_toast("The history could not be changed.", 5000);
+        else app->show_status_toast("Cleared", 4000);
     } else if (msg == "dl_open_dir:") {
         app->show_status_toast("Downloads folder: " + platform::downloads_dir().string(), 7500);
     } else if (msg.rfind("site_save:", 0) == 0 || msg.rfind("site_remove:", 0) == 0 || msg == "site_clear_all:") {

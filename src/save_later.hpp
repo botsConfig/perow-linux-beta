@@ -72,6 +72,7 @@ inline void note_success(const std::string& store) { queue().told.erase(store); 
 inline std::string failure_text(const std::string& store) {
     if (store.rfind("highlights:", 0) == 0) return "A highlight could not be saved. Check the free space on your disk.";
     if (store.rfind("site_prefs:", 0) == 0) return "Your choice for a website could not be saved. Check the free space on your disk.";
+    if (store.rfind("history:", 0) == 0) return "The history could not be changed.";  // a removal, history_keep.hpp
     if (is_settings(store)) return "Your settings could not be saved. Check the free space on your disk.";
     return "";
 }
