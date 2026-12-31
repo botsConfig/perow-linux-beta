@@ -57,6 +57,8 @@
 #include "page_actions.hpp"
 #include "page_messages.hpp"
 #include "filter_list.hpp"
+#include "filter_hosts.hpp"    // the hosts the loaded filter list stops
+#include "blocked_report.hpp"  // the page report of elements that failed to load
 #include "favicon_cache.hpp"
 #include "favicon_fetch.hpp"
 #include "port_common.hpp"
@@ -326,6 +328,7 @@ void apply_spell_to_context(WebKitWebContext* ctx, const UserConfig& cfg) {
 // Filter list (Settings -> Privacy): the user's own EasyList-format file, turned into WebKit content rules and kept
 // in <data_root>/filters. Nothing is downloaded. g_filter is added to every tab's content manager by rebuild_user_scripts.
 WebKitUserContentFilter* g_filter = nullptr;
+HostIndex g_filter_hosts;  // the hosts the rules of g_filter stop: changes with it
 std::function<void(bool changed, const std::string& message)> g_filter_loaded;  // set by init_ui (private access)
 uint64_t g_filter_generation = 0;
 
@@ -334,6 +337,7 @@ void filter_list_reload(const UserConfig& cfg) {
     if (!cfg.adblock_enabled || !cfg.filter_list_file_exists()) {
         const bool had = g_filter != nullptr;
         if (g_filter) { webkit_user_content_filter_unref(g_filter); g_filter = nullptr; }
+        g_filter_hosts = HostIndex();
         if (g_filter_loaded && had) g_filter_loaded(true, cfg.adblock_enabled ? "Filter list: file not found, blocking is off." : "");
         else if (g_filter_loaded && cfg.adblock_enabled) g_filter_loaded(false, "Filter list: choose a file that exists in Settings -> Privacy.");
         return;
@@ -341,7 +345,7 @@ void filter_list_reload(const UserConfig& cfg) {
     const std::string path = cfg.filter_list_path;
     const std::string store_dir = (std::filesystem::path(UserConfig::data_root_dir()) / "filters").string();
     std::thread([path, store_dir, gen]() {
-        struct Done { std::string json, store_dir, error; size_t rules = 0, skipped = 0; uint64_t gen = 0; std::shared_ptr<std::atomic<bool>> alive; };
+        struct Done { std::string json, store_dir, error; size_t rules = 0, skipped = 0; uint64_t gen = 0; std::shared_ptr<std::atomic<bool>> alive; HostIndex hosts; };
         auto* done = new Done;
         done->gen = gen;
         done->store_dir = store_dir;
@@ -354,6 +358,7 @@ void filter_list_reload(const UserConfig& cfg) {
             std::ifstream in(path, std::ios::binary);
             std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             done->json = abp_to_content_rules_json(text, 50000, &done->skipped);
+            done->hosts = HostIndex::from_list(text);
             done->rules = count_rules(done->json);
             if (done->rules == 0) done->error = "The filter list holds no rules this browser can use.";
         }
@@ -365,7 +370,7 @@ void filter_list_reload(const UserConfig& cfg) {
             std::filesystem::create_directories(dn->store_dir, mk);
             WebKitUserContentFilterStore* store = webkit_user_content_filter_store_new(dn->store_dir.c_str());
             GBytes* bytes = g_bytes_new(dn->json.data(), dn->json.size());
-            struct Save { WebKitUserContentFilterStore* store; size_t rules, skipped; uint64_t gen; std::shared_ptr<std::atomic<bool>> alive; };
+            struct Save { WebKitUserContentFilterStore* store; size_t rules, skipped; uint64_t gen; std::shared_ptr<std::atomic<bool>> alive; HostIndex hosts; };
             webkit_user_content_filter_store_save(store, "perow-list", bytes, nullptr, +[](GObject*, GAsyncResult* res, gpointer sd) {
                 std::unique_ptr<Save> sv(static_cast<Save*>(sd));
                 GError* err = nullptr;
@@ -382,10 +387,11 @@ void filter_list_reload(const UserConfig& cfg) {
                 }
                 if (g_filter) webkit_user_content_filter_unref(g_filter);
                 g_filter = f;
+                g_filter_hosts = std::move(sv->hosts);
                 if (g_filter_loaded)
                     g_filter_loaded(true, "Filter list loaded: " + std::to_string(sv->rules) + " rules" +
                                               (sv->skipped ? ", " + std::to_string(sv->skipped) + " not supported" : std::string()));
-            }, new Save{store, dn->rules, dn->skipped, dn->gen, dn->alive});
+            }, new Save{store, dn->rules, dn->skipped, dn->gen, dn->alive, std::move(dn->hosts)});
             g_bytes_unref(bytes);
             return 0;
         }, done);
@@ -1397,6 +1403,15 @@ void BrowserApp::rebuild_user_scripts() {
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
     webkit_user_content_manager_add_script(manager, boot);
     webkit_user_script_unref(boot);
+
+    // While a filter list is loaded: every frame reports the hosts of elements that failed to load (blocked_report.hpp).
+    if (g_filter) {
+        WebKitUserScript* report = webkit_user_script_new(
+            blocked_report::script().c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
+        webkit_user_content_manager_add_script(manager, report);
+        webkit_user_script_unref(report);
+    }
 
     // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
     if (passkeys_ && !passkeys_->shim_script().empty()) {
@@ -7848,12 +7863,16 @@ void BrowserApp::render_privacy_panel() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
                        make_wrapped_lbl(ui_i18n::say("All settings & site data controls are built into Settings (Ctrl+,)."), "panel-meta"), 0, 1, 4);
 
-    {   // [gaps] A48: the top 3 blocked trackers of this session (memory only) as plain rows, and a link row to the full page
-        const std::vector<std::string> rows = ui_gaps::top_blocked_rows(privacy_.top_blocked(3), 3);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl(ui_i18n::say("TOP BLOCKED TRACKERS (THIS SESSION):"), "panel-title"), 0, 1, 4);
-        if (rows.empty()) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say("Nothing blocked yet."), "panel-meta"), 0, 1, 2);
-        for (const auto& r : rows) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(r, "panel-meta"), 0, 1, 2);
+    {   // [gaps] A48: the top 3 blocked trackers and the top 3 kept from storing cookies of this session (memory only) as
+        // plain rows, and a link row to the full page
+        auto list = [&](const char* title, const std::vector<std::string>& rows, const char* none) {
+            gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(title), "panel-title"), 0, 1, 4);
+            if (rows.empty()) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(none), "panel-meta"), 0, 1, 2);
+            for (const auto& r : rows) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(r, "panel-meta"), 0, 1, 2);
+        };
+        list("TOP BLOCKED TRACKERS (THIS SESSION):", ui_gaps::top_blocked_rows(privacy_.top_blocked(3), 3), "Nothing blocked yet.");
+        list("KEPT FROM STORING COOKIES (THIS SESSION):",
+             ui_gaps::top_blocked_rows(privacy_.top_cookies_refused(3), 3, " time", " times"), "Nothing kept from storing cookies yet.");
         add_btn("PRIVACY REPORT", "", [this]() { open_tab("perow://privacy-report/", true); });
     }
 
@@ -7861,6 +7880,13 @@ void BrowserApp::render_privacy_panel() {
         std::ostringstream tl;
         tl << "Observed Tracker Hosts (" << privacy_.observed_trackers().size() << "):\n";
         for (const auto& h : privacy_.observed_trackers()) tl << "  - " << h << "\n";
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
+                           make_wrapped_lbl(ui_i18n::say(tl.str()), "panel-meta"), 0, 1, 4);
+    }
+    if (!privacy_.saved_trackers().empty()) {
+        std::ostringstream tl;
+        tl << "From saved data (" << privacy_.saved_trackers().size() << "):\n";
+        for (const auto& h : privacy_.saved_trackers()) tl << "  - " << h << "\n";
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
                            make_wrapped_lbl(ui_i18n::say(tl.str()), "panel-meta"), 0, 1, 4);
     }
@@ -9950,6 +9976,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         return;
     }
     else if (msg.rfind("resources:",0)==0) { if(msg.size()>4106)return; }
+    else if (msg.rfind("blocked-hosts:",0)==0) { if(msg.size()>blocked_report::kMaxMessage)return; }
     else if (msg.rfind("scroll-pos:", 0) == 0) {
         // Plain web content (the page's own script): never trusted, only ever a number that is remembered in memory.
         if (msg.size() > 64 || !is_web_uri(source_uri) || sender->udp) return;
@@ -10364,6 +10391,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if (g_downloads_push) g_downloads_push(true);
         }
         if (what.count("cookies")) gtk_kept::forget_all(app->config_, app->privacy_.saved_dir());
+        app->privacy_.clear_trackers();  // the lists keep no times: seen and saved tracker hosts go whatever the range
         if (app->wdm_) {
             const GTimeSpan span_us = static_cast<GTimeSpan>(span_s) * 1000000;
             if (what.count("cookies"))
@@ -11242,13 +11270,18 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::vector<std::string> hosts = port::parse_resource_hosts(msg);
         if (!hosts.empty()) {
             app->privacy_.observe_third_party_hosts(hosts);
-            // [data] A48: per-tracker counts for the privacy report (memory only). Counted only while something that blocks is on
-            // (a loaded filter list or strict tracker blocking), and never for isolated or Tor tabs.
+            // [data] A48: the hosts listed here did load (WebKit does not list a request its filter stopped), so none of them
+            // is blocked. With strict blocking their cookies are refused. Memory only, never for isolated or Tor tabs.
             if (sender && !sender->isolated && !sender->tor_enabled && !app->config_.tor_whole_browser &&
-                (g_filter || app->config_.strict_tracker_block_on_start))
-                for (const auto& h : hosts) if (PrivacyManager::is_tracker_domain(h)) app->privacy_.note_blocked(h);
+                (app->config_.strict_tracker_block_on_start || app->privacy_.stats().tracker_blocking_active))
+                for (const auto& h : hosts) if (PrivacyManager::is_tracker_domain(h)) app->privacy_.note_cookies_refused(h);
             app->update_privacy_badge();
         }
+    } else if (msg.rfind("blocked-hosts:", 0) == 0) {
+        // Page content: hosts of elements that failed to load. Only those the loaded filter list names count as blocked.
+        if (g_filter && sender && !sender->isolated && !sender->tor_enabled && !app->config_.tor_whole_browser)
+            for (const auto& h : blocked_report::parse(msg))
+                if (g_filter_hosts.covers(h)) app->privacy_.note_blocked(h);
     }
 }
 
@@ -11745,9 +11778,13 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         size_t blocked_total = 0;
         for (const auto& b : all_blocked) blocked_total += static_cast<size_t>(b.second);
         std::vector<std::pair<std::string, int>> top(all_blocked.begin(), all_blocked.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(all_blocked.size(), 10)));
+        std::vector<std::pair<std::string, int>> kept = app->privacy_.top_cookies_refused(100000);
+        size_t kept_total = 0;
+        for (const auto& k : kept) kept_total += static_cast<size_t>(k.second);
+        kept.resize(std::min<size_t>(kept.size(), 10));
         WebKitCookieManager* cm = app->wdm_ ? webkit_website_data_manager_get_cookie_manager(app->wdm_) : nullptr;
-        if (!cm) { send_html(privacy_report_html(ui_data::privacy_report_json(top, 0, 0, blocked_total, !g_filter), &app->config_)); return; }
-        struct Ctx { WebKitURISchemeRequest* req; BrowserApp* app; WebKitCookieManager* cm; std::vector<std::pair<std::string, int>> top; size_t blocked_total; std::shared_ptr<std::atomic<bool>> alive; };
+        if (!cm) { send_html(privacy_report_html(ui_data::privacy_report_json(top, 0, 0, blocked_total, false, &kept, kept_total), &app->config_)); return; }
+        struct Ctx { WebKitURISchemeRequest* req; BrowserApp* app; WebKitCookieManager* cm; std::vector<std::pair<std::string, int>> top; size_t blocked_total; std::vector<std::pair<std::string, int>> kept; size_t kept_total; std::shared_ptr<std::atomic<bool>> alive; };
         g_object_ref(request);
         webkit_cookie_manager_get_all_cookies(cm, nullptr, +[](GObject*, GAsyncResult* res, gpointer d) {
             std::unique_ptr<Ctx> c(static_cast<Ctx*>(d));
@@ -11766,12 +11803,12 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             if (c->alive && c->alive->load()) {
                 const int sites = static_cast<int>(group_cookies_by_site(rows).size());
                 finish_scheme_with_string(c->req,
-                    finish_builtin_page(privacy_report_html(ui_data::privacy_report_json(c->top, sites, static_cast<int>(rows.size()), c->blocked_total, !g_filter), &c->app->config_),
+                    finish_builtin_page(privacy_report_html(ui_data::privacy_report_json(c->top, sites, static_cast<int>(rows.size()), c->blocked_total, false, &c->kept, c->kept_total), &c->app->config_),
                                         c->app->config_, false) + page_actions::route_script(c->app->config_.bridge_token),
                     "text/html; charset=utf-8");
             }
             g_object_unref(c->req);
-        }, new Ctx{request, app, cm, std::move(top), blocked_total, app_alive_flag()});
+        }, new Ctx{request, app, cm, std::move(top), blocked_total, std::move(kept), kept_total, app_alive_flag()});
         return;
     }
     if (host == "sessions") {

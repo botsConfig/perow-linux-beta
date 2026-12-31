@@ -77,15 +77,23 @@ inline std::string json_escape_min(const std::string& s) {
 }
 
 inline std::string privacy_report_json(const std::vector<std::pair<std::string, int>>& top, int cookie_sites, int cookies_total,
-                                       size_t blocked_total_hint = 0, bool cookies_only = false) {
-    long long total = static_cast<long long>(blocked_total_hint);
-    if (total == 0) for (const auto& t : top) total += t.second;
-    std::string j = "{\"blocked_total\":" + std::to_string(total) + ",\"top_blocked\":[";
-    for (size_t i = 0; i < top.size(); ++i) {
-        if (i) j += ",";
-        j += "[\"" + json_escape_min(top[i].first) + "\"," + std::to_string(top[i].second) + "]";
-    }
-    j += "],\"cookie_sites\":" + std::to_string(std::max(0, cookie_sites)) + ",\"cookies_total\":" + std::to_string(std::max(0, cookies_total));
+                                       size_t blocked_total_hint = 0, bool cookies_only = false,
+                                       const std::vector<std::pair<std::string, int>>* kept = nullptr, size_t kept_total_hint = 0) {
+    // "name_total":N,"top_name":[[host,count],...]; a total of 0 is the sum of the rows.
+    const auto counted = [](const char* total_key, const char* list_key, const std::vector<std::pair<std::string, int>>& rows, size_t hint) {
+        long long total = static_cast<long long>(hint);
+        if (total == 0) for (const auto& t : rows) total += t.second;
+        std::string s = std::string("\"") + total_key + "\":" + std::to_string(total) + ",\"" + list_key + "\":[";
+        for (size_t i = 0; i < rows.size(); ++i) {
+            if (i) s += ",";
+            s += "[\"" + json_escape_min(rows[i].first) + "\"," + std::to_string(rows[i].second) + "]";
+        }
+        return s + "]";
+    };
+    std::string j = "{" + counted("blocked_total", "top_blocked", top, blocked_total_hint);
+    // Given by a port that counts both (only Linux): hosts whose requests went through while their cookies were refused.
+    if (kept) j += "," + counted("kept_total", "top_kept", *kept, kept_total_hint);
+    j += ",\"cookie_sites\":" + std::to_string(std::max(0, cookie_sites)) + ",\"cookies_total\":" + std::to_string(std::max(0, cookies_total));
     if (cookies_only) j += ",\"cookies_only\":true";  // the hosts' cookies were blocked, their requests were not
     j += "}";
     return j;
