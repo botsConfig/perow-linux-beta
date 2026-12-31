@@ -32,10 +32,10 @@ inline std::string pick_search_phrase(bool has_fetched, const std::string& fetch
     return ui_life::clean_selection(prefetched);
 }
 
-// The perow://act/ route used to answer first (the answer sends the page straight back, which loads the page again) and apply
-// the page messages in an idle callback afterwards. The page is then built before the setting is saved, so the start page came
-// back with the tip or card it had just hidden. Messages that only change a start-page setting (no view is rebuilt or closed
-// by them) are applied before the answer, so the reload sees the new config. All messages of the request must qualify.
+// The perow://act/ route answers first (the answer sends the page straight back, which loads the page again) and applies the
+// page messages in an idle callback afterwards, so that page is built before a setting is saved. Messages that only change a
+// start-page setting or a session file (no view is rebuilt or closed by them) are applied before the answer instead, so the
+// reload sees the change. All messages of the request must qualify.
 inline bool act_applies_before_answer(const std::vector<std::string>& messages) {
     if (messages.empty() || messages.size() > 8) return false;
     for (const std::string& m : messages) {

@@ -833,14 +833,6 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
     };
   }
 
-  function worldToScreen(wx, wy) {
-    const r = stageWrap.getBoundingClientRect();
-    return {
-      x: wx * cam.zoom + r.width / 2 + cam.x,
-      y: wy * cam.zoom + r.height / 2 + cam.y
-    };
-  }
-
   function updateWorldTransform() {
     const r = stageWrap.getBoundingClientRect();
     const tx = r.width / 2 + cam.x;

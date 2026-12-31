@@ -13,10 +13,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
-#include <cstdlib>
 #include <ctime>
 #include <map>
-#include <deque>
 #include <filesystem>
 #include <limits>
 #include <fstream>

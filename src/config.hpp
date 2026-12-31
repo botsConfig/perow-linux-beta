@@ -104,9 +104,9 @@ struct ThemePalette {
     std::string danger;
     bool is_light = false;
     // Optional tokens (2.4+). Empty means "derive": see with_derived_colors().
-    std::string tor;       // Tor tab / toggle colour (was hardcoded #A855F7)
-    std::string on_ok;     // text on an `ok` background
-    std::string on_danger; // text on a `danger` background
+    std::string tor{};       // Tor tab / toggle colour (was hardcoded #A855F7)
+    std::string on_ok{};     // text on an `ok` background
+    std::string on_danger{}; // text on a `danger` background
 };
 
 // Perceived luminance test shared by the palette helpers and UserConfig.
