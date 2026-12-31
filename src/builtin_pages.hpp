@@ -1797,6 +1797,9 @@ inline std::string settings_section_for_tab(const std::string& tab) {
 }
 
 // ==================== SETTINGS BUILDING BLOCKS ====================
+// Cleared by the window when its engine cannot send the Global Privacy Control signal: the row is then left out.
+inline bool g_gpc_available = true;
+
 // Settings page building blocks (all text is plain English; ui_i18n translates it at load)
 inline std::string settings_row(const std::string& title, const std::string& desc, const std::string& keywords, const std::string& ctl) {
     return "<div class=\"row\" data-keywords=\"" + html_escape(keywords) + "\"><div><span class=\"row-title\">" + title + "</span>" +
@@ -2521,6 +2524,13 @@ document.addEventListener('DOMContentLoaded',()=>{
         << settings_row("Strip tracking parameters from links", "Removes tracking tags such as utm_*, fbclid and gclid from addresses you open. A few links that need such a tag may land on a different page (off by default).",
                         "strip tracking parameters utm fbclid gclid clean urls",
                         settings_switch("cfg_cleantrack", cfg.strip_tracking_params, "Strip tracking parameters from links"))
+#if defined(__linux__) && !defined(__APPLE__)
+        << (g_gpc_available ? settings_row("Tell websites not to sell or share my data",
+                                           "Sends the Global Privacy Control signal. Not every website respects it.",
+                                           "global privacy control gpc do not sell share data signal opt out",
+                                           settings_switch("cfg_gpc", cfg.gpc_enabled, "Tell websites not to sell or share my data"))
+                            : std::string())
+#endif
         << settings_row("Block ads and trackers with a filter list", "PEROW never downloads a list by itself. Download one in EasyList format yourself and give its file below.",
                         "ads trackers filter list easylist adblock block ublock",
                         settings_switch("cfg_adblock", cfg.adblock_enabled, "Block ads and trackers with a filter list"))
