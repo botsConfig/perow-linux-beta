@@ -85,6 +85,9 @@ inline const std::vector<Action>& actions() {
         {"print", "Print / save PDF", {"ctrl+p"}},
         {"save_page", "Save page as", {"ctrl+s"}},
         {"save_pdf", "Save page as PDF", {}},
+#if defined(__linux__)  // only the Linux port has the picture panel
+        {"pictures", "Pictures on this page", {}},
+#endif
         {"screenshot", "Screenshot of the visible page", {"ctrl+shift+s"}},
         {"screenshot_full", "Screenshot of the whole page", {"ctrl+alt+s"}},
         {"settings", "Settings", {"ctrl+comma"}},

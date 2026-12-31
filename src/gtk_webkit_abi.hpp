@@ -699,6 +699,8 @@ void webkit_user_content_filter_unref(WebKitUserContentFilter* filter);
 gboolean webkit_user_content_manager_register_script_message_handler(WebKitUserContentManager* manager,
                                                                      const gchar* name);
 void webkit_user_content_manager_unregister_script_message_handler(WebKitUserContentManager* manager, const gchar* name);
+gboolean webkit_user_content_manager_register_script_message_handler_in_world(WebKitUserContentManager* manager,
+                                                                              const gchar* name, const gchar* world_name);
 JSCValue* webkit_javascript_result_get_js_value(WebKitJavascriptResult* js_result);
 
 // WebKitGTK >= 2.40 script-message replies ("script-message-with-reply-received::<name>" passes
@@ -878,6 +880,9 @@ double webkit_download_get_estimated_progress(WebKitDownload* download);
 guint64 webkit_download_get_received_data_length(WebKitDownload* download);
 void webkit_download_cancel(WebKitDownload* download);
 WebKitDownload* webkit_web_context_download_uri(WebKitWebContext* context, const gchar* uri);
+// "Pictures on this page": a download in the view's own context (an isolated or Tor tab stays in its own), and what was sent.
+WebKitDownload* webkit_web_view_download_uri(WebKitWebView* web_view, const gchar* uri);
+const gchar* webkit_uri_response_get_mime_type(WebKitURIResponse* response);
 
 // ==================== SITE-MODE BAR, SHORTCUTS, TAB MENU, TAB SWITCHER ====================
 // by roman a. s. arco

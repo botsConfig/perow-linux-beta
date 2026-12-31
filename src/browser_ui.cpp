@@ -84,6 +84,7 @@
 #include "gtk_gesture_helpers.hpp"
 #include "app_alive.hpp"
 #include "gtk_desktop_notify.hpp"
+#include "gtk_page_pictures.hpp"  // "Pictures on this page"
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_permission_prompts.hpp"
 #include "gtk_window_geometry.hpp"
@@ -4161,6 +4162,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
             BrowserTab* src = nullptr;
             for (const auto& t : app->tabs_) if (t->web_view == a->view) { src = t.get(); break; }
             if (!src) return;
+            if (a->kind == 70) { app->select_tab(src); app->run_action("pictures"); return; }
             if (a->kind == 3 || a->kind == 4) {
                 app->select_tab(src);
                 app->run_action(a->kind == 3 ? "view_source" : "page_info");
@@ -4220,6 +4222,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
     if (bare) {
         life_menu_add("View Page Source", 3, "");
         life_menu_add("Page Info", 4, "");
+        if (is_web_uri(src->uri)) life_menu_add("Pictures on this page", 70, "");
     }
 }
 
@@ -8292,6 +8295,13 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "print") print_current_page();
     else if (id == "save_page") save_page_as();
     else if (id == "save_pdf") save_page_pdf();
+    else if (id == "pictures") {
+        if (!wv || current_tab_->udp || !is_web_uri(current_tab_->uri)) show_status_toast("Pictures on this page works on web pages only.", 4000);
+        else picture_panel_open(wv, current_tab_->content_manager, config_.palette(), PictureHost{
+            [this](WebKitWebView* v) { for (const auto& t : tabs_) if (t->web_view == v) return !t->udp; return false; },
+            [this](const std::string& text) { show_status_toast(text, 5000); },
+            [this](const std::string& text) { copy_text_to_clipboard(text); }});
+    }
     else if (id == "screenshot") take_screenshot(false);
     else if (id == "screenshot_full") take_screenshot(true);
     else if (id == "read_later") save_current_to_reading_list();
@@ -8646,7 +8656,9 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             if (!c || !c->alive || !c->alive->load()) return 0;
             // [sugg] B54: the suggested name keeps letters of every alphabet; "../", device names and control characters are made safe.
             fs::path dest = sugg_safe_download_path(c->app->config_.download_folder(platform::downloads_dir()), suggested ? suggested : "");
-            if (c->app->config_.ask_download_location) {
+            bool ask = c->app->config_.ask_download_location;
+            const bool picture = picture_destination(dl, dest, ask);  // "Pictures on this page": own name, one folder for all
+            if (ask) {
                 // Ask where to save: a modal save dialog, started in the download folder with the suggested name.
                 GtkFileChooserNative* dlg = gtk_file_chooser_native_new("Save download", reinterpret_cast<GtkWindow*>(c->app->window_),
                                                                         1 /* GTK_FILE_CHOOSER_ACTION_SAVE */, "_Save", "_Cancel");
@@ -8661,23 +8673,26 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                 g_object_unref(dlg);
                 if (picked.empty()) {
                     // [fix] item 4: the row and the toast carry the suggested file name, not the placeholder
-                    const std::string sugg_name = fs::path(suggested ? suggested : "").filename().string();
+                    const std::string sugg_name = picture ? dest.filename().string() : fs::path(suggested ? suggested : "").filename().string();
                     for (auto& entry : c->app->downloads_) if (entry.id == c->id) { entry.status = "canceled"; if (!sugg_name.empty()) entry.filename = sugg_name; break; }
+                    picture_folder_refused(dl);
                     webkit_download_cancel(dl);
                     return 1;
                 }
                 dest = fs::path(picked);
+                picture_folder_chosen(dl, dest.parent_path());
             }
             for (auto& entry : c->app->downloads_) {
                 if (entry.id == c->id) {
                     entry.filename = dest.filename().string();
                     entry.dest_path = dest.string();
+                    if (picture) entry.url = page_pictures::list_address(entry.url);
                     break;
                 }
             }
             webkit_download_set_allow_overwrite(dl, 1);
             webkit_download_set_destination(dl, path_to_file_uri(dest).c_str());
-            c->app->show_status_toast("Downloading to " + dest.parent_path().string() + "...", 3500);  // [fix] item 4: after the destination is chosen
+            if (!picture) c->app->show_status_toast("Downloading to " + dest.parent_path().string() + "...", 3500);  // [fix] item 4: after the destination is chosen
             {
                 // [save] download defects: the row was built with the placeholder name and an empty path, and the page only
                 // patches the badge and bar of an existing row. Mark this row stale (the page then rebuilds it) and push.
