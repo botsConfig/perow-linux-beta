@@ -486,7 +486,7 @@ inline DownloadState download_state(const std::string& status) {
 
 // Live numbers for a running download that DownloadItemInfo does not carry: total size (bytes, 0 = unknown) and speed (bytes/s,
 // 0 = unknown). Keyed by download id; optional everywhere, without them a row shows what it always showed.
-struct DownloadLive { uint64_t total = 0; double speed = 0; };
+struct DownloadLive { uint64_t total = 0; double speed = 0; bool pausable = false; bool resumable = false; };
 using DownloadLiveMap = std::map<uint64_t, DownloadLive>;
 
 // 4.2 MB, 18 MB, 512 KB, 12 B (1024 based; one decimal below 10, none above). The page script has a twin: dlHuman.
@@ -545,15 +545,23 @@ namespace horeyeus {
 
 inline int download_percent(const DownloadItemInfo& d) { return static_cast<int>(std::round(std::clamp(d.progress, 0.0, 1.0) * 100.0)); }
 
-// The right side of one row: at most one button and, unless the download is running, the "More" list. Same markup as the script
+// The right side of one row: at most one button and, unless the download is over, a second one beside it (Cancel or Remove);
+// a download that is over has the "More" list. Same markup as the script
 // in the page builds for live updates (data-act is handled by one listener). "Open" of a file that can run programs first only
 // reveals "Open anyway" (no dialog); programs the browser refuses to open get no "Open" at all.
-inline std::string download_actions_html(const DownloadItemInfo& d, const DownloadState& st) {
+inline std::string download_actions_html(const DownloadItemInfo& d, const DownloadState& st, const DownloadLive* live = nullptr) {
     const std::string id = std::to_string(d.id);
     auto btn = [&](const char* label, const char* act, const char* cls, const std::string& extra = std::string()) {
         return std::string("<button type=\"button\" class=\"btn ") + cls + "\" data-act=\"" + act + "\" data-id=\"" + id + "\"" + extra + ">" + label + "</button>";
     };
-    if (st.kind == "downloading") return btn("Cancel", "cancel", "btn-sm btn-del");
+    const std::string offer = download_rows::offer(st, live);
+    const std::string name = extra_html_escape(download_rows::shown_name(d));
+    if (offer == "resume") return btn("Continue", "resume", "btn-sm", " aria-label=\"Continue " + name + "\"") + btn("Cancel", "cancel", "btn-sm btn-del");
+    if (offer == "again") return btn("Start again", "again", "btn-sm", " aria-label=\"Start " + name + " again\"") + btn("Remove", "cancel", "btn-sm btn-del");
+    if (st.kind == "finishing") return btn("Cancel", "cancel", "btn-sm btn-del", " disabled");
+    if (st.kind == "downloading")
+        return (offer == "pause" ? btn("Pause", "pause", "btn-sm", " aria-label=\"Pause " + name + "\"") : std::string()) +
+               btn("Cancel", "cancel", "btn-sm btn-del");
     const bool done = st.kind == "completed";
     std::string out;
     if (done) out += btn("Show in folder", "show", "btn-sm");
@@ -574,17 +582,20 @@ inline std::string download_actions_html(const DownloadItemInfo& d, const Downlo
     return out + "</div></details>";
 }
 
-// One download row: the name and a quiet line under it, a progress bar while it runs, the buttons on the right.
+// One download row: the name and a quiet line under it, a progress bar until it is over, the buttons on the right.
 inline std::string build_download_row_html(const DownloadItemInfo& d, const DownloadLive* live = nullptr) {
     const DownloadState st = download_state(d.status);
     const std::string id = std::to_string(d.id);
     const std::string name = extra_html_escape(download_rows::shown_name(d));
-    const std::string lead = extra_html_escape(download_rows::state_text(st));
-    const std::string line = extra_html_escape(download_rows::second_line(d, live));
+    const download_rows::Words words = download_rows::words(d, live);
+    const std::string lead = extra_html_escape(words.lead);
+    const std::string line = extra_html_escape(words.line);
+    const std::string offer = download_rows::offer(st, live);
     std::ostringstream out;
     out << "<div class=\"row dl-row\" data-dl data-id=\"" << id << "\" data-status=\"" << extra_html_escape(st.kind)
-        << "\" data-q=\"" << extra_html_escape(download_rows::search_text(d)) << "\" data-reason=\"" << extra_html_escape(st.reason)
-        << "\" data-js=\"1\"><div>";
+        << "\" data-q=\"" << extra_html_escape(download_rows::search_text(d)) << "\" data-reason=\"" << extra_html_escape(st.reason);
+    if (!offer.empty()) out << "\" data-can=\"" << offer;
+    out << "\" data-js=\"1\"><div>";
     if (st.kind == "completed" && download_rows::open_kind(d) == download_rows::OpenKind::Link)
         out << "<a class=\"dl-name\" href=\"#\" data-act=\"open\" data-id=\"" << id << "\" aria-label=\"Open " << name
             << "\"><span translate=\"no\" title=\"" << name << "\">" << name << "</span></a>";
@@ -594,25 +605,31 @@ inline std::string build_download_row_html(const DownloadItemInfo& d, const Down
     if (lead.empty()) {
         out << line;
     } else {
-        out << "<span" << (st.kind == "failed" ? " class=\"dl-bad\"" : "") << ">" << lead << "</span>";
+        out << "<span" << (st.kind == "failed" || st.kind == "stopped" ? " class=\"dl-bad\"" : "") << ">" << lead << "</span>";
         if (!line.empty()) out << " <span class=\"dl-from\">" << line << "</span>";
     }
     out << "</div>";
-    if (st.kind == "downloading") {
-        const int pct = download_percent(d);
-        const bool known = (live && live->total > 0) || pct > 0;  // the total size is known
-        out << "<div class=\"pbar\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\"";
+    // Paused and stopped keep their bar, standing still; a stopped download whose part is gone has none.
+    if (st.kind == "downloading" || st.kind == "finishing" || st.kind == "paused" || (st.kind == "stopped" && d.bytes > 0)) {
+        const bool joining = st.kind == "finishing";
+        const int pct = joining ? 100 : download_percent(d);
+        const bool known = joining || (live && live->total > 0) || pct > 0;  // the total size is known
+        out << "<div class=\"pbar" << (download_rows::is_held(st.kind) ? " dl-still" : "")
+            << "\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\"";
         if (known) out << " aria-valuenow=\"" << pct << "\"";
+        if (st.kind == "paused") out << " aria-valuetext=\"Paused\"";
         out << " aria-label=\"Progress of " << name << "\"><div class=\"pfill\" style=\"width:" << (known ? pct : 0) << "%\"></div></div>";
     }
-    out << "</div><div class=\"actions\">" << download_actions_html(d, st) << "</div></div>";
+    out << "</div><div class=\"actions\">" << download_actions_html(d, st, live) << "</div></div>";
     return out.str();
 }
 
 // JSON for window.__dlUpdate(rows): an array, oldest download first (the page shows the newest on top), one object per download:
 //   {"id":7,"name":"a.zip","url":"https://...","path":"/home/u/Downloads/a.zip","status":"downloading|completed|failed|canceled",
 //    "reason":"why it failed or empty","pct":0..100,"bytes":12345,"runnable":false,"site":"example.org","open":"link|ask|refused",
-//    "lead":"Failed: ...|Cancelled|","line2":"18 MB, from example.org","q":"what the search looks in","total":18874368,"speed":1153433}
+//    "lead":"Failed: ...|Cancelled|Paused, 4 MB of 18 MB|","line2":"18 MB, from example.org","q":"what the search looks in",
+//    "can":"pause|resume|again","total":18874368,"speed":1153433}
+// "status" can also be "paused", "stopped" or "finishing"; "can" is there only when the row offers one of the three.
 // The texts are made here, the page script only puts them in. "url" carries no user name or password.
 // "total" (bytes) and "speed" (bytes/s) are present only when `live` knows them for that id.
 inline std::string build_downloads_rows_json(const std::vector<DownloadItemInfo>& downloads, const DownloadLiveMap* live = nullptr) {
@@ -626,6 +643,8 @@ inline std::string build_downloads_rows_json(const std::vector<DownloadItemInfo>
             if (it != live->end()) now = &it->second;
         }
         if (i) out += ",";
+        const download_rows::Words words = download_rows::words(d, now);
+        const std::string offer = download_rows::offer(st, now);
         out += "{\"id\":" + std::to_string(d.id) + ",\"name\":" + extra_json_string(download_rows::shown_name(d)) +
                ",\"url\":" + extra_json_string(download_rows::without_user(d.url)) + ",\"path\":" + extra_json_string(d.dest_path) +
                ",\"status\":" + extra_json_string(st.kind) + ",\"reason\":" + extra_json_string(st.reason) +
@@ -633,9 +652,10 @@ inline std::string build_downloads_rows_json(const std::vector<DownloadItemInfo>
                ",\"runnable\":" + (is_runnable_download(d.filename.empty() ? d.dest_path : d.filename) ? "true" : "false") +
                ",\"site\":" + extra_json_string(download_rows::site_of(d.url)) +
                ",\"open\":\"" + download_rows::open_kind_name(download_rows::open_kind(d)) + "\"" +
-               ",\"lead\":" + extra_json_string(download_rows::state_text(st)) +
-               ",\"line2\":" + extra_json_string(download_rows::second_line(d, now)) +
+               ",\"lead\":" + extra_json_string(words.lead) +
+               ",\"line2\":" + extra_json_string(words.line) +
                ",\"q\":" + extra_json_string(download_rows::search_text(d));
+        if (!offer.empty()) out += ",\"can\":\"" + offer + "\"";
         if (now) {
             if (now->total > 0) out += ",\"total\":" + std::to_string(now->total);
             if (now->speed > 0.0) out += ",\"speed\":" + std::to_string(static_cast<uint64_t>(now->speed));
@@ -676,7 +696,7 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
            "<span class=\"track\"></span></label><label for=\"dl-keep\" id=\"dl-keep-l\" style=\"cursor:pointer\">Remember downloads after closing</label></div>";
 #endif
     bool finished = false;  // something "Clear list" can remove
-    for (const auto& d : downloads) finished = finished || download_state(d.status).kind != "downloading";
+    for (const auto& d : downloads) finished = finished || !download_rows::is_unfinished(download_state(d.status).kind);
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -689,6 +709,8 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
 a.dl-name:hover{color:var(--accent)}
 .dl-line{overflow-wrap:anywhere}
 .dl-bad{color:var(--danger);font-weight:500}
+.dl-still>.pfill{background:var(--muted)}
+@media(max-width:640px){.dl-row{flex-wrap:wrap}.dl-row>div:first-child{flex-basis:100%}}
 .dl-from{margin-left:8px}
 .dl-more{width:128px}
 .dl-more>summary{list-style:none;width:100%}
@@ -706,9 +728,14 @@ a.dl-name:hover{color:var(--accent)}
 var DL_ROWS=[],DL_TOAST=0;
 function dlEl(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e;}
 function dlBtn(label,act,id,cls){var b=dlEl('button','btn '+cls,label);b.type='button';b.dataset.act=act;b.dataset.id=id;return b;}
-function dlLine(l,d){if(!d.lead){l.textContent=d.line2;return;}l.textContent='';l.appendChild(dlEl('span',d.status==='failed'?'dl-bad':'',d.lead));
+function dlHeld(s){return s==='paused'||s==='stopped';}
+function dlOpen(s){return s==='downloading'||s==='finishing'||dlHeld(s);}
+function dlNamed(label,act,id,name){var b=dlBtn(label,act,id,'btn-sm');b.setAttribute('aria-label',name);return b;}
+function dlHold(b){b.setAttribute('aria-disabled','true');setTimeout(function(){b.removeAttribute('aria-disabled');},4000);}
+function dlWord(was,now){return now==='paused'?'Paused':now==='stopped'?'Stopped':now==='downloading'&&dlHeld(was)?'Continued':'';}
+function dlLine(l,d){if(!d.lead){l.textContent=d.line2;return;}l.textContent='';l.appendChild(dlEl('span',d.status==='failed'||d.status==='stopped'?'dl-bad':'',d.lead));
  if(d.line2){l.appendChild(document.createTextNode(' '));l.appendChild(dlEl('span','dl-from',d.line2));}}
-function dlBar(bar,d){var known=d.total>0||d.pct>0;if(known)bar.setAttribute('aria-valuenow',d.pct);else bar.removeAttribute('aria-valuenow');bar.firstChild.style.width=(known?d.pct:0)+'%';}
+function dlBar(bar,d){var join=d.status==='finishing',pct=join?100:d.pct,known=join||d.total>0||pct>0;if(known)bar.setAttribute('aria-valuenow',pct);else bar.removeAttribute('aria-valuenow');bar.firstChild.style.width=(known?pct:0)+'%';}
 function dlMore(d){
  var id=String(d.id),done=d.status==='completed',m=dlEl('details','dl-more'),s=dlEl('summary','btn btn-sm','More'),acts=dlEl('div','dl-acts');
  s.setAttribute('aria-label','More for '+d.name);
@@ -718,18 +745,20 @@ function dlMore(d){
  if(done&&d.path){var cp=dlBtn('Copy path','path',id,'btn-sm');cp.dataset.path=d.path;acts.appendChild(cp);}
  m.appendChild(s);m.appendChild(acts);return m;}
 function dlBuild(d){
- var id=String(d.id),run=d.status==='downloading',row=dlEl('div','row dl-row');row.setAttribute('data-dl','');row.dataset.id=id;row.dataset.status=d.status;row.dataset.q=d.q;row.dataset.reason=d.reason||'';row.dataset.js='1';
+ var id=String(d.id),run=d.status==='downloading',join=d.status==='finishing',row=dlEl('div','row dl-row');row.setAttribute('data-dl','');row.dataset.id=id;row.dataset.status=d.status;row.dataset.q=d.q;row.dataset.reason=d.reason||'';if(d.can)row.dataset.can=d.can;row.dataset.js='1';
  var main=dlEl('div'),name,own;
  if(d.status==='completed'&&d.open==='link'){name=dlEl('a','dl-name');name.href='#';name.dataset.act='open';name.dataset.id=id;name.setAttribute('aria-label','Open '+d.name);own=dlEl('span','',d.name);name.appendChild(own);}
  else name=own=dlEl('span','dl-name',d.name);
  own.setAttribute('translate','no');own.title=d.name;main.appendChild(name);
  var line=dlEl('div','muted dl-line');dlLine(line,d);main.appendChild(line);
- if(run){var bar=dlEl('div','pbar');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-label','Progress of '+d.name);bar.appendChild(dlEl('div','pfill'));dlBar(bar,d);main.appendChild(bar);}
+ if(run||join||d.status==='paused'||(d.status==='stopped'&&d.bytes>0)){var bar=dlEl('div',dlHeld(d.status)?'pbar dl-still':'pbar');if(d.status==='paused')bar.setAttribute('aria-valuetext','Paused');bar.setAttribute('role','progressbar');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-label','Progress of '+d.name);bar.appendChild(dlEl('div','pfill'));dlBar(bar,d);main.appendChild(bar);}
  var act=dlEl('div','actions');
- if(run)act.appendChild(dlBtn('Cancel','cancel',id,'btn-sm btn-del'));
+ if(d.can==='resume'){act.appendChild(dlNamed('Continue','resume',id,'Continue '+d.name));act.appendChild(dlBtn('Cancel','cancel',id,'btn-sm btn-del'));}
+ else if(d.can==='again'){act.appendChild(dlNamed('Start again','again',id,'Start '+d.name+' again'));act.appendChild(dlBtn('Remove','cancel',id,'btn-sm btn-del'));}
+ else if(run||join){if(d.can==='pause')act.appendChild(dlNamed('Pause','pause',id,'Pause '+d.name));var c=dlBtn('Cancel','cancel',id,'btn-sm btn-del');c.disabled=join;act.appendChild(c);}
  else{if(d.status==='completed')act.appendChild(dlBtn('Show in folder','show',id,'btn-sm'));if(d.status==='failed')act.appendChild(dlBtn('Try again','retry',id,'btn-sm'));act.appendChild(dlMore(d));}
  row.appendChild(main);row.appendChild(act);return row;}
-function dlPatch(row,d){if(d.status!=='downloading')return;row.dataset.q=d.q;var l=row.querySelector('.dl-line');if(l&&l.textContent!==d.line2)l.textContent=d.line2;var bar=row.querySelector('.pbar');if(bar)dlBar(bar,d);}
+function dlPatch(row,d){if(!dlOpen(d.status))return;row.dataset.q=d.q;var l=row.querySelector('.dl-line');if(l&&l.textContent!==(d.lead||d.line2))dlLine(l,d);var bar=row.querySelector('.pbar');if(bar)dlBar(bar,d);}
 function dlGroup(n){return document.querySelector('#dl-list [data-dl-group="'+n+'"]');}
 function dlFilter(){
  var q=(document.getElementById('dl-q').value||'').toLowerCase().trim(),rows=document.querySelectorAll('#dl-list [data-dl]'),shown=0;
@@ -742,26 +771,31 @@ function dlFilter(){
  if(!nm.hidden)document.getElementById('dl-nomatch-t').textContent='No matches for \u201c'+q+'\u201d';}
 function dlClearSearch(){var i=document.getElementById('dl-q');i.value='';dlFilter();i.focus();}
 function dlRender(){
- var have={},seen={},at={running:0,finished:0},had=document.activeElement,lost=null;
+ var have={},seen={},at={running:0,finished:0},had=document.activeElement,lost=null,news=[];
  DL_ROWS.forEach(function(d){seen[String(d.id)]=1;});
  Array.prototype.forEach.call(document.querySelectorAll('#dl-list [data-dl]'),function(r){if(seen[r.dataset.id])have[r.dataset.id]=r;else r.parentNode.removeChild(r);});
- DL_ROWS.slice().reverse().forEach(function(d){var r=have[String(d.id)],g=d.status==='downloading'?'running':'finished',box=dlGroup(g).querySelector('[data-dl-rows]'),i=at[g]++;
-  if(!r||r.dataset.js!=='1'||r.dataset.status!==d.status||r.dataset.reason!==(d.reason||'')){var n=dlBuild(d);if(r){if(r.contains(had))lost=n;r.parentNode.replaceChild(n,r);}r=n;}else dlPatch(r,d);
+ DL_ROWS.slice().reverse().forEach(function(d){var r=have[String(d.id)],g=dlOpen(d.status)?'running':'finished',box=dlGroup(g).querySelector('[data-dl-rows]'),i=at[g]++;
+  if(r&&r.dataset.status!==d.status){var w=dlWord(r.dataset.status,d.status);if(w)news.push(w+': '+d.name);}
+  if(!r||r.dataset.js!=='1'||r.dataset.status!==d.status||r.dataset.reason!==(d.reason||'')||(r.dataset.can||'')!==(d.can||'')){var n=dlBuild(d);if(r){if(r.contains(had))lost=n;r.parentNode.replaceChild(n,r);}r=n;}else dlPatch(r,d);
   if(box.children[i]!==r)box.insertBefore(r,box.children[i]||null);});
  var f=lost?lost.querySelector('.actions button,.actions summary'):had;
  if(f&&f!==document.activeElement&&document.contains(f))f.focus({preventScroll:true});
+ if(news.length){var s=document.getElementById('dl-say');s.textContent='';news.forEach(function(t){s.appendChild(dlEl('div','',t));});}
  dlFilter();}
 window.__dlUpdate=function(rows){DL_ROWS=Array.isArray(rows)?rows:[];dlRender();};
 function dlClear(){post('dl_clear_done:');var t=document.getElementById('dl-toast');t.hidden=false;t.textContent='List cleared. Your files stay on the computer.';
  clearTimeout(DL_TOAST);DL_TOAST=setTimeout(function(){t.hidden=true;},4000);}
 function dlShut(m){m.open=false;m.querySelector('summary').focus();}
 document.addEventListener('keydown',function(ev){if(ev.key!=='Escape')return;var m=ev.target.closest&&ev.target.closest('details.dl-more[open]');if(!m)return;ev.preventDefault();dlShut(m);});
-document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-act]');if(!b)return;var id=b.dataset.id,a=b.dataset.act;
+document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.target.closest('[data-act]');if(!b||b.getAttribute('aria-disabled')==='true')return;var id=b.dataset.id,a=b.dataset.act;
  if(b.tagName==='A')ev.preventDefault();
  if(a==='cancel')post('dl_cancel:'+id);
  else if(a==='open-check'){b.style.display='none';var oa=b.parentNode.querySelector('[data-act=open]');if(oa){oa.style.display='';oa.focus();}}
  else if(a==='open'){post('download-open:'+id);var m=b.closest('details');if(m)dlShut(m);}
  else if(a==='retry')post('download-retry:'+id);
+ else if(a==='pause'){post('download-pause:'+id);dlHold(b);}
+ else if(a==='resume'){post('download-resume:'+id);dlHold(b);}
+ else if(a==='again'){post('download-retry:'+id);dlHold(b);}
  else if(a==='show')post('download-show:'+id);
  else if(a==='link'){post('download-copy-link:'+id);var o=b.textContent;b.textContent='Copied';setTimeout(function(){b.textContent=o;},1200);}
  else if(a==='path')copyPath(b.dataset.path,b);});
@@ -781,7 +815,7 @@ document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.targe
     auto group = [&](const char* key, const char* title, bool running) {
         std::string rows;
         for (auto it = downloads.rbegin(); it != downloads.rend(); ++it) {
-            if ((download_state(it->status).kind == "downloading") != running) continue;
+            if (download_rows::is_unfinished(download_state(it->status).kind) != running) continue;
             const auto lv = live ? live->find(it->id) : DownloadLiveMap::const_iterator();
             rows += build_download_row_html(*it, live && lv != live->end() ? &lv->second : nullptr);
         }
@@ -796,7 +830,8 @@ document.addEventListener('click',function(ev){var b=ev.target.closest&&ev.targe
         << "<div class=\"empty\" id=\"dl-nomatch\" hidden>" << art::img("empty/search", pal.is_light, 220, 132)
         << "<p class=\"empty-title\" id=\"dl-nomatch-t\"></p><p class=\"muted\"><a href=\"#\" onclick=\"dlClearSearch();return false\">Clear search</a></p></div>"
         << "</section><footer><span>PEROW &middot; Downloads</span><span>by roman a. s. arco</span></footer>"
-        << "</main><div class=\"toast\" id=\"dl-toast\" role=\"status\" aria-live=\"polite\" hidden></div>" << slash_focus_script("dl-q") << "</body></html>";
+        << "</main><div class=\"toast\" id=\"dl-toast\" role=\"status\" aria-live=\"polite\" hidden></div>"
+        << "<div class=\"sr-only\" id=\"dl-say\" role=\"status\"></div>" << slash_focus_script("dl-q") << "</body></html>";
     return out.str();
 }
 

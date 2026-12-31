@@ -104,6 +104,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "websug:", "password-generate:", "totp-refresh:", "import-bookmarks-html",
         "history-remove:", "history-export:", "download-open:", "download-show:", "download-copy-link:", "download-retry:",
         "dl_clear_done:",  // the page removes the rows in place; a reload would take its "files stay" message away
+        "download-pause:", "download-resume:",
         "cfg_search_custom:",
         "cfg_clear_cookies_exit:", "cfg_restore_tabs:", "cfg_debuglogs:",
         "site-pref-",

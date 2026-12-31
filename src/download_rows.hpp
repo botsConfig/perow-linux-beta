@@ -57,10 +57,38 @@ inline std::string site_of(const std::string& url) {
     return host;
 }
 
-// The words in front of the second line that name a state: "Failed: <reason>" or "Cancelled"; "" for the others.
+// A download that stands still and keeps its place in the list: "paused" by the user or "stopped" by a broken connection.
+inline bool is_held(const std::string& kind) { return kind == "paused" || kind == "stopped"; }
+
+// The group "Downloading": everything that is not over yet. "finishing": the two parts are being joined.
+inline bool is_unfinished(const std::string& kind) { return kind == "downloading" || kind == "finishing" || is_held(kind); }
+
+// A download that could not be continued fails with one of these reasons. The sentence stands alone on the row, and the
+// row offers "Start again" and "Remove".
+inline bool must_start_again(const DownloadState& st) {
+    if (st.kind != "failed") return false;
+    for (const char* reason : {"The file on the server changed.", "The parts could not be put together.", "The part that was loaded is gone.",
+                               "The website did not send the file. Sign in there and start again."})
+        if (st.reason == reason) return true;
+    return false;
+}
+
+// What a row can do besides the usual: "pause" (running), "resume" or "again" (held or failed), "" for the others.
+inline const char* offer(const DownloadState& st, const DownloadLive* live = nullptr) {
+    if (st.kind == "downloading") return live && live->pausable ? "pause" : "";
+    if (is_held(st.kind)) return live && live->resumable ? "resume" : "again";
+    return must_start_again(st) ? "again" : "";
+}
+
+// The words in front of the second line that name a state: "Failed: <reason>", "Cancelled", "Paused", "Stopped",
+// "Finishing\u2026" or the sentence of a download that must start again; "" for the others.
 inline std::string state_text(const DownloadState& st) {
+    if (must_start_again(st)) return st.reason;
     if (st.kind == "failed") return st.reason.empty() ? std::string("Failed") : "Failed: " + st.reason;
     if (st.kind == "canceled") return "Cancelled";
+    if (st.kind == "paused") return "Paused";
+    if (st.kind == "stopped") return "Stopped";
+    if (st.kind == "finishing") return "Finishing\xE2\x80\xA6";
     return std::string();
 }
 
@@ -68,6 +96,7 @@ inline std::string state_text(const DownloadState& st) {
 inline std::string second_line(const DownloadItemInfo& d, const DownloadLive* live = nullptr) {
     const DownloadState st = download_state(d.status);
     const std::string site = site_of(d.url);
+    if (st.kind == "finishing" || must_start_again(st)) return std::string();
     if (st.kind == "failed" || st.kind == "canceled") return site.empty() ? std::string() : "From " + site;
     const std::string from = site.empty() ? std::string() : ", from " + site;
     const std::string size = download_human_bytes(static_cast<double>(d.bytes));
@@ -76,12 +105,29 @@ inline std::string second_line(const DownloadItemInfo& d, const DownloadLive* li
         const std::string progress = live ? download_progress_text(d.bytes, live->total, live->speed) : std::string();
         return progress.empty() ? size + from : progress;
     }
+    if (is_held(st.kind)) {  // the amounts as in a running row; nothing when the part is gone
+        if (d.bytes == 0) return std::string();
+        const std::string amount = live ? download_progress_text(d.bytes, live->total, 0.0) : std::string();
+        return amount.empty() ? size : amount;
+    }
     if (st.kind == "completed") {
         const OpenKind kind = open_kind(d);
         if (kind == OpenKind::Ask) return size + from + ". " + kRunnableWarning;
         if (kind == OpenKind::Refused) return size + from + ". A program. Open it from the folder if you trust the site.";
     }
     return size + from;
+}
+
+// The two texts of the second line as the page shows them. A paused or stopped row says state and amount as one text.
+struct Words { std::string lead, line; };
+inline Words words(const DownloadItemInfo& d, const DownloadLive* live = nullptr) {
+    const DownloadState st = download_state(d.status);
+    Words w{state_text(st), second_line(d, live)};
+    if (is_held(st.kind) && !w.line.empty()) {
+        w.lead += ", " + w.line;
+        w.line.clear();
+    }
+    return w;
 }
 
 // What the search box looks in: name, site, address and path, in lower case.

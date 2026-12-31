@@ -19,6 +19,7 @@ constexpr size_t kNameChars = 60;  // a longer name is cut; the three dots count
 struct Running {
     size_t count = 0;          // running downloads of this window
     size_t private_count = 0;  // of these, the ones of isolated and Tor tabs
+    size_t paused_lost = 0;    // paused downloads of isolated and Tor tabs: the others are kept for the next start
     std::string only_name;     // set only when exactly one file is running and it is not private
 };
 
@@ -38,7 +39,8 @@ inline Running running(const std::vector<DownloadItemInfo>& downloads, const std
     Running r;
     std::string name;
     for (const auto& d : downloads) {
-        if (d.status != "downloading") continue;
+        if (d.status == "paused" && private_ids.count(d.id)) ++r.paused_lost;
+        if (d.status != "downloading" && d.status != "finishing") continue;  // "finishing": the parts are being joined
         ++r.count;
         if (private_ids.count(d.id)) ++r.private_count;
         // Until the place to save is chosen a row holds a stand-in name, which is not the file's name.
@@ -48,14 +50,27 @@ inline Running running(const std::vector<DownloadItemInfo>& downloads, const std
     return r;
 }
 
-inline bool must_ask(const Running& r) { return r.count > 0; }
+inline bool must_ask(const Running& r) { return r.count > 0 || r.paused_lost > 0; }
 
-inline std::string heading(const Running& r) {
+// "" when no paused download is lost.
+inline std::string lost_text(const Running& r) {
+    if (r.paused_lost == 0) return std::string();
+    return r.paused_lost == 1 ? std::string("1 paused download will be lost.") : std::to_string(r.paused_lost) + " paused downloads will be lost.";
+}
+
+inline std::string running_heading(const Running& r) {
     if (r.count == 1) return r.private_count ? "1 file from a private tab is still downloading" : "1 file is still downloading";
     return std::to_string(r.count) + (r.private_count == r.count ? " files from private tabs are still downloading" : " files are still downloading");
 }
 
+// The sentence about paused downloads stands on a line of its own, so that each is translated by itself.
+inline std::string heading(const Running& r) {
+    if (r.count == 0) return lost_text(r);
+    return r.paused_lost == 0 ? running_heading(r) : running_heading(r) + "\n" + lost_text(r);
+}
+
 inline std::string detail(const Running& r) {
+    if (r.count == 0) return std::string();  // nothing is running: nothing is stopped
     const std::string stops = r.count == 1 ? "Closing PEROW stops it." : "Closing PEROW stops them.";
     return r.only_name.empty() ? stops : r.only_name + "\n" + stops;
 }
