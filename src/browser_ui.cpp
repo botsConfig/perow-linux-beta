@@ -112,6 +112,7 @@
 #include "gtk_save_login.hpp"
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
+#include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
 
 #include <algorithm>
@@ -4098,6 +4099,7 @@ void BrowserApp::build_window() {
     gtk_widget_set_no_show_all(g_link_bar, 1);
     gtk_overlay_add_overlay(page_overlay, g_link_bar);
     gtk_overlay_set_overlay_pass_through(page_overlay, g_link_bar, 1);
+    page_question_gtk::set_tab_area(page_overlay);  // the card of a page's question floats at the top of the page area
     horeyeus_signal_connect(notebook_, "hide", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer o) { gtk_widget_hide(static_cast<GtkWidget*>(o)); }), page_overlay);
     horeyeus_signal_connect(notebook_, "show", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer o) { gtk_widget_show(static_cast<GtkWidget*>(o)); }), page_overlay);
     gtk_paned_pack1(reinterpret_cast<GtkPaned*>(workspace_paned_), page_overlay, 1, 1);
@@ -4473,6 +4475,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     // Remove old WebView page if present
     if (tab->web_view && passkeys_) passkeys_->forget_view(tab->web_view);
     if (tab->web_view) {
+        page_question_gtk::drop(tab->web_view);  // its open question is answered before the view goes
         gint old_page = gtk_notebook_page_num(reinterpret_cast<GtkNotebook*>(notebook_),
                                               reinterpret_cast<GtkWidget*>(tab->web_view));
         if (old_page >= 0) gtk_notebook_remove_page(reinterpret_cast<GtkNotebook*>(notebook_), old_page);
@@ -4584,6 +4587,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                             reinterpret_cast<GCallback>(on_progress_notify), this);
     refuse_tab_drops(reinterpret_cast<GtkWidget*>(tab->web_view));
     horeyeus_signal_connect(tab->web_view, "decide-policy", reinterpret_cast<GCallback>(on_decide_policy), this);
+    page_question_gtk::attach(tab->web_view, false);
     attach_mouse_gestures(tab);  // [fix] item 1
     // Camera, microphone and screen in use: the bar under the permission bar follows every view (gtk_capture_bar.hpp).
     if (!g_capture_hooks.tabs) g_capture_hooks = {
@@ -5123,6 +5127,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     tab->udp.reset();
     if (tab->web_view && passkeys_) passkeys_->forget_view(tab->web_view);
     if (tab->web_view) {
+        page_question_gtk::drop(tab->web_view);
         gint page = gtk_notebook_page_num(reinterpret_cast<GtkNotebook*>(notebook_),
                                           reinterpret_cast<GtkWidget*>(tab->web_view));
         if (page >= 0) gtk_notebook_remove_page(reinterpret_cast<GtkNotebook*>(notebook_), page);
@@ -6632,6 +6637,7 @@ void BrowserApp::ensure_ai_panel_view() {
     }
     webkit_web_view_set_zoom_level(holder->web_view, std::clamp(config_.ui_scale, 0.5, 3.0));
     refuse_tab_drops(reinterpret_cast<GtkWidget*>(holder->web_view));
+    page_question_gtk::attach(holder->web_view, true);
 
     // Links never open inside the panel: they go to real tabs (the panel may only show the AI page).
     horeyeus_signal_connect(holder->web_view, "decide-policy", reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitPolicyDecision* decision,
@@ -8249,6 +8255,12 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
     if (keybinds::is_modifier_key(key_name)) { app->tap_pending_ = key_name; app->tap_time_ = gdk_event_get_time(event); }
     else app->tap_pending_.clear();
 
+    // Escape, Enter and Tab for the question of a page whose card or view has the keyboard.
+    if (!app->switcher_win_) {
+        const int used = page_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
+        if (used >= 0) return used;
+    }
+
     // Settings > Shortcuts: the next key combo becomes the new shortcut (Esc cancels).
     if (!app->kb_recording_.empty()) {
         if (keyval == GDK_KEY_Escape && !ctrl && !alt && !shift) {
@@ -9307,6 +9319,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         webkit_settings_set_enable_javascript(st, app->config_.js_blocker_enabled ? 0 : 1);
     }
     follow_popup(popup_wv);
+    page_question_gtk::attach(popup_wv, true);
     {
         // A pop-up view gets a content manager of its own and is no tab: the filter list and the sheet against cookie
         // banners go there once, by the rule of the page that opened it.

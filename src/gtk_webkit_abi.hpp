@@ -1112,4 +1112,22 @@ const unsigned char* gtk_selection_data_get_data(const GtkSelectionData* selecti
 gint gtk_selection_data_get_length(const GtkSelectionData* selection_data);
 GtkWidget* gtk_widget_get_toplevel(GtkWidget* widget);
 
+// The questions of pages (gtk_page_question.hpp). The dialog types: alert 0, confirm 1, prompt 2, beforeunload 3.
+struct GtkWindowGroup;
+struct WebKitScriptDialog;
+GtkWindowGroup* gtk_window_group_new(void);
+void gtk_window_group_add_window(GtkWindowGroup* window_group, GtkWindow* window);
+GType gtk_entry_get_type(void);
+GType gtk_window_get_type(void);
+gboolean gtk_widget_is_ancestor(GtkWidget* widget, GtkWidget* ancestor);
+gboolean gtk_widget_get_mapped(GtkWidget* widget);
+WebKitScriptDialog* webkit_script_dialog_ref(WebKitScriptDialog* dialog);
+void webkit_script_dialog_unref(WebKitScriptDialog* dialog);
+void webkit_script_dialog_close(WebKitScriptDialog* dialog);
+int webkit_script_dialog_get_dialog_type(WebKitScriptDialog* dialog);
+const gchar* webkit_script_dialog_get_message(WebKitScriptDialog* dialog);
+void webkit_script_dialog_confirm_set_confirmed(WebKitScriptDialog* dialog, gboolean confirmed);
+const gchar* webkit_script_dialog_prompt_get_default_text(WebKitScriptDialog* dialog);
+void webkit_script_dialog_prompt_set_text(WebKitScriptDialog* dialog, const gchar* text);
+
 } // extern "C"

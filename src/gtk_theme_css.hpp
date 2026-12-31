@@ -366,6 +366,17 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
         // Where the keyboard is on a bar or on the toast's button (question_bar): a ring in the accent colour.
         << "#site-bar .plain-btn:focus, #site-bar-noask:focus, #toast-bar button:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
+        // The question of a page (gtk_page_question.hpp): a card in the panel colour; the main button has the accent outline.
+        << "#page-question { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << border << "; border-radius: " << px(12)
+        << "px; padding: " << px(12) << "px; }\n"
+        << "#page-question-title { font-weight: bold; }\n"
+        << "#page-question entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
+        << "; border: 1px solid " << border << "; }\n"
+        << "#page-question entry:focus { border-color: " << accent << "; }\n"
+        << "#page-question .plain-btn { border-color: " << border << "; min-width: " << px(64) << "px; }\n"
+        << "#page-question .plain-btn.page-question-main { border-color: " << accent << "; }\n"
+        << "#page-question .plain-btn:focus, #page-question checkbutton:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
+        << accent << "; }\n"
         << "#cmd-bar { background-color: " << bg << "; border-top: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
         << "#cmd-prefix { color: " << accent << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
         << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent << "; border: none; padding: 2px 4px; font-weight: bold; }\n"
