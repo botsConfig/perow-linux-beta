@@ -7,8 +7,8 @@ static int run_n2_03c_tests() {
 
     // Due or not due.
     CHECK(ff::due(0, 100000), "Feeds: a feed that was never tried is due");
-    CHECK(!ff::due(100000, 100000 + 30 * 60), "Feeds: data 30 minutes old is not asked again");
-    CHECK(ff::due(100000, 100000 + 30 * 60 + 1), "Feeds: data older than 30 minutes is due");
+    CHECK(!ff::due(100000, 100000 + 30 * 60 - 1), "Feeds: data younger than 30 minutes is not asked again");
+    CHECK(ff::due(100000, 100000 + 30 * 60), "Feeds: data 30 minutes old is due, as the page counts it");
     CHECK(ff::due(200000, 100000), "Feeds: a time in the future is due");
     {
         std::vector<horeyeus::feeds::Feed> all(3);
@@ -89,20 +89,28 @@ static int run_n2_03c_tests() {
         CHECK(a.error == ff::kTorNotReady && calls.empty(), "Feeds: Tor on without a proxy makes no request");
         CHECK(!ff::tor_ready(policy), "Feeds: Tor without a proxy is not ready");
         policy.tor_proxy = "socks5://127.0.0.1:9050";
-        a = ask("https://example.com/f", {"\n__HXF__302 https://example.org/g", "<rss/>\n__HXF__200 "});
+        a = ask("https://example.com/f", {"\n__HXF__302 https://example.com/g", "<rss/>\n__HXF__200 "});
         CHECK(a.error.empty() && calls.size() == 2 && has(calls[0], "socks5h://127.0.0.1:9050") && has(calls[1], "socks5h://127.0.0.1:9050"),
               "Feeds: every hop goes through Tor");
 
         policy.tor = false;
         policy.rules.https_only = true;
-        a = ask("http://example.com/f", {"\n__HXF__302 http://example.org/g", "<rss/>\n__HXF__200 "});
-        CHECK(calls.size() == 2 && calls[0].back() == "https://example.com/f" && calls[1].back() == "https://example.org/g",
+        a = ask("http://example.com/f", {"\n__HXF__302 http://example.com/g", "<rss/>\n__HXF__200 "});
+        CHECK(calls.size() == 2 && calls[0].back() == "https://example.com/f" && calls[1].back() == "https://example.com/g",
               "Feeds: only secure connections, also after a redirect");
         a = ask("http://127.0.0.1:8765/a.xml", {"<rss/>\n__HXF__200 "});
         CHECK(calls.size() == 1 && calls[0].back() == "http://127.0.0.1:8765/a.xml", "Feeds: this computer needs no https");
     }
 
+    // What the page is told after an address that was not added.
+    CHECK(ff::result_url("a b&c", "Not reachable.") == "perow://feeds/?add=a%20b%26c&error=Not%20reachable.",
+          "Feeds: the reason goes to the page in its address");
+    CHECK(ff::result_url("", "", {{"https://e.com/f", "A=B"}}) == "perow://feeds/?add=&choose=https%3A%2F%2Fe.com%2Ff&name=A%3DB",
+          "Feeds: the feeds to choose from go to the page in its address");
+
     // Web pages that name feeds.
+    CHECK(ff::base_tag("<head><BASE href=\"/x/\"><link>") == "<BASE href=\"/x/\">" && ff::base_tag("<link>").empty(),
+          "Feeds: a page's base address");
     CHECK(ff::looks_like_html("\n<!DOCTYPE html><html>") && !ff::looks_like_html("<?xml version=\"1.0\"?><rss>"), "Feeds: web page or not");
     const auto tags = ff::link_tags("<head><LINK rel=alternate title='A &amp; B' href=a.xml><link rel=icon href=i.png><p>");
     CHECK(tags.size() == 2 && ff::tag_title(tags[0]) == "A & B" && ff::tag_title(tags[1]).empty(), "Feeds: the titles of a page's feed links");

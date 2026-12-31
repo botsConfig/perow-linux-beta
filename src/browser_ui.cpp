@@ -11029,25 +11029,17 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::string root = UserConfig::data_root_dir();
         const size_t colon = msg.find(':');
         const std::string what = msg.substr(0, colon), value = colon == std::string::npos ? std::string() : msg.substr(colon + 1);
-        // While something is being typed into the address field, the reload waits until the field loses the focus.
-        static const auto reload = [](BrowserApp* a) {
+        // The page's own reload keeps filter and scroll position and waits while something is typed into the address field.
+        static const char* kReload = "window.__feedsReload?window.__feedsReload():location.reload()";
+        static const auto reload = [](BrowserApp* a, BrowserTab* except) {
             for (const auto& t : a->tabs_)
-                if (t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
-                    webkit_web_view_evaluate_javascript(t->web_view,
-                        "(function(){var go=function(){location.reload()},a=document.activeElement;"
-                        "if(a&&a.tagName==='INPUT'&&a.getAttribute('inputmode')==='url'&&a.value)"
-                        "a.addEventListener('blur',function(){setTimeout(go,300)},{once:true});else go();})()",
-                        -1, nullptr, nullptr, nullptr, nullptr, nullptr);
-        };
-        // An answer goes to the asking tab only while it still shows the feeds page.
-        static const auto tell = [](BrowserApp* a, BrowserTab* t, const std::string& js) {
-            if (a->tab_alive(t) && t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
-                webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+                if (t.get() != except && t->web_view && t->uri.rfind("perow://feeds", 0) == 0)
+                    webkit_web_view_evaluate_javascript(t->web_view, kReload, -1, nullptr, nullptr, nullptr, nullptr, nullptr);
         };
         if (what == "feed-remove") {
             const std::string error = fd::remove(root, value);
             if (!error.empty()) app->show_status_toast(error, 5000);
-            reload(app);
+            reload(app, nullptr);
             return;
         }
         if (what == "feed-read" || what == "feed-read-all") {  // {"url":..,"id":..}; for "all" the address or nothing
@@ -11060,7 +11052,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             }
             if (what == "feed-read" && (url.empty() || id.empty())) return;
             fd::mark_read(root, url, what == "feed-read" ? id : std::string());
-            if (what == "feed-read-all") reload(app);
+            if (what == "feed-read-all") reload(app, nullptr);
             return;
         }
         if (what != "feed-add" && !(what == "feeds-refresh" && (value == "auto" || value == "now"))) return;
@@ -11078,41 +11070,46 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 fd::fetch::Added res;
                 if (!fd::fetch::tor_ready(policy)) res.error = fd::fetch::kTorNotReady;
                 else res = fd::fetch::add_address(root, value, policy, now);
-                struct Done { BrowserApp* app; BrowserTab* tab; std::shared_ptr<std::atomic<bool>> alive; fd::fetch::Added res; };
+                struct Done { BrowserApp* app; BrowserTab* tab; std::shared_ptr<std::atomic<bool>> alive; std::string typed; fd::fetch::Added res; };
                 g_idle_add(+[](gpointer d) -> gboolean {
                     std::unique_ptr<Done> m(static_cast<Done*>(d));
                     if (!m->alive || !m->alive->load()) return 0;
-                    std::string js = "window.__feedAdd&&window.__feedAdd({error:" + content_scripts_detail::js_literal(m->res.error) + ",choices:[";
-                    for (const auto& c : m->res.choices)
-                        js += "{url:" + content_scripts_detail::js_literal(c.url) + ",title:" + content_scripts_detail::js_literal(c.title) + "},";
-                    tell(m->app, m->tab, js + "]})");
-                    if (m->res.error.empty() && m->res.choices.empty()) reload(m->app);
+                    // The asking tab gets an answer only while it still shows the feeds page.
+                    BrowserTab* t = m->app->tab_alive(m->tab) && m->tab->web_view && m->tab->uri.rfind("perow://feeds", 0) == 0 ? m->tab : nullptr;
+                    if (!m->res.error.empty() || !m->res.choices.empty()) {
+                        if (t) m->app->load_uri_in_tab(t, fd::fetch::result_url(m->typed, m->res.error, m->res.choices));
+                        return 0;
+                    }
+                    reload(m->app, t);
+                    if (t) {  // the field still holds what was just added: no waiting for it to lose the focus
+                        const std::string js = "var q=document.getElementById('fd-url');if(q&&q.value.trim()===" +
+                            content_scripts_detail::js_literal(m->typed) + ")location.reload();else " + kReload;
+                        webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+                    }
                     return 0;
-                }, new Done{app, sender, alive, std::move(res)});
+                }, new Done{app, sender, alive, value, std::move(res)});
             }).detach();
             return;
         }
         static std::map<std::string, int64_t> tried_here;  // both used on the UI thread only
-        static bool loading = false;
-        const std::vector<std::string> urls = fd::fetch::wanted(fd::feeds(root), tried_here, value == "auto", now);
+        static std::set<std::string> in_flight;
+        std::vector<std::string> urls = fd::fetch::wanted(fd::feeds(root), tried_here, value == "auto", now);
+        urls.erase(std::remove_if(urls.begin(), urls.end(), [](const std::string& u) { return in_flight.count(u) != 0; }), urls.end());
         if (urls.empty()) return;
-        if (!fd::fetch::tor_ready(policy)) {  // nothing is loaded and no reload, so the page does not ask again by itself
-            tell(app, sender, "window.__feedsTor&&window.__feedsTor(" + content_scripts_detail::js_literal(fd::fetch::kTorNotReady) + ")");
+        if (!fd::fetch::tor_ready(policy)) {  // nothing is loaded; a result page does not ask again by itself
+            app->load_uri_in_tab(sender, fd::fetch::result_url("", fd::fetch::kTorNotReady));
             return;
         }
-        tell(app, sender, "window.__feedsLoading&&window.__feedsLoading(" + std::to_string(urls.size()) + ")");
-        if (loading) return;  // the running load reloads every feeds page when it is done
-        loading = true;
-        for (const std::string& u : urls) tried_here[u] = now;
-        std::thread([app, alive, root, urls, policy, now]() {
-            fd::fetch::refresh(root, urls, policy, now);
-            struct Done { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; };
+        for (const std::string& u : urls) { tried_here[u] = now; in_flight.insert(u); }
+        std::thread([app, alive, root, urls, policy]() {
+            fd::fetch::refresh(root, urls, policy);
+            struct Done { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; std::vector<std::string> urls; };
             g_idle_add(+[](gpointer d) -> gboolean {
                 std::unique_ptr<Done> m(static_cast<Done*>(d));
-                loading = false;
-                if (m->alive && m->alive->load()) reload(m->app);
+                for (const std::string& u : m->urls) in_flight.erase(u);
+                if (m->alive && m->alive->load()) reload(m->app, nullptr);
                 return 0;
-            }, new Done{app, alive});
+            }, new Done{app, alive, urls});
         }).detach();
     } else if (trusted && msg.rfind("history-export:", 0) == 0 && source_uri.rfind("perow://history", 0) == 0) {
         const std::string kind = msg.substr(15);

@@ -15,6 +15,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -42,7 +43,8 @@ constexpr const char* kFull = "You have 100 feeds. Remove one to add another.";
 constexpr const char* kTorNotReady = "Tor is not ready. Nothing was loaded.";
 
 // A time in the future means the clock was set back: asked again.
-inline bool due(int64_t tried, int64_t now) { return tried <= 0 || tried > now || now - tried > kStaleSeconds; }
+// The page counts its due feeds by the same rule.
+inline bool due(int64_t tried, int64_t now) { return tried <= 0 || tried > now || now - tried >= kStaleSeconds; }
 
 // ==================== ADDRESSES ====================
 // The address as it may be requested: http or https, no sign-in in it, no space or control character. "" otherwise.
@@ -214,6 +216,13 @@ inline std::vector<std::string> link_tags(const std::string& html) {
     return tags;
 }
 
+// The page's <base ...>, "" when none: the links are relative to it.
+inline std::string base_tag(const std::string& html) {
+    const size_t at = lowered(html).find("<base");
+    const size_t end = at == std::string::npos ? at : html.find('>', at);
+    return end == std::string::npos || end - at > 4096 ? std::string() : html.substr(at, end - at + 1);
+}
+
 // The title="..." of one element with the common entities decoded, "" when it has none.
 inline std::string tag_title(const std::string& tag) {
     const std::string low = lowered(tag);
@@ -238,6 +247,11 @@ inline std::string tag_title(const std::string& tag) {
 }
 
 // ==================== ADDING AND REFRESHING ====================
+// One writer of the loaded feeds at a time: an added address and running loads work beside each other.
+inline std::mutex& writing() {
+    static std::mutex m;
+    return m;
+}
 struct Choice {
     std::string url;
     std::string title;
@@ -283,8 +297,9 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
         }
         if (links.size() > 1) {
             std::map<std::string, std::string> titles;
+            const std::string base = base_tag(page.body);
             for (const std::string& tag : link_tags(page.body))
-                for (const std::string& link : feeds::find_feed_links(tag, page.final_url))
+                for (const std::string& link : feeds::find_feed_links(base + tag, page.final_url))
                     titles.emplace(clean_address(link), tag_title(tag));
             for (const std::string& link : links) res.choices.push_back({link, titles[link].empty() ? link : titles[link]});
             return res;
@@ -305,6 +320,7 @@ inline Added add_address(const std::string& data_root, const std::string& typed,
             return res;
         }
     }
+    const std::lock_guard<std::mutex> lock(writing());
     res.error = feeds::add(data_root, url, got.title);
     if (res.error.empty()) feeds::store(data_root, url, got, "", now);
     return res;
@@ -324,9 +340,9 @@ inline std::vector<std::string> wanted(const std::vector<Feed>& all, const std::
 }
 
 // Loads each address, kParallel at a time. A failed one keeps its old entries; its time of the attempt is stored too.
-inline void refresh(const std::string& data_root, const std::vector<std::string>& urls, const Policy& policy, int64_t now) {
+// The stored time is the one of the answer, so that the page sees a load it asked for as newer than its question.
+inline void refresh(const std::string& data_root, const std::vector<std::string>& urls, const Policy& policy) {
     std::atomic<size_t> next{0};
-    std::mutex writing;
     auto work = [&]() {
         for (size_t i = next++; i < urls.size(); i = next++) {
             const Answer answer = get(urls[i], policy);
@@ -337,8 +353,8 @@ inline void refresh(const std::string& data_root, const std::vector<std::string>
                 got = feeds::parse(answer.body, answer.final_url);
                 if (!got.ok) error = "This is not a feed";
             }
-            const std::lock_guard<std::mutex> lock(writing);
-            feeds::store(data_root, urls[i], got, error, now);
+            const std::lock_guard<std::mutex> lock(writing());
+            feeds::store(data_root, urls[i], got, error, static_cast<int64_t>(std::time(nullptr)));
         }
     };
     std::vector<std::thread> threads;
@@ -347,11 +363,32 @@ inline void refresh(const std::string& data_root, const std::vector<std::string>
     for (std::thread& t : threads) t.join();
 }
 
+// ==================== WHAT THE PAGE IS TOLD ====================
+inline std::string encoded(const std::string& s) {
+    static const char* hex = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : s) {
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_') out.push_back(static_cast<char>(c));
+        else out += {'%', hex[c >> 4], hex[c & 15]};
+    }
+    return out;
+}
+
+// The address of perow://feeds/ that shows why nothing was added, or the feeds to choose from (read by feeds_page.hpp).
+inline std::string result_url(const std::string& typed, const std::string& error, const std::vector<Choice>& choices = {}) {
+    std::string out = "perow://feeds/?add=" + encoded(typed.substr(0, 2000));
+    if (!error.empty()) out += "&error=" + encoded(error);
+    for (size_t i = 0; i < choices.size() && i < kMaxChoices; ++i)
+        out += "&choose=" + encoded(choices[i].url) + "&name=" + encoded(choices[i].title.substr(0, 600));
+    return out;
+}
+
 // ==================== THE WEBSITE ON SCREEN ====================
 // The first feed the page on screen names, "" when none.
 inline const char* page_feed_script() {
     return "(function(){try{var l=document.querySelector('link[rel~=\"alternate\" i][type=\"application/rss+xml\" i][href],"
-           "link[rel~=\"alternate\" i][type=\"application/atom+xml\" i][href]');return l?String(l.href).slice(0,2049):'';}"
+           "link[rel~=\"alternate\" i][type=\"application/atom+xml\" i][href],"
+           "link[rel~=\"alternate\" i][type=\"application/rdf+xml\" i][href]');return l?String(l.href).slice(0,2049):'';}"
            "catch(_){return '';}})()";
 }
 
