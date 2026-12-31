@@ -10105,7 +10105,9 @@ void BrowserApp::palette_refill() {
                     if (!is_history_web_url(marks[i].url) || !seen.insert(marks[i].url).second) continue;
                     PaletteRow r;
                     r.kind = PaletteKind::Bookmark;
-                    r.label = marks[i].title.empty() ? palette_pretty_url(marks[i].url) : marks[i].title;
+                    PageBookmark shown = marks[i];  // title and tags, as in the list for a typed word
+                    if (shown.title.empty()) shown.title = palette_pretty_url(shown.url);
+                    r.label = bookmark_tags::suggest_title(shown);
                     r.detail = marks[i].url;
                     r.icon = "star";
                     add(std::move(r));

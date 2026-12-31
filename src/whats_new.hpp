@@ -38,7 +38,8 @@ inline std::string trimmed(const std::string& s) {
 
 // A line "- Title: sentence." is an entry, any other line with text names the group of the entries after it. The first
 // colon followed by a space separates title and sentence (the colon of an address is not followed by one); without it
-// the whole line is the title. Markdown backquotes are removed. Groups without entries are left out.
+// the whole line is the title. Markdown backquotes are removed. Groups without entries are left out. The sentence is shown
+// on its own line, so it begins with a capital (ASCII); a command in backquotes or a quote in front stays as written.
 inline std::vector<NoteGroup> parse_notes(const std::string& text) {
     std::vector<NoteGroup> groups;
     std::istringstream in(text);
@@ -62,8 +63,15 @@ inline std::vector<NoteGroup> parse_notes(const std::string& text) {
             open = true;
         }
         const size_t colon = entry.find(": ");
-        if (colon == std::string::npos) groups.back().entries.push_back({entry, ""});
-        else groups.back().entries.push_back({detail::trimmed(entry.substr(0, colon)), detail::trimmed(entry.substr(colon + 2))});
+        if (colon == std::string::npos) {
+            groups.back().entries.push_back({entry, ""});
+            continue;
+        }
+        std::string sentence = detail::trimmed(entry.substr(colon + 2));
+        const size_t written = raw.find(": "), at = written == std::string::npos ? written : raw.find_first_not_of(" \t", written + 2);
+        const bool command = at != std::string::npos && raw[at] == '`';
+        if (!command && !sentence.empty() && sentence[0] >= 'a' && sentence[0] <= 'z') sentence[0] = static_cast<char>(sentence[0] - 'a' + 'A');
+        groups.back().entries.push_back({detail::trimmed(entry.substr(0, colon)), sentence});
     }
     return groups;
 }

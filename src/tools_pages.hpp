@@ -548,7 +548,8 @@ inline std::string shortcuts_help_html(const std::string& rows_json, const UserC
     std::string open;
     auto close = [&] {
         if (open.empty()) return;
-        body << "</tbody></table>" << (open == "Tabs" ? sg::tab_number_note() : std::string()) << "</section>";
+        body << "</tbody></table>" << (open == "Tabs" ? sg::tab_number_note() : std::string())
+             << (open == "Moving around" ? sg::address_key_note() : std::string()) << "</section>";
     };
     for (const Row& row : list) {
         const std::string title = row.known ? sg::group_of(row.known->id) : sg::kOther;

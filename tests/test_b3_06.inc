@@ -79,6 +79,8 @@ static int run_b3_06_tests() {
         const std::string page = sp::page_html(cfg, m, "");
         CHECK(has(page, ">0 bytes</strong> <span class=\"muted\">in 0 files</span>"), "b3-06: the sum of an empty folder");
         CHECK(count(page, "<div class=\"row\" data-kind=") == 0, "b3-06: no rows without data");
+        CHECK(has(page, "Nothing stored: user scripts, website apps, settings, shortcuts, ") && has(page, "notes, highlights, feeds, passwords"),
+              "b3-06: the new kinds are named among the empty ones");
         CHECK(has(page, "Nothing stored: history, recently closed tabs, tabs for the next start, saved sessions, list of downloads, "
                         "saved session data and cookies.") &&
                   has(page, "Nothing stored: exported files, crash log, website icons.") && has(page, "Nothing stored: everything else."),
@@ -119,6 +121,9 @@ static int run_b3_06_tests() {
         put(dir / "extensions" / "one.pext", "{}");
         put(dir / "home-background.txt", "data:");
         put(dir / "filters" / "list.json", "[]");
+        put(dir / "feeds" / "list.tsv", "https://secret-address.example/feed\t1\tSecret Title\t\n");
+        put(dir / "userscripts" / "s1.js", "// code");
+        put(dir / "app-icons" / "one.png", "png");
         put(dir / "exports" / "a.ini", std::string(2000, 'a'));
         put(dir / "exports" / "b.txt", std::string(500, 'b'));
         put(dir / "debug-crash.log", std::string(300, 'd'));

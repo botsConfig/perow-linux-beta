@@ -190,11 +190,22 @@ inline std::string tab_number_note() {
            " jump to a tab. These cannot be changed.</p>";
 }
 
+// Last line of "Moving around": the fixed key of the suggestion list. Only the Linux build handles it.
+inline std::string address_key_note() {
+#if defined(__linux__)
+    return "<p class=\"muted\">In the address bar, " + extra_html_escape(shortcut_text("Shift+Delete")) +
+           " removes the marked suggestion from the history. This cannot be changed.</p>";
+#else
+    return std::string();
+#endif
+}
+
 inline std::string rows_html(const keybinds::Keymap& km) {
     std::string out, open;
     auto close = [&] {
         if (open.empty()) return;
         if (open == "Tabs") out += tab_number_note();
+        if (open == "Moving around") out += address_key_note();
         out += "</div>";
     };
     for (const keybinds::Action* a : sorted_actions()) {
