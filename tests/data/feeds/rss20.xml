@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Example &amp; News</title>
+    <atom:link href="https://example.org/self.xml" rel="self" type="application/rss+xml"/>
+    <link>https://example.org/</link>
+    <image><title>Logo title</title><link>https://example.org/logo</link></image>
+    <item>
+      <title>Bread &lt;b&gt; butter</title>
+      <media:title>not this one</media:title>
+      <link>/posts/1</link>
+      <guid isPermaLink="false">post-1</guid>
+      <description>&lt;p&gt;First &lt;em&gt;para&lt;/em&gt;graph.&lt;/p&gt;&lt;p&gt;Ampersand &amp;amp; sign &amp;amp;lt; here&lt;/p&gt;&lt;script&gt;alert(1)&lt;/script&gt;&lt;img src="https://tracker.example/x.gif"&gt;</description>
+      <pubDate>Tue, 10 Jun 2003 04:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title><![CDATA[Tom&#8217;s <i>CDATA</i>]]></title>
+      <guid>https://example.org/posts/2</guid>
+      <content:encoded><![CDATA[<div>Only the full <a href="x>y">text</a><br>here&nbsp;&mdash; ok</div>]]></content:encoded>
+      <dc:date>2003-06-11T06:30:00+02:00</dc:date>
+    </item>
+    <item>
+      <title>Bad link, no date, no id</title>
+      <link>javascript:alert(document.cookie)</link>
+      <description>Unescaped <b>markup</b><br/>inside</description>
+    </item>
+  </channel>
+</rss>

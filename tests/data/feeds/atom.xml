@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://blog.example/base/">
+  <title type="text">A &lt;Blog&gt;</title>
+  <link rel="self" href="atom.xml"/>
+  <link href="../home"/>
+  <entry xml:base="2024/">
+    <title type="html">Caf&amp;eacute; &amp;lt;open&amp;gt; &lt;b&gt;now&lt;/b&gt;</title>
+    <source><title>Other feed</title><link href="https://other.example/"/><id>other</id></source>
+    <id>urn:uuid:1</id>
+    <link rel="replies" href="comments"/>
+    <link rel="alternate" type="application/json" href="one.json"/>
+    <link rel="alternate" type="text/html" href="one"/>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Write &lt;p&gt; like</p><p>this</p></div></summary>
+    <content type="html">ignored because there is a summary</content>
+    <published>2003-12-13T18:30:02Z</published>
+    <updated>2004-01-01T00:00:00Z</updated>
+  </entry>
+  <entry>
+    <title>Second</title>
+    <link href="two#part" xml:base="/other/"/>
+    <content type="html">&lt;p&gt;From content&lt;/p&gt;</content>
+    <updated>2003-12-14t10:00:00.25-05:00</updated>
+  </entry>
+</feed>
