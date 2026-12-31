@@ -410,7 +410,7 @@ function show(){
     cap.append(box,text);item.append(frame,cap);grid.appendChild(item);boxes.push(box);
   });
   grid.hidden=all.hidden=count.hidden=copy.hidden=save.hidden=false;
-  update();boxes[0].focus();
+  update();boxes[0].focus({focusVisible:true});
 }
 setTimeout(function(){
   if(closed)return;
