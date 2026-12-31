@@ -885,6 +885,12 @@ WebKitDownload* webkit_web_context_download_uri(WebKitWebContext* context, const
 // "Pictures on this page": a download in the view's own context (an isolated or Tor tab stays in its own), and what was sent.
 WebKitDownload* webkit_web_view_download_uri(WebKitWebView* web_view, const gchar* uri);
 const gchar* webkit_uri_response_get_mime_type(WebKitURIResponse* response);
+// Offer to save a password: the "submit-form" signal (gtk_save_login.hpp). GPtrArray has GLib's public layout.
+struct GPtrArray { gpointer* pdata; guint len; };
+struct WebKitFormSubmissionRequest;
+gboolean webkit_form_submission_request_list_text_fields(WebKitFormSubmissionRequest* request, GPtrArray** field_names,
+                                                         GPtrArray** field_values);
+void webkit_form_submission_request_submit(WebKitFormSubmissionRequest* request);
 
 // ==================== SITE-MODE BAR, SHORTCUTS, TAB MENU, TAB SWITCHER ====================
 // by roman a. s. arco

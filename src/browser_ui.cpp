@@ -97,6 +97,7 @@
 #include "gtk_engine_switch.hpp"
 #include "gtk_site_blocking.hpp"
 #include "gtk_https_only.hpp"
+#include "gtk_save_login.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -4479,6 +4480,22 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         return 1;
     }), this);
     horeyeus_signal_connect(tab->web_view, "permission-request", reinterpret_cast<GCallback>(on_goudp_permission_request), nullptr);
+    // Offer to save a password at sign-in (gtk_save_login.hpp).
+    save_login_ui::attach(tab->web_view, {&config_, root_box_,
+        [this]() { return g_perm_bar ? g_perm_bar : site_bar_; },
+        [this]() { return vault_.get(); },
+        [this](const std::string& text) { show_status_toast(text, 4000); },
+        [this]() { open_tab("perow://passwords/", true); },
+        [this](WebKitWebView* view, bool& isolated, bool& tor, bool& udp) -> GtkWidget* {
+            for (const auto& t : tabs_) {
+                if (t->web_view != view) continue;
+                isolated = t->isolated;
+                tor = t->tor_enabled || config_.tor_whole_browser;
+                udp = !!t->udp;
+                return t->tab_box;
+            }
+            return nullptr;
+        }});
     // A page that was allowed to notify: the text is shown as a toast (plain text, cut short).
     horeyeus_signal_connect(tab->web_view, "show-notification", reinterpret_cast<GCallback>(+[](WebKitWebView* view, gpointer notification, gpointer d) -> gboolean {
         auto* app = static_cast<BrowserApp*>(d);
@@ -6637,6 +6654,7 @@ void BrowserApp::handle_vault_message(const std::string& msg) {
     else return;
     for (auto& a : args) Vault::wipe(a);
     show_status_toast(err.empty() ? done : err, 4000);
+    save_login_ui::vault_opened();  // a login that waits for the unlock (does nothing while locked)
     for (const auto& t : tabs_)
         if (t->uri.rfind("perow://passwords", 0) == 0) load_uri_in_tab(t.get(), "perow://passwords/");
 }
@@ -8409,6 +8427,9 @@ void BrowserApp::run_action(const std::string& id) {
     // Everyday commands (keybinds.hpp).
     else if (id == "home") on_home_clicked(nullptr, this);
     else if (id == "open_file") open_file_dialog();
+    else if (id == "save_password") {
+        if (!save_login_ui::answer()) show_status_toast("There is no password to save.", 4000);
+    }
     else if (id == "bookmarks_page") open_tab("perow://bookmarks/", true);
     else if (id == "reader") toggle_reader_mode();
     else if (id == "duplicate_tab") duplicate_current_tab();
@@ -10536,6 +10557,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->open_ai_page();
     } else if (trusted && msg.rfind("ai_", 0) == 0 && source_uri.rfind("perow://ai", 0) == 0) {
         app->handle_ai_message(sender, std::move(msg));
+    } else if (trusted && msg.rfind("password-ask-again:", 0) == 0 && source_uri.rfind("perow://passwords", 0) == 0) {
+        if (msg.size() <= 1024 && save_login::ask_again(app->config_, page_actions::url_decode(msg.substr(19)))) app->config_.save();
+        app->load_uri_in_tab(sender, "perow://passwords/");
     } else if (trusted && msg.rfind("vault_", 0) == 0 && source_uri.rfind("perow://passwords", 0) == 0) {
         app->handle_vault_message(msg);
         Vault::wipe(msg);

@@ -58,7 +58,7 @@ inline const std::vector<Message>& all() {
         {"passkey_delete:", kLinux | kMac}, {"pwm_toggle", kAll},
         {"vault_create:", kAll}, {"vault_unlock:", kAll}, {"vault_lock:", kAll},
         {"vault_add:", kAll}, {"vault_update:", kAll}, {"vault_delete:", kAll},
-        {"password-ask-again:", kPending},  // passwords page; kLinux once browser_ui.cpp handles it
+        {"password-ask-again:", kLinux},  // passwords page
         // Import data from other browsers (bookmarks/history and passwords CSV -> vault, all ports)
         {"import_run:", kAll}, {"import_csv:", kAll},
         // Beta pages (Linux): the page posts them, the handler is added by the wiring in browser_ui.cpp. Entries without a
