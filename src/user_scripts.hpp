@@ -486,9 +486,15 @@ inline std::vector<Script> all(const std::string& data_root) {
 }
 
 // Stores a new script, always switched off.
-inline std::string add(const std::string& data_root, const std::string& text, std::string& id_out) {
+inline std::string add(const std::string& data_root, const std::string& text, std::string& id_out, Take take) {
     id_out.clear();
     if (text.size() > kMaxBytes) return kTooLarge;
+    if (take == Take::HeaderOnly) {
+        // The same order as read_info(): a text that begins like a bookmarklet would be stored as one, header or not.
+        std::string name, code;
+        Header header;
+        if (parse_bookmarklet(text, name, code) || !parse_header(text, header)) return kNoHeader;
+    }
     Info info;
     if (!read_info(text, info)) return kNoHeader;
     if (info.script.by_hand && info.script.name.empty()) return kNoName;

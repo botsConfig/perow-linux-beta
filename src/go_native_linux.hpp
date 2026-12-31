@@ -5,6 +5,7 @@
 
 #include "go_pages.hpp"
 #include "go_udp_core.hpp"
+#include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "platform.hpp"
 
@@ -167,10 +168,9 @@ using GoUdp = std::shared_ptr<GoUdpSession>;
 // Hands one helper line to the page, and only to the page the helper was started for.
 inline void go_udp_feed(const GoUdp& s, const std::string& kind, const std::string& value) {
     if (s->stopped) return;
-    const gchar* now = webkit_web_view_get_uri(s->view);
-    if (!now || s->url != now) return;
+    if (s->url != committed_uri(s->view)) return;
     const std::string js =
-        "window.horeyeusUDPFeed&&window.horeyeusUDPFeed('" + kind + "','" + go_udp_js_escape(value) + "')";
+        only_blank("window.horeyeusUDPFeed&&window.horeyeusUDPFeed('" + kind + "','" + go_udp_js_escape(value) + "')");
     webkit_web_view_evaluate_javascript(s->view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
@@ -238,8 +238,8 @@ inline void go_udp_write(const GoUdp& s, const char* command, const std::string&
 // Starts horeyeus-udp <url> <state-dir> without a shell. Call it for a tab that does not use Tor only.
 inline void go_udp_start(const GoUdp& s, const std::string& data_dir, bool isolated) {
     if (s->process || s->stopped) return;
-    const gchar* uri = webkit_web_view_get_uri(s->view);
-    if (!uri || !is_valid_goudp_url(uri)) return;
+    const std::string uri = committed_uri(s->view);
+    if (!is_valid_goudp_url(uri)) return;
     s->url = uri;
     const std::string helper = find_go_file(go_udp_helper_name());
     if (helper.empty()) { go_udp_feed(s, "ERR", "horeyeus-udp is not installed (make go-udp)."); return; }
