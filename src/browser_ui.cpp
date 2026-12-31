@@ -90,6 +90,7 @@
 #include "gtk_desktop_notify.hpp"
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_permission_prompts.hpp"
+#include "gtk_capture_bar.hpp"
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
 #include "gtk_engine_switch.hpp"
@@ -4388,6 +4389,19 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     refuse_tab_drops(reinterpret_cast<GtkWidget*>(tab->web_view));
     horeyeus_signal_connect(tab->web_view, "decide-policy", reinterpret_cast<GCallback>(on_decide_policy), this);
     attach_mouse_gestures(tab);  // [fix] item 1
+    // Camera, microphone and screen in use: the bar under the permission bar follows every view (gtk_capture_bar.hpp).
+    if (!g_capture_hooks.tabs) g_capture_hooks = {
+        reinterpret_cast<GtkWindow*>(window_),
+        [this]() {
+            std::vector<CaptureTab> out;
+            for (const auto& t : tabs_) if (t->web_view && !t->udp) out.push_back({t->web_view, t->isolated, t.get() == current_tab_});
+            return out;
+        },
+        [this](WebKitWebView* v) { for (const auto& t : tabs_) if (t->web_view == v) { select_tab(t.get()); break; } },
+        [this](WebKitWebView* v) { for (const auto& t : tabs_) if (t->web_view == v) update_tab_label(t.get()); },
+        [this]() { if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view)); }};
+    capture_ensure_bar(root_box_, site_bar_);
+    capture_watch(tab->web_view);
     // Web pages: camera, microphone, location and notifications follow the stored site choice or ask on a bar. Connected
     // first; it returns 0 for goudp:// and built-in pages and for every other kind of request, so the old handler still runs.
     horeyeus_signal_connect(tab->web_view, "permission-request", reinterpret_cast<GCallback>(+[](WebKitWebView* view, gpointer request, gpointer d) -> gboolean {
@@ -4453,6 +4467,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         if (all_allow) { perm_call("webkit_permission_request_allow", request); return 1; }
         if (g_perm_queue.size() >= 6) { perm_call("webkit_permission_request_deny", request); return 1; }
         perm_ensure_bar(app->root_box_, app->site_bar_);
+        capture_announce_questions();
         g_object_ref(request);
         g_perm_queue.push_back({request, view, host, kinds, what, store});
         if (g_perm_queue.size() == 1) perm_show_front();
@@ -4754,7 +4769,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         const BrowserTab* t = tc->tab;
         const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : t->title, t->uri);  // [gaps] B51: "title - address"
         if (text.empty()) return 0;
-        gtk_tooltip_set_text(tip, text.c_str());
+        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text).c_str());
         return 1;
     }), new TabClick{this, raw}, +[](gpointer d, void*) { delete static_cast<TabClick*>(d); }, 0);
     gtk_widget_set_has_tooltip(raw->tab_btn, 1);
@@ -5099,7 +5114,7 @@ void BrowserApp::update_tab_label(BrowserTab* tab) {
     else if (tab->isolated) prefix += "[ISO] ";
     std::string base = !tab->custom_title.empty() ? tab->custom_title : (tab->title.empty() ? ui_i18n::say("New Tab") : tab->title);
     if (config_.beta.get(beta::kTabStyle) == "bracket") base = ascii_upper(base);
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(tab->tab_label), (prefix + base).c_str());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(tab->tab_label), (capture_tab_prefix(tab->web_view) + prefix + base).c_str());
     // [tabs] B51: the tooltip (full title and address, plain text) is built by the tab button's query-tooltip handler,
     // so it is always current; a pinned tab shows only its icon in a horizontal strip, so the title lives there.
     if (tab->tab_btn) gtk_widget_set_has_tooltip(tab->tab_btn, 1);
@@ -5185,6 +5200,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (config_.bookmarks_bar_mode_effective() == "new_tab_only") apply_bookmarks_bar();  // the bar follows the tab shown
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     if (tab->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(tab->web_view));
+    capture_refresh();  // the bar says whether its page is the one in front
 }
 
 // ==================== TAB DRAG (REORDER AND PULL OUT) ====================
@@ -6091,7 +6107,7 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
     gtk_popover_set_position(pop, place == chrome::Place::Bottom ? GTK_POS_TOP : place == chrome::Place::Left ? GTK_POS_RIGHT : GTK_POS_BOTTOM);
     hover_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     const std::string title = !tab->custom_title.empty() ? tab->custom_title : !tab->title.empty() ? tab->title : tab->uri;
-    GtkWidget* tl = gtk_label_new(uitabs::plain_line(title, 120).c_str());  // gtk_label_new: plain text, never markup
+    GtkWidget* tl = gtk_label_new((capture_tab_prefix(tab->web_view) + uitabs::plain_line(title, 120)).c_str());  // gtk_label_new: plain text, never markup
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(tl), 0.0f);
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(tl), 3);
     gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(tl), 36);
@@ -8051,6 +8067,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         if (!in_entry && !in_wv) { app->open_command_prompt(); return 1; }
     }
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
+    if (capture_bar_key(keyval, ctrl || alt, shift)) return 1;  // Tab, Enter, Space and Escape inside the two bars
     if (keyval == GDK_KEY_Escape && !ctrl && !alt) {
         if (app->menu_popover_ && gtk_widget_is_visible(app->menu_popover_)) {
             gtk_popover_popdown(reinterpret_cast<GtkPopover*>(app->menu_popover_));
@@ -8375,6 +8392,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "zoom_in") adjust_zoom(0.1, false);
     else if (id == "zoom_out") adjust_zoom(-0.1, false);
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
+    else if (id == "question_bar") { if (!capture_focus_bar()) show_status_toast("There is no question right now."); }
     else if (id == "fullscreen") toggle_browser_fullscreen();
     // Everyday commands (keybinds.hpp).
     else if (id == "home") on_home_clicked(nullptr, this);
@@ -10228,6 +10246,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 if (value != "ask" && value != "allow" && value != "block") return;
                 g_site_prefs.set_permission(host, kind, value == "allow" ? Perm::Allow : value == "block" ? Perm::Block : Perm::Ask);
                 if (kind == "notifications" && value != "allow") perm_end_once(host);
+                capture_block(host, kind, value);
             } else if (kind == "user_agent") {
                 if (value == "default") g_site_prefs.set_user_agent(host, "");
                 else if (const UaPreset* up = find_ua_preset(value)) g_site_prefs.set_user_agent(host, up->ua);

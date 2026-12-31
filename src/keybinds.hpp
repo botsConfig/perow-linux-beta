@@ -62,6 +62,7 @@ inline const std::vector<Action>& actions() {
         {"bookmarks_page", "Bookmarks page", {"ctrl+shift+o"}},
         {"reader", "Reader mode", {"ctrl+alt+r"}},
         {"page_info", "Page info", {}},
+        {"question_bar", "Go to the question or camera bar", {"ctrl+alt+q"}},
         {"duplicate_tab", "Duplicate tab", {}},
         {"close_other_tabs", "Close other tabs", {}},
         {"close_tabs_right", "Close tabs to the right", {}},

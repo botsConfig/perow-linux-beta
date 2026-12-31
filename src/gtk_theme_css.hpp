@@ -362,6 +362,9 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#site-bar { background-color: " << card << "; border-bottom: 1px solid " << border << "; padding: " << px(5) << "px " << px(8) << "px; }\n"
         << "#site-bar-lbl { color: " << fg << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
         << "#site-bar-noask { color: " << muted << "; font-size: " << px(12) << "px; }\n"
+        << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
+        // Where the keyboard is on the question bar and the camera bar (question_bar): a ring in the accent colour.
+        << "#site-bar .plain-btn:focus, #site-bar-noask:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         << "#cmd-bar { background-color: " << bg << "; border-top: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
         << "#cmd-prefix { color: " << accent << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
         << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent << "; border: none; padding: 2px 4px; font-weight: bold; }\n"
