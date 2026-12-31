@@ -28,6 +28,7 @@
 #include "ui_data.hpp"  // [data] pure helpers of the data-page wiring
 #include "browser_ui.hpp"
 #include "bookmarks_bulk.hpp"
+#include "bookmark_tags.hpp"
 #include "gtk_bookmark_pop.hpp"
 #include "gtk_kept_cookies.hpp"
 #include "gtk_highlights.hpp"
@@ -7469,7 +7470,14 @@ void BrowserApp::update_bookmark_button() {
 
 void BrowserApp::export_bookmarks() {
     const std::string path = port::export_bookmarks_file(bookmarks_);
-    show_status_toast(path.empty() ? "Bookmark export failed" : "EXPORTED BOOKMARKS -> " + path);
+    // The same list as HTML beside the text file: browsers and the import read it, and it carries the tags.
+    std::string html;
+    if (!path.empty()) {
+        const fs::path beside = fs::path(path).replace_extension(".html");
+        if (bookmark_backups::write_whole(beside, bookmark_tags::export_html(bookmarks_.page_bookmarks())))
+            html = beside.string();
+    }
+    show_status_toast(path.empty() ? "Bookmark export failed" : "EXPORTED BOOKMARKS -> " + (html.empty() ? path : html));
 }
 
 // ==================== BOOKMARK ICONS ====================
@@ -9313,7 +9321,7 @@ void BrowserApp::on_url_changed(GtkEntry* entry, gpointer data) {
             }, new InlineMsg{app, app_alive_flag(), igen, sugg_prev, typed});
     }
     std::vector<SuggestBookmark> marks;
-    for (const auto& b : app->bookmarks_.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, b.title});
+    for (const auto& b : app->bookmarks_.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, bookmark_tags::suggest_title(b)});
     std::vector<Suggestion> rows = suggest_combined(app->privacy_.history(), marks, typed, 8);
     if (const auto hint = keyword_hint(parse_keywords(app->config_.search_keywords), typed))
         rows.insert(rows.begin(), Suggestion{SuggestKind::Recommended, *hint, typed});  // opening it expands the keyword
@@ -9737,7 +9745,7 @@ void BrowserApp::palette_refill() {
             }
         } else {
             std::vector<SuggestBookmark> marks;
-            for (const auto& b : bookmarks_.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, b.title});
+            for (const auto& b : bookmarks_.page_bookmarks()) marks.push_back(SuggestBookmark{b.url, bookmark_tags::suggest_title(b)});
             for (const Suggestion& s : suggest_combined(privacy_.history(), marks, q.text, all ? 16 : 40)) {
                 PaletteRow r;
                 if (s.kind == SuggestKind::Bookmark && want_marks) {

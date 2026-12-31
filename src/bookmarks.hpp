@@ -14,7 +14,11 @@ struct PageBookmark {
     std::string added_at;
     std::string folder;  // empty = top level; stored as an optional 4th TSV column
     std::string keyword;  // empty = none; 1..20 of a-z0-9-, unique; optional 5th TSV column
+    std::string tags;  // lower case, separated by ",", no spaces; "" = none; optional 6th TSV column
 };
+
+// What BookmarkManager::set_tags does with the tags it is given.
+enum class TagMode { Set, Add, Remove };
 
 class BookmarkManager {
 public:
@@ -68,6 +72,10 @@ public:
     static constexpr size_t kMaxKeywordChars = 20;
     static bool normalize_keyword(const std::string& in, std::string& out);
     bool set_keyword(const std::string& url, const std::string& keyword);
+    // Tags (bookmark_tags.hpp) of every listed bookmark: replaced, added or removed, saved once for all addresses.
+    // False (nothing changed) for a word that is no tag, more than 10 tags on one of the bookmarks, or when none of
+    // the addresses is saved.
+    bool set_tags(const std::vector<std::string>& urls, const std::string& tags, TagMode mode);
     // "wiki rust lang" -> URL of the bookmark with keyword "wiki", every "%s" replaced by the percent-encoded rest
     // ("rust%20lang"). A keyword bookmark without "%s" opens as it is when the keyword is typed alone. nullopt when no
     // keyword matches, when a "%s" bookmark gets no query, or when a bookmark without "%s" gets extra text.
@@ -118,7 +126,8 @@ std::vector<std::vector<std::string>> find_duplicate_bookmarks(const BookmarkMan
 // ==================== HTML BOOKMARK IMPORT ====================
 // Parses the Netscape bookmark export format written by every browser (<DT><H3>Folder</H3><DL> ... <DT><A HREF=...>).
 // Returns one record per link in document order. `folder` is the name of the innermost enclosing folder ("" at top
-// level); `added_at` is "YYYY-MM-DD HH:MM" (local time) from ADD_DATE, or empty when absent/invalid. Tags and
+// level); `added_at` is "YYYY-MM-DD HH:MM" (local time) from ADD_DATE, or empty when absent/invalid; `tags` comes
+// from TAGS (what is no tag is dropped). Tags and
 // attributes are case-insensitive, HTML entities (named basics and numeric) are decoded in titles, folder names and
 // URLs, entries whose URL is not http, https or file (javascript:, data:, ...) or that contain whitespace, control
 // characters or angle brackets are skipped, and broken markup (unterminated tags or quotes) loses at most the damaged entry.

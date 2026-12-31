@@ -3,6 +3,7 @@
 // markup, style and script for selecting bookmarks and for the folder menu. by roman a. s. arco
 
 #include "bookmark_backups.hpp"
+#include "bookmark_tags.hpp"
 #include "bookmarks.hpp"
 #include "passkeys.hpp"  // Json, json_parse
 
@@ -21,19 +22,22 @@ inline constexpr size_t kMaxUrls = 500;  // bookmarks per action
 inline constexpr size_t kMaxMessageBytes = 2 * 1024 * 1024;
 
 struct Request {
-    enum class Op { Move, Delete, RenameFolder, RemoveFolder, Restore, DeleteBackups };
+    enum class Op { Move, Delete, RenameFolder, RemoveFolder, Restore, DeleteBackups, Tag };
     Op op = Op::Move;
-    std::vector<std::string> urls;  // move, delete
+    std::vector<std::string> urls;  // move, delete, tag
     std::string folder;             // move: the target ("" = top level); folder actions: the folder
     std::string to;                 // rename-folder: the new name
     bool delete_bookmarks = false;  // remove-folder
     std::string backup;             // restore: the file name of the backup
+    std::string tags;               // tag: in stored form
+    TagMode mode = TagMode::Set;    // tag
 };
 
 // Exactly one of these forms, nothing missing and nothing extra:
 //   {"op":"move","urls":[...],"folder":"News"}      {"op":"delete","urls":[...]}
 //   {"op":"rename-folder","folder":"Old","to":"New"}  {"op":"remove-folder","folder":"Old","delete":true|false}
 //   {"op":"restore","backup":"bookmarks-20261224-090000.tsv"}  {"op":"delete-backups"}
+//   {"op":"tag","urls":[...],"tags":"a,b","mode":"set"|"add"|"remove"}   ("tags" may be "" only with "set")
 inline std::optional<Request> parse(const std::string& text) {
     passkeys::Json j;
     if (text.size() > kMaxMessageBytes || !passkeys::json_parse(text, j, 4) || !j.is_object()) return std::nullopt;
@@ -81,6 +85,17 @@ inline std::optional<Request> parse(const std::string& text) {
     } else if (op == "delete-backups") {
         r.op = Request::Op::DeleteBackups;
         if (!only({"op"})) return std::nullopt;
+    } else if (op == "tag") {
+        r.op = Request::Op::Tag;
+        const passkeys::Json* v = j.find("tags");
+        if (!only({"op", "urls", "tags", "mode"}) || !urls(r.urls) || !v || !v->is_string() ||
+            !bookmark_tags::normalize(v->string, r.tags))
+            return std::nullopt;
+        const std::string mode = j.get_string("mode");
+        if (mode == "set") r.mode = TagMode::Set;
+        else if (mode == "add" && !r.tags.empty()) r.mode = TagMode::Add;
+        else if (mode == "remove" && !r.tags.empty()) r.mode = TagMode::Remove;
+        else return std::nullopt;
     } else {
         return std::nullopt;
     }
@@ -156,6 +171,16 @@ inline Outcome apply(BookmarkManager& bm, const Request& r) {
             std::error_code ec;  // the copy of a damaged file holds old bookmarks too
             std::filesystem::remove(std::filesystem::path(bm.storage_dir()) / "bookmarks.tsv.damaged", ec);
             if (gone) out.message = "Deleted " + std::to_string(gone) + (gone == 1 ? " backup" : " backups");
+            return out;
+        }
+        case Request::Op::Tag: {
+            const std::set<std::string> wanted(r.urls.begin(), r.urls.end());
+            for (const auto& b : bm.page_bookmarks())
+                if (wanted.count(b.url)) ++n;
+            if (!n) break;
+            // The addresses exist and the tags were checked: what is left to refuse is an eleventh tag.
+            out.message = bm.set_tags(r.urls, r.tags, r.mode) ? "Changed the tags of " + count_text(n)
+                                                              : std::string("A bookmark can have up to 10 tags.");
             return out;
         }
     }

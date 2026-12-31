@@ -32,6 +32,8 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
+#include <set>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -953,7 +955,13 @@ inline std::string apply_bookmarks_html(const std::string& html, BookmarkManager
     std::vector<ImportedBookmark> list;
     list.reserve(parsed.size());
     for (const PageBookmark& b : parsed) list.push_back({b.url, b.title});
+    // TAGS of the file, only for bookmarks this import adds; one save for each set of tags.
+    std::map<std::string, std::vector<std::string>> tagged;
+    std::set<std::string> seen;
+    for (const PageBookmark& b : parsed)
+        if (!b.tags.empty() && seen.insert(b.url).second && !bm.find_equivalent(b.url)) tagged[b.tags].push_back(b.url);
     BookmarkStats st = add_bookmarks(bm, list, "Imported");
+    for (const auto& [tags, urls] : tagged) bm.set_tags(urls, tags, TagMode::Add);
     return bookmark_stats_text(st);
 }
 

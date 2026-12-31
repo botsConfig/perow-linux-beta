@@ -2,6 +2,7 @@
 #include "bookmarks.hpp"
 #include "bookmark_backups.hpp"
 #include "bookmark_merge.hpp"
+#include "bookmark_tags.hpp"
 #include "legacy_names.hpp"
 #include "platform.hpp"
 #include "save_later.hpp"
@@ -79,6 +80,7 @@ std::vector<PageBookmark> parse_tsv(const std::string& text) {
             std::string kw;
             if (BookmarkManager::normalize_keyword(cols[4], kw) && !kw.empty() && keywords.insert(kw).second) b.keyword = kw;
         }
+        if (cols.size() >= 6) b.tags = bookmark_tags::clean(cols[5]);
         out.push_back(std::move(b));
     }
     return out;
@@ -92,9 +94,10 @@ std::string to_tsv(const std::vector<PageBookmark>& list) {
         // Old builds read three columns and ignore any further one, so the folder column is only written when set.
         // The keyword is a 5th column, written (after a possibly empty folder column) only when set. An older build
         // reads the first three columns and ignores the rest, so old builds still load these files but drop folders
-        // and keywords the next time they save.
-        if (!b.folder.empty() || !b.keyword.empty()) out << '\t' << b.folder;
-        if (!b.keyword.empty()) out << '\t' << b.keyword;
+        // and keywords the next time they save. Tags are a 6th column, handled the same way.
+        if (!b.folder.empty() || !b.keyword.empty() || !b.tags.empty()) out << '\t' << b.folder;
+        if (!b.keyword.empty() || !b.tags.empty()) out << '\t' << b.keyword;
+        if (!b.tags.empty()) out << '\t' << b.tags;
         out << '\n';
     }
     return out.str();
@@ -494,6 +497,28 @@ bool BookmarkManager::set_keyword(const std::string& url, const std::string& key
     return false;
 }
 
+bool BookmarkManager::set_tags(const std::vector<std::string>& urls, const std::string& tags, TagMode mode) {
+    std::string given;
+    if (!bookmark_tags::normalize(tags, given)) return false;
+    const std::set<std::string> wanted(urls.begin(), urls.end());
+    std::vector<std::pair<size_t, std::string>> next;  // index, its new tags
+    for (size_t i = 0; i < pages_.size(); ++i) {
+        if (!wanted.count(pages_[i].url)) continue;
+        std::string t = pages_[i].tags;
+        if (!bookmark_tags::edit(t, given, mode)) return false;
+        next.emplace_back(i, std::move(t));
+    }
+    if (next.empty()) return false;
+    bool changed = false;
+    for (auto& [i, t] : next) {
+        if (pages_[i].tags == t) continue;
+        pages_[i].tags = std::move(t);
+        changed = true;
+    }
+    if (changed) save_pages();
+    return true;
+}
+
 std::optional<std::string> BookmarkManager::expand_keyword(const std::string& typed) const {
     auto is_ws = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
     size_t a = 0, b = typed.size();
@@ -827,6 +852,7 @@ std::vector<PageBookmark> parse_netscape_bookmarks(const std::string& html) {
             bm.title = collapse_spaces(text);
             if (bm.title.empty()) bm.title = url;
             if (const std::string* ad = tag.attr("add_date")) bm.added_at = add_date_text(*ad);
+            if (const std::string* tg = tag.attr("tags")) bm.tags = bookmark_tags::clean(decode_entities(*tg));
             if (!stack.empty()) bm.folder = stack.back();
             out.push_back(std::move(bm));
         }
