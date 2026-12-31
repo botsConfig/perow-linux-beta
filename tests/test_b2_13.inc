@@ -19,9 +19,9 @@ static int run_b2_13_tests() {
     using b2_13::count;
     const auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
     const std::vector<horeyeus::PageBookmark> saved = {
-        {"https://wiki.example/?q=%s", "Wiki", "2026-12-20 10:00", "Work", "wiki"},
-        {"https://example.org/", "Example", "2026-12-21 10:00", "", ""},
-        {"ftp://old.example/file", "", "2026-12-22 10:00", "", "old"}};
+        {"https://wiki.example/?q=%s", "Wiki", "2026-12-20 10:00", "Work", "wiki", ""},
+        {"https://example.org/", "Example", "2026-12-21 10:00", "", "", ""},
+        {"ftp://old.example/file", "", "2026-12-22 10:00", "", "old", ""}};
     const std::string wiki = saved[0].url, ftp = saved[2].url;
 
     // ---- the address ----
@@ -106,7 +106,7 @@ static int run_b2_13_tests() {
         const size_t move = script.find("if(newFolder)post(BM_MOVE_MSG+':'+JSON.stringify({url:at,");
         CHECK(edit != std::string::npos && keyword != std::string::npos && move != std::string::npos && edit < keyword && keyword < move,
               "b2-13: edit, keyword, move, each only when changed, the last two with the new address");
-        CHECK(count(script, "post(BM_") == 3 && has(script, "if(!newName&&!newUrl&&!newKw&&!newFolder){close(!next);"),
+        CHECK(count(script, "post(BM_") == 4 && has(script, "if(!newName&&!newUrl&&!newKw&&!newFolder&&!newTags){close(!next);"),
               "b2-13: nothing changed, nothing sent");
         CHECK(script.find("sessionStorage.setItem(SAVED_KEY,at)") < edit && script.find("forgetEdit();\n") < edit,
               "b2-13: the new address is remembered and ?edit= is dropped before posting");
