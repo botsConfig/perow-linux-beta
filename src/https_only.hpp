@@ -111,6 +111,11 @@ inline bool applies(const UserConfig& cfg, const std::string& url, const Hosts& 
     return std::find(stored.begin(), stored.end(), host) == stored.end();
 }
 
+// The notice after "Continue". In an isolated or Tor tab the permission ends with the tab.
+inline std::string unprotected_notice(const std::string& host, bool private_tab) {
+    return host + " opens without protection until you close " + (private_tab ? "this tab" : "PEROW");
+}
+
 inline std::string secure_form(const std::string& http_url) {
     detail::HttpParts p;
     if (!detail::split_http(http_url, p)) return {};
