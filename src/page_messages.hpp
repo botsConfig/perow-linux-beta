@@ -103,6 +103,7 @@ inline const std::vector<Message>& all() {
         {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kLinux}, {"cfg_spell:", kAll},
         {"cfg_remember_downloads:", kLinux},
         {"cfg_history_keep:", kLinux},
+        {"history-remove-many:", kPending}, {"history-remove-site:", kPending},
         {"cfg_smooth_scroll:", kAll}, {"cfg_min_font:", kAll}, {"cfg_bmbar_mode:", kAll}, {"reload_tabs", kAll},
         {"cfg_unload_minutes:", kAll}, {"cfg_gestures:", kAll}, {"cfg_autofill:", kAll},
         {"cfg_tab_links:", kLinux}, {"cfg_tab_after_close:", kLinux},
