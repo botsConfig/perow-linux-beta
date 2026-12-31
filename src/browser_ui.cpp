@@ -7784,11 +7784,12 @@ void BrowserApp::render_privacy_panel() {
         const bool off = g_site_prefs.blocking_off(page_site);
         add_btn(off ? "BLOCKING ON THIS SITE: OFF (Turn ON)" : "BLOCKING ON THIS SITE: ON (Turn OFF)", off ? "toggle-warn" : "",
                 [this, page_site, off]() {
-                    if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // so this click also undoes another window's choice
-                    g_site_prefs.set_blocking_off(page_site, !off);
-                    site_prefs_save();
-                    rebuild_user_scripts();
+                    // The panel can be older than the page: a choice is stored only for the site that is still shown.
                     if (current_tab_ && current_tab_->web_view && SitePrefs::host_of(current_tab_->uri) == page_site) {
+                        if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // this click also undoes another window's choice
+                        g_site_prefs.set_blocking_off(page_site, !off);
+                        site_prefs_save();
+                        rebuild_user_scripts();
                         go_step_view_ = current_tab_->web_view;
                         webkit_web_view_reload(current_tab_->web_view);
                     }
