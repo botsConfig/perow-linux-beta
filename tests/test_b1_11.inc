@@ -84,19 +84,19 @@ static int run_b1_11_tests() {
                                                          {"file:///srv/x", day + 14 * 3600 + 40 * 60, "Local"}};
         const std::string page = hy::build_history_page_dated_html(entries, cfg, now, 0);
         CHECK(count(page, "<div class=\"row hist-row\" data-hist ") == 4, "four rows: three today, one yesterday");
-        CHECK(has(page, "<span class=\"muted hist-t\">14:32</span><div class=\"hist-m\"><a class=\"hist-a\" href=\"https://news.example/a\" title=\"https://news.example/a\">"
+        CHECK(has(page, "<span class=\"muted hist-t\">14:32</span><div class=\"hist-m\"><a class=\"hist-a\" translate=\"no\" href=\"https://news.example/a\" title=\"https://news.example/a\">"
                         "Big &lt;b&gt;news&lt;/b&gt;</a>"),
               "time, then the escaped title as the link");
         CHECK(!has(page, "<b>news"), "the title is never markup");
         CHECK(has(page, "<div class=\"muted hist-s\"><a class=\"muted\" href=\"#\" data-host=\"news.example\" title=\"More from this site\" "
-                        "onclick=\"histSite(this);return false\">news.example</a><span>/a</span></div>"),
+                        "onclick=\"histSite(this);return false\"><span translate=\"no\">news.example</span></a><span translate=\"no\">/a</span></div>"),
               "under the title: site as the filter, then the path");
         CHECK(has(page, "<span class=\"badge\">3 visits</span>") && count(page, " visits</span>") == 1, "3 visits on one row, no badge for single visits");
         CHECK(has(page, "title=\"https://www.example.org/docs/setup\">example.org/docs/setup</a></div>"), "without a title the readable address is the link, no second line");
         CHECK(has(page, "<a class=\"btn btn-sm btn-ghost\" aria-label=\"More from this site\" href=\"#\" data-host=\"www.example.org\"") &&
                   count(page, "aria-label=\"More from this site\"") == 2,
               "rows without a title have the filter button before the remove button");
-        CHECK(has(page, "<div class=\"muted hist-s\"><span>file:///srv/x</span></div>"), "no site filter for an address without a site");
+        CHECK(has(page, "<div class=\"muted hist-s\"><span translate=\"no\">file:///srv/x</span></div>"), "no site filter for an address without a site");
         CHECK(!has(page, ">Open</a>"), "no Open buttons");
         CHECK(has(page, ">4 pages</span>") && has(page, "role=\"status\" aria-live=\"polite\""), "the counter counts rows");
         CHECK(has(page, "(active?n+' of ':'')+total+(total===1?' page':' pages')"), "while searching: 3 of 12 pages");

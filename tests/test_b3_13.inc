@@ -98,7 +98,7 @@ static int run_b3_13_tests() {
         const std::string pg = page(rl);
         CHECK(!has(pg, "<img src=x onerror") && !has(pg, "\"><img>") && has(pg, "&lt;img src=x onerror=1&gt; &quot;t&quot;</a>"), "b3-13: markup is escaped");
         CHECK(has(pg, "href=\"https://user:secret@auth.example/p@th\""), "b3-13: the link keeps the full address");
-        CHECK(has(pg, ">https://auth.example/p@th</a>") && has(pg, "Done: https://auth.example/p@th\"") && has(pg, "<span>auth.example</span>") &&
+        CHECK(has(pg, ">https://auth.example/p@th</a>") && has(pg, "Done: https://auth.example/p@th\"") && has(pg, "<span translate=\"no\">auth.example</span>") &&
                   count(pg, "secret") == 2,
               "b3-13: user name and password are not shown (only the link and the row's address hold them)");
         CHECK(rp::strip_userinfo("HTTP://a@b.example") == "HTTP://b.example" && rp::strip_userinfo("https://b.example/?m=a@c") == "https://b.example/?m=a@c" &&
