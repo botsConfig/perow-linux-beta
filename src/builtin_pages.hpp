@@ -1937,6 +1937,7 @@ inline std::string settings_keywords_card_html(const std::vector<SettingsKeyword
 inline const char* settings_page_css() {
     return R"CSS(
 .settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1120px;margin:0 auto;padding:32px}
+.segmented>button{white-space:nowrap}
 .side{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:16px}
 .side-head{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
 .side nav{display:flex;flex-direction:column;gap:2px}
@@ -2144,6 +2145,26 @@ inline std::string settings_engine_name(const UserConfig& cfg) {
     return "DuckDuckGo";
 }
 
+// The words Settings shows for a value, for the status line after a choice (never the raw value).
+inline std::string settings_engine_label(const UserConfig& cfg) {
+    const std::string& e = cfg.search_engine;
+    if (e == "brave") return "Brave";
+    if (e == "startpage") return "Startpage";
+    if (e == "wikipedia" || e == "wiki") return "Wikipedia";
+    if (e == "scholar") return "Scholar";
+    if (e == "custom") return search_presets::label_for(cfg.custom_search_url, "Custom");
+    return "DuckDuckGo";
+}
+inline const char* settings_bookmarks_bar_label(const std::string& mode) {
+    return mode == "new_tab_only" ? "Only on the new tab page" : mode == "never" ? "Never" : "Always";
+}
+
+// "Save and apply" of the colour editor marks its theme: the status line calls it saved, not shared. The mark is one
+// field more than the theme code has, which the reader of the code leaves alone.
+inline bool is_own_theme_message(const std::string& msg) {
+    return msg.rfind("theme_import:", 0) == 0 && msg.size() > 17 && msg.compare(msg.size() - 4, 4, "|own") == 0;
+}
+
 // ==================== DEFAULT ZOOM CHOICES ====================
 // The percentages the default-zoom select offers; picking one posts "cfg_zoom:<percent>" and the browser stores percent / 100
 // in config.default_zoom (limits 0.5 .. 2.5).
@@ -2262,7 +2283,7 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "function loadConfigIniFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('cfg-export-box').value=String(r.result||'');importConfigIni();};r.readAsText(f);}"
         << "function applySharedThemeInput(){const v=document.getElementById('theme-share-in').value.trim();if(v)post('theme_import:'+v);}"
         << "function loadPthemeFile(inp){const f=inp&&inp.files&&inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('theme-share-in').value=String(r.result||'');applySharedThemeInput();};r.readAsText(f);}"
-        << "function saveCustomTheme(){const nm=(document.getElementById('ct-name').value.trim()||'Custom Shared').replace(/[|]/g,' ');const code=['PTHEME1:'+encodeURIComponent(nm),document.getElementById('ct-bg').value.slice(1),document.getElementById('ct-bar').value.slice(1),document.getElementById('ct-fg').value.slice(1),document.getElementById('ct-acc').value.slice(1),document.getElementById('ct-ok').value.slice(1),document.getElementById('ct-danger').value.slice(1),document.getElementById('ct-border').value.slice(1)].join('|');post('theme_import:'+code);}"
+        << "function saveCustomTheme(){const nm=(document.getElementById('ct-name').value.trim()||'Custom Shared').replace(/[|]/g,' ');const code=['PTHEME1:'+encodeURIComponent(nm),document.getElementById('ct-bg').value.slice(1),document.getElementById('ct-bar').value.slice(1),document.getElementById('ct-fg').value.slice(1),document.getElementById('ct-acc').value.slice(1),document.getElementById('ct-ok').value.slice(1),document.getElementById('ct-danger').value.slice(1),document.getElementById('ct-border').value.slice(1)].join('|');post('theme_import:'+code+'|own');}"
         << "function shareThemeToStore(){location.href=STORE_URL+(STORE_URL.includes('?')?'&':'?')+'share_theme='+encodeURIComponent(ACTIVE_THEME_SHARE);}"
         << (beta::dev_enabled() ? "function betaSet(k,v){post('cfg_beta:'+k+'='+v);setTimeout(()=>location.reload(),150);}function betaPreset(id){post('cfg_beta_preset:'+id);setTimeout(()=>location.reload(),150);}" : "")
         << "document.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.target.closest('[data-reskin-use]'):null;if(!b||b.disabled)return;const id=b.dataset.reskinUse||'';if(!" << beta::preset_ids_js() << ".includes(id))return;post('reskin_switch:'+id);setTimeout(()=>location.reload(),150);});"
@@ -2395,7 +2416,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     out << sec_open("general", "General")
         << "<div class=\"card\" id=\"search\">" << card_title("launch", "Search and startup") << "";
     {
-        std::string seg = "<div class=\"segmented\" role=\"group\" aria-label=\"Search engine\">";
+        std::string seg = "<div class=\"segmented\" role=\"group\" aria-label=\"Search engine\">";  // a button may move to a second row
         for (const auto& [ek, el] : std::vector<std::pair<std::string, std::string>>{
                  {"ddg", "DuckDuckGo"}, {"brave", "Brave"}, {"startpage", "Startpage"}, {"wikipedia", "Wikipedia"}, {"scholar", "Scholar"},
                  {"custom", search_presets::label_for(cfg.custom_search_url, "Custom")}}) {

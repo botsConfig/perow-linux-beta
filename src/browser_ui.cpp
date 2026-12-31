@@ -2987,7 +2987,9 @@ void BrowserApp::set_theme(const std::string& name) {
         }
     }
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
-    show_status_toast("THEME SWITCHED -> " + config_.theme_name());
+    // Its name in the list of Settings; a theme of the user's own keeps the name it was given.
+    const std::string theme = config_.theme_display_label();
+    show_status_toast("THEME SWITCHED -> " + (config_.theme_name() == "custom" ? theme : ui_i18n::say(theme)));
 }
 
 void BrowserApp::cycle_theme() {
@@ -7263,7 +7265,7 @@ void BrowserApp::execute_command(const std::string& raw_cmd) {
             for (auto& ch : eng) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
             config_.search_engine = eng;
             config_.save();
-            show_status_toast("SEARCH ENGINE -> " + eng);
+            show_status_toast("SEARCH ENGINE -> " + ui_i18n::say(settings_engine_label(config_)));
         }
     } else if (verb == "find" && !arg.empty()) {
         open_find_bar();
@@ -11088,7 +11090,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (!app->config_.set_bookmarks_bar_mode(msg.substr(15))) return;
         app->config_.save();
         app->apply_bookmarks_bar();
-        app->show_status_toast("BOOKMARKS BAR -> " + app->config_.bookmarks_bar_mode_effective());
+        app->show_status_toast("BOOKMARKS BAR -> " + ui_i18n::say(settings_bookmarks_bar_label(app->config_.bookmarks_bar_mode_effective())));
     } else if (msg.rfind("cfg_unload_minutes:", 0) == 0) {
         const std::string v = msg.substr(19);
         if (v.empty() || v.size() > 3 || v.find_first_not_of("0123456789") != std::string::npos) return;
@@ -11166,7 +11168,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const size_t off = (msg.rfind("theme_install:", 0) == 0) ? 14 : 13;
         if (app->config_.import_shared_theme(msg.substr(off), true)) {
             app->set_theme("custom");
-            app->show_status_toast("SHARED THEME APPLIED LIVE -> " + app->config_.custom_theme_label, 6000);
+            const bool own = is_own_theme_message(msg);
+            app->show_status_toast((own ? "Theme saved: " : "SHARED THEME APPLIED LIVE -> ") + app->config_.custom_theme_label, 6000);
         } else {
             app->show_status_toast("Invalid shared theme code or .ptheme format.");
         }
@@ -11193,7 +11196,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         // ==================== MORE SETTINGS, CONFIG EXPORT AND IMPORT ====================
         app->config_.search_engine = msg.substr(11);
         app->config_.save();
-        app->show_status_toast("DEFAULT SEARCH ENGINE -> " + app->config_.search_engine);
+        app->show_status_toast("DEFAULT SEARCH ENGINE -> " + ui_i18n::say(settings_engine_label(app->config_)));
     } else if (msg.rfind("cfg_popups:", 0) == 0) {
         app->config_.allow_popups = (msg.substr(11) == "1");
         app->config_.save();

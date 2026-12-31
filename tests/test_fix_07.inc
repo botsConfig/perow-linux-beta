@@ -329,7 +329,7 @@ static int run_fix_07_tests() {
             const bool saved = km.save(dir.string());
             loaded.load(dir.string());
             const auto list = loaded.combos("new_tab");
-            if (note.rfind("Shortcut saved: " + shown + " -> New tab", 0) != 0 || !saved || !fix07::plain_file(kb::Keymap::path(dir.string())) ||
+            if (note.rfind("Shortcut saved: " + shown + " -> " + ui_i18n::say("New tab"), 0) != 0 || !saved || !fix07::plain_file(kb::Keymap::path(dir.string())) ||
                 std::find(list.begin(), list.end(), c) == list.end() || !fix07::presses(loaded, c, "new_tab"))
                 bad += " [" + c + ": " + note + "]";
         }
