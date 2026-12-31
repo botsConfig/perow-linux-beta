@@ -3,6 +3,7 @@
 // settings, reskin chooser and first-run onboarding. Shared by all three ports (GTK, macOS, Windows).
 
 #include "bookmark_form.hpp"
+#include "bookmark_tags_page.hpp"
 #include "reading_aids.hpp"
 #include "bookmarks.hpp"
 #include "bookmarks_bulk.hpp"
@@ -1540,6 +1541,7 @@ struct BookmarkPageRow {
     std::string folder;
     std::string added_at;
     std::string keyword = std::string();  // address bar keyword (PageBookmark::keyword); "" = none
+    std::string tags = std::string();  // PageBookmark::tags; "" = none
 };
 
 // Page messages (names with a dash are built in the script, see the note in build_home_page_html):
@@ -1619,7 +1621,9 @@ function bmRow(el){return el.closest('[data-saved-page]');}
         if (groups == 0) out << "<p class=\"muted\">No duplicate bookmarks found.</p>";
         out << "</section>";
     }
-    out << "<section id=\"saved-pages\" aria-label=\"Saved pages\">";
+    std::vector<std::string> tag_lists;
+    for (const auto& r : rows) tag_lists.push_back(r.tags);
+    out << bookmark_tags_page::line_html(tag_lists) << "<section id=\"saved-pages\" aria-label=\"Saved pages\">";
 
     // Folders in name order; bookmarks without a folder come first.
     std::vector<std::string> folders;
@@ -1642,12 +1646,12 @@ function bmRow(el){return el.closest('[data-saved-page]');}
         const std::string shown = page.title.empty() ? page.url : page.title;
         std::ostringstream r;
         r << "<article class=\"card item\" data-saved-page data-order=\"" << index << "\" data-url=\"" << html_escape(page.url) << "\" data-title=\"" << html_escape(page.title)
-          << "\" data-folder=\"" << html_escape(page.folder) << "\" data-keyword=\"" << html_escape(page.keyword) << "\">" << bookmarks_bulk::row_tick_html(html_escape(shown)) << "<span class=\"tile-icon" << (bookmark_has_icon(icon_hosts, page.url) ? " has-ico" : "") << "\" aria-hidden=\"true\" translate=\"no\">" << html_escape(favicon_letter(shown))
+          << "\" data-folder=\"" << html_escape(page.folder) << "\" data-keyword=\"" << html_escape(page.keyword) << "\" data-tags=\"" << html_escape(bookmark_tags_page::joined(page.tags)) << "\">" << bookmarks_bulk::row_tick_html(html_escape(shown)) << "<span class=\"tile-icon" << (bookmark_has_icon(icon_hosts, page.url) ? " has-ico" : "") << "\" aria-hidden=\"true\" translate=\"no\">" << html_escape(favicon_letter(shown))
           << (bookmark_has_icon(icon_hosts, page.url) ? bookmark_icon_img(page.url) : std::string()) << "</span><div class=\"copy\">"
           << "<a class=\"link\" translate=\"no\" href=\"" << html_escape(normalize_browser_input(page.url, cfg)) << "\">"
           << html_escape(shown) << "</a><p class=\"url\" translate=\"no\">" << html_escape(page.url)
           << "</p><span class=\"meta\">Saved " << html_escape(page.added_at) << "</span>"
-          << " <span class=\"meta\" data-kw" << (page.keyword.empty() ? " hidden" : "") << ">" << (page.keyword.empty() ? std::string() : "<span>Keyword:</span> <span translate=\"no\">" + html_escape(page.keyword) + "</span>") << "</span></div>"
+          << " <span class=\"meta\" data-kw" << (page.keyword.empty() ? " hidden" : "") << ">" << (page.keyword.empty() ? std::string() : "<span>Keyword:</span> <span translate=\"no\">" + html_escape(page.keyword) + "</span>") << "</span>" << bookmark_tags_page::row_html(page.tags) << "</div>"
           << "<div class=\"acts\">"
           // Only where the browser handles the form's messages (page_messages.hpp: bookmark-edit is Linux only).
           << (bookmarks_bulk::kDrawn ? "<button type=\"button\" class=\"btn btn-ghost btn-sm\" data-edit aria-label=\"Edit bookmark: " + html_escape(shown) + "\" onclick=\"bmEdit(this)\">Edit</button>" : std::string())
@@ -1673,7 +1677,7 @@ function bmRow(el){return el.closest('[data-saved-page]');}
         out << "</div></details>";
     }
     const std::string add_keys = first_keys(saved_keymap(), "bookmark");
-    out << "</section>" << bookmark_form::script_html() << bookmarks_bulk::script_html() << "<div class=\"empty\" id=\"library-empty\"" << (order ? " hidden" : "") << keys_attr({add_keys}) << ">"
+    out << "</section>" << bookmark_form::script_html() << bookmarks_bulk::script_html() << bookmark_tags_page::style_html() << bookmark_tags_page::script_html() << "<div class=\"empty\" id=\"library-empty\"" << (order ? " hidden" : "") << keys_attr({add_keys}) << ">"
         << (order ? art::img("empty/search", pal.is_light, 220, 132) + "<p class=\"empty-title\">No matches</p><p class=\"muted\">Try a different title or address.</p>"
                   : art::img("empty/bookmarks", pal.is_light, 220, 132) + "<p class=\"empty-title\">No bookmarks yet</p><p class=\"muted\">" + bookmarks_empty_text(add_keys) + "</p>")
         << "</div>" << backups_html << "<footer>" << build_creator_arch_svg(pal.fg)
@@ -1685,7 +1689,7 @@ function bmRow(el){return el.closest('[data-saved-page]');}
 inline std::string build_bookmarks_page_html(const BookmarkManager& bm, const UserConfig& cfg,
                                              const std::set<std::string>* icon_hosts = nullptr) {
     std::vector<BookmarkPageRow> rows;
-    for (const auto& page : bm.page_bookmarks()) rows.push_back({page.url, page.title, page.folder, page.added_at, page.keyword});
+    for (const auto& page : bm.page_bookmarks()) rows.push_back({page.url, page.title, page.folder, page.added_at, page.keyword, page.tags});
     const auto dups = find_duplicate_bookmarks(bm);
     const std::string backups = bookmark_backups::kAutomatic
         ? bookmark_backups::section_html(bookmark_backups::folder(bm.storage_dir()), rows.size())

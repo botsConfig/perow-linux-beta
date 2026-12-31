@@ -14,6 +14,7 @@ struct PageBookmark {
     std::string added_at;
     std::string folder;  // empty = top level; stored as an optional 4th TSV column
     std::string keyword;  // empty = none; 1..20 of a-z0-9-, unique; optional 5th TSV column
+    std::string tags;  // lower case, separated by ",", no spaces; "" = none; optional 6th TSV column
 };
 
 class BookmarkManager {

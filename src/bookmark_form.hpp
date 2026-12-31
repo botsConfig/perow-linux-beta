@@ -1,7 +1,8 @@
 #pragma once
-// The one form for editing a saved bookmark on perow://bookmarks: name, address, folder and keyword, one field
+// The one form for editing a saved bookmark on perow://bookmarks: name, address, folder, keyword and tags, one field
 // under the other. The page holds it once as a <template>; the script copies it into the row that is edited and takes
-// it away again. Save posts bookmark-edit, bookmark-keyword and bookmark-move, only for what changed.
+// it away again. Save posts bookmark-edit, bookmark-keyword, bookmark-move and bookmarks-bulk (op "tag"), only for what
+// changed. The offers below the tags field come from bookmark_tags_page.hpp.
 // The C++ functions below are twins of the checks in the script, for the tests.
 
 #include "bookmarks.hpp"
@@ -104,6 +105,11 @@ inline std::string form_html(const std::string& folder_options) {
            "<p class=\"muted\" id=\"bm-kw-h\">Type this word in the address bar to open the bookmark.</p>"
            "<details class=\"bm-more\"><summary class=\"muted\">Use it for searches</summary><p class=\"muted\">Put %s in the address where your words go, "
            "for example https://example.org/search?q=%s. Then type the keyword, a space and your words.</p></details>"
+           "<label class=\"muted\" for=\"bm-tags\">Tags (optional)</label>"
+           "<input id=\"bm-tags\" class=\"input\" type=\"text\" maxlength=\"1000\" spellcheck=\"false\" autocomplete=\"off\" aria-describedby=\"bm-tags-e bm-tags-h\">"
+           "<p class=\"bm-err\" id=\"bm-tags-e\" role=\"alert\"></p>"
+           "<p class=\"muted\" id=\"bm-tags-h\">Separate tags with a space or comma.</p>"
+           "<div class=\"bm-offers\" id=\"bm-tags-o\"></div>"
            "<div class=\"actions\" id=\"bm-go\"><button type=\"submit\" class=\"btn btn-primary\">Save</button>"
            "<button type=\"button\" class=\"btn btn-ghost\" data-act=\"cancel\">Cancel</button></div>"
            "<div class=\"actions\" id=\"bm-ask\" role=\"group\" aria-labelledby=\"bm-ask-q\" hidden><span id=\"bm-ask-q\" role=\"status\">Save your changes?</span>"
@@ -132,8 +138,16 @@ inline std::string style_html() {
 inline std::string script_html() {
     std::string s = R"BMF(<script>(function(){
 const MAX_NAME=300,MAX_URL=4095,MAX_FOLDER=80,SAVED_KEY='bm-saved';
-const IDS=['bm-name','bm-url','bm-folder','bm-new-name','bm-kw'];
-const ERR={'bm-name':'bm-name-e','bm-url':'bm-url-e','bm-new-name':'bm-new-e','bm-kw':'bm-kw-e'};
+const IDS=['bm-name','bm-url','bm-folder','bm-new-name','bm-kw','bm-tags'];
+const ERR={'bm-name':'bm-name-e','bm-url':'bm-url-e','bm-new-name':'bm-new-e','bm-kw':'bm-kw-e','bm-tags':'bm-tags-e'};
+const BM_TAG_MSG='bookmarks-bulk';
+// Spaces and commas separate tags, a leading # is dropped. {tags, error}; the selection bar asks here too.
+window.bmParseTags=function(v){
+ const tags=[];let bad=false;
+ v.split(/[\s,]+/).forEach(w=>{const t=w.replace(/^#+/,'').toLowerCase();if(!t)return;
+  if(!/^[\p{L}\p{M}\p{N}_-]+$/u.test(t)||Array.from(t).length>30)bad=true;else if(!tags.includes(t))tags.push(t);});
+ return{tags:tags,error:bad?'Use letters, digits, - and _, up to 30 characters.':tags.length>10?'A bookmark can have up to 10 tags.':''};
+};
 let open=null,fromList=false;
 const rows=()=>Array.from(document.querySelectorAll('#saved-pages [data-saved-page]'));
 const el=id=>open.form.querySelector('#'+id);
@@ -150,7 +164,7 @@ function asking(on){el('bm-go').hidden=on;el('bm-ask').hidden=!on;}
 function disable(o,on){o.form.querySelectorAll('button').forEach(b=>b.disabled=on);}
 function close(back){if(!open)return;const o=open;open=null;o.form.remove();o.row.removeAttribute('data-editing');if(back){const b=editButton(o.row);if(b)b.focus();}}
 function keep(){asking(false);open.next=null;(open.last||el('bm-name')).focus();}
-function showOther(other){if(other.hidden){document.getElementById('library-search').value='';updateLibrary();}reveal(other);}
+function showOther(other){if(other.hidden){document.getElementById('library-search').value='';if(window.bmClearTag)bmClearTag();updateLibrary();}reveal(other);}
 )BMF";
     s += R"BMF(function checkAddress(){
  const d=open.row.dataset,raw=el('bm-url').value,v=raw.trim();
@@ -183,6 +197,7 @@ function check(){
   const other=rows().find(r=>r!==open.row&&r.dataset.keyword===kw);
   if(!/^[a-z0-9-]{1,20}$/.test(kw))say('bm-kw','Use letters, digits and hyphens, up to 20 characters.');
   else if(other)say('bm-kw','This keyword belongs to '+(other.dataset.title||other.dataset.url)+'.');}
+ if(el('bm-tags').value!==open.init[5]){const e=bmParseTags(el('bm-tags').value).error;if(e)say('bm-tags',e);}
  const bad=open.form.querySelector('[aria-invalid]');
  if(!bad)return true;
  keep();bad.focus();return false;
@@ -201,8 +216,10 @@ function save(){
  const newKw=el('bm-kw').value!==o.init[4]&&kw!==(d.keyword||'');
  const folder=sel==='new'?clean(el('bm-new-name').value):sel.slice(2);
  const newFolder=sel!==o.init[2]&&folder!==d.folder;
+ const tags=bmParseTags(el('bm-tags').value).tags.join(',');
+ const newTags=el('bm-tags').value!==o.init[5]&&tags!==(d.tags||'');
  const at=newUrl?url:d.url;
- if(!newName&&!newUrl&&!newKw&&!newFolder){close(!next);if(next)show(next);return;}
+ if(!newName&&!newUrl&&!newKw&&!newFolder&&!newTags){close(!next);if(next)show(next);return;}
  o.busy=true;disable(o,true);
  try{sessionStorage.setItem(SAVED_KEY,at);}catch(_){}
  forgetEdit();
@@ -210,6 +227,8 @@ function save(){
  if(newName||newUrl)post(BM_EDIT_MSG+':'+JSON.stringify({old_url:d.url,title:newName?name:(bytes(d.title)>MAX_NAME?'':d.title),url:at}));
  if(newKw)post(BM_KEYWORD_MSG+':'+JSON.stringify({url:at,keyword:kw}));
  if(newFolder)post(BM_MOVE_MSG+':'+JSON.stringify({url:at,folder:folder}));
+ // Last: the page is loaded again after this one.
+ if(newTags)post(BM_TAG_MSG+':'+JSON.stringify({op:'tag',urls:[at],tags:tags,mode:'set'}));
  // The page is loaded again by the browser. Where it is not, the form must not stay locked.
  setTimeout(()=>{if(open===o){o.busy=false;disable(o,false);}},4000);
 }
@@ -220,6 +239,8 @@ function show(row){
  open={row:row,form:form,init:[],next:null,last:null,busy:false};
  el('bm-name').value=row.dataset.title;el('bm-url').value=row.dataset.url;
  el('bm-folder').value=row.dataset.folder?'f:'+row.dataset.folder:'';el('bm-kw').value=row.dataset.keyword||'';
+ // The space behind the last tag: the offers are for the next one.
+ el('bm-tags').value=(row.dataset.tags||'').split(',').filter(Boolean).map(t=>t+' ').join('');
  open.init=values();
  form.addEventListener('submit',e=>{e.preventDefault();if(!fromList)save();});
  form.addEventListener('input',e=>{if(ERR[e.target.id])say(e.target.id,'');});
