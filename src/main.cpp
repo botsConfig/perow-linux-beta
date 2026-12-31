@@ -7,6 +7,7 @@
 #include "privacy_manager.hpp"
 #if defined(__linux__)
   #include "gtk_a11y_guard.hpp"
+  #include "gtk_save_later.hpp"
   #include "gtk_webkit_abi.hpp"
 #endif
 
@@ -185,6 +186,10 @@ int main(int argc, char** argv) {
     // Software AV1 decoding is costly. Without these, WebKit reports AV1 only when a
     // hardware decoder (va*) exists, so sites send VP9 or H.264 instead.
     horeyeus::platform::set_env_no_overwrite("GST_PLUGIN_FEATURE_RANK", "dav1ddec:NONE,avdec_av1:NONE,av1dec:NONE");
+#endif
+
+#if defined(__linux__)
+    horeyeus::gtk_save_later::start();  // from here on a write waits while another window holds the folder
 #endif
 
     horeyeus::PrivacyManager privacy;

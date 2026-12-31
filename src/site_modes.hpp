@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "platform.hpp"
+#include "save_later.hpp"
 #include "site_prefs.hpp"  // site_prefs_detail::read_state_file
 
 namespace horeyeus::site_modes {
@@ -140,6 +141,7 @@ public:
         return std::filesystem::path(data_root) / "site_modes.ini";
     }
     void load(const std::string& data_root) {
+        if (save_later::waiting_for(this)) return;  // what waits here is newer; saving it takes the file in
         std::string text;
         const auto state = site_prefs_detail::read_state_file(path(data_root), text);
         if (state == site_prefs_detail::FileState::Ok) {
@@ -153,10 +155,18 @@ public:
     }
     // Reads the file again, puts the changes made here (rules set or removed, the ask switch) on top of it, writes the
     // result and takes it over. False, with nothing changed, when the file cannot be read or written.
+    // While another window holds the folder the changes stay here and are saved later (true then).
     bool save(const std::string& data_root) {
+        return save_later::write<bool>("site_modes:" + data_root, "save", [this, data_root]() { return save_now(data_root); },
+                                       true, this);
+    }
+
+private:
+    std::optional<bool> save_now(const std::string& data_root) {
         std::error_code ec;
         std::filesystem::create_directories(data_root, ec);
         const platform::FolderLock lock(data_root);
+        if (save_later::must_wait(lock)) return std::nullopt;
         std::string text;
         const auto state = site_prefs_detail::read_state_file(path(data_root), text);
         if (state == site_prefs_detail::FileState::Unreadable) return false;

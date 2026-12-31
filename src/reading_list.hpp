@@ -6,6 +6,7 @@
 
 #include "platform.hpp"
 #include "port_common.hpp"
+#include "save_later.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -193,6 +194,7 @@ public:
         // Saved even when the path is the same: a page another window removed meanwhile must answer false here, so the
         // caller deletes the copy it has just written.
         save();
+        if (save_later::waiting(store()) && removed_elsewhere(url)) return false;
         return contains(url);
     }
     std::string offline_path_of(const std::string& url) const {
@@ -385,12 +387,29 @@ private:
         return fresh;
     }
 
+    std::string store() const { return "reading:" + dir_; }  // in save_later
+
+    // The list this window saw had the page and the files now do not.
+    bool removed_elsewhere(const std::string& url) const {
+        const auto has = [&](const std::vector<ReadingItem>& v) {
+            return std::any_of(v.begin(), v.end(), [&](const ReadingItem& i) { return i.url == url; });
+        };
+        std::vector<ReadingItem> file;
+        return load(file) == FileState::Read && has(base_) && !has(file);
+    }
+
     // Reads the files again, combines them with this window's changes and writes the result. Replaces items_: no
-    // reference, pointer or iterator into it survives this call. Nothing changes when it returns false.
+    // reference, pointer or iterator into it survives this call. Nothing changes when it returns false. While another
+    // window holds the folder the change stays here, the base does not move, and it is saved later.
     bool save() {
+        return save_later::write<bool>(store(), "save", [this]() { return save_now(); }, true, this);
+    }
+
+    std::optional<bool> save_now() {
         std::error_code ec;
         std::filesystem::create_directories(dir_, ec);
         const platform::FolderLock lock(dir_);
+        if (save_later::must_wait(lock)) return std::nullopt;
         std::vector<ReadingItem> file;
         const FileState state = load(file);
         if (state == FileState::Unreadable) return false;

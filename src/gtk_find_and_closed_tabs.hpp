@@ -51,12 +51,7 @@ static void closed_tabs_save() {
         return;
     }
     fs::create_directories(fs::path(g_closed_tabs_path).parent_path(), ec);
-    {
-        std::ofstream create(g_closed_tabs_path, std::ios::binary | std::ios::trunc);  // created, then closed to restrict it
-    }
-    fs::permissions(g_closed_tabs_path, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
-    std::ofstream out(g_closed_tabs_path, std::ios::binary | std::ios::trunc);
-    out << g_closed_tabs.serialize();
+    write_closed_tabs(g_closed_tabs_path, g_closed_tabs);
 }
 
 static void closed_tabs_load(const std::string& root, const UserConfig& cfg) {

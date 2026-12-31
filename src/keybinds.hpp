@@ -7,6 +7,7 @@
 // is released without any other key pressed in between.
 
 #include "platform.hpp"
+#include "save_later.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -400,6 +401,7 @@ public:
         return std::filesystem::path(data_root) / "keybinds.ini";
     }
     void load(const std::string& data_root) {
+        if (save_later::waiting_for(this)) return;  // what waits here is newer; saving it takes the file in
         replace_all_ = false;
         std::ifstream in(path(data_root), std::ios::binary);
         if (!in) { base_.clear(); return; }
@@ -410,9 +412,17 @@ public:
     // this window changed since it last read or wrote the file goes over them. False (and nothing here changes) when
     // the file cannot be written.
     bool save(const std::string& data_root) {
+        // While another window holds the folder the change stays here, base_ does not move, and it is saved later.
+        return save_later::write<bool>("keymap:" + data_root, "save", [this, data_root]() { return save_now(data_root); },
+                                       true, this);
+    }
+
+private:
+    std::optional<bool> save_now(const std::string& data_root) {
         std::error_code ec;
         std::filesystem::create_directories(data_root, ec);
         const platform::FolderLock lock{std::filesystem::path(data_root)};
+        if (save_later::must_wait(lock)) return std::nullopt;
         Keymap merged;
         merged.overrides = overrides;
         if (!replace_all_) {

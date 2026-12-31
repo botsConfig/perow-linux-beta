@@ -3,10 +3,12 @@
 
 #include <cctype>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 
 #if defined(_WIN32)
@@ -131,13 +133,34 @@ inline FileStamp file_stamp(const std::filesystem::path& file) {
     return s;
 }
 
+// Until when a FolderLock waits for another window. Unset: 100 ms from now. A closing window sets one time for all.
+inline std::optional<std::chrono::steady_clock::time_point>& lock_deadline() {
+    static thread_local std::optional<std::chrono::steady_clock::time_point> until;
+    return until;
+}
+
 // Every browser window is its own process. Hold this between reading a shared file and writing it again: a lock on the
-// folder itself, no extra file. After 100 ms it goes on without the lock, so a window never hangs. Not re-entrant.
+// folder itself, no extra file. The wait is short, so a window never hangs. When busy() is true, another window has the
+// folder: nothing may be written then (save_later.hpp keeps the change). Not re-entrant.
 struct FolderLock {
+    // None: no lock is possible here (the folder cannot be opened, or a file system without flock).
+    enum class State { Held, Busy, None };
+    State state = State::None;
+    bool busy() const { return state == State::Busy; }
 #if !defined(_WIN32)
     int fd = -1;
     explicit FolderLock(const std::filesystem::path& dir) : fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) {
-        for (int i = 0; fd >= 0 && i < 50 && ::flock(fd, LOCK_EX | LOCK_NB) != 0; ++i) ::usleep(2000);
+        if (fd < 0) return;
+        const auto until = lock_deadline().value_or(std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
+        while (::flock(fd, LOCK_EX | LOCK_NB) != 0) {
+            if (errno != EWOULDBLOCK && errno != EINTR) return;
+            if (std::chrono::steady_clock::now() >= until) {
+                state = State::Busy;
+                return;
+            }
+            ::usleep(2000);
+        }
+        state = State::Held;
     }
     ~FolderLock() { if (fd >= 0) ::close(fd); }
 #else

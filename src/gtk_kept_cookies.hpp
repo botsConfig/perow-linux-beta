@@ -254,6 +254,7 @@ inline void forget_all(const UserConfig& cfg, const std::string& saved_dir) {
 
 // "Delete browsing data for <site>": the same for one site.
 inline void forget_site(const UserConfig& cfg, const std::string& saved_dir, const std::string& site) {
+    ++kept_cookies::generation();  // also when the site is not on the list the file has: a store that waits is dropped
     const auto list = kept_cookies::list_on_disk(saved_dir, cfg.config_path(), cfg.cookie_keep_sites);
     if (!list || !kept_cookies::listed(*list, site)) return;
     kept_cookies::drop_cookies(saved_dir, {site}, true);

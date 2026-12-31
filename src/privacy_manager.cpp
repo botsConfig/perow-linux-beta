@@ -6,6 +6,7 @@
 #include "js_payloads.hpp"
 #include "kept_cookies.hpp"
 #include "platform.hpp"
+#include "save_later.hpp"
 #include "text_util.hpp"
 #if defined(__linux__)
   #include "gtk_webkit_abi.hpp"
@@ -149,11 +150,13 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
         pruned_for_ = keep_setting();
         pruned_day_ = now / 86400;
         if (history_keep::keeps(pruned_for_)) {
-            history_keep::rewrite(saved_dir_, [&](std::vector<history_keep::Entry> entries) {
+            history_keep::rewrite(saved_dir_, [this, now](std::vector<history_keep::Entry> entries) {
                 return history_keep::prune(std::move(entries), now, keep_setting());
-            });
+            }, true);
         }
         std::vector<history_keep::Entry> entries = history_keep::read(saved_dir_);
+        // Also here: while another window holds the folder the file is not pruned yet.
+        if (history_keep::keeps(pruned_for_)) entries = history_keep::prune(std::move(entries), now, pruned_for_);
         const size_t first = entries.size() > kMaxHistory ? entries.size() - kMaxHistory : 0;
         for (size_t i = first; i < entries.size(); ++i) {
             history_.push_back(std::move(entries[i].url));
@@ -460,27 +463,37 @@ std::string PrivacyManager::keep_setting() const {
 }
 
 // Nothing is written while the setting is session. The first page after a time was chosen also writes the pages visited
-// before it; a new setting and the first page of a new day delete what is too old.
+// before it; a new setting and the first page of a new day delete what is too old. While another window holds the
+// folder, the pages stay unwritten here and this runs again.
 void PrivacyManager::keep_new_pages() {
     if (saved_dir_.empty()) return;
+    save_later::write<bool>(history_keep::store_of(saved_dir_), "new", [this]() { return write_new_pages(); }, true, this);
+}
+
+std::optional<bool> PrivacyManager::write_new_pages() {
+    if (save_later::settings_waiting()) return std::nullopt;  // what to keep is not in config.ini yet
     const std::string keep = keep_setting();
     if (!history_keep::keeps(keep)) {
         pruned_for_ = keep;
-        return;
+        return true;
     }
     const int64_t now = static_cast<int64_t>(std::time(nullptr));
     if (keep != pruned_for_ || now / 86400 != pruned_day_) {
         drop_from_memory([&](const std::string&, int64_t t) { return history_keep::expired(t, now, keep); });
-        history_keep::rewrite(saved_dir_, [&](std::vector<history_keep::Entry> entries) {
-            return history_keep::prune(std::move(entries), now, keep_setting());
-        });
+        if (!history_keep::try_rewrite(saved_dir_, [this, now](std::vector<history_keep::Entry> entries) {
+                return history_keep::prune(std::move(entries), now, keep_setting());
+            }))
+            return std::nullopt;
         pruned_for_ = keep;
         pruned_day_ = now / 86400;
     }
-    if (unwritten_ == 0) return;
+    if (unwritten_ == 0) return true;
     std::vector<history_keep::Entry> fresh;
     for (size_t i = history_.size() - unwritten_; i < history_.size(); ++i) fresh.push_back({history_[i], history_times_[i]});
-    if (history_keep::append(saved_dir_, fresh, [this] { return history_keep::keeps(keep_setting()); })) unwritten_ = 0;
+    const auto added = history_keep::try_append(saved_dir_, fresh, [this] { return history_keep::keeps(keep_setting()); });
+    if (!added) return std::nullopt;
+    if (*added) unwritten_ = 0;
+    return true;
 }
 
 size_t PrivacyManager::drop_from_memory(const std::function<bool(const std::string&, int64_t)>& drop) {
@@ -510,13 +523,12 @@ size_t PrivacyManager::forget_history(const std::function<bool(const std::string
     const size_t in_memory = drop_from_memory(drop);
     size_t in_file = 0;
     if (!saved_dir_.empty()) {
-        history_keep::rewrite(saved_dir_, [&](std::vector<history_keep::Entry> entries) {
-            const size_t before = entries.size();
+        for (const auto& e : history_keep::read(saved_dir_)) in_file += drop(e.url, e.time) ? 1 : 0;
+        history_keep::rewrite(saved_dir_, [this, drop](std::vector<history_keep::Entry> entries) {
             entries = history_keep::without(std::move(entries),
                                             [&](const history_keep::Entry& e) { return drop(e.url, e.time); });
-            in_file = before - entries.size();
             return history_keep::prune(std::move(entries), static_cast<int64_t>(std::time(nullptr)), keep_setting());
-        });
+        }, true);
     }
     return std::max(in_memory, in_file);
 }
@@ -526,7 +538,7 @@ size_t PrivacyManager::import_history(const std::vector<std::string>& urls) {
     if (!saved_dir_.empty()) {
         std::error_code ec;
         fs::create_directories(saved_dir_, ec);
-        history_keep::rewrite(saved_dir_, [&](std::vector<history_keep::Entry> entries) {
+        history_keep::rewrite(saved_dir_, [this, urls](std::vector<history_keep::Entry> entries) {
             std::set<std::string> there;
             for (const auto& e : entries) there.insert(e.url);
             std::vector<history_keep::Entry> add;
@@ -563,7 +575,7 @@ void PrivacyManager::persist_history() const {
     if (saved_dir_.empty()) return;
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
-    history_keep::rewrite(saved_dir_, [&](std::vector<history_keep::Entry> entries) {
+    history_keep::rewrite(saved_dir_, [this](std::vector<history_keep::Entry> entries) {
         std::set<std::pair<std::string, int64_t>> there;
         for (const auto& e : entries) there.emplace(e.url, e.time);
         for (size_t i = 0; i < history_.size(); ++i) {
@@ -664,14 +676,15 @@ size_t PrivacyManager::remove_history_for_host(const std::string& host) {
     };
     const std::string target = key(extract_site_host(host).empty() ? host : extract_site_host(host));
     if (target.empty()) return 0;
-    return forget_history([&](const std::string& url, int64_t) {
+    // The deletion may run later: it owns what it uses.
+    return forget_history([key, target](const std::string& url, int64_t) {
         const std::string h = key(extract_site_host(url));
         return !h.empty() && host_matches_suffix(h, target);
     });
 }
 
 bool PrivacyManager::remove_history_entry(const std::string& url) {
-    return forget_history([&](const std::string& u, int64_t) { return u == url; }) > 0;
+    return forget_history([url](const std::string& u, int64_t) { return u == url; }) > 0;
 }
 
 // ==================== SAVED SITES INDEX ====================
@@ -720,7 +733,31 @@ bool PrivacyManager::persist_saved_sites_index() const {
     return platform::write_private_file(fs::path(saved_dir_) / "saved_sites.txt", out);
 }
 
+// Changes the saved sites under the folder lock: read, change, write, then `after`. While another window holds the
+// folder the change is made in memory only and written later.
+bool PrivacyManager::change_saved_sites(const std::function<void()>& change, const std::function<void()>& after,
+                                        bool deletion) {
+    const auto op = [this, change, after]() -> std::optional<bool> {
+        const platform::FolderLock lock{fs::path(saved_dir_)};
+        if (save_later::must_wait(lock)) return std::nullopt;
+        read_saved_sites();
+        change();
+        const bool written = persist_saved_sites_index();
+        if (after) after();
+        return written;
+    };
+    const std::string store = "sites:" + saved_dir_;
+    const bool written = save_later::write<bool>(store, "", op, true, this, deletion);
+    if (save_later::waiting(store)) change();  // seen here at once
+    return written;
+}
+
 void PrivacyManager::refresh_saved_sites() {
+    // A change that waits is newer than the file.
+    if (!save_later::waiting("sites:" + saved_dir_)) read_saved_sites();
+}
+
+void PrivacyManager::read_saved_sites() {
     if (saved_dir_.empty()) return;
     const auto text = kept_cookies::read_text(fs::path(saved_dir_) / "saved_sites.txt");
     if (!text) return;  // cannot be read: keep what is known
@@ -755,12 +792,7 @@ bool PrivacyManager::save_site_domain(const std::string& domain_in) {
     if (domain.empty() || domain.find('.') == std::string::npos || saved_dir_.empty()) return false;
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
-    {
-        const platform::FolderLock lock{fs::path(saved_dir_)};
-        refresh_saved_sites();
-        saved_sites_.insert("*." + domain);
-        if (!persist_saved_sites_index()) return false;
-    }
+    if (!change_saved_sites([this, domain]() { saved_sites_.insert("*." + domain); }, {}, false)) return false;
 #if !defined(__linux__)  // Linux keeps the cookies of the chosen sites only (kept_cookies.hpp)
     if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
         copy_dir_recursive_safe(data_dir_, fs::path(saved_dir_) / "webkit_data");
@@ -772,10 +804,9 @@ bool PrivacyManager::save_site_domain(const std::string& domain_in) {
 bool PrivacyManager::remove_saved_domain(const std::string& domain_in) {
     const std::string domain = extract_site_host(domain_in);
     if (domain.empty()) return false;
-    const platform::FolderLock lock{fs::path(saved_dir_)};
     refresh_saved_sites();
-    const size_t erased = saved_sites_.erase("*." + domain);
-    persist_saved_sites_index();
+    const size_t erased = saved_sites_.count("*." + domain);
+    change_saved_sites([this, domain]() { saved_sites_.erase("*." + domain); }, {}, true);
     return erased > 0;
 }
 
@@ -846,18 +877,13 @@ bool PrivacyManager::save_site_data(const std::string& host_or_url, const std::s
     fs::create_directories(saved_dir_, ec);
     if (ec) return false;
 
-    {
-        const platform::FolderLock lock{fs::path(saved_dir_)};
-        refresh_saved_sites();
-        saved_sites_.insert(host);
-        if (!persist_saved_sites_index()) return false;
-    }
-
-    fs::path site_dir = fs::path(saved_dir_) / "sites" / host;
-    fs::create_directories(site_dir, ec);
-    if (!local_storage_json.empty()) {
-        save_site_storage_snapshot(host, local_storage_json);
-    }
+    // The storage copy goes with the entry, so that a deletion that waits behind it also removes the copy.
+    const auto snapshot = [this, host, local_storage_json]() {
+        std::error_code made;
+        fs::create_directories(fs::path(saved_dir_) / "sites" / host, made);
+        if (!local_storage_json.empty()) save_site_storage_snapshot(host, local_storage_json);
+    };
+    if (!change_saved_sites([this, host]() { saved_sites_.insert(host); }, snapshot, false)) return false;
 #if !defined(__linux__)  // Linux keeps the cookies of the chosen sites only (kept_cookies.hpp)
     if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
         fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
@@ -870,35 +896,32 @@ bool PrivacyManager::save_site_data(const std::string& host_or_url, const std::s
 bool PrivacyManager::remove_saved_site(const std::string& host_or_url) {
     const std::string host = extract_site_host(host_or_url);
     if (host.empty()) return false;
-    const platform::FolderLock lock{fs::path(saved_dir_)};
     refresh_saved_sites();
-    const size_t erased = saved_sites_.erase(host);
-    persist_saved_sites_index();
-    std::error_code ec;
-    if (!saved_dir_.empty()) {
+    const size_t erased = saved_sites_.count(host);
+    change_saved_sites([this, host]() { saved_sites_.erase(host); }, [this, host]() {
+        if (saved_dir_.empty()) return;
+        std::error_code ec;
         fs::remove_all(fs::path(saved_dir_) / "sites" / host, ec);
         // tabs.txt: a session saved with "Save all session data" (maybe by another window) is never touched
         if (saved_sites_.empty() && !stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
             fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
         }
-    }
+    }, true);
     return erased > 0;
 }
 
 size_t PrivacyManager::clear_all_saved_sites() {
-    const platform::FolderLock lock{fs::path(saved_dir_)};
     refresh_saved_sites();
     const size_t count = saved_sites_.size();
-    saved_sites_.clear();
-    persist_saved_sites_index();
-    std::error_code ec;
-    if (!saved_dir_.empty()) {
+    change_saved_sites([this]() { saved_sites_.clear(); }, [this]() {
+        if (saved_dir_.empty()) return;
+        std::error_code ec;
         fs::remove_all(fs::path(saved_dir_) / "sites", ec);
         fs::remove(fs::path(saved_dir_) / "saved_sites.txt", ec);
         if (!stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
             fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
         }
-    }
+    }, true);
     return count;
 }
 

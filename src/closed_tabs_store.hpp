@@ -1,11 +1,13 @@
 #pragma once
 
 // Recently closed tabs and windows (reopen closed tab, "Recently closed" list). Pure logic,
-// no GTK, no I/O: the wiring serializes to a file under the profile directory and calls
-// to_json() for a built-in page.
+// no GTK; the only file access is write_closed_tabs() at the end: the wiring writes the list under
+// the profile directory with it and calls to_json() for a built-in page.
 //
 // Order: items() and windows() are most-recent-first (front = last closed), so items()[0]
 // is what pop() returns and the JSON array lists the newest entry first.
+
+#include "platform.hpp"
 
 #include <charconv>
 #include <cstddef>
@@ -318,5 +320,10 @@ private:
         return true;
     }
 };
+
+// The list on disk: owner-only, and replaced by renaming, so that another window never reads half of it.
+inline bool write_closed_tabs(const std::filesystem::path& file, const ClosedTabsStore& store) {
+    return platform::write_private_file(file, store.serialize());
+}
 
 }  // namespace horeyeus

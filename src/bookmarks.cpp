@@ -4,12 +4,7 @@
 #include "bookmark_merge.hpp"
 #include "legacy_names.hpp"
 #include "platform.hpp"
-
-#if !defined(_WIN32)
-#include <fcntl.h>
-#include <sys/file.h>
-#include <unistd.h>
-#endif
+#include "save_later.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -64,22 +59,6 @@ std::string clean_folder_name(const std::string& in) {
     return t;
 }
 
-// One window at a time between reading and writing the file (a lock on the folder itself; no extra file). The
-// pattern of download_log::FolderLock: after 100 ms it goes on without the lock.
-struct FolderLock {
-#if !defined(_WIN32)
-    int fd = -1;
-    explicit FolderLock(const std::string& dir) : fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) {
-        for (int i = 0; fd >= 0 && i < 50 && ::flock(fd, LOCK_EX | LOCK_NB) != 0; ++i) ::usleep(2000);
-    }
-    ~FolderLock() { if (fd >= 0) ::close(fd); }
-#else
-    explicit FolderLock(const std::string&) {}
-#endif
-    FolderLock(const FolderLock&) = delete;
-    FolderLock& operator=(const FolderLock&) = delete;
-};
-
 // The records of a list in the format of bookmarks.tsv. A line needs three columns.
 std::vector<PageBookmark> parse_tsv(const std::string& text) {
     std::vector<PageBookmark> out;
@@ -124,6 +103,8 @@ std::string to_tsv(const std::vector<PageBookmark>& list) {
 std::filesystem::path list_file(const std::string& storage_dir) {
     return std::filesystem::path(storage_dir) / "bookmarks.tsv";
 }
+
+std::string store_of(const std::string& storage_dir) { return "bookmarks:" + storage_dir; }  // in save_later
 
 } // namespace
 
@@ -202,9 +183,15 @@ bool BookmarkManager::merge_with_file(std::vector<PageBookmark>& merged, std::st
 }
 
 bool BookmarkManager::save_pages() {
+    // While another window holds the folder the change stays here, the base does not move, and it is saved later.
+    return save_later::write<bool>(store_of(storage_dir_), "save", [this]() { return save_now(); }, true, this);
+}
+
+std::optional<bool> BookmarkManager::save_now() {
     std::error_code ec;
     fs::create_directories(storage_dir_, ec);
-    const FolderLock lock(storage_dir_);
+    const platform::FolderLock lock(storage_dir_);
+    if (save_later::must_wait(lock)) return std::nullopt;
     // As they will be read back.
     for (auto& b : pages_) {
         b.url = sanitize_field(b.url);
@@ -234,7 +221,10 @@ BookmarkManager::RestoreResult BookmarkManager::restore_backup(const std::string
     RestoreResult result;
     result.status = RestoreStatus::Missing;
     if (!bookmark_backups::valid_name(name)) return result;
-    const FolderLock lock(storage_dir_);
+    const std::string store = store_of(storage_dir_);
+    if (save_later::active()) save_later::run(store);  // older changes first
+    const platform::FolderLock lock(storage_dir_);
+    const bool later = save_later::must_wait(lock) || save_later::waiting(store);
     const fs::path backups = bookmark_backups::folder(storage_dir_);
     std::string wanted;
     const bookmark_backups::Read state = bookmark_backups::read_file(backups / name, wanted);
@@ -254,15 +244,30 @@ BookmarkManager::RestoreResult BookmarkManager::restore_backup(const std::string
     }
     std::vector<PageBookmark> restored = parse_tsv(wanted);
     const std::string text = to_tsv(restored);
-    if (!bookmark_backups::write_whole(list_file(storage_dir_), text)) return result;
+    if (!later && !bookmark_backups::write_whole(list_file(storage_dir_), text)) return result;
 
     std::set<std::string> kept;
     for (const auto& b : restored) kept.insert(b.url);
     for (const auto& b : current)
         if (!kept.count(b.url)) result.removed.push_back(b.url);
     pages_ = std::move(restored);
-    base_ = pages_;
-    base_text_ = text;
+    if (later) {
+        // The backup just kept holds what a waiting save would have written, so the restore takes its place. The base
+        // moves only when the file is written; what is changed here until then is saved after it.
+        save_later::drop(store, "save");
+        save_later::defer(store, "restore", [this, text, exact = pages_]() {
+            const platform::FolderLock held(storage_dir_);
+            if (save_later::must_wait(held)) return false;
+            if (bookmark_backups::write_whole(list_file(storage_dir_), text)) {
+                base_ = exact;
+                base_text_ = text;
+            }
+            return true;
+        }, this);
+    } else {
+        base_ = pages_;
+        base_text_ = text;
+    }
     last_removed_.reset();
     if (!made.empty()) bookmark_backups::prune(backups, bookmark_backups::kKeep, made);
     result.status = RestoreStatus::Done;
