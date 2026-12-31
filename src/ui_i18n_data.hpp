@@ -69,7 +69,7 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
       next = i + 2 < last ? k.indexOf(f[i + 1], at + 1) : end;
       if (next <= at || next > end) return null;
       v = k.slice(at, next);
-      if (v.length > 300 || v.indexOf("<") >= 0 || (p.numbers && !/^\d+$/.test(v))) return null;
+      if (v.length > 300 || v.indexOf("<") >= 0 || (p.numbers && !/^\d+([.,\u00a0\u202f]\d+)*$/.test(v))) return null;
       values[f[i]] = v;
       at = next + f[i + 1].length;
     }
@@ -251,8 +251,10 @@ R"HXI18N(
 
   var observer = null, busy = false;
   function translate(node) {
-    var d = dict();
+    var d = dict(), up;
     if (!d || !node) return;
+    // A change inside a part that opted out (a title, a file name): the parts above it decide too.
+    for (up = node.parentNode; up && up.nodeType === 1; up = up.parentNode) if (skipped(up)) return;
     busy = true;
     try {
       walk(node.nodeType === 9 ? node.documentElement : node, function (k, apply) {

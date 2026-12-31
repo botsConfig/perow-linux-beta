@@ -65,6 +65,16 @@ inline void sync(WebKitWebView* view, bool private_tab) {
     apply(*s);
 }
 
+// A pop-up window: `blocking_off` is the choice for the site that opened it, which counts for the whole life of the window.
+inline void dress_popup(WebKitWebView* popup, WebKitUserContentFilter* filter, bool hide_banners, bool private_tab, bool blocking_off) {
+    using ManagerFn = WebKitUserContentManager* (*)(WebKitWebView*);
+    static const auto manager_of = reinterpret_cast<ManagerFn>(dlsym(RTLD_DEFAULT, "webkit_web_view_get_user_content_manager"));
+    WebKitUserContentManager* manager = manager_of ? manager_of(popup) : nullptr;
+    if (!manager) return;
+    cookie_banners::apply(manager, wants_sheet(hide_banners, private_tab, blocking_off));
+    if (wants_filter(filter != nullptr, private_tab, blocking_off)) webkit_user_content_manager_add_filter(manager, filter);
+}
+
 // A page taken from the back/forward cache has no response, and a load can end without replacing the page: then the
 // address the view shows says which page it is.
 inline void on_view_load_changed(WebKitWebView* view, WebKitLoadEvent event, gpointer) {

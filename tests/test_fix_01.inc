@@ -103,6 +103,14 @@ w.changed(version); w.changed(doc.body); w.changed(doc.documentElement);
 const copy = el(doc, "span", {}, version.textContent);
 w.changed(copy);
 say("not-twice", version.textContent + "|" + copy.textContent + "|" + doc.title, "Version 3 (neu)|Version 3 (neu)|Page 2!");
+const holder = el(doc, "div", { translate: "no" }), name = doc.createElement("span");
+name.textContent = "At least 7 blocked";
+holder.appendChild(name);
+w.changed(name); w.changed(holder);
+say("opted-out-parent", name.textContent, "At least 7 blocked");
+const many = el(doc, "p", {}, "1,204 of 57");
+w.changed(many);
+say("long-numbers", many.textContent, "1,204 von 57");
 least.textContent = "At least 9 blocked";
 w.changed(least);
 say("later-change", least.textContent, "Mindestens 9 blockiert");
@@ -133,7 +141,7 @@ static int run_fix_01_runtime_tests() {
     CHECK(status == 0, "fix 01: the runtime script runs:" + said);
     for (const char* name : {"number", "as-it-is", "markup-not-captured", "looked-up", "other-order", "numbers-only", "inside-markup",
                              "value-length", "field", "field-opted-out", "title-once", "not-twice", "later-change", "api-t",
-                             "forced-wins", "injected"})
+                             "forced-wins", "injected", "opted-out-parent", "long-numbers"})
         CHECK(said.find(std::string("\nok ") + name + "\n") != std::string::npos, std::string("fix 01: page runtime, ") + name + said);
 #endif
     return 0;

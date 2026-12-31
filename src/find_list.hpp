@@ -20,7 +20,8 @@ struct Options {
     bool match_case = false, whole_words = false, ignore_accents = true, pattern = false;
 };
 // True when these options find other matches than the find bar does, which ignores accents unless "Match case" is on.
-// Then the list's own matches count.
+// Then the list's own matches count. Accepted difference: WebKit folds a few letters that are no accents its own way
+// (ß, ø, ł, й), so there the two counts can differ.
 inline bool own_matches(const Options& o) { return o.whole_words || o.pattern || o.ignore_accents == o.match_case; }
 struct Row {
     std::string before, match, after, heading;

@@ -228,10 +228,16 @@ inline void watch_popup(WebKitWebView* view, UserConfig& cfg, bool private_tab, 
     g_object_set_data_full(view, "pw-https-popup", popup, +[](gpointer p) { delete static_cast<Popup*>(p); });
     // The error page mark the browser keeps for its tabs. Connected first: watch() reads the new value.
     horeyeus_signal_connect(view, "load-changed",
-                            reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitLoadEvent event, gpointer) {
+                            reinterpret_cast<GCallback>(+[](WebKitWebView* v, WebKitLoadEvent event, gpointer d) {
+        // With the JavaScript blocker on, the page's own scripts do not run: the browser puts the language in.
+        if (event == WEBKIT_LOAD_FINISHED && error_mark(v) == 2 && app_alive_flag() && app_alive_flag()->load()) {
+            const UserConfig& now = *static_cast<Popup*>(d)->cfg;
+            const std::string js = now.js_blocker_enabled ? ui_i18n::page_script(now.ui_language) : std::string();
+            if (!js.empty()) webkit_web_view_evaluate_javascript(v, js.c_str(), -1, "perow_i18n", nullptr, nullptr, nullptr, nullptr);
+        }
         if (event != WEBKIT_LOAD_COMMITTED) return;
         g_object_set_data(v, "pw-error-page", reinterpret_cast<gpointer>(static_cast<std::intptr_t>(error_mark(v) == 1 ? 2 : 0)));
-    }), nullptr);
+    }), popup);
     horeyeus_signal_connect(view, "decide-policy", reinterpret_cast<GCallback>(+[](WebKitWebView* v,
                                 WebKitPolicyDecision* decision, WebKitPolicyDecisionType type, gpointer d) -> gboolean {
         if (!app_alive_flag() || !app_alive_flag()->load()) return 0;

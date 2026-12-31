@@ -454,6 +454,8 @@ inline void build(Host host, GtkWidget* root_box, GtkWidget* prev, GtkWidget* ne
         if (is_open() && own_matches()) { hide_bar_marks(); walk(false); }
     }), nullptr);
     horeyeus_signal_connect(g_list.host.case_btn, "toggled", reinterpret_cast<GCallback>(+[](GtkToggleButton*, gpointer) {
+        // The bar tells accents apart when "Match case" is on: the list follows, so that both count alike.
+        gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(g_list.accents), !ticked(g_list.host.case_btn));
         if (is_open()) search_now();
     }), nullptr);
     horeyeus_signal_connect(g_list.host.find_bar, "hide", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) { close(); }),

@@ -9107,6 +9107,16 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         webkit_settings_set_enable_javascript(st, app->config_.js_blocker_enabled ? 0 : 1);
     }
     follow_popup(popup_wv);
+    {
+        // A pop-up view gets a content manager of its own and is no tab: the filter list and the sheet against cookie
+        // banners go there once, by the rule of the page that opened it.
+        bool private_tab = app->config_.tor_whole_browser;
+        for (const auto& t : app->tabs_)
+            if (t->web_view == view) private_tab = private_tab || t->isolated || t->tor_enabled;
+        const gchar* opener = webkit_web_view_get_uri(view);
+        const bool off = g_site_prefs.blocking_off(SitePrefs::host_of(opener ? opener : ""));
+        gtk_blocking::dress_popup(popup_wv, g_filter, app->config_.hide_cookie_banners, private_tab, off);
+    }
     GtkWidget* pwin = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_widget_set_name(pwin, "horeyeus-window");
     gtk_window_set_title(reinterpret_cast<GtkWindow*>(pwin), ui_i18n::say("PEROW POP-UP").c_str());
