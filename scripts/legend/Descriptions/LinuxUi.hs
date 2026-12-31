@@ -5,6 +5,7 @@ files =
     [ ("src/browser_ui.cpp", "Linux browser window and tabs: GTK3 + WebKitGTK UI, menus, drag, page bridge, perow:// pages.")
     , ("src/gtk_theme_css.hpp", "GTK3 theme CSS builders of the Linux window: base theme, beta tab layouts, reduced motion.")
     , ("src/text_helpers.hpp", "Pure string helpers of the Linux port: trim, origin, file URI, small JSON reads, cookie domains.")
+    , ("src/page_js.hpp", "Page scripts of the Linux port: unsaved-input check, forced dark sheet, web-pages wrapper, site CSS.")
     ]
 
 symbols :: [(FilePath, [(String, String)])]
