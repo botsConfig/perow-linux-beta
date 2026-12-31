@@ -791,15 +791,18 @@ if(location.hash==='#vote')openVote();else{try{history.scrollRestoration='manual
 }
 
 // ==================== TOR BLOCKED PAGE AND START PAGE SCRIPT ====================
-inline std::string build_tor_blocked_page_html(const UserConfig& cfg) {
+inline std::string build_tor_blocked_page_html(const UserConfig& cfg, bool offer_direct = true) {
     std::ostringstream o;
     o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
       << "<title>Tor blocked // PEROW</title><style>" << page_base_css(cfg.palette()) << "</style></head><body>"
       << "<main class=\"page\"><header class=\"page-head\"><div><h1>Tor blocked</h1><p>Fail-closed: nothing was sent.</p></div></header>"
-      << "<div class=\"card art-split\">" << art::img("error/blocked", cfg.palette().is_light, 180, 108) << "<div><p>The requested address has not been opened because Tor is not available. "
-      << "Restore Tor and retry, or choose to open it over a normal (clearnet) connection.</p>"
+      << "<div class=\"card art-split\">" << art::img("error/blocked", cfg.palette().is_light, 180, 108) << "<div>"
+      // An app window has no way around Tor, so nothing here offers one.
+      << (offer_direct ? "<p>The requested address has not been opened because Tor is not available. "
+                         "Restore Tor and retry, or choose to open it over a normal (clearnet) connection.</p>" : "")
       << "<div class=\"btn-row\"><button type=\"button\" class=\"btn btn-primary\" onclick=\"post('tor_retry')\">Retry Tor</button>"
-      << "<button type=\"button\" class=\"btn\" onclick=\"post('tor_direct')\">Open directly (clearnet)</button></div></div></div></main>"
+      << (offer_direct ? "<button type=\"button\" class=\"btn\" onclick=\"post('tor_direct')\">Open directly (clearnet)</button>" : "")
+      << "</div></div></div></main>"
       << "<script>function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage("
       << ExtensionsManager::js_string_literal("@internal:" + cfg.bridge_token + ":") << "+m)}catch(_){}}</script></body></html>";
     return o.str();

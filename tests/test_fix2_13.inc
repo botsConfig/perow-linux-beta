@@ -84,6 +84,8 @@ inline std::vector<std::string> apps_page(const std::string& script, const std::
 
 }  // namespace test_fix2_13_detail
 
+#include "test_fix2_25.inc"  // test_suite.cpp has no line for it
+
 static int run_fix2_13_tests() {
     using namespace test_fix2_13_detail;
     namespace aw = horeyeus::app_window;
@@ -392,5 +394,5 @@ static int run_fix2_13_tests() {
 #endif
     std::error_code ec;
     fs::remove_all(base, ec);
-    return 0;
+    return run_fix2_25_tests();
 }
