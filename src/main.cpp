@@ -6,6 +6,7 @@
 #include "platform.hpp"
 #include "privacy_manager.hpp"
 #if defined(__linux__)
+  #include "gtk_a11y_guard.hpp"
   #include "gtk_webkit_abi.hpp"
 #endif
 
@@ -208,6 +209,7 @@ int main(int argc, char** argv) {
     if (std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY"))
         horeyeus::platform::set_env_no_overwrite("GDK_BACKEND", "x11");
     gtk_init(&argc, &argv);
+    horeyeus::a11y_guard::install();  // a failed accessibility bridge must not crash the first page
 #endif
 
     {
