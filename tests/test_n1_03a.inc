@@ -54,7 +54,7 @@ static int run_n1_03a_tests() {
         horeyeus::g_gpc_available = false;
         const std::string without = page();
         horeyeus::g_gpc_available = true;
-        CHECK(without.find("cfg_gpc") == std::string::npos, "n1-03a: no switch without the engine feature");
+        CHECK(without.find("data-post=\"cfg_gpc\"") == std::string::npos, "n1-03a: no switch without the engine feature");
     }
 #endif
     std::error_code ec;

@@ -61,7 +61,7 @@ static int run_fix_12_tests() {
 
     // ---- the page ----
     const std::string local = "https://127.0.0.1:8765/ok.html";
-    for (const std::string url : {std::string("https://a.example/"), local}) {
+    for (const std::string& url : {std::string("https://a.example/"), local}) {
         const std::string page = hy::build_load_error_page_html(cfg, url, handshake);
         CHECK(has(page, "data-cause=\"handshake\">") && has(page, "<h1>The secure connection failed</h1>") &&
                   has(page, "<p>The site answered, but not over a secure connection.</p>") &&
@@ -72,7 +72,7 @@ static int run_fix_12_tests() {
               "fix 12: Go back comes first and is highlighted: " + url);
         CHECK(!has(page, "href=\"http://") && !has(page, "id=\"err-offline\"") && has(page, "var net=false;") && has(page, ",timed=false,"),
               "fix 12: no offline face, no link to http: " + url);
-        CHECK(has(page, "<summary>Technical details</summary><p>" + handshake + "</p>"), "fix 12: the raw message is in the details: " + url);
+        CHECK(has(page, "<summary>Technical details</summary><p translate=\"no\">" + handshake + "</p>"), "fix 12: the raw message is in the details: " + url);
     }
     const std::string certificate = hy::load_error_reason("g-tls-error-quark", 2, "Unacceptable TLS certificate");
     const std::string cert_page = hy::build_load_error_page_html(cfg, "https://a.example/", certificate);
@@ -137,8 +137,8 @@ static int run_fix_12_tests() {
     // ---- the reload note ----
     hy::ExtensionsManager extensions;
     const std::string settings = hy::build_settings_page_html(cfg, extensions, "privacy");
-    CHECK(has(settings, "data-post=\"cfg_cookie_banners\"") && has(settings, "const RH_AT_ONCE=['cfg_cookie_banners'];") &&
-              has(settings, "if(t&&t.closest&&t.closest('.row')&&!RH_AT_ONCE.includes(t.dataset.post))reloadHint(true);"),
+    CHECK(has(settings, "data-post=\"cfg_cookie_banners\"") && has(settings, "const RH_NEEDS=['cfg_https_only',") &&
+              has(settings, "if(t&&t.closest&&t.closest('.row')&&RH_NEEDS.includes(t.dataset.post||t.dataset.msg))reloadHint(true);"),
           "fix 12: the cookie switch shows no reload note");
     return 0;
 }

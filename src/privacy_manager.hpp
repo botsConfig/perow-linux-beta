@@ -62,6 +62,11 @@ public:
     // Attaches WebKit context & data manager for live cookie/tracker/cache management.
     void attach_webkit(WebKitWebContext* ctx, WebKitWebsiteDataManager* wdm);
 
+    // "Strict third-party tracker blocking": refuse the cookies of other sites, from the next request on. Switched off,
+    // they stay refused while "Remove trackers" counts for this run.
+    void set_strict_cookies(bool on);
+    static bool refuses_other_sites(bool strict, bool trackers_removed) { return strict || trackers_removed; }
+
     // Pure classification helpers (unit-tested)
     static bool is_tracker_domain(const std::string& host);
     static bool is_tracker_cookie(const std::string& domain, const std::string& cookie_name);

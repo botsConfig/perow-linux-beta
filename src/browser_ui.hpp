@@ -231,6 +231,7 @@ public:
     void open_privacy_panel();
     void close_privacy_panel();
     void update_privacy_badge();
+    void apply_strict_cookies() { privacy_.set_strict_cookies(config_.strict_tracker_block_on_start); }
 
     // ==================== BETA LAYOUTS AND RESKINS ====================
     // Developer beta layouts (HOREYEUS_DEV=1; see beta_layouts.hpp). Applies tab placement,

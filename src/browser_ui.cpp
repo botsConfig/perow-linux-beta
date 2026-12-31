@@ -3223,6 +3223,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     register_go_runtime_scheme(web_ctx_);
     horeyeus_signal_connect(web_ctx_, "download-started", reinterpret_cast<GCallback>(on_download_started), this);
     privacy_.attach_webkit(web_ctx_, wdm_);
+    apply_strict_cookies();
     // "Stay signed in": the kept cookies are in the shared store before the first page loads.
     gtk_kept::load(wdm_ ? webkit_website_data_manager_get_cookie_manager(wdm_) : nullptr, config_, privacy_.saved_dir());
 
@@ -10902,6 +10903,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (msg.rfind("cfg_strict_trk:", 0) == 0) {
         app->config_.strict_tracker_block_on_start = (msg.substr(15) == "1");
         app->config_.save();
+        app->apply_strict_cookies();
         app->show_status_toast(std::string("STRICT 3P TRACKER BLOCK -> ") + (app->config_.strict_tracker_block_on_start ? "ON" : "OFF"));
     } else if (msg.rfind("cfg_hardware:",0)==0) {
         app->config_.hardware_acceleration=msg.substr(13)=="1";app->config_.save();
@@ -11335,6 +11337,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     } else if (msg.rfind("cfg_import:", 0) == 0) {
         app->config_.import_config_text(msg.substr(11));
         app->config_.save();
+        app->apply_strict_cookies();
         if (app->cmd_toggle_btn_) {
             if (app->config_.vim_mode_enabled) gtk_widget_show(app->cmd_toggle_btn_);
             else { gtk_widget_hide(app->cmd_toggle_btn_); app->close_command_prompt(); }
