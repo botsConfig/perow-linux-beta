@@ -1,4 +1,135 @@
 // Tests of item n1_10b. Included by tests/test_suite.cpp after the CHECK macro.
+#include "../src/ui_i18n.hpp"
+#include "test_n1_10b_texts.inc"
+
+#include <algorithm>
+
+// "Every listed text is translated". Off while the five language files are being filled; switch on when they are full.
+static constexpr bool kN1AllTexts10b = false;
+
+// Texts the runtime never matches: it compares whole texts, and these carry a sample host, a version, or a
+// question that is only asked when there are websites.
+static bool n1_10b_never_matched(const std::string& en) {
+    return en.find("a.example") != std::string::npos || en.find("2.8.0") != std::string::npos || en.find("all 0 websites?") != std::string::npos;
+}
+
+static bool n1_10b_utf8(const std::string& s) {
+    for (size_t i = 0; i < s.size();) {
+        const unsigned char c = static_cast<unsigned char>(s[i]);
+        const int n = c < 0x80 ? 1 : (c >= 0xC2 && c <= 0xDF) ? 2 : (c >= 0xE0 && c <= 0xEF) ? 3 : (c >= 0xF0 && c <= 0xF4) ? 4 : 0;
+        if (!n || i + n > s.size()) return false;
+        for (int k = 1; k < n; ++k)
+            if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return false;
+        const unsigned char d = n > 1 ? static_cast<unsigned char>(s[i + 1]) : 0;
+        if ((c == 0xE0 && d < 0xA0) || (c == 0xED && d > 0x9F) || (c == 0xF0 && d < 0x90) || (c == 0xF4 && d > 0x8F)) return false;
+        i += n;
+    }
+    return true;
+}
+
+// One quoted string starting at line[at]; only \" and \\ are escapes, no control characters.
+static bool n1_10b_string(const std::string& line, size_t& at, std::string& out) {
+    out.clear();
+    if (at >= line.size() || line[at] != '"') return false;
+    for (++at; at < line.size(); ++at) {
+        char c = line[at];
+        if (c == '"') { ++at; return true; }
+        if (static_cast<unsigned char>(c) < 0x20) return false;
+        if (c == '\\') {
+            if (++at >= line.size() || (line[at] != '"' && line[at] != '\\')) return false;
+            c = line[at];
+        }
+        out += c;
+    }
+    return false;
+}
+
+// The placeholders of a text, sorted. False when they are not well nested or a '<' is not a placeholder.
+static bool n1_10b_marks(const std::string& s, std::vector<std::string>& out) {
+    out.clear();
+    std::vector<std::string> open;
+    for (size_t i = s.find('<'); i != std::string::npos; i = s.find('<', i + 1)) {
+        size_t j = i + 1;
+        const bool close = j < s.size() && s[j] == '/';
+        if (close) ++j;
+        const size_t digits = j;
+        while (j < s.size() && s[j] >= '0' && s[j] <= '9') ++j;
+        if (j == digits) return false;
+        const std::string id = s.substr(digits, j - digits);
+        const bool self = !close && j < s.size() && s[j] == '/';
+        if (self) ++j;
+        if (j >= s.size() || s[j] != '>') return false;
+        out.push_back(s.substr(i, j + 1 - i));
+        if (close) {
+            if (open.empty() || open.back() != id) return false;
+            open.pop_back();
+        } else if (!self) open.push_back(id);
+    }
+    std::sort(out.begin(), out.end());
+    return open.empty();
+}
+
 static int run_n1_10b_tests() {
+    namespace ui_i18n = horeyeus::ui_i18n;
+    namespace data = horeyeus::ui_i18n_data;
+    std::set<std::string> listed;
+    for (const auto& t : kN1Texts10b) listed.insert(t.en);
+    CHECK(listed.size() == 939, "n1_10b: the list holds its 939 texts once each");
+
+    const std::string page = "<html><head></head><body></body></html>";
+    CHECK(ui_i18n::localize(page, "en", false) == page, "n1_10b: an English page is served unchanged");
+    CHECK(ui_i18n::more_script("en").empty() && ui_i18n::more_script("xx").empty() &&
+              ui_i18n::localize(page, "en", true).find("Object.assign(p.d,x)") == std::string::npos,
+          "n1_10b: English and unknown codes get no addition");
+
+    const std::string french_before = std::string(data::kFrenchExtra) + data::join(data::dict_parts("fr"));
+    for (const char* lang : {"de", "es", "fr", "ru", "zh"}) {
+        const std::string name = std::string("n1_10b: ") + lang + ": ";
+        const char* const* parts = ui_i18n::more_parts(lang);
+        CHECK(parts && *parts, name + "the language has an addition");
+        bool sizes = true, utf8 = true;
+        for (const char* const* p = parts; *p; ++p) {
+            sizes = sizes && std::string(*p).size() <= 12 * 1024;
+            utf8 = utf8 && n1_10b_utf8(*p);
+        }
+        CHECK(sizes, name + "no piece is over 12 KB");
+        CHECK(utf8, name + "every piece is valid UTF-8");
+
+        std::set<std::string> done;
+        std::string bad;  // the first wrong line
+        std::istringstream lines(data::join(parts));
+        for (std::string line; bad.empty() && std::getline(lines, line);) {
+            if (line.empty()) continue;
+            std::string en, tr;
+            std::vector<std::string> in_en, in_tr;
+            size_t at = 0;
+            const bool shape = n1_10b_string(line, at, en) && at < line.size() && line[at] == ':' && n1_10b_string(line, ++at, tr) &&
+                               line.compare(at, std::string::npos, ",") == 0;
+            if (!shape) bad = "not \"English\":\"text\", -> " + line;
+            else if (!listed.count(en)) bad = "not a listed text -> " + en;
+            else if (!done.insert(en).second) bad = "twice -> " + en;
+            else if (tr.find_first_not_of(' ') == std::string::npos) bad = "empty -> " + en;
+            else if (!n1_10b_marks(en, in_en) || !n1_10b_marks(tr, in_tr) || in_en != in_tr) bad = "other placeholders -> " + line;
+        }
+        CHECK(bad.empty(), name + bad);
+
+        const std::string out = ui_i18n::localize(page, lang, false);
+        const size_t dict = out.find("window.__HOREYEUS_I18N__={"), more = out.find(ui_i18n::more_script(lang)),
+                     runtime = out.find("// PEROW interface languages");
+        CHECK(dict != std::string::npos && more != std::string::npos && runtime != std::string::npos && dict < more && more < runtime &&
+                  out.find(std::string("p.lang==='") + lang + "')Object.assign(p.d,x)") != std::string::npos &&
+                  (std::string(lang) != "fr" || out.find(data::kFrenchExtra) < more),
+              name + "the page carries the addition between the dictionary and the runtime");
+
+        int missing = 0;
+        std::string first;
+        for (const auto& t : kN1Texts10b) {
+            const bool before = std::string(lang) == "fr" && t.in_french;
+            const bool here = before ? french_before.find(std::string("\"") + t.en + "\":\"") != std::string::npos : done.count(t.en) > 0;
+            if (here || n1_10b_never_matched(t.en) || (!kN1AllTexts10b && !before)) continue;
+            if (!missing++) first = t.en;
+        }
+        CHECK(missing == 0, name + std::to_string(missing) + " listed texts are missing, first: " + first);
+    }
     return 0;
 }

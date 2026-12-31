@@ -7,6 +7,11 @@
 #include "config.hpp"
 #include "ui_i18n_data.hpp"
 #include "ui_i18n_fr_extra.hpp"
+#include "ui_i18n_more_de.hpp"
+#include "ui_i18n_more_es.hpp"
+#include "ui_i18n_more_fr.hpp"
+#include "ui_i18n_more_ru.hpp"
+#include "ui_i18n_more_zh.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -30,6 +35,24 @@ inline std::string lang_from_uri(const std::string& uri) {
     return is_supported(v) ? v : "";
 }
 
+// The hand-written additions of one language (ui_i18n_more_<lang>.hpp): pieces of entry lines, ending in nullptr.
+inline const char* const* more_parts(const std::string& lang) {
+    if (lang == "de") return ui_i18n_data::kMore_de;
+    if (lang == "es") return ui_i18n_data::kMore_es;
+    if (lang == "fr") return ui_i18n_data::kMore_fr;
+    if (lang == "ru") return ui_i18n_data::kMore_ru;
+    if (lang == "zh") return ui_i18n_data::kMore_zh;
+    return nullptr;
+}
+
+// The script that adds them to the dictionary of that language; "" for English and unknown codes.
+inline std::string more_script(const std::string& lang) {
+    const char* const* parts = more_parts(lang);
+    if (!parts) return "";
+    return "<script>(function(){var x={" + ui_i18n_data::join(parts) +
+           "};var p=window.__HOREYEUS_I18N__;if(p&&p.lang==='" + lang + "')Object.assign(p.d,x);})();</script>";
+}
+
 // Wraps a built-in page. with_picker adds the language selector (settings page), which switches by
 // navigating to perow://settings/?lang=<code> — handled by the scheme handler, not the bridge.
 inline std::string localize(const std::string& html, const std::string& lang_in, bool with_picker) {
@@ -43,6 +66,7 @@ inline std::string localize(const std::string& html, const std::string& lang_in,
         const char* const* parts = ui_i18n_data::dict_parts(lang);
         if (parts) inject += "<script>" + ui_i18n_data::join(parts) + "</script>";
         if (lang == "fr") inject += ui_i18n_data::kFrenchExtra;
+        inject += more_script(lang);
     }
     inject += "<script>" + ui_i18n_data::join(ui_i18n_data::kRuntimeJs) + "</script>";
     // The runtime must run while the document is still loading, so place it early in <head>.
