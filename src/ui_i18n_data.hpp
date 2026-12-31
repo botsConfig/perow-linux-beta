@@ -70,6 +70,8 @@ R"HXI18N(// PEROW interface languages — by roman a. s. arco
       if (next <= at || next > end) return null;
       v = k.slice(at, next);
       if (v.length > 300 || v.indexOf("<") >= 0 || (p.numbers && !/^\d+([.,\u00a0\u202f]\d+)*$/.test(v))) return null;
+      // A whole sentence that only begins like the pattern ("Open a website and ... menu." for "Open {1}") is no value.
+      if (next === end && !f[last] && !/[:,]\s*$/.test(f[last - 2]) && /\s.*\.$/.test(v)) return null;
       values[f[i]] = v;
       at = next + f[i + 1].length;
     }
