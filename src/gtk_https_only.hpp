@@ -8,12 +8,12 @@
 #include "gtk_webkit_abi.hpp"
 #include "https_only_api.hpp"
 #include "navigation.hpp"
-#include "site_prefs.hpp"
 #include "tor_proxy.hpp"
 #include "ui_save.hpp"
 
 #include <dlfcn.h>
 
+#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -26,6 +26,19 @@ namespace horeyeus::gtk_https_only {
 // exactly the address that page offers.
 inline bool offer_accepted(std::intptr_t mark, bool gesture, const std::string& uri, const std::string& offered) {
     return mark == 2 && gesture && !offered.empty() && uri == offered;
+}
+
+// The host of an http address as applies() looks it up: lower case, no port, no dot at the end.
+inline std::string host_key(const std::string& http_url) {
+    if (http_url.size() < 8) return {};
+    std::string host = http_url.substr(7, http_url.find_first_of("/?#\\", 7) - 7);
+    host.erase(0, host.rfind('@') + 1);
+    const size_t close = host.find(']');  // an IPv6 address keeps its brackets
+    const size_t colon = close == std::string::npos ? host.rfind(':') : host.find(':', close);
+    if (colon != std::string::npos) host.resize(colon);
+    for (char& c : host) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    while (!host.empty() && host.back() == '.') host.pop_back();
+    return host;
 }
 
 // Hosts that "Continue" opened until PEROW closes (memory only). Isolated and Tor tabs keep their own set on the view.
@@ -117,8 +130,7 @@ inline std::string on_navigation(WebKitWebView* view, const UserConfig& cfg, boo
     }
     if (offer_accepted(error_mark(view), webkit_navigation_action_is_user_gesture(action) != 0, uri,
                        view_text(view, "pw-https-offer"))) {
-        const WebAddress address = parse_web_address(uri);
-        const std::string host = address.valid ? address.host : SitePrefs::host_of(uri);
+        const std::string host = host_key(uri);
         allowed_hosts(view, private_tab).insert(host);
         g_object_set_data(view, "pw-https-from", nullptr);
         g_object_set_data(view, "pw-https-offer", nullptr);

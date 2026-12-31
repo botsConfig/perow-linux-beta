@@ -23,6 +23,14 @@ static int run_n1_01b_tests() {
     }
     CHECK(offer_accepted(2, true, offered, offered), "n1-01b: a click on Continue is accepted");
     CHECK(!offer_accepted(2, true, offered + "/", offered), "n1-01b: exactly the address that was asked for");
+
+    using horeyeus::gtk_https_only::host_key;
+    CHECK(host_key("http://localhost.localdomain:8765/ok.html") == "localhost.localdomain", "n1-01b: the host without port");
+    CHECK(host_key("http://user:pw@WWW.Plain.Example./a@b:1") == "www.plain.example",
+          "n1-01b: no user, lower case, no dot at the end, www kept");
+    CHECK(host_key("http://plain.example?next=a/b") == "plain.example", "n1-01b: a query ends the host");
+    CHECK(host_key("http://[2001:db8::1]:8080/") == "[2001:db8::1]" && host_key("http://[::1]/") == "[::1]",
+          "n1-01b: an IPv6 address keeps its brackets");
 #endif
     return 0;
 }

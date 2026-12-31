@@ -1,4 +1,5 @@
 #pragma once
+// HTTPS-only mode (by roman a. s. arco): what the settings side offers to the browser.
 
 #include "config.hpp"
 
