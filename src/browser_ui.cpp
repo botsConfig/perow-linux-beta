@@ -102,6 +102,7 @@
 #include "gtk_save_login.hpp"
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
+#include "gtk_settings_follow.hpp"  // a setting changed in another window
 
 #include <algorithm>
 #include <atomic>
@@ -3513,6 +3514,60 @@ void BrowserApp::build_window() {
         g.window = nullptr;
     }), this);
     horeyeus_signal_connect(window_, "destroy", reinterpret_cast<GCallback>(on_window_destroy), this);
+    gtk_settings_follow::start({this, &config_, &keymap_, &site_rules_, &g_site_prefs, g_site_prefs_path, window_,
+        [this]() {
+            std::vector<BrowserTab*> out;
+            for (const auto& t : tabs_) out.push_back(t.get());
+            return out;
+        },
+        [this](unsigned effects) {
+            namespace sf = settings_follow;
+            if (effects & sf::kLayout) {
+                update_tab_styles();
+                for (const auto& t : tabs_) update_tab_label(t.get());
+            }
+            if (effects & sf::kJs) {
+                for (const auto& t : tabs_) apply_js_policy_for_tab(t.get());
+                if (current_tab_ && current_tab_->web_view && current_tab_->uri.rfind("perow://", 0) != 0)
+                    eval_js_bool(current_tab_->web_view, sf::typing_script(), [this](WebKitWebView* v, bool typing) {
+                        if (!typing) { go_step_view_ = v; webkit_web_view_reload(v); }
+                    });
+            }
+            if (effects & sf::kFilter) filter_list_reload(config_);
+            if (effects & sf::kSpell) {
+                apply_spell_to_context(web_ctx_, config_);
+                for (const auto& t : tabs_) if (t->own_ctx) apply_spell_to_context(t->own_ctx, config_);
+            }
+            if (effects & sf::kPasswords) {
+                if (vault_) vault_->set_enabled(config_.password_manager_enabled);  // off also locks
+                if (passwords_btn_) {
+                    if (config_.password_manager_enabled) gtk_widget_show(passwords_btn_);
+                    else gtk_widget_hide(passwords_btn_);
+                    apply_beta_layout();
+                }
+            }
+            if ((effects & sf::kVim) && cmd_toggle_btn_) {
+                if (config_.vim_mode_enabled) gtk_widget_show(cmd_toggle_btn_);
+                else { gtk_widget_hide(cmd_toggle_btn_); close_command_prompt(); }
+                apply_beta_layout();
+            }
+            if (effects & sf::kDark)
+                for (const auto& t : tabs_) {
+                    const gchar* tu = t->web_view && !t->udp ? webkit_web_view_get_uri(t->web_view) : nullptr;
+                    if (!tu || !is_web_uri(tu)) continue;
+                    if (config_.force_dark_web) force_dark_apply_to_view(t->web_view);
+                    else webkit_web_view_evaluate_javascript(t->web_view, force_dark_remove_js().c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+                }
+            if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
+        },
+        [this](BrowserTab* t, bool zoom) {
+            if (zoom) {
+                const std::optional<double> z = g_site_prefs.zoom(SitePrefs::host_of(t->uri));
+                t->zoom_level = std::clamp(z ? *z : config_.default_zoom, 0.5, 2.5);
+                webkit_web_view_set_zoom_level(t->web_view, std::clamp(t->zoom_level * config_.ui_scale, 0.5, 3.0));
+            }
+            apply_site_view_settings(t->web_view, t->uri, false, false, build_user_agent(), config_.allow_popups);
+        }});
     horeyeus_signal_connect(window_, "key-press-event", reinterpret_cast<GCallback>(on_window_key_press), this);
     horeyeus_signal_connect(window_, "key-release-event", reinterpret_cast<GCallback>(on_window_key_release), this);
     gtk_widget_add_events(window_, GDK_BUTTON_PRESS_MASK);
@@ -8693,6 +8748,7 @@ void BrowserApp::open_tab_switcher() {
 // ==================== WINDOW AND TOOLBAR BUTTON CALLBACKS ====================
 void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
+    gtk_settings_follow::stop();
     {
         // Closing the window with tabs in it: they can come back together (Reopen closed window).
         std::vector<ClosedTab> win;
