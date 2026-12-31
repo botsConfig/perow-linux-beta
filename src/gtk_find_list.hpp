@@ -64,8 +64,9 @@ inline bool is_open() { return g_list.panel && gtk_widget_is_visible(g_list.pane
 inline bool ticked(GtkWidget* w) {
     return w && gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton*>(w)) != 0;
 }
-// With one of the list's own ticks the find bar cannot find the same matches: its count and marks go.
-inline bool own_matches() { return ticked(g_list.words) || ticked(g_list.accents) || ticked(g_list.pattern); }
+inline find_list::Options options_now();
+// The find bar cannot find the same matches as the list's ticks: its count and marks go.
+inline bool own_matches() { return find_list::own_matches(options_now()); }
 
 inline std::string entry_text() {
     const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(g_list.host.entry));
@@ -408,6 +409,8 @@ inline void build(Host host, GtkWidget* root_box, GtkWidget* prev, GtkWidget* ne
     g_list.words = tick("Whole words", "Whole words only. Chinese and Japanese text is not split into words: "
                                        "there this finds the same as without the tick.");
     g_list.accents = tick("Ignore accents", "Letters match with and without accents");
+    // On from the start, as the find bar does. The list is not shown yet, so this starts no search.
+    gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(g_list.accents), find_list::Options().ignore_accents);
     g_list.pattern = tick("Pattern", "Search for a regular expression, as in JavaScript");
     button(head, "X", "Close the list", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) {
         close();

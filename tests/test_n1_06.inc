@@ -13,6 +13,8 @@ static bool n1_06_sheet_is_strict(const std::string& css) {
         const std::size_t open = css.find('{', at), close = css.find('}', at);
         if (open == std::string::npos || close == std::string::npos || close < open || open == at) return false;
         if (css.find('{', open + 1) < close) return false;
+        // The one weak rule: position of the focused thing, which every position of the page must beat.
+        if (css.compare(open, close - open + 1, "{position:relative}") == 0) { at = close + 1; continue; }
         std::istringstream decls(css.substr(open + 1, close - open - 1));
         int n = 0;
         for (std::string d; std::getline(decls, d, ';'); ++n)

@@ -62,7 +62,12 @@ inline std::string sheet(const UserConfig& cfg, bool dark) {
         o += "*{line-height:1.5 !important;letter-spacing:0.12em !important;word-spacing:0.16em !important}"
              "p{margin-bottom:2em !important}";
     if (cfg.aid_focus)
-        o += ":focus-visible{outline:3px solid #0b3cc1 !important;outline-offset:0 !important;box-shadow:0 0 0 6px #ffd400 !important}";
+        // A positioned neighbour must not paint over the ring. position is without !important on purpose: at user level it
+        // then loses to every position the page sets itself, so nothing jumps.
+        o += "a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,"
+             "summary:focus-visible{position:relative}"
+             ":focus-visible{outline:3px solid #0b3cc1 !important;outline-offset:0 !important;box-shadow:0 0 0 6px #ffd400 !important;"
+             "z-index:2147483647 !important}";
     if (cfg.aid_motion)
         o += "*,*::before,*::after{animation-delay:0s !important;animation-duration:0.001s !important;"
              "animation-iteration-count:1 !important;transition-delay:0s !important;transition-duration:0.001s !important;"
