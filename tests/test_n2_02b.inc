@@ -1,4 +1,6 @@
 // Tests of item n2_02b. Included by tests/test_suite.cpp after the CHECK macro.
+#include "../src/download_resume_state.hpp"
+
 static int run_n2_02b_tests() {
     using namespace horeyeus;
     using dl_pause::Event;
