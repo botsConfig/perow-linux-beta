@@ -217,7 +217,7 @@ inline const std::vector<Entry>& entries() {
          "Type @history, @bookmarks or @tabs, a space and your words.", "", "", "In the address bar", ""},
         {kLibrary, "One-off search buttons, search with another search engine", "Search with another engine",
          "Buttons below the address bar list search your words once with one of your search keywords.",
-         "perow://settings/?tab=general#search-keywords", "", "In the address bar, below the suggestions", ""},
+         "", "", "In the address bar, below the suggestions", ""},
         {kLibrary, "RSS reader, follow websites, live bookmarks", "Feeds", "New articles from the websites you follow, in one place.",
          "perow://feeds/", "", "Menu, Library, Feeds", "subscribe atom"},
         {kLibrary, "Pause download, resume download", "Pause a download",
