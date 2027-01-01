@@ -6,7 +6,7 @@
 int pk_tab = 0;                          // the tab whose view is in the card; 0: no card
 HWND pk_wnd = nullptr, pk_dim = nullptr;
 RECT pk_area{};                          // the page area
-bool pk_loading = false, pk_shown = false, pk_tracking = false;
+bool pk_loading = false, pk_tracking = false;
 int pk_hot = 0;
 UINT_PTR pk_timer = 0;
 std::wstring pk_painted;                 // what the line shows, to repaint only on a change
@@ -51,7 +51,6 @@ void pk_open(WinTab* src, const std::string& url) {
     if (pk_dim) SetLayeredWindowAttributes(pk_dim, 0, 96, LWA_ALPHA);
     pk_tab = t->id;
     pk_loading = true;
-    pk_shown = false;
     pk_painted.clear();
     sb_close();
     layout();

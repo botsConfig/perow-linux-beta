@@ -92,7 +92,7 @@ void pt_new_document(WinTab* t) {
     rl_tabs.erase(t->id);
     pp_waiting.erase(t->id);
     pt_watching.erase(t->id);
-    if (t->id == pk_tab) { pk_loading = true; pk_shown = true; }
+    if (t->id == pk_tab) pk_loading = true;
     if (fl_open && t->id == fl_tab) fl_close(false);
     if (sb_wnd && t->id == sb_tab) sb_close();  // the selected text belongs to the old document
 }
