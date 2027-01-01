@@ -3160,6 +3160,7 @@ R"HXI18N(
 "No saved password for this site":"此网站没有已保存的密码",
 "No saved password for <1/>":"<1/> 没有已保存的密码",
 "PASSWORD FILLED":"密码已填写",
+"Filled. Press the sign-in button of the page.":"已填写。请按页面上的登录按钮。",
 "No password field found on this page.":"此页面上没有找到密码输入框。",
 "Password not filled.":"密码未填写。",
 "PEROW cannot show this kind of file.":"PEROW 无法显示这种文件。",

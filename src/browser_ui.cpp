@@ -186,6 +186,16 @@ void finish_scheme_with_string(WebKitURISchemeRequest* req, const std::string& b
 // Set just before a toast whose words come from a page or an extension: it is shown as it is, never looked up.
 bool g_toast_verbatim = false;
 
+// The toast beside a load error ("You appear to be offline.") belongs to the tab that failed. It goes when that tab is
+// closed, when another tab comes to the front and when a load works. A later toast in the same bar stays.
+WebKitWebView* g_load_note_view = nullptr;
+std::string g_load_note;
+static void load_note_drop(GtkWidget* bar, GtkWidget* label) {
+    if (g_load_note_view && bar && label && g_load_note == gtk_label_get_text(reinterpret_cast<GtkLabel*>(label)))
+        gtk_widget_hide(bar);
+    g_load_note_view = nullptr;
+}
+
 GtkWidget* make_wrapped_lbl(const std::string& text, const char* css_cls, int max_chars = 44) {
     GtkWidget* l = gtk_label_new(text.c_str());
     if (css_cls && *css_cls) gtk_style_context_add_class(gtk_widget_get_style_context(l), css_cls);
@@ -4360,11 +4370,11 @@ void BrowserApp::build_window() {
     gtk_widget_set_name(split_title_lbl_, "split-title");
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(split_title_lbl_), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(split_title_lbl_), 0.0f);
-    GtkWidget* swap_btn = make_plain("SWAP", "Swap split tabs",
+    GtkWidget* swap_btn = make_plain("#SWAP", "Swap split tabs",
                                      reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                          static_cast<BrowserApp*>(d)->swap_split_tabs();
                                      }), this);
-    GtkWidget* unsplit_btn = make_plain("UNSPLIT", "Exit split-screen mode",
+    GtkWidget* unsplit_btn = make_plain("#UNSPLIT", "Exit split-screen mode",
                                         reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                             static_cast<BrowserApp*>(d)->close_split_screen();
                                         }), this);
@@ -5111,7 +5121,9 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
             if (!opened || host.empty() || host != *opened) return;
             switch (button.what) {
             case selection_bar::Do::Copy:
-                copy_text_to_clipboard(text);
+                // Longer than what was read: WebKit's own copy takes all of it.
+                if (button.value == "page") webkit_web_view_execute_editing_command(view, "Copy");
+                else copy_text_to_clipboard(text);
                 break;
             case selection_bar::Do::Result:
                 copy_text_to_clipboard(button.value);
@@ -5533,6 +5545,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     if (!tab) return;
     // Closing the only tab closes the window, and that stops the downloads. The tab can be gone after the question.
     if (tabs_.size() == 1 && tabs_.front().get() == tab && (!may_stop_downloads() || !tab_alive(tab))) return;
+    if (tab->web_view == g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);
     if (tab_drag_.tab == tab) tab_drag_end(false);
     if (tab_dnd_.tab == tab) tab_dnd_reset();
     if (hover_tab_ == tab) hover_card_hide();  // [tabs] A75
@@ -6131,6 +6144,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     if (tab->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(tab->web_view));
     gtk_selection_bar::close();
+    if (tab->web_view != g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);
     capture_refresh();  // the bar says whether its page is the one in front
 }
 
@@ -7299,7 +7313,7 @@ void BrowserApp::fill_password(const std::string& entry_id) {
                 if (s) { result = s; g_free(s); }
             }
             if (!c->alive || !c->alive->load()) return;
-            c->app->show_status_toast(result == "ok" ? "PASSWORD FILLED"
+            c->app->show_status_toast(result == "ok" ? "Filled. Press the sign-in button of the page."
                                       : result == "nofield" ? "No password field found on this page."
                                                             : "Password not filled.", 4000);
         },
@@ -13175,6 +13189,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         const intptr_t mark = reinterpret_cast<intptr_t>(g_object_get_data(view, "pw-error-page"));
         g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(mark == 1 ? 2 : 0)));
         reading_aids_own_page(tab->content_manager, mark == 1);
+        if (mark != 1) load_note_drop(app->toast_bar_, app->toast_lbl_);  // a load works: the note is old
         // A page that really loaded ends the "browser chose https" offer: a later failure is a plain error.
         if (mark != 1) if (auto* chosen = static_cast<std::string*>(g_object_get_data(view, "pw-https-chosen"))) chosen->clear();
     }
@@ -13194,7 +13209,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         gtk_find_list::page_changed(view);
         tab->reader_mode = false;  // a new document never has the simple reader
         video_tools::forget(view);  // the video that filled the tab belongs to the old document
-        gtk_selection_bar::close();  // the selected text belongs to the old document
+        gtk_selection_bar::close(view);  // the selected text belongs to the old document
         gtk_sign_in::page_changed(view);  // the sign-in list and the dot belonged to the old page
         app->playing_page_left(view);
         perm_drop_view(view);
@@ -13697,6 +13712,10 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     g_object_set_data(view, "pw-error-page", reinterpret_cast<gpointer>(static_cast<intptr_t>(1)));  // 2 once the error page commits
     gtk_perow_access::load_html(view, finish_builtin_page(html, app->config_, false).c_str(), uri.c_str());
     app->show_status_toast(load_failed_toast(reason, msg, net, uri, &ui_i18n::say));
+    if (app->toast_lbl_) {
+        g_load_note = gtk_label_get_text(reinterpret_cast<GtkLabel*>(app->toast_lbl_));
+        g_load_note_view = view;
+    }
     return 1;
 }
 

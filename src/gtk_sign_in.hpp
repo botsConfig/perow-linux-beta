@@ -14,6 +14,7 @@
 #include "ui_i18n.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <dlfcn.h>
@@ -28,12 +29,14 @@ inline constexpr const char* kWatched = "pw-sign-in-world";  // on a content man
 inline constexpr const char* kList = "pw-sign-in-list";      // on the popover
 inline constexpr const char* kId = "pw-sign-in-id";          // on a row: the id of its login
 inline constexpr unsigned kUnlockAfterMs = 40;               // the disabled field is drawn before the key is derived
+inline constexpr std::chrono::seconds kTabReaches{2};        // the field Tab went to reports itself within this time
 
 struct Tab {
     WebKitWebView* view = nullptr;
     GtkWidget* key = nullptr;
     Host host;
     bool has_field = false, shown_here = false;
+    std::chrono::steady_clock::time_point tabbed_until{};  // Tab closed the list: until then the next field opens it
 };
 
 // The open list, one at a time. Owned by its popover.
@@ -111,7 +114,9 @@ inline void close(List* list, bool to_page) {
     if (!pop) return;
     g_object_ref(pop);
     g_object_ref(view);
-    gtk_popover_popdown(reinterpret_cast<GtkPopover*>(pop));
+    // Unmapped: it is off the screen already and the window may be going away. A popdown here would then give the
+    // keyboard to a widget that is being destroyed.
+    if (gtk_widget_get_mapped(pop)) gtk_popover_popdown(reinterpret_cast<GtkPopover*>(pop));
     if (to_page) gtk_widget_grab_focus(view);
     g_object_unref(view);
     g_idle_add(+[](gpointer p) -> gboolean {
@@ -513,15 +518,23 @@ inline void on_message(WebKitUserContentManager* manager, WebKitJavascriptResult
     sign_in::State state;
     std::string site;
     if (!ask(*tab, state, site, word.c_str())) return;
+    if (word == "field" && std::chrono::steady_clock::now() < tab->tabbed_until) {
+        tab->tabbed_until = {};
+        state.shown_here = state.unlock_offered = false;  // the person did not turn the list down, they went on
+    }
     const sign_in::Show what = sign_in::decide(state);
     if ((what == sign_in::Show::List || what == sign_in::Show::Unlock) && !open_list()) show(*tab, state, site, false);
     refresh_dot(*tab);
 }
 
-// A list that came by itself goes when the person goes on with the page.
-inline void close_by_itself(WebKitWebView* view) {
+// A list that came by itself goes when the person goes on with the page. With Tab (`by_tab`) it may come again for the
+// field Tab reaches; after typing, Escape or a click it stays away until the page is left.
+inline void close_by_itself(WebKitWebView* view, bool by_tab) {
     List* list = open_list();
-    if (list && !list->by_hand && list->view == view) close(list, false);
+    if (!list || list->by_hand || list->view != view) return;
+    close(list, false);
+    Tab* tab = by_tab ? tab_of(view) : nullptr;
+    if (tab) tab->tabbed_until = std::chrono::steady_clock::now() + kTabReaches;
 }
 
 inline void connect_view(WebKitWebView* view) {
@@ -530,20 +543,24 @@ inline void connect_view(WebKitWebView* view) {
             Tab* tab = tab_of(v);
             if (!app_is_alive() || !tab || event != WEBKIT_LOAD_COMMITTED) return;
             tab->has_field = tab->shown_here = false;
+            tab->tabbed_until = {};
             if (open_list() && open_list()->view == v) close_open(false);
             refresh_dot(*tab);
         }), nullptr);
     horeyeus_signal_connect(view, "key-press-event", reinterpret_cast<GCallback>(
         +[](GtkWidget* w, GdkEvent* event, gpointer) -> gboolean {
-            guint keyval = 0;
+            guint keyval = 0, state = 0;
             gdk_event_get_keyval(event, &keyval);
+            gdk_event_get_state(event, &state);
             const bool modifier = (keyval >= 0xffe1 && keyval <= 0xffee) || keyval == 0xfe03;
-            if (app_is_alive() && !modifier) close_by_itself(reinterpret_cast<WebKitWebView*>(w));
+            const bool by_tab = (keyval == GDK_KEY_Tab || keyval == GDK_KEY_ISO_Left_Tab) &&
+                                !(state & (GDK_CONTROL_MASK | GDK_MOD1_MASK));
+            if (app_is_alive() && !modifier) close_by_itself(reinterpret_cast<WebKitWebView*>(w), by_tab);
             return 0;  // the key still goes to the page
         }), nullptr);
     horeyeus_signal_connect(view, "button-press-event", reinterpret_cast<GCallback>(
         +[](GtkWidget* w, GdkEvent*, gpointer) -> gboolean {
-            if (app_is_alive()) close_by_itself(reinterpret_cast<WebKitWebView*>(w));
+            if (app_is_alive()) close_by_itself(reinterpret_cast<WebKitWebView*>(w), false);
             return 0;
         }), nullptr);
     // The keyboard went to another part of the window (the address bar, say), not to the list.

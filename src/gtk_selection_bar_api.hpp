@@ -14,6 +14,7 @@ struct Host {
 void attach(WebKitWebView* view, const Host& host);
 void open_for_keyboard(WebKitWebView* view);
 void close();
+void close(WebKitWebView* view);  // only when the bar, or the question still waiting, is of this view
 }
 
 #if __has_include("gtk_selection_bar.hpp")

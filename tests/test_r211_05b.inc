@@ -78,8 +78,19 @@ static int run_r211_05b_tests() {
           "r211-05b: another tab closes the bar");
     CHECK(r211_05b_in_order(r211_05b_function(ui, "void BrowserApp::on_load_changed("),
                             {"if (ev == WEBKIT_LOAD_COMMITTED) {\n        gtk_find_list::page_changed(view);",
-                             "gtk_selection_bar::close();", "apply_site_view_settings("}),
+                             "gtk_selection_bar::close(view);", "apply_site_view_settings("}),
           "r211-05b: a new page closes the bar");
+    const std::string widget = r211_05b_source("gtk_selection_bar.hpp");
+    CHECK(r211_05b_function(ui, "void BrowserApp::on_load_changed(").find("gtk_selection_bar::close();") == std::string::npos &&
+              widget.find("if (view && (detail::state().view == view || detail::state().asked == view)) detail::dismiss();") !=
+                  std::string::npos &&
+              r211_05b_in_order(widget, {"explicit Ask(WebKitWebView* v)", "state().asked = v;", "inline void dismiss() {",
+                                         "state().asked = nullptr;"}),
+          "r211-05b: a load closes only the bar, or the waiting question, of its own view");
+    CHECK(r211_05b_in_order(host, {"case selection_bar::Do::Copy:",
+                                   "if (button.value == \"page\") webkit_web_view_execute_editing_command(view, \"Copy\");",
+                                   "else copy_text_to_clipboard(text);", "case selection_bar::Do::Result:"}),
+          "r211-05b: a selection longer than what was read is copied by the engine");
 
 #if defined(__linux__)
     const horeyeus::help_page::Entry* row = nullptr;

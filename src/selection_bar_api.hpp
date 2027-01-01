@@ -6,7 +6,7 @@
 
 namespace horeyeus::selection_bar {
 struct Place { std::string url; bool goudp_tab = false, app_window = false, full_screen = false, is_private = false; };
-struct Read { bool ok = false, field = false; std::string text; };
+struct Read { bool ok = false, field = false; std::string text; bool cut = false; };  // cut: `text` is not all of it
 enum class Do { Copy, Search, Highlight, Link, Result, Never, Off };
 struct Button { Do what = Do::Copy; std::string label, value; };
 std::string read_script();

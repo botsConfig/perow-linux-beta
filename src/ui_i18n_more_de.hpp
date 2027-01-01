@@ -3190,6 +3190,7 @@ R"HXI18N(
 "No saved password for this site":"Kein gespeichertes Passwort für diese Website",
 "No saved password for <1/>":"Kein gespeichertes Passwort für <1/>",
 "PASSWORD FILLED":"PASSWORT AUSGEFÜLLT",
+"Filled. Press the sign-in button of the page.":"Ausgefüllt. Drücken Sie die Anmeldeschaltfläche der Seite.",
 "No password field found on this page.":"Auf dieser Seite wurde kein Passwortfeld gefunden.",
 "Password not filled.":"Passwort nicht ausgefüllt.",
 "PEROW cannot show this kind of file.":"PEROW kann diese Art von Datei nicht anzeigen.",

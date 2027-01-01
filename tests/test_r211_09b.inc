@@ -27,5 +27,12 @@ static int run_r211_09b_tests() {
     CHECK(count(once, "gtk_paned_set_position(") == 1 && once.find("if (w > 400)") != std::string::npos &&
               once.find("w / 2") != std::string::npos,
           "r211-09b: half of the width of that layout");
+
+    // A name that starts with "#" is a button with that word; any other is the name of an icon.
+    CHECK(build.find("make_plain(\"#SWAP\", \"Swap split tabs\"") != std::string::npos &&
+              build.find("make_plain(\"#UNSPLIT\", \"Exit split-screen mode\"") != std::string::npos &&
+              build.find("if (icon[0] == '#') {") != std::string::npos &&
+              build.find("gtk_label_new(ui_i18n::say(icon + 1).c_str())") != std::string::npos,
+          "r211-09b: Swap and Unsplit show their words");
     return 0;
 }
