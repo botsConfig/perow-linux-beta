@@ -118,7 +118,7 @@ inline const char* page_css() {
 // Runs in <head>; BRIDGE_PREFIX and post() come from the page frame.
 inline const char* page_js() {
     return R"SCJS(
-var KEY='hy_scripts',busy=false;
+var KEY='hy_scripts',busy=false,hand=false;
 var SAY={header:'This is not a user script. It has no header.',big:'This script is larger than 500 KB.',
  full:'You have 100 scripts. Remove one to add another.',name:'Enter a name.',save:'This could not be saved.'};
 function el(i){return document.getElementById(i);}
@@ -126,7 +126,13 @@ function rows(){return Array.prototype.slice.call(document.querySelectorAll('#sc
 function row(id){return rows().filter(function(r){return r.dataset.id===id;})[0]||null;}
 function ids(){return rows().map(function(r){return r.dataset.id;});}
 function keep(s){s.t=Date.now();s.y=window.scrollY;try{sessionStorage.setItem(KEY,JSON.stringify(s));}catch(_){}}
-function isMark(t){return /^\s*javascript:/i.test(t);}
+// parse_bookmarklet's rule: "javascript:..." with, if it has one, its name in a first line "// @name ...". Else null.
+function split(t){var rest=t.replace(/^\ufeff/,'').trim(),name='',nl,body;
+ if(rest.indexOf('//')===0){nl=rest.indexOf('\n');if(nl<0)return null;body=rest.slice(2,nl).trim();
+  if(body!=='@name'&&body.indexOf('@name ')!==0)return null;
+  name=body.slice(5).trim();rest=rest.slice(nl+1).trim();}
+ return /^javascript:/i.test(rest)?{name:name,code:rest}:null;}
+function isMark(t){return split(t)!==null;}
 // The same rule as the browser's: only comments before the header, and it has an end.
 function hasHeader(t){var inside=false,comment=false,a=t.replace(/^\ufeff/,'').split('\n'),i,l,e;
  for(i=0;i<a.length;i++){l=a[i].trim();
@@ -137,24 +143,27 @@ function hasHeader(t){var inside=false,comment=false,a=t.replace(/^\ufeff/,'').s
   if(l.indexOf('//')!==0)return false;
   inside=l.slice(2).trim()==='==UserScript==';}
  return false;}
+// A name field nobody typed in says what the first line says.
 function form(){var t=el('sc-text').value,mark=isMark(t);el('sc-name-box').hidden=!mark;
+ if(mark&&!hand)el('sc-name').value=split(t).name.slice(0,100);
  el('sc-add').disabled=busy||!t.trim()||(mark&&!el('sc-name').value.trim());}
 function fail(text){el('sc-err').textContent=text;}
 function idle(){busy=false;el('sc-add').textContent='Add';form();}
 function add(){
  var t=el('sc-text').value,mark=isMark(t),name=el('sc-name').value.replace(/\s+/g,' ').trim();
- var send=mark?'// @name '+name+'\n'+t.trim():t;
- var bad=mark?(!name?SAY.name:!t.trim().slice(11).trim()?SAY.header:''):(!hasHeader(t)?SAY.header:'');
+ var code=mark?split(t).code:'',send=mark?'// @name '+name+'\n'+code:t;
+ var bad=mark?(!name?SAY.name:!code.slice(11).trim()?SAY.header:''):(!hasHeader(t)?SAY.header:'');
  if(new TextEncoder().encode(send).length>512000)bad=SAY.big;else if(!bad&&rows().length>=100)bad=SAY.full;
  fail(bad);el('sc-status').textContent='';if(bad){el('sc-text').focus();return;}
  busy=true;el('sc-add').disabled=true;el('sc-add').textContent='Adding\u2026';
- keep({act:'add',ids:ids(),text:t,name:el('sc-name').value,mark:mark});
+ keep({act:'add',ids:ids(),text:t,name:el('sc-name').value,mark:mark,hand:hand});
  post('script-add:'+JSON.stringify({text:send}));
  setTimeout(function(){idle();fail(SAY.save);},4000);}
 function shut(r,focus){r.querySelector('.confirm').classList.remove('show');var b=r.querySelector('.sc-del');b.hidden=false;if(focus)b.focus();}
 function ask(b){rows().forEach(function(r){shut(r,false);});var r=b.closest('[data-id]');b.hidden=true;
  r.querySelector('.confirm').classList.add('show');r.querySelector('[data-no]').focus();}
-document.addEventListener('input',function(e){if(e.target.id==='sc-text'||e.target.id==='sc-name'){fail('');form();}});
+document.addEventListener('input',function(e){if(e.target.id==='sc-name')hand=true;
+ if(e.target.id==='sc-text'||e.target.id==='sc-name'){fail('');form();}});
 document.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
  if(b.id==='sc-add'){add();return;}
  var r=b.closest('[data-id]');if(!r)return;
@@ -172,7 +181,7 @@ function back(){var s=null;try{s=JSON.parse(sessionStorage.getItem(KEY));session
  var r=s.id?row(s.id):null,f=null,line='',where='sc-said';
  if(s.act==='add'){where='sc-status';
   var fresh=rows().filter(function(x){return s.ids.indexOf(x.dataset.id)<0;})[0];
-  if(!fresh){el('sc-text').value=s.text;el('sc-name').value=s.name;form();fail(SAY.save);el('sc-text').focus();return;}
+  if(!fresh){el('sc-text').value=s.text;el('sc-name').value=s.name;hand=!!s.hand;form();fail(SAY.save);el('sc-text').focus();return;}
   f=fresh.querySelector('input:not([disabled])')||fresh.querySelector('.sc-del');
   line=fresh.hasAttribute('data-hand')?'Added. Start it from Quick find.':'Added. It is off until you turn it on.';
  }else if(s.act==='remove'){

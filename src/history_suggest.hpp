@@ -296,9 +296,7 @@ inline std::vector<AddressSuggestion> suggest_for_address_bar(const std::vector<
 //   page:        rank(url key, url key of needle).
 //   bookmark:    the better of rank(lower-case title, needle) and rank(url key, url key of needle).
 //   recommended: rank(starter query, needle). Starters that match are mixed into the same list, only
-//                slightly below the user's own data (see Order). If nothing else matched and no starter
-//                matches either, all of them are shown, but only for a single word that does not look like
-//                an address (no space, and none of "://", ".", "/", ":"); a multi-word search is left alone.
+//                slightly below the user's own data (see Order). If nothing matches, the list is empty.
 //   Order (one list, no groups): higher rank first; at the same rank past searches, then pages, then
 //   bookmarks, then recommended; then most recent first. So a recommended prefix match beats a history
 //   substring match, but never a history match of the same rank.
@@ -373,12 +371,6 @@ inline int suggest_rank(const std::string& hay, const std::string& needle) {
         if (!suggest_is_alnum_byte(static_cast<unsigned char>(hay[p - 1]))) return 2;
     }
     return 1;
-}
-
-inline bool suggest_looks_like_address(const std::string& t) {
-    if (t.find(' ') != std::string::npos) return false;
-    return t.find("://") != std::string::npos || t.find('.') != std::string::npos || t.find('/') != std::string::npos ||
-           t.find(':') != std::string::npos;
 }
 
 // ==================== ENTRY BUILDING AND RANKING ====================
@@ -487,14 +479,7 @@ inline std::vector<Suggestion> suggest_rank_entries(const std::vector<SuggestEnt
     std::vector<Suggestion> out;
     auto push = [&](const Hit& h) { out.push_back(Suggestion{h.e->kind, h.e->label, h.e->value}); };
     if (total_real == 0) {
-        if (!by[3].empty()) {
-            for (const Hit& h : by[3]) if (out.size() < std::min<size_t>(max, 6)) push(h);
-        } else if (t.find(' ') == std::string::npos && !suggest_looks_like_address(t)) {
-            for (const SuggestEntry& e : entries) {
-                if (e.kind == SuggestKind::Recommended && out.size() < std::min<size_t>(max, 6))
-                    out.push_back(Suggestion{e.kind, e.label, e.value});
-            }
-        }
+        for (const Hit& h : by[3]) if (out.size() < std::min<size_t>(max, 6)) push(h);
         return out;
     }
     // Best first: rank, then kind (Past, Page, Bookmark, Recommended), then the entries' own order (recency).
