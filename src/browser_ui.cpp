@@ -196,6 +196,9 @@ static void load_note_drop(GtkWidget* bar, GtkWidget* label) {
     g_load_note_view = nullptr;
 }
 
+// The tab that the bar "How should ... open?" asks for. Only compared, never followed: the tab may be gone.
+const BrowserTab* g_site_bar_tab = nullptr;
+
 GtkWidget* make_wrapped_lbl(const std::string& text, const char* css_cls, int max_chars = 44) {
     GtkWidget* l = gtk_label_new(text.c_str());
     if (css_cls && *css_cls) gtk_style_context_add_class(gtk_widget_get_style_context(l), css_cls);
@@ -6145,6 +6148,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (tab->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(tab->web_view));
     gtk_selection_bar::close();
     if (tab->web_view != g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);
+    if (tab != g_site_bar_tab) answer_site_mode_bar("cancel");  // an answer would load the address in this tab
     capture_refresh();  // the bar says whether its page is the one in front
 }
 
@@ -7850,6 +7854,7 @@ void BrowserApp::show_site_mode_bar(const std::string& url, const std::string& h
     if (!site_bar_) { navigate_active(url); return; }
     site_bar_url_ = url;
     site_bar_host_ = host;
+    g_site_bar_tab = current_tab_;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(site_bar_lbl_),
                        ui_i18n::say("How should " + host + " open?  1 Isolated   2 Tor   Enter Standard   Esc Cancel").c_str());
     gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(site_bar_noask_), 0);

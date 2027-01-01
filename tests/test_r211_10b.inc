@@ -131,6 +131,10 @@ static int run_r211_10b_tests() {
         using test_fix2_13_detail::body;
         const std::string ui = test_fix2_13_detail::source("browser_ui.cpp");
         const auto has = [](const std::string& hay, const char* needle) { return hay.find(needle) != std::string::npos; };
+        CHECK(has(body(ui, "void BrowserApp::select_tab("), "if (tab != g_site_bar_tab) answer_site_mode_bar(\"cancel\");"),
+              "r211-10b: the question how a website opens goes when another tab comes to the front");
+        CHECK(has(body(ui, "void BrowserApp::show_site_mode_bar("), "g_site_bar_tab = current_tab_;"),
+              "r211-10b: the question how a website opens belongs to the tab in front");
         CHECK(has(body(ui, "static void load_note_drop("), "g_load_note == gtk_label_get_text("),
               "r211_10b: a later message in the same bar stays");
         CHECK(has(body(ui, "gboolean BrowserApp::on_load_failed("), "g_load_note_view = view;"),
