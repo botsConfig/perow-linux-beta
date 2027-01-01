@@ -474,6 +474,7 @@ void dp_press(int index) {
     }
     if (b.message.empty()) return;
     if (b.kind == DpKind::Anyway) dp_asking.clear();
+    dp_held_buttons.clear();  // an older press is answered: its row shows other buttons since
     dp_held_buttons[b.message] = GetTickCount64() + 4000;
     dp_act(b.message);
     if (!dp_shown()) return;  // another program came to the front
