@@ -1172,6 +1172,7 @@ void committed(HoreyeusBaseMacController* c, WKWebView* wv);
 void loaded(HoreyeusBaseMacController* c, WKWebView* wv);
 void closing(HoreyeusBaseMacController* c, WKWebView* wv);
 void tab_selected(HoreyeusBaseMacController* c);
+bool in_card(BrowserApp::Impl* impl, WKWebView* wv);  // its page is shown in the link preview
 void settings_changed(BrowserApp::Impl* impl);
 bool own_keys(HoreyeusBaseMacController* c, NSEvent* event);
 bool key(HoreyeusBaseMacController* c, NSEvent* event);

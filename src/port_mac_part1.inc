@@ -512,6 +512,7 @@ static NSColor* p1_group_color(int idx) {
             [self selectTabAtIndex:next];
             if (impl->active_view() == t) return;
         }
+        horeyeus::pt::closing(self, t);  // a link preview would show the empty page
         [self p1PutToSleep:t];
         impl->show_toast("Tab unloaded. It loads again when you select it.");
     }];

@@ -732,9 +732,10 @@ void notice_window_if_unfocused(NSWindow* window) {
             if (i == cur) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(wv); }
             if (ex.last_active == 0) ex.last_active = now;
             if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
-            // Never: goudp:// tabs, isolated and Tor tabs, built-in pages, a page that is loading, the split-screen pane.
+            // Never: goudp:// tabs, isolated and Tor tabs, built-in pages, a page that is loading, the split-screen pane, a page shown in the corner or the link preview.
             const std::string u = wv.URL.absoluteString ? std::string(wv.URL.absoluteString.UTF8String ?: "") : std::string();
-            if (p0_tab_private(i) || (!is_web_uri(u) && !ex.sleeping) || wv == split_view || wv == mm_corner_view || wv.loading) continue;
+            if (p0_tab_private(i) || (!is_web_uri(u) && !ex.sleeping) || wv == split_view || wv == mm_corner_view ||
+                pt::in_card(this, wv) || wv.loading) continue;
             port::TabActivity a;
             a.id = by_id.size() + 1;
             a.last_active = ex.last_active;
@@ -757,7 +758,8 @@ void notice_window_if_unfocused(NSWindow* window) {
                 if (unsaved) return;
                 const size_t i = me->index_of(wv);
                 if (i >= me->tabs.size() || i == me->active_index() || me->p0_tab_private(i) || wv.loading ||
-                    (i < me->tab_pinned.size() && me->tab_pinned[i]) || [me->playing_views containsObject:wv] || wv == me->split_view) return;
+                    (i < me->tab_pinned.size() && me->tab_pinned[i]) || [me->playing_views containsObject:wv] || wv == me->split_view ||
+                    wv == me->mm_corner_view || pt::in_card(me, wv)) return;
                 me->memory_saver_put_to_sleep(wv);
             }];
         }
