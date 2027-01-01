@@ -65,6 +65,14 @@
             wp_retitle();
             return true;
         }
+        if ((starts("history-remove-many:") || starts("history-remove-site:")) && on("perow://history")) {
+            wp_history_remove(tab, msg);
+            return true;
+        }
+        if ((starts("download-pause:") || starts("download-resume:")) && on("perow://downloads")) {
+            wp_pause_download(starts("download-pause:"), msg.substr(msg.find(':') + 1));
+            return true;
+        }
         return false;
     }
 
@@ -227,4 +235,74 @@
     }
     std::wstring wp_profile_menu_label() const {
         return to_wide(profiles_gtk::menu_label_for(profiles::active_id(), wp_profile_name()));
+    }
+
+    // ==================== HISTORY: SEVERAL PAGES OR ONE SITE ====================
+    // The page takes the rows out itself; it is loaded again only when the history could not be changed.
+    void wp_history_remove(WinTab* tab, const std::string& msg) {
+        bool gone = true;
+        if (msg.rfind("history-remove-many:", 0) == 0) {
+            const auto urls = history_select::parse_urls(msg.substr(20));
+            if (!urls) return;
+            gone = privacy.remove_history_entries(std::set<std::string>(urls->begin(), urls->end()));
+        } else {
+            const auto host = history_select::parse_host(msg.substr(20));
+            if (!host) return;
+            privacy.remove_history_for_host(*host);
+            gone = !privacy.last_removal_failed();
+        }
+        p3win::g_history_titles.keep_only(privacy.history());
+        if (!gone) {
+            set_toast("The history could not be changed.");
+            navigate_tab(tab, tab->url);
+        }
+    }
+
+    // ==================== DOWNLOADS: PAUSE AND RESUME ====================
+    ICoreWebView2DownloadOperation* wp_download_op(uint64_t id) {
+        for (auto& a : active_downloads) if (a.first == id) return a.second.Get();
+        return nullptr;
+    }
+    // A paused download keeps its place in the list; the engine reports it as interrupted by the user.
+    void wp_download_held(DownloadItemInfo& d) {
+        d.status = "paused";
+        DownloadLive& live = p2_dl_live[d.id];
+        live.pausable = false;
+        live.resumable = true;
+        live.speed = 0;
+        p2_downloads_push();
+    }
+    // The engine's state changed. True: it was paused, nothing is over.
+    bool wp_download_paused(ICoreWebView2DownloadOperation* o, DownloadItemInfo& d, COREWEBVIEW2_DOWNLOAD_STATE state) {
+        if (state != COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED || (d.status != "downloading" && d.status != "paused")) return false;
+        COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON why = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_NONE;
+        if (FAILED(o->get_InterruptReason(&why)) || why != COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED) return false;
+        wp_download_held(d);
+        return true;
+    }
+    void wp_pause_download(bool pause, const std::string& id) {
+        for (auto& d : downloads) {
+            if (std::to_string(d.id) != id) continue;
+            ICoreWebView2DownloadOperation* op = wp_download_op(d.id);
+            if (op && pause && d.status == "downloading") {
+                if (SUCCEEDED(op->Pause())) wp_download_held(d);
+            } else if (op && !pause && d.status == "paused") {
+                d.status = "downloading";
+                p2_dl_sample.erase(d.id);  // the speed starts again
+                p2_dl_live[d.id].pausable = true;
+                if (FAILED(op->Resume())) wp_download_held(d);
+                p2_downloads_push();
+            } else {
+                p2_downloads_push();  // the row shows what is true
+            }
+            return;
+        }
+    }
+    // After a cancel: a paused download may say nothing more, so it is closed here.
+    void wp_download_cancel_held(uint64_t id) {
+        DownloadItemInfo* d = find_download(id);
+        if (!d || !wp_download_op(id)) return;
+        active_downloads.erase(std::remove_if(active_downloads.begin(), active_downloads.end(),
+                                              [id](const auto& a) { return a.first == id; }), active_downloads.end());
+        p2_download_finished(DownloadItemInfo(*d), false, true);
     }

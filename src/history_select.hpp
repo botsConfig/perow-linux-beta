@@ -54,7 +54,7 @@ inline std::optional<std::string> parse_host(const std::string& json) {
 
 // ==================== PAGE MARKUP ====================
 // The controls are drawn only where the messages are handled. Every title passed in is already HTML-escaped.
-#if defined(__linux__) && !defined(__APPLE__)
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
 inline constexpr bool kDrawn = true;
 #else
 inline constexpr bool kDrawn = false;

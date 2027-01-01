@@ -9,6 +9,7 @@
 #include "builtin_pages.hpp"
 #include "content_scripts.hpp"
 #include "feed_fetch.hpp"
+#include "history_select.hpp"
 #include "home_day_api.hpp"
 #include "profiles_gtk.hpp"  // the parts of it that both systems share
 

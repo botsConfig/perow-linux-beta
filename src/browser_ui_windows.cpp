@@ -2766,7 +2766,7 @@ struct BrowserApp::Impl {
 
     void downloads_changed() {
         layout();  // the toolbar button shows once a download exists
-        for (auto& t : tabs) if (t->internal_doc && t->url.rfind("perow://downloads", 0) == 0) navigate_tab(t.get(), t->url);
+        p2_downloads_push();  // open downloads pages change their rows in place
     }
 
     void start_download(ICoreWebView2DownloadStartingEventArgs* args) {
@@ -2804,6 +2804,7 @@ struct BrowserApp::Impl {
         args->put_Handled(TRUE);  // the browser has its own downloads page
         downloads.push_back(item);
         active_downloads.emplace_back(item.id, op);
+        p2_dl_live[item.id].pausable = true;
         const uint64_t id = item.id;
         std::shared_ptr<bool> ia = alive;
         EventRegistrationToken token{};
@@ -2823,8 +2824,9 @@ struct BrowserApp::Impl {
                 DownloadItemInfo* d = *ia ? find_download(id) : nullptr;
                 COREWEBVIEW2_DOWNLOAD_STATE state = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
                 if (!d || !o || FAILED(o->get_State(&state)) || state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS) return S_OK;
+                if (wp_download_paused(o, *d, state)) return S_OK;
                 const bool ok = state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED;
-                if (d->status == "downloading") {
+                if (d->status == "downloading" || d->status == "paused") {
                     d->status = ok ? "completed" : "failed: " + p2_download_failure(o);  // [save] the reason, not just "interrupted"
                     if (ok) d->progress = 1.0;
                 }
@@ -2842,11 +2844,16 @@ struct BrowserApp::Impl {
 
     void cancel_download(const std::string& id) {
         ComPtr<ICoreWebView2DownloadOperation> op;
+        uint64_t held = 0;
         for (auto& a : active_downloads) if (std::to_string(a.first) == id) {
             op = a.second;
-            if (DownloadItemInfo* d = find_download(a.first)) d->status = "canceled";  // the state change keeps this
+            if (DownloadItemInfo* d = find_download(a.first)) {
+                if (d->status == "paused") held = a.first;
+                d->status = "canceled";  // the state change keeps this
+            }
         }
         if (op) op->Cancel();
+        if (held) wp_download_cancel_held(held);
         downloads_changed();
     }
 
