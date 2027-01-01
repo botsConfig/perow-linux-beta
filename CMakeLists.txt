@@ -32,6 +32,8 @@ elseif(WIN32)
         target_link_options(perow PRIVATE "/ENTRY:mainCRTStartup")
         # browser_ui_windows.cpp includes every page header: past MSVC's default section limit (C1128).
         target_compile_options(perow PRIVATE /bigobj)
+        target_compile_options(perow PRIVATE /Zi)  # W09TMP
+        target_link_options(perow PRIVATE "/DEBUG" "/OPT:REF" "/OPT:ICF")  # W09TMP
     endif()
     if(WEBVIEW2_DIR)
         target_include_directories(perow PRIVATE "${WEBVIEW2_DIR}/build/native/include")
