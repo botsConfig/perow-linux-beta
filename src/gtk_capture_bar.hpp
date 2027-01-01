@@ -196,7 +196,7 @@ inline bool capture_refresh() {
                              ui_i18n::say(capture_state::others_part(*s, uses.size() - 1));
     auto* label = reinterpret_cast<GtkLabel*>(g_capture_lbl);
     if (text != gtk_label_get_text(label)) gtk_label_set_text(label, text.c_str());
-    const char* pause = capture_state::paused(*s) ? "Continue" : "Pause";
+    const char* pause = capture_state::paused(*s) ? "Resume" : "Pause";
     if (g_object_get_data(g_capture_pause, "pw-label") != pause) {
         g_object_set_data(g_capture_pause, "pw-label", const_cast<char*>(pause));
         gtk_button_set_label(reinterpret_cast<GtkButton*>(g_capture_pause), ui_i18n::say(pause).c_str());

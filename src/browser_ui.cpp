@@ -2521,7 +2521,7 @@ void BrowserApp::rebuild_three_dots_menu() {
         add(menu_entry("Contact and support"), false, [this]() { open_tab("https://horeyeus.com/contact.html", true); });
     }
     add(menu_entry("Developer tools", key("devtools"), "terminal"), false, [this]() { execute_command("devtools"); });
-    add(menu_entry(std::string("About PEROW ") + updater::kHorEyeUsVersion), false, [this]() {
+    add(menu_entry("About PEROW " + shown_version(updater::kHorEyeUsVersion, kBetaRelease)), false, [this]() {
         for (const auto& t : tabs_) {
             if (t->uri.rfind("perow://about", 0) == 0) { select_tab(t.get()); return; }
         }
