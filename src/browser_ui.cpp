@@ -5624,11 +5624,7 @@ gtk_playing::Host BrowserApp::playing_host() {
         if (BrowserTab* t = playing_tab(view)) toggle_mute_tab(t);
         playing_update();
     };
-    host.corner = [this](WebKitWebView* view) {
-        if (gtk_playing::corner_view() != view) playing_to_corner(view, true);
-        else held_view::put_back(view);
-        playing_update();
-    };
+    host.corner = [this](WebKitWebView* view) { playing_to_corner(view, true); };  // "back" goes through select
     host.rows = [this]() { return playing_rows(); };
     return host;
 }
@@ -5688,8 +5684,8 @@ void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
             else run_action("new_tab");
             if (current_tab_ == t || !playing_tab(v)) { video_tools::leave(v); return; }
         }
-        if (WebKitWebView* old = gtk_playing::corner_view()) held_view::put_back(old);  // a second video replaces the first
         const Played* p = played_of(v);
+        // A video that is in the corner already gives way to this one.
         if (!gtk_playing::corner_open(v, playing_title(*t, p ? p->info : playing::Info{}), size)) video_tools::leave(v);
         else if (current_tab_ && current_tab_->web_view && !gtk_widget_has_focus(url_entry_))  // a new tab: keep its address bar
             gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
