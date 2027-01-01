@@ -51,6 +51,16 @@ void signal_handler(int) {
     horeyeus::g_shutdown_requested = 1;
 }
 
+// A start that cannot go on says why. A Windows window program has no console: it would vanish without a word.
+void start_failed(const std::string& why) {
+    std::cerr << why << "\n";
+#if defined(_WIN32)
+    wchar_t text[1024] = L"";
+    MultiByteToWideChar(CP_UTF8, 0, why.c_str(), -1, text, 1023);
+    MessageBoxW(nullptr, text, L"PEROW", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+#endif
+}
+
 void print_help(const char* prog) {
     std::cout
         << "PEROW — Free Lightweight High-Contrast No-AI C++ Browser (by roman a. s. arco)\n"
@@ -188,8 +198,7 @@ int main(int argc, char** argv) {
     const std::string profile = asked_profile ? *asked_profile
                                 : !inherited.empty() ? inherited : std::string(horeyeus::profiles::kMainId);
     if (!horeyeus::profiles::exists(horeyeus::profiles::base_root(), profile)) {
-        std::cerr << "PEROW: there is no such profile"
-                  << (horeyeus::profiles::valid_id(profile) ? ": " + profile : std::string()) << "\n";
+        start_failed("PEROW: there is no such profile" + (horeyeus::profiles::valid_id(profile) ? ": " + profile : std::string()));
         return 2;
     }
 
@@ -199,7 +208,7 @@ int main(int argc, char** argv) {
     horeyeus::migrate_legacy_data_dir();  // no-op unless a pre-rename data dir exists and the new one doesn't
     // Only now: before the migration, old data would move into the new profile.
     if (const std::string error = horeyeus::profiles::activate(horeyeus::profiles::base_root(), profile); !error.empty()) {
-        std::cerr << "PEROW: " << error << "\n";
+        start_failed("PEROW: " + error);
         return 2;
     }
 #if defined(__linux__)
@@ -244,7 +253,7 @@ int main(int argc, char** argv) {
 #elif defined(_WIN32)
     if (const auto app = horeyeus::app_window::argument(argc, argv, initial_url); app.given) {  // the same, for a Start menu shortcut
         if (!app.valid) {
-            std::cerr << "PEROW: --app= needs an address that starts with https:// or http://\n";
+            start_failed("PEROW: --app= needs an address that starts with https:// or http://");
             return 2;
         }
         horeyeus::app_window::state().address = app.url;
@@ -254,7 +263,7 @@ int main(int argc, char** argv) {
 
     horeyeus::PrivacyManager privacy;
     if (!privacy.init_directories()) {
-        std::cerr << "Error: cannot initialize private session directories.\n";
+        start_failed("Error: cannot initialize private session directories.");
         return 1;
     }
     g_privacy = &privacy;
