@@ -119,6 +119,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "cfg_startup_pages:", "startup-from-tabs",
         "cfg_email_links:",
         "feed-read:",
+        "side-",  // the side panel: its list is redrawn in place
         "cfg_release_seen:",
         "cfg_home_sites",  // both start page tile rows: the settings page keeps the chosen value
         "cfg_history_keep:",

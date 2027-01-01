@@ -66,6 +66,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"tab_drag_mode", kNone}, {"tab_links_open", kNone}, {"tab_after_close", kNone}, {"confirm_close_tabs", kNone},
         {"restore_tabs", kClosedTabs}, {"startup_url", kNone}, {"startup_pages", kNone},
         {"unload_idle_tabs_minutes", kNone}, {"mouse_gestures", kNone},
+        {"side_panel_open", kNone}, {"side_panel_section", kNone}, {"side_panel_width", kNone},
         // read where they are used
         {"download_dir", kNone}, {"ask_download_location", kNone}, {"remember_downloads", kDownloads},
         {"history_keep", kNone}, {"search_keywords", kNone}, {"web_suggestions_enabled", kNone},
