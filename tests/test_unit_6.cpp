@@ -115,6 +115,9 @@ TEST_FILE(run_w_03_tests)
 
 #include "test_w06.inc"
 TEST_FILE(run_w06_tests)
+
+#include "test_m05.inc"
+TEST_FILE(run_m05_tests)
 #include "test_page_settings.inc"
 TEST_FILE(run_page_settings_tests)
 #include "test_w08.inc"

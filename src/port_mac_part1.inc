@@ -197,6 +197,7 @@ static NSColor* p1_group_color(int idx) {
                 if (cc) { cc.impl->ms_link_from = from; [cc createTabWithUrl:horeyeus::hyp1::ns_of(link_ok) isolated:YES tor:NO]; }
             });
     }
+    horeyeus::pt::context_menu(c, self, menu, link_ok);  // page tools: Preview Link, Highlight, Pictures on this page
     // Selected text: the entry has a generic label (the selection is read when it is used, as on Linux).
     p1_add(menu, horeyeus::hyp1::ns_of(horeyeus::ui_fix4::search_selection_generic_label(impl->config.search_engine)), ^{
         HoreyeusP1WebView* me = weak_self;
@@ -315,13 +316,14 @@ static NSColor* p1_group_color(int idx) {
     const std::string site = horeyeus::SitePrefs::host_of(horeyeus::hyp1::str_of(tab.URL.absoluteString));
     if (site.empty()) { impl->show_toast("Open a website first: this tab has no site to forget."); return; }
     if (!p1_confirm(@"Forget this site",
-                    horeyeus::hyp1::ns_of("Forget " + site + "?\nIts history, cookies and stored data, its site settings and its recently closed tabs are deleted. Bookmarks stay."),
+                    horeyeus::hyp1::ns_of(horeyeus::ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay.")),
                     @"Forget this site"))
         return;
     using namespace horeyeus::hyp1;
     impl->md_forget_this_site(site);  // what is stored for it leaves the disk at once
     const size_t history_removed = impl->privacy.remove_history_for_host(site);
     horeyeus::p3::history_cleared(impl);  // [fix4] 3: the history titles follow
+    horeyeus::pt::forget_site(self, site);  // its highlights
     if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // also subdomains only another window stored
     for (const auto& h : horeyeus::ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
     site_prefs_save();
