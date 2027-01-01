@@ -91,6 +91,7 @@
 #include <ole2.h>
 #include "reading_list.hpp"
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
+#include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
 
 #include <algorithm>
 #include <cctype>
@@ -2261,6 +2262,7 @@ struct BrowserApp::Impl {
                     // The "bring your data" card lists the browsers found on this PC, unless the user hid the card.
                     const std::vector<std::string> import_names = config.is_home_card_hidden("import")
                         ? std::vector<std::string>() : ui_data::import_browser_names(data_import::detect_profiles());
+                    wp_home_private = t->isolated || t->tor || config.tor_whole_browser;
                     html = build_home_page_html(bookmarks, config, &privacy, account, &extensions.all(), &eng_stats, &icon_hosts,
                                                 import_names.empty() ? nullptr : &import_names);
                 } else {
@@ -3399,6 +3401,7 @@ struct BrowserApp::Impl {
         if(msg=="tor_direct") {config.tor_whole_browser=false;tab->tor=false;auto target=tab->pending_tor_url;tab->pending_tor_url.clear();if(!target.empty())navigate_tab(tab,target);return;}
         if(msg=="devtools" || msg=="cfg_devtools") {if(wv())wv()->OpenDevToolsWindow();return;}
         if(trusted && !page_messages::data_command(msg).empty()) {execute_command(page_messages::data_command(msg));return;}
+        if(trusted && wp_message(tab,msg))return;  // win_pages.inc
         if(trusted && p3_trusted_message(tab,msg))return;  // 2.7.0 port, part 3
         if(trusted) {
             const port::SettingResult set=port::apply_setting(msg,config,keymap,site_rules,UserConfig::data_root_dir());
@@ -5035,6 +5038,7 @@ struct BrowserApp::Impl {
 
     // ==================== 2.7.0 PORT, PART 3: MEMBERS ====================
 #include "port_win_part3.inc"
+#include "win_pages.inc"
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5253,6 +5257,7 @@ struct BrowserApp::Impl {
     // ==================== WEBVIEW2 ENGINE STARTUP ====================
     void init_webview() {
         part0_load_profile();  // closed tabs and per-site preferences (Linux 2.7.0 part 0)
+        wp_start();
         std::wstring user_data = to_wide(privacy.data_dir());
         std::shared_ptr<bool> ia = alive;
         const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
@@ -6779,6 +6784,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 if (wpl.length == sizeof(WINDOWPLACEMENT)) save_window_placement(wpl, impl->win_dpi);
             }
             impl->notice_icon_remove();
+            impl->wp_stop();
             std::vector<port::SavedTab> saved;  // never Tor, isolated or goudp:// app tabs; pinned ones are marked
             for (const auto& tb : impl->tabs) if (!tb->isolated && !tb->tor && !tb->goudp_view) saved.push_back({tb->url, tb->pinned});
             port::save_open_session(impl->config, saved, UserConfig::data_root_dir());

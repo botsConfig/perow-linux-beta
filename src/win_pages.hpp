@@ -1,0 +1,18 @@
+// Windows port: start page cards, feeds, profiles, website apps, user scripts, history, downloads and the list of open
+// tabs. This header holds the includes and the pure helpers (no Win32, so the tests run them everywhere); the member
+// functions live in win_pages.inc, which browser_ui_windows.cpp includes inside BrowserApp::Impl.
+#pragma once
+
+#include <string>
+
+#include "builtin_pages.hpp"
+#include "home_day_api.hpp"
+
+namespace horeyeus::winpages {
+
+// ==================== ANSWERS TO BUILT-IN PAGES ====================
+// A built-in page is loaded from a string, so its document says "about:". An answer that holds something of the user
+// runs only there: never in a website that has taken the page's place in the meantime.
+inline std::string only_builtin(const std::string& code) { return "if(location.protocol==='about:'){" + code + "}"; }
+
+}  // namespace horeyeus::winpages
