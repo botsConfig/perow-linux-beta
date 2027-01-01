@@ -2102,14 +2102,20 @@ struct BrowserApp::Impl {
         mac_dl_changed();  // the open downloads pages and the list take the new rows in place
     }
 
+    // The status line changes from "Downloading to ..." to this, as on Linux; the engine reports nothing here.
+    void say_download_cancelled(const std::string& id) {
+        for (const auto& d : downloads)
+            if (std::to_string(d.id) == id) show_toast("Download cancelled: " + d.filename);
+    }
     void cancel_download(const std::string& id) {
-        if (mac_dl_cancel_held(id)) { downloads_changed(); return; }  // paused or stopped
+        if (mac_dl_cancel_held(id)) { downloads_changed(); say_download_cancelled(id); return; }  // paused or stopped
         for (const auto& a : active_downloads) {
             if (std::to_string(a.first) != id) continue;
             if (DownloadItemInfo* d = find_download(a.first)) d->status = "canceled";
             [a.second cancel:nil];
             active_downloads.erase(std::remove_if(active_downloads.begin(), active_downloads.end(),
                                                   [&](const auto& x) { return std::to_string(x.first) == id; }), active_downloads.end());
+            say_download_cancelled(id);
             break;
         }
         downloads_changed();
