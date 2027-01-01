@@ -433,7 +433,7 @@ static void copy_png_file_to_clipboard(HWND owner, const std::wstring& path) {
     if (!SetClipboardData(CF_DIB, mem)) GlobalFree(mem);
     CloseClipboard();
 }
-constexpr UINT kEngineTimeoutMs = 20000;
+constexpr UINT kEngineTimeoutMs = 50;
 constexpr UINT kMsgAction = WM_APP + 16;    // WPARAM: index into keybinds::actions() (runs outside the page's own handler)
 constexpr UINT kMsgApiReply = WM_APP + 17;  // LPARAM: ApiReply* (heap, owned by the receiver)
 constexpr UINT kMsgVoteDone = WM_APP + 12;  // LPARAM: VoteDone* (heap, owned by the receiver)
