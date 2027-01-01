@@ -1,4 +1,4 @@
-// The list under the download button (by roman a. s. arco), Windows side. It draws the rows of win_download_rows.hpp
+// The list under the download button (by roman a. s. arco), Windows side. It draws the rows of download_panel_rows.hpp
 // as gtk_downloads_panel.hpp draws them on Linux. Included inside BrowserApp::Impl, UI thread only.
 #pragma once
 
@@ -43,7 +43,7 @@ DownloadLiveMap dp_live() {
 }
 std::vector<downloads_panel::Row> dp_current() {
     const DownloadLiveMap live = dp_live();
-    return win_download_rows::rows(downloads, &live);
+    return download_panel_rows::rows(downloads, &live);
 }
 static std::string dp_signature(const std::vector<downloads_panel::Row>& rows) {
     std::string out;

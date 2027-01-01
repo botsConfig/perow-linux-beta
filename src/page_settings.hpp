@@ -1,7 +1,7 @@
 #pragma once
-// Settings that act in web pages on the Windows port: the decisions and page scripts behind "secure connections only",
-// Global Privacy Control, "Hide cookie banners" and the built-in picture pages. Pure logic, no Windows headers, so the
-// unit tests run it on every system. The WebView2 side is in win_settings_impl.hpp.
+// Settings that act in web pages on the Windows and macOS ports: the decisions and page scripts behind "secure
+// connections only", Global Privacy Control, "Hide cookie banners" and the built-in picture pages. Pure logic, no
+// system headers, so the unit tests run it on every system. The WebView2 side is in win_settings_impl.hpp.
 
 #include "cookie_banners.hpp"
 #include "https_only.hpp"
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace horeyeus::win_settings {
+namespace horeyeus::page_settings {
 
 // The same page address, whatever the engine added: the fragment and the "/" after a bare host do not count.
 inline std::string address_key(const std::string& url) {
@@ -104,7 +104,7 @@ inline std::string question_after_failure(HttpsTab& tab, const UserConfig& cfg, 
     return asked;
 }
 
-// A failed load that got no HTTP answer: what the engine's error page says. It names its error, never translated. True
+// A failed load that got no HTTP answer: what the error page of a Chromium engine says. It names its error, never translated. True
 // only for a connection that was never made; a failed TLS handshake, which WebView2 reports the same way, and anything
 // else is false, so HTTP is not offered.
 inline bool never_connected(const std::string& error_page_text) {
@@ -179,4 +179,4 @@ inline std::string favicon_query_host(const std::string& url) {
     return v.substr(0, v.find_first_of("&#"));
 }
 
-}  // namespace horeyeus::win_settings
+}  // namespace horeyeus::page_settings

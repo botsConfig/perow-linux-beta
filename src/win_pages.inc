@@ -50,7 +50,7 @@
         // The start page's to-do list and articles (home_day.hpp). The answer holds the list: only for the start page.
         if ((starts("todo-") || starts("home-article-")) && on("perow://home")) {
             const home_day::Answer answer = home_day::handle(UserConfig::data_root_dir(), msg, std::time(nullptr));
-            if (!answer.script.empty()) p3_run(tab, winpages::only_builtin(answer.script));
+            if (!answer.script.empty()) p3_run(tab, builtin_answers::only_builtin(answer.script));
             return true;
         }
         if ((starts("feed-") || starts("feeds-")) && on("perow://feeds")) { wp_feeds_message(tab, msg); return true; }
@@ -97,7 +97,7 @@
     void wp_feeds_reload(const WinTab* except) {
         for (auto& t : tabs)
             if (t.get() != except && wp_shows(t.get(), "perow://feeds"))
-                p3_run(t.get(), winpages::only_builtin("window.__feedsReload?window.__feedsReload():location.reload()"));
+                p3_run(t.get(), builtin_answers::only_builtin("window.__feedsReload?window.__feedsReload():location.reload()"));
     }
     // Why nothing was added, or the feeds to choose from: the page reads it from its address (feeds_page.hpp).
     void wp_feeds_answer(WinTab* t, const std::string& typed, const std::string& error,
@@ -165,7 +165,7 @@
                     }
                     wp_feeds_reload(t);
                     if (t)  // the field still holds what was just added: no waiting for it to lose the focus
-                        p3_run(t, winpages::only_builtin("var q=document.getElementById('fd-url');if(q&&q.value.trim()===" +
+                        p3_run(t, builtin_answers::only_builtin("var q=document.getElementById('fd-url');if(q&&q.value.trim()===" +
                                content_scripts_detail::js_literal(value) +
                                ")location.reload();else window.__feedsReload?window.__feedsReload():location.reload()"));
                 });
@@ -642,7 +642,7 @@
         for (const user_scripts::Script& s : user_scripts::all(UserConfig::data_root_dir())) {
             gtk_user_scripts::Ready r;
             if (!gtk_user_scripts::prepare(s, r)) continue;
-            view->AddScriptToExecuteOnDocumentCreated(to_wide(winpages::injected_script(r)).c_str(),
+            view->AddScriptToExecuteOnDocumentCreated(to_wide(builtin_answers::injected_script(r)).c_str(),
                 Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
                     [this, ia, ta, kept, tab, turn](HRESULT hr, LPCWSTR id) -> HRESULT {
                         if (!*ia || !*ta || FAILED(hr) || !id) return S_OK;

@@ -30,30 +30,9 @@ void pt_scroll(bool end) {
 #include "win_peek.hpp"
 
 // ==================== WHAT THE USER DOES ON A PAGE ====================
-// The watcher of a website: runs in a world of the browser's own, where the page can neither reach it nor send for it, and
-// takes only events the engine marks as the user's. It answers one thing at a time: a selection made with the mouse, the
-// end of it ("off"), or Alt+click / Alt+Enter on a link (the click Enter makes has Alt too; Chromium would download).
+// The watcher of a website is page_watch.hpp; it runs in a world of the browser's own.
 std::map<int, unsigned> pt_watching;  // tab id -> the watcher that is armed
 unsigned pt_watch_gen = 0;
-
-static std::string pt_watch_js() {
-    return "(function(){var W=window;if(!W.__sbnext){var q=[],w=null,down=null;"
-           "var put=function(m){if(w){var f=w;w=null;f(m);}else if(q.length<8)q.push(m);};"
-           "W.__sbnext=function(){return new Promise(function(r){if(q.length)r(q.shift());else w=r;});};"
-           "var off=function(){if(W.__sblive){W.__sblive=false;put('{\"e\":\"off\"}');}};"
-           "addEventListener('mousedown',function(e){if(!e.isTrusted)return;off();"
-           "down=e.button===0?[e.clientX,e.clientY]:null;},true);"
-           "addEventListener('mouseup',function(e){if(!e.isTrusted||e.button!==0||!down)return;var d=down;down=null;"
-           "if(e.altKey||e.detail<2&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<4)return;W.__sblive=true;"
-           "put(JSON.stringify({e:'up',x:e.clientX*devicePixelRatio,y:e.clientY*devicePixelRatio}));},true);"
-           "addEventListener('click',function(e){if(!e.isTrusted||e.button!==0||!e.altKey||e.ctrlKey||e.shiftKey||e.metaKey)return;"
-           "var p=e.composedPath?e.composedPath():[e.target];for(var i=0;i<p.length;i++){var a=p[i];"
-           "if(a&&(a.tagName==='A'||a.tagName==='AREA')&&a.href){var u=String(a.href);if(!/^https?:/i.test(u)||u.length>4096)return;"
-           "e.preventDefault();e.stopImmediatePropagation();put(JSON.stringify({e:'link',u:u}));return;}}},true);"
-           "['wheel','keydown','scroll','pagehide','blur'].forEach(function(t){addEventListener(t,function(e){"
-           "if(e.isTrusted&&(t!=='blur'||e.target===W))off();},{capture:true,passive:true});});}"
-           "return W.__sbnext();})()";
-}
 
 void pt_watch(WinTab* t) {
     if (!pt_scriptable(t) || t->internal_doc || !is_web_uri(tab_web_uri(t)) || pt_watching.count(t->id)) return;
@@ -61,7 +40,7 @@ void pt_watch(WinTab* t) {
     const int tab = t->id;
     pt_watching[tab] = gen;
     std::shared_ptr<bool> ta = t->alive, ia = alive;
-    pt_worlds.run(t->webview.Get(), kSbWorld, pt_watch_js(), [this, tab, gen, ta, ia](bool has, std::string message) {
+    pt_worlds.run(t->webview.Get(), kSbWorld, page_watch::watch_js(), [this, tab, gen, ta, ia](bool has, std::string message) {
         if (!*ia || !*ta) return;
         const auto it = pt_watching.find(tab);
         if (it == pt_watching.end() || it->second != gen) return;

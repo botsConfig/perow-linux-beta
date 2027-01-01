@@ -103,6 +103,8 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "selection_bar_api.hpp"
 #include "peek_api.hpp"
 #include "video_tools.hpp"
+#include "toolbar_tips.hpp"  // the words of the toolbar's tooltips (win_toolbar_tips.hpp)
+#include "page_watch.hpp"  // selection and Alt+click on a website (win_page_tools.hpp)
 #include "playing.hpp"
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
@@ -111,7 +113,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
 #include "gtk_icons.hpp"  // its portable part: the icon outlines
 #include "side_panel_data.hpp"
-#include "win_download_rows.hpp"  // the rows of the list under the download button
+#include "download_panel_rows.hpp"  // the rows of the list under the download button; files never opened
 #include "about_page.hpp"       // settings and built-in pages (win_settings_impl.hpp) ...
 #include "external_links.hpp"
 #include "filter_hosts.hpp"
@@ -119,7 +121,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "startup_pages.hpp"
 #include "menu_scroll.hpp"
 #include "tab_order.hpp"
-#include "win_settings.hpp"     // ... up to here
+#include "page_settings.hpp"    // ... up to here
 #include "win_session_engine.hpp"  // the temp folder of the run: deleted once the engine has ended
 #include "kept_storage.hpp"  // "Stay signed in" (win_kept.hpp)
 

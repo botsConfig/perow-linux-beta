@@ -1,6 +1,6 @@
 // ==================== SETTINGS THAT ACT ON PAGES AND TABS (Windows): member functions ====================
 // Included by browser_ui_windows.cpp INSIDE `struct BrowserApp::Impl`, like the port_win_part*.inc files. The decisions
-// and page scripts are in win_settings.hpp (pure, tested); the rules shared with Linux are in https_only.hpp,
+// and page scripts are in page_settings.hpp (pure, tested); the rules shared with Linux are in https_only.hpp,
 // external_links.hpp, tab_order.hpp, startup_pages.hpp, permission_defaults.hpp and filter_hosts.hpp.
 // The includes are at the top of browser_ui_windows.cpp.
 
@@ -11,7 +11,7 @@
         unsigned serial = 0;
     };
     struct WsTab {
-        win_settings::HttpsTab https;
+        page_settings::HttpsTab https;
         WsScript gpc, cookies;
         bool filtered = false;  // this view sends its requests past ws_request
         std::set<UINT64> stopped;  // navigations ws_navigation ended: their "failed" report is not one
@@ -107,9 +107,9 @@
     void ws_sync(WinTab* t) {
         if (!t || !t->webview || t->goudp_view) return;
         ws_load_filter();
-        ws_set_script(t, &WsTab::gpc, config.gpc_enabled ? std::string(win_settings::gpc_on_script()) : std::string());
+        ws_set_script(t, &WsTab::gpc, config.gpc_enabled ? std::string(page_settings::gpc_on_script()) : std::string());
         ws_set_script(t, &WsTab::cookies, config.hide_cookie_banners
-                                              ? win_settings::cookie_on_script(g_site_prefs.blocking_off_hosts())
+                                              ? page_settings::cookie_on_script(g_site_prefs.blocking_off_hosts())
                                               : std::string());
         WsTab& w = ws_tabs[t->id];
         const bool want = config.gpc_enabled || ws_blocking;
@@ -131,7 +131,7 @@
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT kind = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
             args->get_ResourceContext(&kind);
             // The page the user opens is never stopped, only what it loads.
-            if (kind != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || !win_settings::same_address(u, t->url)) {
+            if (kind != COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT || !page_settings::same_address(u, t->url)) {
                 ComPtr<ICoreWebView2WebResourceResponse> blocked;
                 if (env && SUCCEEDED(env->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &blocked)) && blocked) {
                     args->put_Response(blocked.Get());
@@ -153,10 +153,10 @@
         const bool gpc = msg.rfind("cfg_gpc:", 0) == 0, cookies = msg.rfind("cfg_cookie_banners:", 0) == 0;
         if (!gpc && !cookies && msg.rfind("cfg_adblock:", 0) != 0 && msg.rfind("cfg_filter_list:", 0) != 0) return;
         for (auto& t : tabs) ws_sync(t.get());
-        if (gpc) run_on_pages(config.gpc_enabled ? win_settings::gpc_on_script() : win_settings::gpc_off_script());
+        if (gpc) run_on_pages(config.gpc_enabled ? page_settings::gpc_on_script() : page_settings::gpc_off_script());
         if (cookies)
-            run_on_pages(config.hide_cookie_banners ? win_settings::cookie_on_script(g_site_prefs.blocking_off_hosts())
-                                                    : win_settings::cookie_off_script());
+            run_on_pages(config.hide_cookie_banners ? page_settings::cookie_on_script(g_site_prefs.blocking_off_hosts())
+                                                    : page_settings::cookie_off_script());
     }
 
     // ----- navigation: links for other programs, secure connections only -----
@@ -180,19 +180,19 @@
         if (t->tor || config.tor_whole_browser) return false;
         const bool private_tab = p3_private(t);
         std::string host;
-        switch (win_settings::on_navigation(ws_tabs[t->id].https, config, private_tab, ws_https_session, u, redirected != FALSE,
+        switch (page_settings::on_navigation(ws_tabs[t->id].https, config, private_tab, ws_https_session, u, redirected != FALSE,
                                             user != FALSE, was_internal, &host)) {
-            case win_settings::Step::Upgrade:
+            case page_settings::Step::Upgrade:
                 stop();
                 t->webview->Navigate(to_wide(https_only::secure_form(u)).c_str());
                 return true;
-            case win_settings::Step::Question: {
+            case page_settings::Step::Question: {
                 stop();
                 const int id = t->id;
                 post_ui([this, id, u]() { if (WinTab* x = find_tab_id(id)) ws_show_question(x, u); });
                 return true;
             }
-            case win_settings::Step::Allowed:
+            case page_settings::Step::Allowed:
                 ws_announce(host, private_tab);
                 return false;
             default:
@@ -245,7 +245,7 @@
         std::shared_ptr<bool> ia = alive;
         t->webview->ExecuteScript(L"document.body?document.body.innerText:''",
             Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, tab_id, nav, url, ia](HRESULT hr, LPCWSTR json) -> HRESULT {
-                if (!*ia || FAILED(hr) || !json || !win_settings::never_connected(to_utf8(json))) return S_OK;
+                if (!*ia || FAILED(hr) || !json || !page_settings::never_connected(to_utf8(json))) return S_OK;
                 WinTab* x = find_tab_id(tab_id);
                 if (!x || x->url != url || ws_tabs[tab_id].error_page != nav) return S_OK;  // the tab went on
                 if (!ws_https_question(x, true)) p3_http_fallback(x, "Connection refused");
@@ -275,7 +275,7 @@
     bool ws_https_question(WinTab* t, bool reachable_by_name) {
         if (!config.https_only || t->tor || config.tor_whole_browser) return false;
         const auto chosen = p3_https_chosen.find(t->id);
-        const std::string asked = win_settings::question_after_failure(
+        const std::string asked = page_settings::question_after_failure(
             ws_tabs[t->id].https, config, p3_private(t), ws_https_session, t->url,
             chosen == p3_https_chosen.end() ? std::string() : chosen->second, reachable_by_name);
         if (asked.empty()) return false;
@@ -285,7 +285,7 @@
     }
     // ContentLoading of a website that is not an error page.
     void ws_committed(WinTab* t) {
-        if (!t->pending_internal_doc) win_settings::on_loaded(ws_tabs[t->id].https);
+        if (!t->pending_internal_doc) page_settings::on_loaded(ws_tabs[t->id].https);
     }
 
     // ----- email, phone and program links (external_links.hpp) -----
@@ -403,7 +403,7 @@
         }
         const std::string background = config.palette().bg;
         if (is("creator")) {
-            html = win_settings::picture_page("by roman a. s. arco",
+            html = page_settings::picture_page("by roman a. s. arco",
                                               ws_data_uri("image/svg+xml", build_creator_arch_svg(config.palette().fg)), background);
             return true;
         }
@@ -418,14 +418,14 @@
                 break;
             }
             if (svg.empty()) svg = build_horeyeus_mark_svg(512, config.brand_logo);
-            html = win_settings::picture_page("PEROW", ws_data_uri("image/svg+xml", svg), background);
+            html = page_settings::picture_page("PEROW", ws_data_uri("image/svg+xml", svg), background);
             return true;
         }
         if (is("favicon")) {
-            const std::string want = win_settings::favicon_query_host(u);
+            const std::string want = page_settings::favicon_query_host(u);
             std::string png;
             if (favicon_cache::valid_host(want) && favicon_cache::read(icon_root(), want, png))
-                html = win_settings::picture_page(want, ws_data_uri("image/png", png), background);
+                html = page_settings::picture_page(want, ws_data_uri("image/png", png), background);
             else
                 html = build_load_error_page_html(config, u, "not known: there is no such PEROW page");
             return true;
