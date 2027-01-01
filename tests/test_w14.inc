@@ -2,6 +2,8 @@
 // tests/test_unit_6.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/builtin_pages.hpp"
 #include "../src/page_store.hpp"
+#include "../src/port_common.hpp"
+#include "../src/ui_gaps.hpp"
 #include "../src/profiles.hpp"
 #include "test_js_mac.hpp"
 #include "test_js_win.hpp"
@@ -111,6 +113,23 @@ static int run_w14_tests() {
         const std::string page = horeyeus::build_settings_page_html(cfg, horeyeus::ExtensionsManager(), "general");
         CHECK(page.find("q:f?f.value:''") != std::string::npos && page.find("filterSettings(o.q)") != std::string::npos,
               "w14: Settings keeps what was searched for across a redraw");
+    }
+
+    // ---- the toast and the size of a finished download ----
+    {
+        namespace g = horeyeus::ui_gaps;
+        for (const char* name : {"tool.exe", "setup.MSI", "a.reg", "x.vbs", "run.sh", "C:\\dl\\tool.exe"})
+            CHECK(!g::download_openable(name) && std::string(g::finished_download_action(name)) == "Show in folder",
+                  std::string("w14: the toast offers no Open for ") + name);
+        CHECK(std::string(g::finished_download_action("notes.txt")) == "Open" && std::string(g::finished_download_action("a.zip")) == "Open",
+              "w14: an ordinary file still gets Open");
+        const fs::path file = test_tmp_path("horeyeus_test_w14_download.bin");
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << std::string(2048, 'a');
+        CHECK(horeyeus::port::finished_download_bytes(horeyeus::UserConfig::path_to_utf8(file), 0) == 2048,
+              "w14: the size of a finished download is its file's");
+        fs::remove(file, ec);
+        CHECK(horeyeus::port::finished_download_bytes(horeyeus::UserConfig::path_to_utf8(file), 77) == 77,
+              "w14: a file that is gone keeps what the engine said");
     }
     return 0;
 }

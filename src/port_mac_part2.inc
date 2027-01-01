@@ -672,8 +672,9 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
     if (!dest.empty()) {
         auto guard = impl->alive;
         const std::string tdest = dest;
-        impl->show_toast_action("DOWNLOADED: " + tdest, "Open", [impl, guard, tdest]() {
-            if (guard && guard->load()) impl->gaps_open_download(tdest, false);
+        const bool folder = !horeyeus::ui_gaps::download_openable(tdest);  // a program: the toast offers its folder
+        impl->show_toast_action("DOWNLOADED: " + tdest, horeyeus::ui_gaps::finished_download_action(tdest), [impl, guard, tdest, folder]() {
+            if (guard && guard->load()) impl->gaps_open_download(tdest, folder);
         }, 7000);
     } else {
         impl->show_toast("DOWNLOADED: " + name);

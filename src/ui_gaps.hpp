@@ -3,6 +3,7 @@
 // [gaps] Pure logic for the "gaps" wiring in browser_ui.cpp (A77, A86, B91, B51, A48, A65). No GTK calls here:
 // everything can be unit-tested (tests/test_logic_b.inc).
 
+#include "download_panel_rows.hpp"  // risky_download_extension: one list of programs and scripts
 #include "ui_keys.hpp"
 #include "ui_tabs.hpp"
 
@@ -96,11 +97,12 @@ inline std::string autoplay_without_ask(std::string html) {
 inline bool download_openable(const std::string& file_name) {
     const size_t dot = file_name.rfind('.');
     if (dot == std::string::npos) return true;
-    std::string ext = file_name.substr(dot);
-    for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    static const char* const kRisky[] = {".desktop", ".sh", ".run", ".bin", ".appimage", ".jar", ".exe", ".bat", ".cmd", ".com", ".scr", ".ps1", ".command"};
-    for (const char* r : kRisky) if (ext == r) return false;
-    return true;
+    return !download_panel_rows::risky_download_extension(file_name.substr(dot));
+}
+
+// The button of the toast of a finished download: "Open" only for a file that may be opened from here.
+inline const char* finished_download_action(const std::string& file_name) {
+    return download_openable(file_name) ? "Open" : "Show in folder";
 }
 
 // Which action of a desktop notification was invoked: the keys we offer ("open", "folder") are known, anything else is ignored.

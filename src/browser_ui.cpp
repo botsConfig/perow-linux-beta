@@ -10093,7 +10093,9 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             if (completed && !dest.empty() && !gtk_downloads_panel::is_open()) {  // the open list already says it
                 BrowserApp* tapp = c->app;
                 const std::string tdest = dest;
-                tapp->show_status_toast_action("DOWNLOADED: " + tdest, "Open", [tapp, tdest]() { gaps_open_download(tapp, tdest, false); }, 7000);
+                const bool folder = !ui_gaps::download_openable(tdest);  // a program: the toast offers its folder
+                tapp->show_status_toast_action("DOWNLOADED: " + tdest, ui_gaps::finished_download_action(tdest),
+                                               [tapp, tdest, folder]() { gaps_open_download(tapp, tdest, folder); }, 7000);
             } else if (completed && !gtk_downloads_panel::is_open()) c->app->show_status_toast("DOWNLOADED: " + name, 7000);
             if (completed && c->app->window_ && !gtk_window_is_active(reinterpret_cast<GtkWindow*>(c->app->window_))) {
                 // [save] B91: a desktop notification (file name only) while the window is not focused. A download of an isolated or

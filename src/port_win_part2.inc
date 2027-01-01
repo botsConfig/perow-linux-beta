@@ -1018,7 +1018,7 @@ void p2_open_download(const std::string& dest, bool folder) {
     }
 }
 
-// A finished or stopped download: the toast (with "Open" on success), the taskbar flash while the window is not in front.
+// A finished or stopped download: the toast (with "Open", for a program "Show in folder"), the taskbar flash while the window is not in front.
 void p2_download_finished(const DownloadItemInfo& d, bool ok, bool canceled) {
     p2_download_forget(d.id);
     p2_downloads_push();
@@ -1026,7 +1026,9 @@ void p2_download_finished(const DownloadItemInfo& d, bool ok, bool canceled) {
         set_toast("Download cancelled: " + d.filename);
     } else if (ok) {
         const std::string dest = d.dest_path;
-        if (!dest.empty()) show_status_toast_action("DOWNLOADED: " + dest, "Open", [this, dest]() { p2_open_download(dest, false); }, 7000);
+        const bool folder = !ui_gaps::download_openable(dest);
+        if (!dest.empty()) show_status_toast_action("DOWNLOADED: " + dest, ui_gaps::finished_download_action(dest),
+                                                    [this, dest, folder]() { p2_open_download(dest, folder); }, 7000);
         else set_toast("DOWNLOADED: " + d.filename);
         // B91: no toast notification service here; the taskbar button flashes when the window is not in front.
         if (hwnd && GetForegroundWindow() != hwnd) {
