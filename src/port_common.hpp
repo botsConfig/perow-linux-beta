@@ -738,6 +738,14 @@ inline std::vector<uint64_t> tabs_to_unload(const std::vector<TabActivity>& tabs
     return out;
 }
 
+// The size shown for a finished download: that of the file, since a small one ends before the engine reported a byte.
+// `reported` stays when the file cannot be read.
+inline uint64_t finished_download_bytes(const std::string& dest_utf8, uint64_t reported) {
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(UserConfig::path_from_utf8(dest_utf8), ec);
+    return ec ? reported : static_cast<uint64_t>(size);
+}
+
 // "Clear finished": running, paused and stopped downloads stay in the list.
 inline void drop_finished_downloads(std::vector<DownloadItemInfo>& list) {
     list.erase(std::remove_if(list.begin(), list.end(), [](const DownloadItemInfo& d) {

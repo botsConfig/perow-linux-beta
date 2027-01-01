@@ -4225,6 +4225,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     const bool wasCanceled = d->status == "canceled";  // the save panel was cancelled: the failure that follows keeps that
     if (!wasCanceled) d->status = status;
     if (status == "completed") d->progress = 1.0;
+    if (status == "completed") d->bytes = horeyeus::port::finished_download_bytes(d->dest_path, d->bytes);
     const uint64_t did = d->id;
     const std::string name = d->filename, dest = d->dest_path;
     auto& running = impl->active_downloads;

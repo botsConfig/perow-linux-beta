@@ -3014,6 +3014,7 @@ struct BrowserApp::Impl {
                     d->status = ok ? "completed" : "failed: " + p2_download_failure(o);  // [save] the reason, not just "interrupted"
                     if (ok) d->progress = 1.0;
                 }
+                if (ok) d->bytes = port::finished_download_bytes(d->dest_path, d->bytes);  // a small file reports no bytes
                 const bool canceled = d->status == "canceled";
                 active_downloads.erase(std::remove_if(active_downloads.begin(), active_downloads.end(),
                                                       [&](const auto& a) { return a.first == id; }), active_downloads.end());
