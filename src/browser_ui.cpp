@@ -117,6 +117,7 @@
 #include "app_window.hpp"
 #include "gtk_save_later.hpp"  // the queue of waiting writes; tells when one fails
 #include "gtk_save_login.hpp"
+#include "gtk_sign_in_api.hpp"
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
@@ -1597,8 +1598,10 @@ void BrowserApp::rebuild_user_scripts() {
     // Offer to save a password (gtk_save_login.hpp): the listener that finds the sent form, never in a private tab.
     if (config_.password_manager_enabled && std::any_of(tabs_.begin(), tabs_.end(), [this, manager](const auto& t) {
             return t->content_manager == manager && !t->isolated && !t->tor_enabled && !config_.tor_whole_browser;
-        }))
+        })) {
         save_login_ui::watch(manager);
+        gtk_sign_in::watch(manager);
+    }
     // [fix] item 1: mouse gestures are recognised by the host (attach_mouse_gestures), not by a page script: on WebKitGTK the page
     // never sees the drag (contextmenu fires on the button press and the menu then grabs the pointer).
     if (config_.vim_mode_enabled) {
@@ -3289,6 +3292,7 @@ void BrowserApp::update_privacy_control_buttons() {
         int pct = static_cast<int>(std::round(config_.ui_scale * 100.0));
         gtk_button_set_label(reinterpret_cast<GtkButton*>(scale_btn_), (std::to_string(pct) + "%").c_str());
     }
+    if (current_tab_ && current_tab_->web_view) gtk_sign_in::page_changed(current_tab_->web_view);
 }
 
 // ==================== UI STARTUP ====================
@@ -4817,6 +4821,57 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                 return t->tab_box;
             }
             return nullptr;
+        }});
+    // Sign in with one click (gtk_sign_in_api.hpp). Website, logins and rules are the browser's own, asked anew at every call.
+    const auto sign_in_logins = [this](WebKitWebView* view) {  // id and user name for the page in front; never a password
+        std::vector<std::pair<std::string, std::string>> out;
+        if (!app_alive_flag() || !app_alive_flag()->load() || !config_.password_manager_enabled || !vault_ || !vault_->unlocked() ||
+            !current_tab_ || current_tab_->web_view != view)
+            return out;
+        const std::string uri = committed_uri(view);  // the page shown, not the address still loading
+        if (uri.rfind("https://", 0) != 0) return out;
+        std::vector<VaultEntry> matches = vault_->for_host(Vault::normalize_host(uri));
+        for (const auto& e : matches) out.emplace_back(e.id, e.username);
+        Vault::wipe(matches);
+        return out;
+    };
+    gtk_sign_in::attach(tab->web_view, passwords_btn_, {
+        [this, sign_in_logins](WebKitWebView* view, sign_in::State& state, std::string& host) {
+            // false: manager off (no list) or not the tab in front. word, shown_here and unlock_offered are the list's own.
+            if (!app_alive_flag() || !app_alive_flag()->load() || !config_.password_manager_enabled || !vault_ ||
+                !current_tab_ || current_tab_->web_view != view)
+                return false;
+            const std::string uri = committed_uri(view);
+            host = Vault::normalize_host(uri);
+            state.https = uri.rfind("https://", 0) == 0;
+            state.may_ask = save_login::may_ask(config_, uri, current_tab_->isolated,
+                                                current_tab_->tor_enabled || config_.tor_whole_browser, !!current_tab_->udp);
+            state.full_screen = is_window_fullscreen_ || is_html_fullscreen_;
+            state.vault = vault_->exists();
+            state.unlocked = vault_->unlocked();
+            state.logins = static_cast<int>(sign_in_logins(view).size());
+            return true;
+        },
+        [sign_in_logins, view = tab->web_view]() { return sign_in_logins(view); },
+        [this](std::string& master) {  // "" or why not
+            std::string error = "Password Manager is turned off.";
+            const bool alive = app_alive_flag() && app_alive_flag()->load();
+            if (alive && config_.password_manager_enabled && vault_) error = vault_->unlock(master);  // wipes its own copy
+            Vault::wipe(master);
+            if (!alive || !error.empty()) return error;
+            save_login_ui::vault_opened();  // a login that waits for the unlock
+            for (const auto& t : tabs_)
+                if (t->uri.rfind("perow://passwords", 0) == 0) load_uri_in_tab(t.get(), "perow://passwords/");
+            return error;
+        },
+        [this](const std::string& id) {
+            if (app_alive_flag() && app_alive_flag()->load()) fill_password(id);  // it checks page, vault and website itself
+        },
+        [this]() {
+            if (app_alive_flag() && app_alive_flag()->load()) open_tab("perow://passwords/", true);
+        },
+        [this]() {
+            if (app_alive_flag() && app_alive_flag()->load()) handle_vault_message("vault_lock:");
         }});
     // A page that was allowed to notify: the text is shown as a toast (plain text, cut short).
     horeyeus_signal_connect(tab->web_view, "show-notification", reinterpret_cast<GCallback>(+[](WebKitWebView* view, gpointer notification, gpointer d) -> gboolean {
@@ -7040,38 +7095,9 @@ void BrowserApp::on_passwords_btn_clicked(GtkButton*, gpointer data) {
     static_cast<BrowserApp*>(data)->open_password_menu();
 }
 
-// The toolbar key button of the built-in "Password Manager" extension.
+// The toolbar key button of the built-in "Password Manager" extension, and its key: the list of gtk_sign_in_api.hpp.
 void BrowserApp::open_password_menu() {
-    if (!config_.password_manager_enabled || !vault_) return;
-    struct PwAct { BrowserApp* app; std::function<void(BrowserApp*)> fn; };
-    GtkWidget* menu = gtk_menu_new();
-    gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
-    auto item = [&](const std::string& label, bool enabled, std::function<void(BrowserApp*)> fn) {
-        GtkWidget* mi = gtk_menu_item_new_with_label(ui_i18n::say(label).c_str());
-        g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
-            auto* a = static_cast<PwAct*>(d);
-            a->fn(a->app);
-        }), new PwAct{this, std::move(fn)}, +[](gpointer d, void*) { delete static_cast<PwAct*>(d); }, 0);
-        gtk_widget_set_sensitive(mi, enabled ? 1 : 0);
-        gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(menu), mi);
-    };
-    std::vector<VaultEntry> fills;
-    if (current_tab_ && vault_->unlocked() && current_tab_->uri.rfind("https://", 0) == 0)
-        fills = vault_->for_host(Vault::normalize_host(current_tab_->uri));
-    if (fills.size() < 2) {
-        item("Fill password on this page", true, [](BrowserApp* app) { app->fill_password(""); });
-    } else {
-        for (const auto& e : fills)
-            item("Fill password: " + (e.username.empty() ? std::string("(no username)") : passkeys::sanitize_display_text(e.username, 40)),
-                 true, [id = e.id](BrowserApp* app) { app->fill_password(id); });
-    }
-    Vault::wipe(fills);
-    item("Open passwords", true, [](BrowserApp* app) { app->open_tab("perow://passwords/", true); });
-    item("Lock", vault_->unlocked(), [](BrowserApp* app) { app->handle_vault_message("vault_lock:"); });
-    gtk_widget_show_all(menu);
-    gtk_menu_attach_to_widget(reinterpret_cast<GtkMenu*>(menu), passwords_btn_, nullptr);
-    // [fix3] 1: no trigger event is passed (the button's "clicked" may come from the keyboard): pop up under the button.
-    gtk_menu_popup_at_widget(reinterpret_cast<GtkMenu*>(menu), passwords_btn_, 7, 1, nullptr);
+    if (current_tab_ && current_tab_->web_view) gtk_sign_in::open(current_tab_->web_view);
 }
 
 void BrowserApp::toggle_password_manager() {
@@ -8958,6 +8984,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "save_password") {
         if (!save_login_ui::answer()) show_status_toast("There is no password to save.", 4000);
     }
+    else if (id == "sign_in") open_password_menu();
     else if (id == "bookmarks_page") open_tab("perow://bookmarks/", true);
     else if (id == "reader") toggle_reader_mode();
     else if (id == "find_list") gtk_find_list::open();
@@ -12693,6 +12720,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         tab->reader_mode = false;  // a new document never has the simple reader
         video_tools::forget(view);  // the video that filled the tab belongs to the old document
         gtk_selection_bar::close();  // the selected text belongs to the old document
+        gtk_sign_in::page_changed(view);  // the sign-in list and the dot belonged to the old page
         perm_drop_view(view);
         if (cur_uri && !tab->udp)
             apply_site_view_settings(view, cur_uri, tab->isolated, tab->tor_enabled || app->config_.tor_whole_browser,
