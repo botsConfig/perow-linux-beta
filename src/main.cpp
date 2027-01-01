@@ -34,10 +34,6 @@
   #include <unistd.h>
 #endif
 
-#if defined(_WIN32)
-#include "win_slowlog.hpp"  // W09TMP
-#endif
-
 // ==================== SHUTDOWN FLAG, SIGNALS AND HELP ====================
 namespace horeyeus {
 volatile std::sig_atomic_t g_shutdown_requested = 0;
@@ -178,9 +174,6 @@ void hand_over_to_launcher(int argc, char** argv, std::string profile_option, co
 
 // ==================== PROGRAM ENTRY ====================
 int main(int argc, char** argv) {
-#if defined(_WIN32)
-    w09::hooks();  // W09TMP
-#endif
     horeyeus::apply_env_aliases();  // PEROW_* variables, before anything reads the environment
     // Before any thread or other program exists: no program started from this window may inherit the profile.
     const std::string inherited = horeyeus::profiles::take_env_profile();
@@ -297,9 +290,6 @@ int main(int argc, char** argv) {
         horeyeus::BrowserApp app(privacy, bookmarks, config);
         app.init_ui(initial_url);
         app.run();
-#if defined(_WIN32)
-        w09::log("run returned");  // W09TMP
-#endif
     }  // the web contexts are released here; WebKit's network process may write once more as it ends
 
     privacy.shutdown_and_delete_cache();

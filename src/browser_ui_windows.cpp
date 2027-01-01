@@ -102,8 +102,7 @@
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 #include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
 #include "save_login_waiting.hpp"
-#include "win_pages.hpp"
-#include "win_slowlog.hpp"  // W09TMP  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
+#include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
 
 #include <algorithm>
 #include <cctype>
@@ -433,7 +432,7 @@ static void copy_png_file_to_clipboard(HWND owner, const std::wstring& path) {
     if (!SetClipboardData(CF_DIB, mem)) GlobalFree(mem);
     CloseClipboard();
 }
-constexpr UINT kEngineTimeoutMs = 50;
+constexpr UINT kEngineTimeoutMs = 20000;
 constexpr UINT kMsgAction = WM_APP + 16;    // WPARAM: index into keybinds::actions() (runs outside the page's own handler)
 constexpr UINT kMsgApiReply = WM_APP + 17;  // LPARAM: ApiReply* (heap, owned by the receiver)
 constexpr UINT kMsgVoteDone = WM_APP + 12;  // LPARAM: VoteDone* (heap, owned by the receiver)
@@ -2191,7 +2190,6 @@ struct BrowserApp::Impl {
 
     void navigate_tab(WinTab* t, std::string raw) {
         if (!t) return;
-        w09::Span w09_span("navigate", raw);  // W09TMP
         if (t == cur && is_auto_media_fs) set_fullscreen(false, false);
         std::string u = raw=="perow://tor-blocked/"?raw:normalize_url(raw, config);
         p3_note_typed(t, raw, u, p3_from_bar);  // 2.7.0: what the user typed (error page search link, https offer)
@@ -3407,7 +3405,6 @@ struct BrowserApp::Impl {
     // Split screen: `tab` is the half that sent the message, not always the active tab. Replies load there.
     void handle_message(WinTab* tab, std::string msg, const std::string& source) {
         if(!tab)return;
-        w09::page(msg.rfind("@internal:", 0) == 0 && msg.find(':', 10) != std::string::npos ? msg.substr(msg.find(':', 10) + 1) : msg);  // W09TMP
         if(msg.size()>24*1024*1024)return;
         const std::string prefix="@internal:"+config.bridge_token+":";
         std::string allowedProj=origin_of_win(account.api_origin.empty()?"https://horeyeus.com":account.api_origin);
@@ -3656,7 +3653,6 @@ struct BrowserApp::Impl {
 
     void engine_failed(HRESULT hr) {
         std::ostringstream m;
-        w09::log("ENGINE FAILED 0x%lx", static_cast<unsigned long>(hr));  // W09TMP
         m << "The page engine could not start (error 0x" << std::hex << std::uppercase << static_cast<unsigned long>(hr) << ").\n\n"
              "PEROW needs the Microsoft Edge WebView2 Runtime. Install it from\n"
              "https://developer.microsoft.com/microsoft-edge/webview2/\n"
@@ -3734,7 +3730,6 @@ struct BrowserApp::Impl {
                     if (FAILED(chr) || !ctrl) { if (!engine_ok) engine_failed(FAILED(chr) ? chr : E_FAIL); return S_OK; }
                     if (!engine_ok) {
                         engine_ok = true;
-                        w09::log("controller");  // W09TMP
                         KillTimer(hwnd, kEngineTimer);
                         // Only slow, past the time limit: the warning in the status line goes with the label.
                         if (engine_lbl && IsWindowVisible(engine_lbl)) set_toast("PEROW // 100% Free Native Browser (Privacy Controls Opt-In)");
@@ -4920,7 +4915,6 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
                 if (!*ta) return S_OK;
                 LPWSTR raw=nullptr;args->get_Uri(&raw);std::string u=raw?to_utf8(raw):"";CoTaskMemFree(raw);
-                w09::log("starting %.80s", u.c_str());  // W09TMP
                 if(!t->goudp_view && wp_app_leaves(t, u, false)) { args->put_Cancel(TRUE); return S_OK; }
                 wp_scripts_follow();  // another window may have changed the user scripts
                 if(t==cur && is_auto_media_fs)set_fullscreen(false,false);
@@ -5055,8 +5049,6 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                 if (!*ta || !t->webview) return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
-                { COREWEBVIEW2_WEB_ERROR_STATUS w09st{}; args->get_WebErrorStatus(&w09st); w09::log("completed ok=%d status=%d %.80s", ok, (int)w09st, t->url.c_str()); }  // W09TMP
-                { static bool w09_first = true; if (w09_first) { w09_first = false; w09::log("first picture ok=%d", ok); if (w09::autoclose()) SetTimer(hwnd, 990, 1500, [](HWND h, UINT, UINT_PTR id, DWORD) { KillTimer(h, id); w09::log("autoclose"); PostMessageW(h, WM_CLOSE, 0, 0); }); } }  // W09TMP
                 if(ok)wp_scripts_ask(t);  // a ".user.js" page: offered to the user scripts
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
                     COREWEBVIEW2_WEB_ERROR_STATUS status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
@@ -5367,7 +5359,6 @@ struct BrowserApp::Impl {
                     if (!*ia) return S_OK;
                     if (FAILED(hr) || !created_env) { engine_failed(FAILED(hr) ? hr : E_FAIL); return S_OK; }
                     env = created_env;
-                    w09::log("environment");  // W09TMP
                     if (wp_app()) { wp_app_open(); return S_OK; }  // "--app=": no session, no timers, no first-run pages
                     p1_open_startup_tabs();  // [2.7.0 port, part 1] restore (lazily), start-up page, first run, AI choice
                     prune_bookmark_icons();
@@ -6888,7 +6879,6 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             return 0;
         }
         case WM_DESTROY: {
-            w09::log("destroy");  // W09TMP
             {
                 WINDOWPLACEMENT wpl{sizeof(WINDOWPLACEMENT)};
                 if (impl->is_fullscreen) wpl = impl->saved_placement;  // the window before full screen, not the monitor-sized one
@@ -6954,7 +6944,6 @@ BrowserApp::~BrowserApp() {
     impl_->privacy.shutdown_and_delete_cache();
 }
 void BrowserApp::init_ui(const std::string& initial_url) {
-    w09::log("init_ui");  // W09TMP
     dpi::make_process_aware();  // no-op when the manifest or the constructor already did it; must precede every window
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     impl_->initial_url = initial_url;
@@ -7097,7 +7086,6 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         SetWindowPlacement(impl_->hwnd, &wpl);
         impl_->update_dpi();
     }
-    w09::watch(impl_->hwnd);  // W09TMP
     impl_->p1_create_chrome(wc.hInstance);  // [2.7.0 port, part 1] link bar, zoom chip
     impl_->p1_register_drop_target();       // links and text dropped on the tab strip
     impl_->rebuild_chrome();
@@ -7106,9 +7094,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
 }
 void BrowserApp::run() {
     MSG msg{};
-    w09::log("loop");  // W09TMP
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
-        w09::Scope w09_scope(msg);  // W09TMP
         if (impl_->pw_ui.translate(msg)) continue;  // the sign-in list sees its keys before any shortcut
         // First click into the address bar selects the whole address, like other browsers.
         if (msg.message == WM_LBUTTONDOWN && msg.hwnd == impl_->url_edit && GetFocus() != impl_->url_edit) {
