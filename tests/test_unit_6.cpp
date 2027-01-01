@@ -115,8 +115,8 @@ TEST_FILE(run_w_03_tests)
 
 #include "test_w06.inc"
 TEST_FILE(run_w06_tests)
-#include "test_win_settings.inc"
-TEST_FILE(run_win_settings_tests)
+#include "test_page_settings.inc"
+TEST_FILE(run_page_settings_tests)
 #include "test_w08.inc"
 TEST_FILE(run_w08_tests)
 #include "test_w10.inc"
@@ -125,3 +125,5 @@ TEST_FILE(run_w10_tests)
 TEST_FILE(run_w11_tests)
 #include "test_w12.inc"
 TEST_FILE(run_w12_tests)
+#include "test_m00b.inc"
+TEST_FILE(run_m00b_tests)

@@ -170,15 +170,6 @@ inline std::string clean_autofill_json(std::map<std::string, std::string>& f, si
     return json;
 }
 
-// A download file that must never be started from the downloads page (programs and scripts).
-inline bool risky_download_extension(std::string ext) {
-    for (auto& ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    static const char* const kRisky[] = {".exe", ".bat", ".cmd", ".com", ".scr", ".ps1", ".msi", ".vbs", ".js", ".jse", ".wsf",
-                                         ".lnk", ".reg", ".hta", ".jar", ".cpl", ".sh", ".run", ".bin", ".appimage", ".desktop", ".command"};
-    for (const char* r : kRisky) if (ext == r) return true;
-    return false;
-}
-
 // The rows of the shortcuts help page: [{"action":label,"keys":[...]}].
 template <class Keymap>
 inline std::string shortcuts_rows_json(const Keymap& km) {

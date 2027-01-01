@@ -2,7 +2,7 @@
 // tests/test_unit_6.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/page_messages.hpp"
 #include "../src/side_panel_data.hpp"
-#include "../src/win_download_rows.hpp"
+#include "../src/download_panel_rows.hpp"
 
 static int run_w06_tests() {
     namespace sp = horeyeus::side_panel;
@@ -47,11 +47,19 @@ static int run_w06_tests() {
             list[i].dest_path = std::string("C:\\d\\") + names[i];
             list[i].status = "completed";
         }
-        for (const auto& row : horeyeus::win_download_rows::rows(list, nullptr)) {
+        for (const auto& row : horeyeus::download_panel_rows::rows(list, nullptr)) {
             bool opens = false;
             for (const auto& b : row.buttons) opens = opens || b.message.rfind("download-open:", 0) == 0;
             CHECK(opens == (row.name == "notes.txt"), "w06: no Open for a file Windows can run: " + row.name);
         }
+    }
+    {
+        namespace dr = horeyeus::download_panel_rows;
+        for (const char* e : {".app", ".command", ".dmg", ".PKG", ".scpt"})
+            CHECK(dr::mac_risky_download_extension(e), std::string("w06: macOS runs it: ") + e);
+        CHECK(!dr::mac_risky_download_extension(".txt") && !dr::mac_risky_download_extension(""), "w06: a text file opens on macOS");
+        CHECK(dr::risky_download_extension(".MSI") && dr::risky_download_extension(".command") && !dr::risky_download_extension(".pdf"),
+              "w06: the common list");
     }
     const auto* popup = horeyeus::page_messages::find("cfg_downloads_popup:");
     CHECK(popup && (popup->ports & horeyeus::page_messages::kWindows), "w06: Windows takes the download list setting");

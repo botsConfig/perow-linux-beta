@@ -339,7 +339,7 @@
             ShellExecuteW(nullptr, L"open", L"explorer.exe", arg.c_str(), nullptr, SW_SHOWNORMAL);
             return;
         }
-        if (p3win::risky_download_extension(p3_u8(dest.extension()))) {
+        if (download_panel_rows::risky_download_extension(p3_u8(dest.extension()))) {
             set_toast("Programs are not opened from here; use Show in folder.");
             return;
         }
@@ -843,7 +843,7 @@
     // A failed load that the browser itself started on https: offer http instead (once). True = the offer page is shown.
     bool p3_http_fallback(WinTab* t, const std::string& reason) {
         auto it = p3_https_chosen.find(t->id);
-        if (it == p3_https_chosen.end() || it->second.empty() || !win_settings::same_address(it->second, t->url)) return false;
+        if (it == p3_https_chosen.end() || it->second.empty() || !page_settings::same_address(it->second, t->url)) return false;
         it->second.clear();  // at most once per navigation
         const std::optional<std::string> fb = http_fallback_for(t->url, "", 0, false, reason);
         if (!fb || fb->rfind("http://", 0) != 0) return false;

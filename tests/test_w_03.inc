@@ -2,6 +2,7 @@
 // when it runs. The parts that Windows adds and that need no Windows: the Start menu shortcut's name, command line and
 // icon, and the wrapping of a script that only a page of the browser may run.
 #include "../src/app_window.hpp"
+#include "../src/builtin_answers.hpp"
 #include "../src/win_pages.hpp"
 #include "../src/win_shortcuts.hpp"
 #include "test_shared.hpp"
@@ -36,20 +37,20 @@ static int run_w_03_tests() {
     CHECK(ws::ico_from_png("GIF89a").empty() && ws::ico_from_png("").empty(), "w-03: only a PNG becomes an icon");
 
     // ---- a script for a page of the browser ----
-    CHECK(horeyeus::winpages::only_builtin("a()") == "if(location.protocol==='about:'){a()}",
+    CHECK(horeyeus::builtin_answers::only_builtin("a()") == "if(location.protocol==='about:'){a()}",
           "w-03: the script does nothing on a website that took the tab meanwhile");
 
     // ---- a user script as WebView2 gets it ----
     horeyeus::gtk_user_scripts::Ready ready;
     ready.source = "go();";
     ready.allow = {"https://example.com/*"};
-    const std::string later = horeyeus::winpages::injected_script(ready);
+    const std::string later = horeyeus::builtin_answers::injected_script(ready);
     CHECK(later.find("window!==window.top") != std::string::npos && later.find("go();") != std::string::npos,
           "w-03: only in the top frame");
     CHECK(later.find("location.protocol!=='https:'") != std::string::npos && later.find("DOMContentLoaded") != std::string::npos,
           "w-03: only on websites, and when the page is read");
     CHECK(later.find("})())return;") != std::string::npos, "w-03: the script runs only where its websites say so");
     ready.at_start = true;
-    CHECK(horeyeus::winpages::injected_script(ready).find("DOMContentLoaded") == std::string::npos, "w-03: at the start when asked");
+    CHECK(horeyeus::builtin_answers::injected_script(ready).find("DOMContentLoaded") == std::string::npos, "w-03: at the start when asked");
     return 0;
 }

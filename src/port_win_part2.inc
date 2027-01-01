@@ -994,7 +994,7 @@ void p2_download_progress(uint64_t id, INT64 got, INT64 total) {
 }
 
 void p2_downloads_push() {
-    const std::string js = winpages::only_builtin(build_downloads_update_js(downloads, &p2_dl_live));
+    const std::string js = builtin_answers::only_builtin(build_downloads_update_js(downloads, &p2_dl_live));
     for (auto& t : tabs)
         if (t->webview && t->internal_doc && t->url.rfind("perow://downloads", 0) == 0) t->webview->ExecuteScript(to_wide(js).c_str(), nullptr);
 }

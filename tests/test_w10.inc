@@ -3,7 +3,7 @@
 #include "../src/help_page.hpp"
 #include "../src/menu_scroll.hpp"
 #include "../src/whats_new.hpp"
-#include "../src/win_settings.hpp"
+#include "../src/page_settings.hpp"
 
 static int run_w10_tests() {
     // ---- a menu taller than its window ----
@@ -37,7 +37,7 @@ static int run_w10_tests() {
 
     // ---- HTTP is offered for a connection that was never made, not after TLS ----
     {
-        namespace ws = horeyeus::win_settings;
+        namespace ws = horeyeus::page_settings;
         CHECK(ws::never_connected("\"This site can\\u2019t be reached\\nERR_CONNECTION_REFUSED\"") &&
                   ws::never_connected("ERR_CONNECTION_TIMED_OUT") && ws::never_connected("ERR_ADDRESS_UNREACHABLE"),
               "w10: refused, timed out, unreachable");
