@@ -75,7 +75,7 @@ void pk_arrange() {
     SetWindowRgn(pk_wnd, r > 0 ? CreateRoundRectRgn(0, 0, cw + 1, ch + 1, 2 * r, 2 * r) : nullptr, TRUE);
     if (WinTab* t = find_tab_id(pk_tab); t && t->controller) {
         t->controller->put_ParentWindow(pk_wnd);
-        t->controller->put_Bounds(RECT{rim, line, cw - rim, ch - std::max(rim, r)});
+        t->controller->put_Bounds(RECT{rim, line, cw - rim, ch - rim});
         t->controller->put_IsVisible(TRUE);
     }
     std::vector<std::pair<RECT, std::wstring>> tips;
