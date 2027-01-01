@@ -65,11 +65,13 @@ struct Host {
     std::function<void()> open_passwords;
     // The tab box of a view's tab and what kind of tab it is; nullptr when the view is not a tab's.
     std::function<GtkWidget*(WebKitWebView*, bool& isolated, bool& tor, bool& udp)> tab_of;
+    // The views on the screen: that of the tab in front and, with split screen, the one beside it.
+    std::function<std::vector<WebKitWebView*>()> in_front;
 };
 
 struct Prompt {
     Host host;
-    Waiting waiting;
+    Questions questions;
     GtkWidget* bar = nullptr;
     GtkWidget* label = nullptr;
     GtkWidget* yes = nullptr;
@@ -80,34 +82,58 @@ inline Prompt& prompt() {
 }
 inline bool app_is_alive() { return app_alive_flag() && app_alive_flag()->load(); }
 inline int64_t now_ms() { return g_get_monotonic_time() / 1000; }
-inline gpointer as_data(uint64_t number) { return reinterpret_cast<gpointer>(static_cast<uintptr_t>(number)); }
+inline uint64_t key_of(GtkWidget* tab_box) { return static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tab_box)); }
 
 inline void bar_hide() {
     Prompt& p = prompt();
     if (p.label) gtk_label_set_text(reinterpret_cast<GtkLabel*>(p.label), "");  // it names the user
     if (p.bar) gtk_widget_hide(p.bar);
 }
+inline void show_bar();
+// The login that waited for a tab on the screen becomes the question, when there is one.
+inline void promote() {
+    Prompt& p = prompt();
+    if (!p.host.in_front || p.questions.aside.empty()) return;
+    for (WebKitWebView* view : p.host.in_front()) {
+        bool isolated = false, tor = false, udp = false;
+        GtkWidget* tab_box = view ? p.host.tab_of(view, isolated, tor, udp) : nullptr;
+        if (!tab_box) continue;
+        const auto now = [&p](const save_login::Login& login) { return offer_now(*p.host.config, p.host.vault(), login); };
+        if (p.questions.next(key_of(tab_box), now_ms(), now)) {
+            show_bar();
+            return;
+        }
+    }
+}
+// Another tab came to the front.
+inline void front_changed() {
+    if (app_is_alive()) promote();
+}
+// The question is over: answered or closed.
 inline void end() {
-    prompt().waiting.clear();
+    prompt().questions.end();
     bar_hide();
+    promote();
 }
-// The question with this number is over: its five minutes passed or its tab closed.
-inline void end_number(uint64_t number) {
-    if (number != prompt().waiting.number) return;
-    if (app_is_alive()) end();
-    else prompt().waiting.clear();
+// Wipes what is past its five minutes; the timers call it.
+inline void expire() {
+    Prompt& p = prompt();
+    p.questions.expire(now_ms());
+    if (!app_is_alive() || !p.questions.asked.empty()) return;
+    bar_hide();
+    promote();
 }
-inline void end_after_life(uint64_t number) {
-    g_timeout_add(static_cast<guint>(kLifeMs), +[](gpointer d) -> gboolean {
-        end_number(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(d)));
+inline void expire_after_life() {
+    g_timeout_add(static_cast<guint>(kLifeMs), +[](gpointer) -> gboolean {
+        expire();
         return 0;
-    }, as_data(number));
+    }, nullptr);
 }
 
 // Save or Update, from the bar or from quick find. false = there is nothing to save.
 inline bool answer() {
     Prompt& p = prompt();
-    if (!p.waiting.live(now_ms())) {
+    if (!p.questions.asked.live(now_ms())) {
         bar_hide();
         return false;
     }
@@ -118,12 +144,13 @@ inline bool answer() {
     }
     Vault* vault = p.host.vault();
     if (vault && vault->unlocked()) {
-        const std::string said = store(*vault, p.waiting.login);
+        const std::string said = store(*vault, p.questions.asked.login);
         end();
         p.host.toast(said);
         return true;
     }
-    end_after_life(p.waiting.wait_for_unlock(now_ms()));
+    p.questions.wait_for_unlock(now_ms());
+    expire_after_life();
     bar_hide();
     p.host.open_passwords();
     p.host.toast("Unlock your passwords to finish saving.");
@@ -133,18 +160,18 @@ inline bool answer() {
 // After the vault was unlocked or created: the login chosen for saving goes in.
 inline void vault_opened() {
     Prompt& p = prompt();
-    if (!p.waiting.live(now_ms()) || !p.waiting.for_unlock) return;
+    if (!p.questions.asked.live(now_ms()) || !p.questions.asked.for_unlock) return;
     Vault* vault = p.host.vault();
     if (!vault || !vault->unlocked()) return;
-    const std::string said = store(*vault, p.waiting.login);
+    const std::string said = store(*vault, p.questions.asked.login);
     end();
     p.host.toast(said);
 }
 
 inline void never_for_site() {
     Prompt& p = prompt();
-    if (p.waiting.live(now_ms())) {
-        if (save_login::never_ask(*p.host.config, p.waiting.login.host)) p.host.config->save();
+    if (p.questions.asked.live(now_ms())) {
+        if (save_login::never_ask(*p.host.config, p.questions.asked.login.host)) p.host.config->save();
         else p.host.toast("This site could not be added to the list.");
     }
     end();
@@ -185,39 +212,48 @@ inline void show_bar() {
         gtk_box_reorder_child(reinterpret_cast<GtkBox*>(p.host.root_box), p.bar, pos);
     }
     gtk_button_set_label(reinterpret_cast<GtkButton*>(p.yes),
-                         ui_i18n::say(p.waiting.offer.kind == save_login::Offer::Update ? "Update" : "Save").c_str());
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(p.label), ui_i18n::say(p.waiting.offer.text).c_str());
+                         ui_i18n::say(p.questions.asked.offer.kind == save_login::Offer::Update ? "Update" : "Save").c_str());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(p.label), ui_i18n::say(p.questions.asked.offer.text).c_str());
     gtk_widget_set_no_show_all(p.bar, 0);
     gtk_widget_show_all(p.bar);
     gtk_widget_set_no_show_all(p.bar, 1);
 }
 
-// A sign-in was read from this view: ask, unless the vault already holds it. A new question replaces the old one.
+// A sign-in was read from this view: ask, unless the vault already holds it. A new question replaces the old one; the
+// one of a tab that is not on the screen waits until it is.
 inline void ask(WebKitWebView* view, const save_login::Login& login) {
     Prompt& p = prompt();
     bool isolated = false, tor = false, udp = false;
     GtkWidget* tab_box = p.host.tab_of(view, isolated, tor, udp);
     if (!tab_box) return;  // the tab closed meanwhile
-    std::vector<VaultEntry> stored;
-    Vault* vault = p.host.vault();
-    if (vault && vault->unlocked()) stored = vault->for_host(login.host);
-    const save_login::Offer offer = save_login::offer_for(login, stored);
-    Vault::wipe(stored);
+    const save_login::Offer offer = offer_now(*p.host.config, p.host.vault(), login);
     if (offer.kind == save_login::Offer::None) return;
-    const uint64_t number = p.waiting.hold(login, offer, now_ms());
-    show_bar();
-    g_signal_connect_data(tab_box, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
-        end_number(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(d)));
-    }), as_data(number), nullptr, 0);
-    end_after_life(number);
+    bool in_front = false;
+    for (WebKitWebView* shown : p.host.in_front()) in_front = in_front || shown == view;
+    if (p.questions.sign_in(key_of(tab_box), login, offer, in_front, now_ms())) show_bar();
+    if (!g_object_get_data(reinterpret_cast<GObject*>(tab_box), "pw-save-question")) {
+        g_object_set_data(reinterpret_cast<GObject*>(tab_box), "pw-save-question", tab_box);
+        g_signal_connect_data(tab_box, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget* w, gpointer) {
+            Prompt& q = prompt();
+            q.questions.tab_closed(key_of(w));
+            if (app_is_alive() && q.questions.asked.empty()) bar_hide();
+        }), nullptr, nullptr, 0);
+    }
+    expire_after_life();
 }
 
 // A form that is held while the page is asked which of its fields are passwords.
 struct Scan {
-    std::string uri;
     std::shared_ptr<SubmitGuard> guard;
     std::shared_ptr<std::atomic<bool>> alive;
 };
+
+// The address a sign-in on this view is judged by: that of the page shown, never one still loading (that one may be the
+// https version of an http page, or another website). The browser's word, never the page's. "" = no offer.
+inline std::string sign_in_address(const UserConfig& cfg, WebKitWebView* view, bool isolated, bool tor, bool udp) {
+    const std::string shown = committed_uri(view);
+    return save_login::may_ask(cfg, shown, isolated, tor, udp) ? shown : std::string();
+}
 
 // Runs for the main frame of the sending view, in the script world "horeyeus_vault". The answer holds the password: it
 // is never logged and our two copies of it are wiped here, whatever comes of it.
@@ -238,18 +274,15 @@ inline void on_scanned(GObject* source, GAsyncResult* result, gpointer data) {
     if (err) g_error_free(err);
     const bool offer = may_offer(*scan->guard, json) && scan->alive && scan->alive->load();
     save_login::Login login;
-    const bool found = offer && save_login::pick(scan->uri, json, login);
+    // The tab's address as it is now: the values have to be of exactly that website.
+    Prompt& p = prompt();
+    bool isolated = false, tor = false, udp = false;
+    const bool found = offer && p.host.tab_of(view, isolated, tor, udp) &&
+                       save_login::pick(sign_in_address(*p.host.config, view, isolated, tor, udp), json, login);
     Vault::wipe(json);
     if (found) ask(view, login);
     Vault::wipe(login.user);
     Vault::wipe(login.password);
-}
-
-// The address a sign-in on this view is judged by: that of the page shown, never one still loading (that one may be the
-// https version of an http page, or another website). The browser's word, never the page's. "" = no offer.
-inline std::string sign_in_address(const UserConfig& cfg, WebKitWebView* view, bool isolated, bool tor, bool udp) {
-    const std::string shown = committed_uri(view);
-    return save_login::may_ask(cfg, shown, isolated, tor, udp) ? shown : std::string();
 }
 
 // A form is about to be sent. The request submits itself when nobody keeps a reference, so every early return lets it go.
@@ -257,10 +290,8 @@ inline void on_submit_form(WebKitWebView* view, WebKitFormSubmissionRequest* req
     Prompt& p = prompt();
     bool isolated = false, tor = false, udp = false;
     if (!p.host.tab_of(view, isolated, tor, udp)) return;
-    const std::string uri = sign_in_address(*p.host.config, view, isolated, tor, udp);
-    if (uri.empty()) return;
+    if (sign_in_address(*p.host.config, view, isolated, tor, udp).empty()) return;
     auto scan = std::make_unique<Scan>();
-    scan->uri = uri;
     scan->alive = app_alive_flag();
     g_object_ref(request);
     scan->guard = std::make_shared<SubmitGuard>([request]() {

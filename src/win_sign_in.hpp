@@ -5,7 +5,7 @@
 // sent, and a password is never logged, shown or kept.
 //
 // browser_ui_windows.cpp includes this inside its anonymous namespace, after the drawing helpers (fill_rc, round_box,
-// draw_text_rc, to_wide, to_utf8) and WinTab: it has no includes of its own.
+// draw_text_rc, to_wide, to_utf8), WinTab and KitTips (win_page_kit.hpp): it has no includes of its own.
 
 namespace win_sign_in {
 
@@ -37,8 +37,7 @@ struct Secret {
 // values. `done` gets the string it returns, "" when it could not run.
 inline void run_in_vault_world(ICoreWebView2* view, std::string& script, std::function<void(const std::string&)> done) {
     auto held = std::make_shared<Secret>();
-    held->text = script;
-    Vault::wipe(script);
+    held->text.swap(script);  // taken over, not copied
     ComPtr<ICoreWebView2> wv = view;
     protocol(view, L"Page.getFrameTree", "{}", [wv, held, done](bool ok, const std::string& tree) {
         const std::string frame = ok ? sign_in_port::main_frame_id(tree) : std::string();
@@ -48,12 +47,11 @@ inline void run_in_vault_world(ICoreWebView2* view, std::string& script, std::fu
                  [wv, held, done](bool made, const std::string& answer) {
             const int context = made ? sign_in_port::context_id(answer) : 0;
             if (!context) { done(std::string()); return; }
-            std::string quoted = passkeys::json_quote(held->text);
-            std::string params = "{\"contextId\":" + std::to_string(context) + ",\"returnByValue\":true,\"expression\":" + quoted + "}";
+            std::string params = passkeys::join_secret({{"{\"contextId\":"}, {std::to_string(context)},
+                {",\"returnByValue\":true,\"expression\":"}, {held->text, true}, {"}"}});
             protocol(wv.Get(), L"Runtime.evaluate", params, [done](bool ran, const std::string& result) {
                 done(ran ? sign_in_port::evaluate_string(result) : std::string());
             });
-            Vault::wipe(quoted);
             Vault::wipe(params);
             Vault::wipe(held->text);
         });
@@ -147,11 +145,17 @@ inline void draw_button(HDC dc, const Look& look, const RECT& r, const std::wstr
     round_box(dc, r, look.radius, fill, focus || (main && enabled) ? look.col.accent : look.col.border, focus ? 2 : 1, outside);
     draw_text_rc(dc, text, r, enabled ? look.col.fg : look.col.muted, look.font, DT_CENTER | DT_VCENTER);
 }
-// A memory bitmap for one WM_PAINT: no flicker.
+// A memory bitmap for one WM_PAINT: no flicker. `keep` is a child that draws itself.
 template <class Draw>
-void paint_buffered(HWND wnd, Draw draw) {
+void paint_buffered(HWND wnd, Draw draw, HWND keep = nullptr) {
     PAINTSTRUCT ps{};
     HDC dc = BeginPaint(wnd, &ps);
+    if (keep) {
+        RECT k{};
+        GetWindowRect(keep, &k);
+        MapWindowPoints(nullptr, wnd, reinterpret_cast<POINT*>(&k), 2);
+        ExcludeClipRect(dc, k.left, k.top, k.right, k.bottom);
+    }
     RECT rc{};
     GetClientRect(wnd, &rc);
     HDC mem = CreateCompatibleDC(dc);
@@ -181,11 +185,38 @@ Self* self_of(HWND wnd, UINT msg, LPARAM lp) {
 }
 inline std::wstring said(const std::string& text) { return to_wide(ui_i18n::say(text)); }
 
+// ==================== NAMES FOR SCREEN READERS ====================
+// The list is drawn, so each part of it has a real child window over it: it carries the name and can have the focus.
+// It draws nothing and lets the mouse through to the list.
+inline LRESULT CALLBACK name_proc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
+    const auto old = reinterpret_cast<WNDPROC>(GetPropW(wnd, L"PerowNameProc"));
+    switch (msg) {
+        case WM_NCHITTEST: return HTTRANSPARENT;
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: ValidateRect(wnd, nullptr); return 0;
+        case WM_NCDESTROY: RemovePropW(wnd, L"PerowNameProc"); break;
+        default: break;
+    }
+    return CallWindowProcW(old, wnd, msg, wp, lp);
+}
+inline HWND name_window(HWND parent, bool button, const std::wstring& name) {
+    std::wstring text;
+    for (const wchar_t c : name) text += button && c == L'&' ? std::wstring(L"&&") : std::wstring(1, c);  // no underlined letter
+    HWND wnd = CreateWindowExW(0, button ? L"BUTTON" : L"STATIC", text.c_str(),
+                               WS_CHILD | WS_VISIBLE | (button ? BS_OWNERDRAW : SS_NOPREFIX), 0, 0, 1, 1, parent, nullptr,
+                               GetModuleHandleW(nullptr), nullptr);
+    if (!wnd) return nullptr;
+    SetPropW(wnd, L"PerowNameProc", reinterpret_cast<HANDLE>(GetWindowLongPtrW(wnd, GWLP_WNDPROC)));
+    SetWindowLongPtrW(wnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&name_proc));
+    return wnd;
+}
+
 // ==================== THE LIST ====================
 struct ListHost {
     // The browser's word about the tab in front: its id, what may happen there and its website.
     std::function<bool(int tab, sign_in::State&, std::string& host)> state;
-    std::function<std::vector<std::pair<std::string, std::string>>()> logins;  // id, user name; never a password
+    // id, user name; never a password. `by_hand`: the list was opened by the person.
+    std::function<std::vector<std::pair<std::string, std::string>>(bool by_hand)> logins;
     std::function<std::string(std::string& master)> unlock;                    // "" or the error; wipes `master`
     std::function<void(const std::string& id)> fill;
     std::function<void()> open_passwords, lock, focus_page, repaint_key;
@@ -261,6 +292,9 @@ public:
         HWND pop = pop_;
         empty_field();
         const bool had_keyboard = GetForegroundWindow() == pop;
+        tips_.close();
+        names_.clear();  // they go with the popup
+        field_name_ = nullptr;
         pop_ = edit_ = nullptr;
         busy_ = false;
         armed_ = pressed_ = -1;
@@ -277,7 +311,7 @@ public:
     // browser's shortcuts.
     bool translate(MSG& msg) {
         if (!pop_) return false;
-        const bool mine = msg.hwnd == pop_ || (edit_ && msg.hwnd == edit_);
+        const bool mine = msg.hwnd == pop_ || IsChild(pop_, msg.hwnd);  // the field and the named parts
         if (!mine) {
             const bool press = msg.message == WM_LBUTTONDOWN || msg.message == WM_RBUTTONDOWN || msg.message == WM_MBUTTONDOWN ||
                                msg.message == WM_NCLBUTTONDOWN;
@@ -353,10 +387,14 @@ private:
     };
 
     static constexpr UINT_PTR kUnlockTimer = 1;
+    static constexpr UINT kInvoke = WM_APP + 1;  // a screen reader pressed the named window of an item
     static constexpr UINT kUnlockAfterMs = 40;  // the disabled field is drawn before the key is derived
 
     std::map<int, TabState> tabs_;
     std::vector<Item> items_;
+    std::vector<HWND> names_;  // one per item, nullptr for the field's line and the separator
+    HWND field_name_ = nullptr;
+    KitTips tips_;
     HWND pop_ = nullptr, edit_ = nullptr;
     HBRUSH back_ = nullptr;
     int tab_ = 0, focus_ = -1, hover_ = -1, pressed_ = -1, armed_ = -1;
@@ -429,19 +467,64 @@ private:
         SetWindowTextW(pop_, said(heading).c_str());
         const bool entry = index_of(Kind::Entry) >= 0;
         if (entry && !edit_) {
+            field_name_ = name_window(pop_, false, said("Master password"));  // a field is named by the text before it
             edit_ = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL | ES_PASSWORD, 0, 0, 10, 10, pop_,
                                     nullptr, GetModuleHandleW(nullptr), nullptr);
             SendMessageW(edit_, WM_SETFONT, reinterpret_cast<WPARAM>(host.look().font), FALSE);
             SendMessageW(edit_, 0x1501 /* EM_SETCUEBANNER */, TRUE, reinterpret_cast<LPARAM>(said("Master password").c_str()));
+            if (field_name_) SetWindowPos(edit_, field_name_, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         } else if (!entry && edit_) {
             DestroyWindow(edit_);
-            edit_ = nullptr;
+            if (field_name_) DestroyWindow(field_name_);
+            edit_ = field_name_ = nullptr;
         }
+        make_names();
         arrange();
+    }
+    void make_names() {
+        for (HWND h : names_)
+            if (h) DestroyWindow(h);
+        names_.clear();
+        for (const Item& it : items_) {
+            HWND h = nullptr;
+            if (it.kind != Kind::Entry && it.kind != Kind::Separator) {
+                const bool button = it.kind == Kind::Row || it.kind == Kind::Button;
+                const std::wstring name = it.act == Act::Fill ? said("Sign in as " + to_utf8(it.text)) : it.text;
+                h = name_window(pop_, button, name);
+                if (h && button) EnableWindow(h, it.enabled);
+            }
+            names_.push_back(h);
+        }
+    }
+    void place_names() {
+        for (size_t i = 0; i < names_.size() && i < items_.size(); ++i) {
+            if (!names_[i]) continue;
+            const RECT r = shown_rect(items_[i]);
+            SetWindowPos(names_[i], nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        }
+        const int at = index_of(Kind::Entry);
+        if (field_name_ && at >= 0) {
+            const RECT& r = items_[static_cast<size_t>(at)].r;
+            SetWindowPos(field_name_, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                         SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        }
+    }
+    // The full name of a login over its row, which may show it cut.
+    void set_tips() {
+        std::vector<std::pair<RECT, std::wstring>> areas;
+        for (const Item& it : items_) {
+            if (it.act != Act::Fill || it.muted) continue;
+            RECT r = shown_rect(it);
+            r.top = std::max<LONG>(r.top, rows_top_);
+            r.bottom = std::min<LONG>(r.bottom, rows_top_ + rows_shown_);
+            if (r.bottom > r.top) areas.emplace_back(r, it.text);
+        }
+        tips_.set(pop_, areas);
     }
     void add_logins() {
         std::vector<sign_in::Row> logins;
-        if (host.logins) logins = sign_in::rows(host.logins());
+        if (host.logins) logins = sign_in::rows(host.logins(by_hand_));
         if (logins.empty()) {
             add(Kind::Note, said(sign_in::nothing_for(site_)));
             items_.back().muted = true;
@@ -502,6 +585,7 @@ private:
         }
         width_ = inner + 2 * pad;
         height_ = y + pad;
+        place_names();
         if (edit_) {
             const int at = index_of(Kind::Entry);
             if (at >= 0) {
@@ -522,7 +606,8 @@ private:
         tab_ = tab;
         site_ = site;
         by_hand_ = by_hand;
-        pop_ = make_window(L"PerowSignInPop", &List::proc, WS_EX_TOOLWINDOW, WS_POPUP | WS_CLIPCHILDREN, owner, this);
+        // No WS_CLIPCHILDREN: the list draws under the named windows and leaves only the field out itself.
+        pop_ = make_window(L"PerowSignInPop", &List::proc, WS_EX_TOOLWINDOW, WS_POPUP, owner, this);
         if (!pop_) return;
         contents(state);
         const Look look = host.look();
@@ -543,6 +628,7 @@ private:
         x = std::max<int>(area.left + look.px(8), std::min<int>(x, area.right - look.px(8) - width_));
         shape();
         SetWindowPos(pop_, HWND_TOP, x, y, width_, height_, SWP_SHOWWINDOW | (by_hand ? 0 : SWP_NOACTIVATE));
+        set_tips();
         tabs_[tab].shown_here = true;
         if (by_hand) {
             SetForegroundWindow(pop_);
@@ -568,14 +654,21 @@ private:
     void set_focus(int item) {
         focus_ = item;
         if (item < 0 || item >= static_cast<int>(items_.size())) return;
-        const bool entry = items_[static_cast<size_t>(item)].kind == Kind::Entry && edit_;
-        SetFocus(entry ? edit_ : pop_);
         if (items_[static_cast<size_t>(item)].scrolls) {  // the focused row scrolls into view
             const RECT& r = items_[static_cast<size_t>(item)].r;
+            const int was = scroll_;
             scroll_ = std::min<int>(scroll_, r.top - rows_top_);
             scroll_ = std::max<int>(scroll_, r.bottom - rows_top_ - rows_shown_);
+            if (scroll_ != was) scrolled();
         }
+        const bool entry = items_[static_cast<size_t>(item)].kind == Kind::Entry && edit_;
+        HWND named = item < static_cast<int>(names_.size()) ? names_[static_cast<size_t>(item)] : nullptr;
+        SetFocus(entry ? edit_ : named ? named : pop_);  // a screen reader says the name of what has the focus
         InvalidateRect(pop_, nullptr, FALSE);
+    }
+    void scrolled() {
+        place_names();
+        set_tips();
     }
     void focus_first() {
         const auto s = stops();
@@ -618,14 +711,20 @@ private:
     }
     void enable_unlock(bool on) {
         const int at = index_of(Kind::Entry);
-        if (at >= 0) items_[static_cast<size_t>(at) + 1].enabled = on;
+        if (at >= 0) {
+            items_[static_cast<size_t>(at) + 1].enabled = on;
+            if (static_cast<size_t>(at) + 1 < names_.size()) EnableWindow(names_[static_cast<size_t>(at) + 1], on);
+        }
         InvalidateRect(pop_, nullptr, FALSE);
     }
     void say_error(const std::wstring& text) {
         const int at = index_of(Kind::Error);
         if (at < 0 || items_[static_cast<size_t>(at)].text == text) return;
         items_[static_cast<size_t>(at)].text = text;
+        HWND named = static_cast<size_t>(at) < names_.size() ? names_[static_cast<size_t>(at)] : nullptr;
+        if (named) SetWindowTextW(named, text.c_str());
         arrange();
+        if (named && !text.empty()) NotifyWinEvent(EVENT_SYSTEM_ALERT, named, OBJID_CLIENT, CHILDID_SELF);
         shape();
         SetWindowPos(pop_, nullptr, 0, 0, width_, height_, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         InvalidateRect(pop_, nullptr, FALSE);
@@ -667,6 +766,7 @@ private:
         contents(state);
         shape();
         SetWindowPos(pop_, nullptr, 0, 0, width_, height_, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        set_tips();
         if (had_keyboard) focus_first();
         InvalidateRect(pop_, nullptr, TRUE);
         refresh(tab_);
@@ -755,8 +855,9 @@ private:
     LRESULT on(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
         switch (msg) {
             case WM_ERASEBKGND: return 1;
-            case WM_PAINT: paint_buffered(wnd, [this](HDC dc, const RECT& rc) { paint(dc, rc); }); return 0;
+            case WM_PAINT: paint_buffered(wnd, [this](HDC dc, const RECT& rc) { paint(dc, rc); }, edit_); return 0;
             case WM_CLOSE: close(true); return 0;
+            case kInvoke: activate(static_cast<int>(wp)); return 0;
             case WM_ACTIVATE:
                 if (LOWORD(wp) == WA_INACTIVE) {  // a click elsewhere
                     if (by_hand_) closed_at_ = GetTickCount64();
@@ -805,10 +906,15 @@ private:
             case WM_MOUSEWHEEL:
                 if (rows_all_ > rows_shown_) {
                     scroll_ = std::clamp(scroll_ - GET_WHEEL_DELTA_WPARAM(wp) * host.look().px(38) / WHEEL_DELTA, 0, rows_all_ - rows_shown_);
+                    scrolled();
                     InvalidateRect(wnd, nullptr, FALSE);
                 }
                 return 0;
             case WM_COMMAND:
+                if (HIWORD(wp) == BN_CLICKED && lp) {
+                    const auto it = std::find(names_.begin(), names_.end(), reinterpret_cast<HWND>(lp));
+                    if (it != names_.end()) PostMessageW(wnd, kInvoke, static_cast<WPARAM>(it - names_.begin()), 0);
+                }
                 if (reinterpret_cast<HWND>(lp) != edit_) return 0;
                 if (HIWORD(wp) == EN_SETFOCUS) focus_ = index_of(Kind::Entry);
                 if (HIWORD(wp) == EN_CHANGE && !busy_) {
@@ -836,7 +942,8 @@ private:
                 return 0;
             case WM_DESTROY:  // with the main window
                 empty_field();
-                pop_ = edit_ = nullptr;
+                names_.clear();
+                pop_ = edit_ = field_name_ = nullptr;
                 return 0;
             default: return DefWindowProcW(wnd, msg, wp, lp);
         }
@@ -849,11 +956,12 @@ struct BarHost {
     std::function<Vault*()> vault;
     std::function<void(const std::string&)> toast;
     std::function<void()> open_passwords, relayout;
+    std::function<std::vector<int>()> in_front;  // ids of the tabs on the screen
     std::function<Look()> look;
 };
 
 // "Save the password for ... on ...?" under the toolbar. One question at a time; it ends after five minutes, when its
-// tab closes, or with an answer.
+// tab closes, or with an answer. That of a tab behind waits until its tab is in front (save_login_waiting.hpp).
 class Bar {
 public:
     BarHost host;
@@ -870,19 +978,21 @@ public:
 
     // A sign-in was read from tab `tab`: ask, unless the vault already holds it. A new question replaces the old one.
     void ask(int tab, const save_login::Login& login) {
-        std::vector<VaultEntry> stored;
-        Vault* vault = host.vault();
-        if (vault && vault->unlocked()) stored = vault->for_host(login.host);
-        const save_login::Offer offer = save_login::offer_for(login, stored);
-        Vault::wipe(stored);
-        if (offer.kind == save_login::Offer::None) return;
-        waiting_.hold(login, offer, now_ms());
-        tab_ = tab;
-        show();
+        const save_login::Offer offer = save_login_ui::offer_now(*host.config, host.vault(), login);
+        if (offer.kind == save_login::Offer::None || !make()) return;
+        bool in_front = false;
+        for (const int shown : host.in_front()) in_front = in_front || shown == tab;
+        if (questions_.sign_in(static_cast<uint64_t>(tab), login, offer, in_front, now_ms())) show();
+        start_timer();
+    }
+    // Another tab is on the screen: a login that waited for it becomes the question.
+    void front_changed() {
+        promote();
+        start_timer();
     }
     // Save or Update, from the bar or the shortcut. false = there is nothing to save.
     bool answer() {
-        if (!waiting_.live(now_ms())) {
+        if (!questions_.asked.live(now_ms())) {
             hide();
             return false;
         }
@@ -893,13 +1003,12 @@ public:
         }
         Vault* vault = host.vault();
         if (vault && vault->unlocked()) {
-            const std::string words = save_login_ui::store(*vault, waiting_.login);
+            const std::string words = save_login_ui::store(*vault, questions_.asked.login);
             end();
             host.toast(words);
             return true;
         }
-        waiting_.wait_for_unlock(now_ms());
-        tab_ = 0;  // the login no longer belongs to its tab
+        questions_.wait_for_unlock(now_ms());  // the login no longer belongs to its tab
         start_timer();
         hide();
         host.open_passwords();
@@ -908,29 +1017,55 @@ public:
     }
     // After the vault was unlocked or created: the login chosen for saving goes in.
     void vault_opened() {
-        if (!waiting_.live(now_ms()) || !waiting_.for_unlock) return;
+        if (!questions_.asked.live(now_ms()) || !questions_.asked.for_unlock) return;
         Vault* vault = host.vault();
         if (!vault || !vault->unlocked()) return;
-        const std::string words = save_login_ui::store(*vault, waiting_.login);
+        const std::string words = save_login_ui::store(*vault, questions_.asked.login);
         end();
         host.toast(words);
     }
+    // The tab closed or got another view.
     void tab_closed(int tab) {
-        if (tab == tab_ && !waiting_.empty() && !waiting_.for_unlock) end();
+        questions_.tab_closed(static_cast<uint64_t>(tab));
+        if (questions_.asked.empty()) hide();
+        start_timer();
     }
 
 private:
     static constexpr UINT_PTR kLifeTimer = 1;
-    save_login_ui::Waiting waiting_;
+    save_login_ui::Questions questions_;
     HWND wnd_ = nullptr;
     bool shown_ = false;
-    int tab_ = 0, hover_ = -1, pressed_ = -1;
+    int hover_ = -1, pressed_ = -1;
 
     static int64_t now_ms() { return static_cast<int64_t>(GetTickCount64()); }
-    void start_timer() { if (wnd_) SetTimer(wnd_, kLifeTimer, static_cast<UINT>(save_login_ui::kLifeMs), nullptr); }
+    bool make() {  // hidden at first; it also has the timer of the logins that wait
+        if (!wnd_) wnd_ = make_window(L"PerowSaveBar", &Bar::proc, 0, WS_CHILD | WS_CLIPSIBLINGS, owner, this);
+        return wnd_ != nullptr;
+    }
+    // For the next login whose five minutes are over.
+    void start_timer() {
+        if (!wnd_) return;
+        const int64_t due = questions_.due_in(now_ms());
+        if (due < 0) KillTimer(wnd_, kLifeTimer);
+        else SetTimer(wnd_, kLifeTimer, static_cast<UINT>(std::max<int64_t>(due, 200)), nullptr);
+    }
+    void promote() {
+        if (questions_.aside.empty()) return;
+        const auto offer = [this](const save_login::Login& login) {
+            return save_login_ui::offer_now(*host.config, host.vault(), login);
+        };
+        for (const int tab : host.in_front())
+            if (questions_.next(static_cast<uint64_t>(tab), now_ms(), offer)) {
+                show();
+                return;
+            }
+    }
     void end() {
-        waiting_.clear();
+        questions_.end();
         hide();
+        promote();
+        start_timer();
     }
     void hide() {
         if (!shown_) return;
@@ -939,11 +1074,9 @@ private:
         host.relayout();
     }
     void show() {
-        if (!wnd_) wnd_ = make_window(L"PerowSaveBar", &Bar::proc, 0, WS_CHILD | WS_CLIPSIBLINGS, owner, this);
-        if (!wnd_) return;
+        if (!make()) return;
         shown_ = true;
         hover_ = pressed_ = -1;
-        start_timer();
         host.relayout();
         InvalidateRect(wnd_, nullptr, FALSE);
     }
@@ -951,7 +1084,7 @@ private:
     std::wstring button_text(int i) const {
         if (i == 2) return L"x";
         if (i == 1) return said("Never for this site");
-        return said(waiting_.offer.kind == save_login::Offer::Update ? "Update" : "Save");
+        return said(questions_.asked.offer.kind == save_login::Offer::Update ? "Update" : "Save");
     }
     void button_rects(const Look& look, const RECT& rc, RECT (&out)[3]) const {
         const auto px = look.px;
@@ -979,7 +1112,7 @@ private:
         button_rects(look, rc, b);
         const RECT tr{px(8), 0, b[0].left - px(6), rc.bottom - 1};
         const HFONT font = look.head_font;  // a long user name never hides the site
-        draw_text_rc(dc, sign_in_port::cut_middle(said(waiting_.offer.text), tr.right - tr.left,
+        draw_text_rc(dc, sign_in_port::cut_middle(said(questions_.asked.offer.text), tr.right - tr.left,
                                                   [font](const std::wstring& s) { return text_width(font, s); }),
                      tr, look.col.fg, font, DT_LEFT | DT_VCENTER);
         for (int i = 0; i < 3; ++i) draw_button(dc, look, b[i], button_text(i), false, true, hover_ == i, false, look.col.card);
@@ -987,8 +1120,8 @@ private:
     void clicked(int button) {
         if (button == 0) answer();
         else if (button == 1) {
-            if (waiting_.live(now_ms())) {
-                if (save_login::never_ask(*host.config, waiting_.login.host)) host.config->save();
+            if (questions_.asked.live(now_ms())) {
+                if (save_login::never_ask(*host.config, questions_.asked.login.host)) host.config->save();
                 else host.toast("This site could not be added to the list.");
             }
             end();
@@ -1028,12 +1161,14 @@ private:
             }
             case WM_TIMER:
                 if (wp == kLifeTimer) {
-                    KillTimer(wnd, kLifeTimer);
-                    end();
+                    questions_.expire(now_ms());
+                    if (questions_.asked.empty()) hide();
+                    promote();
+                    start_timer();
                 }
                 return 0;
             case WM_DESTROY:
-                waiting_.clear();
+                questions_.clear();
                 wnd_ = nullptr;
                 shown_ = false;
                 return 0;
@@ -1052,6 +1187,7 @@ public:
     int bar_height() const { return app_.is_fullscreen ? 0 : bar_.height(); }
     void place_bar(int y, int width) {
         bar_.place(y, width);
+        tip_key();
         if (!list_.dot()) return;
         const RECT toolbar{0, 0, width, y};  // buttons that moved carry copied pixels, a piece of the dot among them
         RedrawWindow(app_.hwnd, &toolbar, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
@@ -1095,6 +1231,20 @@ public:
     void tab_selected(WinTab* t) {
         wire();
         if (t) list_.front_changed(t->id);
+        bar_.front_changed();
+    }
+    // Split screen put a second tab on the screen.
+    void split_opened() {
+        wire();
+        bar_.front_changed();
+    }
+    // The tab's view is replaced (recreate_view): the list, the question and what was read in the old one go with it.
+    void view_replaced(WinTab* t) {
+        if (!t) return;
+        wire();
+        attached_.erase(t->id);
+        list_.committed(t->id);
+        bar_.tab_closed(t->id);
     }
     void tab_closed(WinTab* t) {
         if (!t) return;
@@ -1131,6 +1281,23 @@ private:
     Bar bar_;
     std::set<int> attached_;
     bool wired_ = false;
+    KitTips key_tip_;
+    std::wstring key_tip_text_;
+    RECT key_tip_rect_{};
+
+    // What the key button says, also about its dot.
+    void tip_key() {
+        HWND key = app_.hwnd ? GetDlgItem(app_.hwnd, kIdPasswords) : nullptr;
+        if (!key) return;
+        wire();
+        const std::wstring text = said(list_.dot() ? "Password manager: this page has a sign-in field" : "Password manager");
+        RECT r{};
+        GetClientRect(key, &r);
+        if (text == key_tip_text_ && EqualRect(&r, &key_tip_rect_)) return;
+        key_tip_text_ = text;
+        key_tip_rect_ = r;
+        key_tip_.set(key, {{r, text}});
+    }
 
     bool tor_tab(const WinTab* t) const { return t->tor || app_.config.tor_whole_browser; }
     bool private_tab(const WinTab* t) const { return t->isolated || tor_tab(t); }
@@ -1139,12 +1306,12 @@ private:
         if (!t || !t->webview || t->internal_doc || t->pending_internal_doc || t->goudp_view) return {};
         return app_.tab_web_uri(t);
     }
-    std::vector<std::pair<std::string, std::string>> logins() {
+    std::vector<std::pair<std::string, std::string>> logins(bool by_hand) {
         std::vector<std::pair<std::string, std::string>> out;
         if (!app_.config.password_manager_enabled || !app_.vault || !app_.vault->unlocked()) return out;
         const std::string uri = address(app_.cur);
         if (uri.rfind("https://", 0) != 0) return out;
-        std::vector<VaultEntry> matches = app_.vault->for_host(Vault::normalize_host(uri));
+        std::vector<VaultEntry> matches = app_.vault->for_host(Vault::normalize_host(uri), by_hand);  // by hand: also without the port
         for (const auto& e : matches) out.emplace_back(e.id, e.username);
         Vault::wipe(matches);
         return out;
@@ -1198,10 +1365,10 @@ private:
             state.full_screen = app_.is_fullscreen;
             state.vault = app_.vault->exists();
             state.unlocked = app_.vault->unlocked();
-            state.logins = static_cast<int>(logins().size());
+            state.logins = static_cast<int>(logins(false).size());
             return true;
         };
-        h.logins = [this] { return logins(); };
+        h.logins = [this](bool by_hand) { return logins(by_hand); };
         h.unlock = [this](std::string& master) {
             std::string error = "Password Manager is turned off.";
             if (app_.config.password_manager_enabled && app_.vault) error = app_.vault->unlock(master);
@@ -1217,7 +1384,10 @@ private:
         h.focus_page = [app] {
             if (app->cur && app->cur->controller) app->cur->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         };
-        h.repaint_key = [app] { InvalidateRect(GetDlgItem(app->hwnd, kIdPasswords), nullptr, TRUE); };
+        h.repaint_key = [this, app] {
+            InvalidateRect(GetDlgItem(app->hwnd, kIdPasswords), nullptr, TRUE);
+            tip_key();
+        };
         h.look = [this] { return look(); };
         h.key_rect = [app](RECT& r) {
             HWND key = GetDlgItem(app->hwnd, kIdPasswords);
@@ -1236,6 +1406,12 @@ private:
         b.toast = [app](const std::string& text) { app->set_toast(ui_i18n::say(text)); };
         b.open_passwords = [app] { app->open_tab("perow://passwords/", true); };
         b.relayout = [app] { app->layout(); };
+        b.in_front = [app] {
+            std::vector<int> ids;
+            if (app->cur) ids.push_back(app->cur->id);
+            if (app->split) ids.push_back(app->split->id);
+            return ids;
+        };
         b.look = [this] { return look(); };
     }
 };

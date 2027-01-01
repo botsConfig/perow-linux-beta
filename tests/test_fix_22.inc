@@ -27,31 +27,36 @@ const fire = (w, type, target, more) => {
     w.heard.filter((h) => h.type === type).forEach((h) => h.fn(e));
 };
 const say = (name, w, later = 10) => { w.time += later; console.log(name + "=" + vm.runInContext(scan, w)); };
+// What a person does: a click on the button, and the form goes.
+const send = (w, form) => { fire(w, "click", {}); fire(w, "submit", form); };
 
 const login = {}, other = {}, search = {};
 const user = input(login, "email", "me@x.org"), pass = input(login, "password", "pw-one");
 const form = [user, pass];
 const two = [input(search, "text", "shoes"), ...form, input(other, "text", "bob"), input(other, "password", "pw-two")];
 let w;
-w = open(form); fire(w, "submit", login); say("sent", w);
+w = open(form); send(w, login); say("sent", w);
+say("again", w);
+w = open(form); fire(w, "submit", login); say("script-sent", w);
 w = open(form); say("by-itself", w);
 w = open(form); fire(w, "submit", login, { isTrusted: false }); say("made-up-submit", w);
 w = open(form); fire(w, "click", pass, { isTrusted: false }); say("made-up-click", w);
+w = open(form); fire(w, "click", pass, { isTrusted: false }); fire(w, "submit", login); say("made-up-click-sent", w);
 w = open(form); fire(w, "click", {}); say("click", w);
 w = open(form); fire(w, "keydown", pass, { key: "Enter" }); say("enter", w);
 w = open(form); fire(w, "keydown", pass, { key: "a" }); say("other-key", w);
 w = open(form); fire(w, "keydown", { tagName: "BODY" }, { key: "Enter" }); say("enter-outside", w);
-w = open(form); fire(w, "submit", login); say("just-in-time", w, 1500);
-w = open(form); fire(w, "submit", login); say("too-late", w, 1501);
+w = open(form); send(w, login); say("just-in-time", w, 1500);
+w = open(form); send(w, login); say("too-late", w, 1501);
 w = open(form); fire(w, "click", pass); say("click-too-late", w, 1501);
 w = open(form); fire(w, "submit", login); w.time += 2000; fire(w, "click", {}); say("old-submit-new-click", w);
-w = open(two); fire(w, "submit", other); say("second-form", w);
-w = open(two); fire(w, "submit", search); say("search-sent", w);
+w = open(two); send(w, other); say("second-form", w);
+w = open(two); send(w, search); say("search-sent", w);
 w = open(two); fire(w, "click", {}); say("two-filled", w);
 w = open([...form, input(other, "password", "")]); fire(w, "click", {}); say("one-filled", w);
 w = open([input(login, "password", "")]); fire(w, "click", {}); say("nothing-typed", w);
-w = open([input(login, "text", "me"), input(login, "password", "123456", "one-time-code")]); fire(w, "submit", login); say("code", w);
-w = open([input(login, "password", "x".repeat(3000))]); fire(w, "submit", login); say("long", w);
+w = open([input(login, "text", "me"), input(login, "password", "123456", "one-time-code")]); send(w, login); say("code", w);
+w = open([input(login, "password", "x".repeat(3000))]); send(w, login); say("long", w);
 w = open(form, "perow:"); fire(w, "click", {}); say("own-page", w);
 console.log("own-page-listens=" + w.heard.length);
 w = page(form); say("no-listener", w);
@@ -87,6 +92,8 @@ static int run_fix_22_script_tests() {
         return sl::pick("https://example.com/in", answer(name), got) && got.user == user && got.password == password;
     };
     CHECK(offered("sent", "me@x.org", "pw-one"), "fix 22: the form of a submit event" + said);
+    for (const char* name : {"script-sent", "made-up-click-sent", "again"})
+        CHECK(answer(name).empty(), std::string("fix 22: a form a script sent, and one action twice: ") + name + said);
     for (const char* name : {"click", "enter", "just-in-time", "old-submit-new-click", "one-filled"})
         CHECK(offered(name, "me@x.org", "pw-one"), std::string("fix 22: the filled password form: ") + name + said);
     CHECK(offered("second-form", "bob", "pw-two"), "fix 22: the sent form, not another one of the page" + said);

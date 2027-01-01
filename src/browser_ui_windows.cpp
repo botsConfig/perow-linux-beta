@@ -2432,6 +2432,7 @@ struct BrowserApp::Impl {
     // share one with an app. Callbacks of the old view see a dead `alive` flag and do nothing.
     void recreate_view(WinTab* t, bool goudp) {
         if (!env || !hwnd) return;
+        pw_ui.view_replaced(t);  // the sign-in list and the save question belonged to the old view
         *t->alive = false;
         t->alive = std::make_shared<bool>(true);
         if (t->controller) t->controller->Close();
@@ -2829,6 +2830,7 @@ struct BrowserApp::Impl {
         p1_split_prepare(second);  // [2.7.0 port, part 1] an unloaded tab loads before it is shown
         split = second;
         layout();
+        pw_ui.split_opened();  // a save question that waited for the second tab
         set_toast("Split screen on. Click the second tab to leave it.");
     }
 
@@ -3312,7 +3314,8 @@ struct BrowserApp::Impl {
             return;
         }
         const std::string host = Vault::normalize_host(uri);
-        std::vector<VaultEntry> matches = vault->for_host(host);
+        // A login picked by its id may be one the opened list showed: saved for the host without this page's port.
+        std::vector<VaultEntry> matches = vault->for_host(host, !entry_id.empty());
         std::string script;
         for (const auto& e : matches) {
             if (entry_id.empty() || e.id == entry_id) {

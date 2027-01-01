@@ -3141,6 +3141,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
     if (w > 400) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(workspace_paned_), w / 2);
     if (split_btn_) gtk_style_context_add_class(gtk_widget_get_style_context(split_btn_), "bm-active");
     update_tab_styles();
+    save_login_ui::front_changed();  // the tab beside is on the screen now
     show_status_toast(kSplitOnNote);
 }
 
@@ -3388,6 +3389,7 @@ void BrowserApp::update_privacy_control_buttons() {
         int pct = static_cast<int>(std::round(config_.ui_scale * 100.0));
         gtk_button_set_label(reinterpret_cast<GtkButton*>(scale_btn_), (std::to_string(pct) + "%").c_str());
     }
+    save_login_ui::front_changed();  // a save question that waited for this tab
     if (current_tab_ && current_tab_->web_view) gtk_sign_in::page_changed(current_tab_->web_view);
 }
 
@@ -5004,16 +5006,22 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                 return t->tab_box;
             }
             return nullptr;
+        },
+        [this]() {
+            std::vector<WebKitWebView*> shown;
+            if (current_tab_ && current_tab_->web_view) shown.push_back(current_tab_->web_view);
+            if (split_tab_ && split_tab_->web_view) shown.push_back(split_tab_->web_view);
+            return shown;
         }});
     // Sign in with one click (gtk_sign_in_api.hpp). Website, logins and rules are the browser's own, asked anew at every call.
-    const auto sign_in_logins = [this](WebKitWebView* view) {  // id and user name for the page in front; never a password
+    const auto sign_in_logins = [this](WebKitWebView* view, bool by_hand) {  // id and user name for the page in front; never a password
         std::vector<std::pair<std::string, std::string>> out;
         if (!app_alive_flag() || !app_alive_flag()->load() || !config_.password_manager_enabled || !vault_ || !vault_->unlocked() ||
             !current_tab_ || current_tab_->web_view != view)
             return out;
         const std::string uri = committed_uri(view);  // the page shown, not the address still loading
         if (uri.rfind("https://", 0) != 0) return out;
-        std::vector<VaultEntry> matches = vault_->for_host(Vault::normalize_host(uri));
+        std::vector<VaultEntry> matches = vault_->for_host(Vault::normalize_host(uri), by_hand);  // by hand: also without the port
         for (const auto& e : matches) out.emplace_back(e.id, e.username);
         Vault::wipe(matches);
         return out;
@@ -5032,10 +5040,10 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
             state.full_screen = is_window_fullscreen_ || is_html_fullscreen_;
             state.vault = vault_->exists();
             state.unlocked = vault_->unlocked();
-            state.logins = static_cast<int>(sign_in_logins(view).size());
+            state.logins = static_cast<int>(sign_in_logins(view, false).size());
             return true;
         },
-        [sign_in_logins, view = tab->web_view]() { return sign_in_logins(view); },
+        [sign_in_logins, view = tab->web_view](bool by_hand) { return sign_in_logins(view, by_hand); },
         [this](std::string& master) {  // "" or why not
             std::string error = "Password Manager is turned off.";
             const bool alive = app_alive_flag() && app_alive_flag()->load();
@@ -7328,7 +7336,8 @@ void BrowserApp::fill_password(const std::string& entry_id) {
         return;
     }
     const std::string host = Vault::normalize_host(uri);
-    std::vector<VaultEntry> matches = vault_->for_host(host);
+    // A login picked by its id may be one the opened list showed: saved for the host without this page's port.
+    std::vector<VaultEntry> matches = vault_->for_host(host, !entry_id.empty());
     std::string script;
     for (const auto& e : matches) {
         if (entry_id.empty() || e.id == entry_id) {

@@ -126,7 +126,7 @@ static int run_fix_12_tests() {
     // GTK code: the wiring is read from the source, the behaviour is seen in the browser.
     const std::string bar = fix_01_source("gtk_capture_bar.hpp"), browser = fix_01_source("browser_ui.cpp");
     CHECK(bar.find("{g_perm_bar, save_login_ui::prompt().bar, g_capture_bar,") != std::string::npos, "fix 12: the action reaches the four");
-    CHECK(bar.find("g_capture_save_question != save_login_ui::prompt().waiting.number") != std::string::npos,
+    CHECK(bar.find("g_capture_save_question != save_login_ui::prompt().questions.asked.number") != std::string::npos,
           "fix 12: a key press does not answer a password question that took the place of another");
     CHECK(bar.find("if (capture_focus_in(toast)) return 1;") != std::string::npos &&
               browser.find("capture_toast_timer(toast_bar_, &toast_source_id_, duration_ms);") != std::string::npos &&

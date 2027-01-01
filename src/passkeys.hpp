@@ -31,9 +31,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -123,6 +125,28 @@ inline std::string to_lower_ascii(std::string s) {
 }
 
 // ==================== UTF-8 HELPERS ====================
+// Bytes of the well-formed UTF-8 character that starts at in[i], 0 when none does.
+inline size_t utf8_sequence(std::string_view in, size_t i) {
+    const unsigned char c = static_cast<unsigned char>(in[i]);
+    if (c < 0x80) return 1;
+    size_t len = 0;
+    uint32_t cp = 0;
+    if ((c & 0xE0) == 0xC0) { len = 2; cp = c & 0x1F; }
+    else if ((c & 0xF0) == 0xE0) { len = 3; cp = c & 0x0F; }
+    else if ((c & 0xF8) == 0xF0) { len = 4; cp = c & 0x07; }
+    else return 0;
+    if (i + len > in.size()) return 0;
+    for (size_t k = 1; k < len; ++k) {
+        const unsigned char cc = static_cast<unsigned char>(in[i + k]);
+        if ((cc & 0xC0) != 0x80) return 0;
+        cp = (cp << 6) | (cc & 0x3F);
+    }
+    if ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && (cp < 0x10000 || cp > 0x10FFFF)) ||
+        (cp >= 0xD800 && cp <= 0xDFFF))
+        return 0;
+    return len;
+}
+
 inline std::string sanitize_utf8(const std::string& in) {
     static const char kRepl[] = "\xEF\xBF\xBD";
     std::string out;
@@ -130,24 +154,8 @@ inline std::string sanitize_utf8(const std::string& in) {
     size_t i = 0;
     const size_t n = in.size();
     while (i < n) {
-        const unsigned char c = static_cast<unsigned char>(in[i]);
-        if (c < 0x80) { out.push_back(static_cast<char>(c)); ++i; continue; }
-        size_t len = 0;
-        uint32_t cp = 0;
-        if ((c & 0xE0) == 0xC0) { len = 2; cp = c & 0x1F; }
-        else if ((c & 0xF0) == 0xE0) { len = 3; cp = c & 0x0F; }
-        else if ((c & 0xF8) == 0xF0) { len = 4; cp = c & 0x07; }
-        else { out += kRepl; ++i; continue; }
-        bool ok = (i + len <= n);
-        for (size_t k = 1; ok && k < len; ++k) {
-            const unsigned char cc = static_cast<unsigned char>(in[i + k]);
-            if ((cc & 0xC0) != 0x80) ok = false;
-            else cp = (cp << 6) | (cc & 0x3F);
-        }
-        if (ok && ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) || (len == 4 && (cp < 0x10000 || cp > 0x10FFFF)) ||
-                   (cp >= 0xD800 && cp <= 0xDFFF)))
-            ok = false;
-        if (!ok) { out += kRepl; ++i; continue; }
+        const size_t len = utf8_sequence(in, i);
+        if (!len) { out += kRepl; ++i; continue; }
         out.append(in, i, len);
         i += len;
     }
@@ -346,14 +354,16 @@ struct Json {
     std::string dump() const;
 };
 
-// JSON string literal that is also safe to splice into JavaScript source (escapes < > & U+2028 U+2029).
-inline std::string json_quote(const std::string& raw) {
-    const std::string s = sanitize_utf8(raw);
-    std::string out;
-    out.reserve(s.size() + 2);
+// The most room json_quote needs for `bytes` of text, its two quotes included.
+inline constexpr size_t json_quoted_bound(size_t bytes) { return 6 * bytes + 2; }
+
+// Appends `raw` as a JSON string literal that is also safe to splice into JavaScript source (escapes < > & U+2028
+// U+2029). It reads `raw` in place, so no copy of it is made. For a secret, `out` needs json_quoted_bound(raw.size())
+// bytes of free room before the call, so that it never moves to a larger buffer.
+inline void append_json_quoted(std::string& out, std::string_view raw) {
     out.push_back('"');
-    for (size_t i = 0; i < s.size(); ++i) {
-        const unsigned char c = static_cast<unsigned char>(s[i]);
+    for (size_t i = 0; i < raw.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(raw[i]);
         switch (c) {
             case '"': out += "\\\""; break;
             case '\\': out += "\\\\"; break;
@@ -365,21 +375,54 @@ inline std::string json_quote(const std::string& raw) {
             case '<': out += "\\u003c"; break;
             case '>': out += "\\u003e"; break;
             case '&': out += "\\u0026"; break;
-            default:
+            default: {
                 if (c < 0x20 || c == 0x7F) {
                     char buf[8];
                     std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
                     out += buf;
-                } else if (c == 0xE2 && i + 2 < s.size() && static_cast<unsigned char>(s[i + 1]) == 0x80 &&
-                           (static_cast<unsigned char>(s[i + 2]) == 0xA8 || static_cast<unsigned char>(s[i + 2]) == 0xA9)) {
-                    out += (static_cast<unsigned char>(s[i + 2]) == 0xA8) ? "\\u2028" : "\\u2029";
+                    break;
+                }
+                const size_t len = utf8_sequence(raw, i);
+                if (!len) {
+                    out += "\xEF\xBF\xBD";
+                } else if (c == 0xE2 && len == 3 && static_cast<unsigned char>(raw[i + 1]) == 0x80 &&
+                           (static_cast<unsigned char>(raw[i + 2]) == 0xA8 || static_cast<unsigned char>(raw[i + 2]) == 0xA9)) {
+                    out += (static_cast<unsigned char>(raw[i + 2]) == 0xA8) ? "\\u2028" : "\\u2029";
                     i += 2;
                 } else {
-                    out.push_back(static_cast<char>(c));
+                    out.append(raw.substr(i, len));
+                    i += len - 1;
                 }
+            }
         }
     }
     out.push_back('"');
+}
+
+inline std::string json_quote(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size() + 2);
+    append_json_quoted(out, raw);
+    return out;
+}
+
+// A piece of join_secret: fixed text, or with `quoted` a value to write as a string literal.
+struct Piece {
+    std::string_view text;
+    bool quoted = false;
+};
+// The one way a script or a message with secrets in it is put together: room for all of it is taken at once and the
+// values are read where they are, so no copy of a secret stays in a buffer that was given back. Wipe the result after
+// handing it over.
+inline std::string join_secret(std::initializer_list<Piece> pieces) {
+    size_t room = 32;  // never the small buffer inside the string, which a move would copy
+    for (const Piece& p : pieces) room += p.quoted ? json_quoted_bound(p.text.size()) : p.text.size();
+    std::string out;
+    out.reserve(room);
+    for (const Piece& p : pieces) {
+        if (p.quoted) append_json_quoted(out, p.text);
+        else out.append(p.text);
+    }
     return out;
 }
 
@@ -397,7 +440,7 @@ inline void json_dump_into(const Json& j, std::string& out) {
             out += buf;
             break;
         }
-        case Json::Type::String: out += json_quote(j.string); break;
+        case Json::Type::String: append_json_quoted(out, j.string); break;
         case Json::Type::Array: {
             out.push_back('[');
             for (size_t i = 0; i < j.items.size(); ++i) {
@@ -411,7 +454,7 @@ inline void json_dump_into(const Json& j, std::string& out) {
             out.push_back('{');
             for (size_t i = 0; i < j.members.size(); ++i) {
                 if (i) out.push_back(',');
-                out += json_quote(j.members[i].first);
+                append_json_quoted(out, j.members[i].first);
                 out.push_back(':');
                 json_dump_into(j.members[i].second, out);
             }
