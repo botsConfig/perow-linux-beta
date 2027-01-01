@@ -92,6 +92,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "ui_fix4.hpp"  // [fix4]
 #include "ui_tabs.hpp"
 #include "sessions_store.hpp"
+#include "bookmark_edit.hpp"  // the small bookmark window (win_bookmark_pop.hpp)
 #include "tab_groups.hpp"
 #include <ole2.h>
 #include "reading_list.hpp"
@@ -1724,7 +1725,8 @@ struct BrowserApp::Impl {
             if (std::find(gone.begin(), gone.end(), kIdHome) != gone.end()) add(L"Home", false, kIdHome, L"\xE80F");
         }
         const std::string host = PrivacyManager::extract_site_host(cur_url());
-        add(L"Bookmark this page", bookmarks.find_equivalent(cur_url()) != nullptr, kIdBookmark, L"\xE734", keys("bookmark"));
+        const bool marked = bookmarks.find_equivalent(cur_url()) != nullptr;
+        add(marked ? L"Edit bookmark" : L"Bookmark this page", marked, kIdBookmark, L"\xE734", keys("bookmark"));
         const auto keep = ks_menu_row();
         add(to_wide(keep.first), keep.second, kIdMenuSaveSite, L"\xE72E");
         add(L"Save to reading list", false, kIdMenuSaveReading, L"\xE8F1", keys("read_later"));
@@ -2304,24 +2306,26 @@ struct BrowserApp::Impl {
         wp_app_refresh();
     }
 
+    // The star, Ctrl+D and the menu: saves the page if it is not saved, then opens the small window to name it, move it
+    // or remove it (win_bookmark_pop.hpp). A second press closes that window.
     void toggle_bookmark() {
+        if (bp_wnd) { bp_close(true); SetForegroundWindow(hwnd); return; }
+        if (GetTickCount64() - bp_closed_at < 250) return;  // the click on the star that just closed it
         const std::string u = cur_url();
         if (!cur || u.empty() || u.rfind("perow://bookmarks", 0) == 0) return;
-        if (const PageBookmark* equiv = bookmarks.find_equivalent(u)) {  // [data] B94: removal can be undone
-            const std::string gone = equiv->url;  // a copy: the removal changes the list `equiv` points into
-            bookmarks.remove_page(gone);
-            forget_bookmark_icon(gone);
-            bookmarks_changed();
-            show_status_toast_action("REMOVED BOOKMARK: " + gone, "Undo", [this]() { undo_bookmark_removal(); });
-            return;
-        } else {
+        const PageBookmark* equiv = bookmarks.find_equivalent(u);
+        const bool added = !equiv;
+        if (added) {
             bookmarks.add_or_update_page(u, cur->title.empty() ? u : cur->title);
-            set_toast("BOOKMARKED: " + u);
             tor_bookmarked(cur, u);
             fetch_favicon(cur);  // the page's own icon is stored once it arrives (save_bookmark_icon)
             fetch_missing_bookmark_icons();
+            bookmarks_changed();
+            equiv = bookmarks.find_equivalent(u);
+            if (!equiv) return;
         }
-        bookmarks_changed();
+        const PageBookmark saved = *equiv;  // a copy: the edits change the list `equiv` points into
+        bp_open(saved, added);
     }
 
     void navigate(std::string raw) { navigate_tab(cur, raw); }
@@ -5360,6 +5364,7 @@ struct BrowserApp::Impl {
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 #include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
 #include "win_permissions.hpp"  // refused kinds read "denied" to the website
+#include "win_bookmark_pop.hpp"  // "Bookmark added" / "Edit bookmark" at the star
 #include "win_language.hpp"  // open built-in pages follow a change of language
 #include "win_kept.hpp"  // "Stay signed in": what is kept of the chosen sites
 #include "win_tor_tabs.hpp"  // Tor tabs and Tor for the whole browser
