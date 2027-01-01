@@ -15,6 +15,7 @@
         WsScript gpc, cookies;
         bool filtered = false;  // this view sends its requests past ws_request
         std::set<UINT64> stopped;  // navigations ws_navigation ended: their "failed" report is not one
+        UINT64 error_page = 0;     // the last navigation for which the engine showed its error page
     };
     std::map<int, WsTab> ws_tabs;          // tab id
     https_only::Hosts ws_https_session;    // "Continue without protection", until PEROW closes
@@ -221,13 +222,27 @@
             ws_https_session.erase(host);  // the stored list counts now, so "Remove" in Settings does too
         }, 8000);
     }
+    // ContentLoading of the engine's own error page.
+    void ws_error_page(WinTab* t, ICoreWebView2ContentLoadingEventArgs* args) {
+        UINT64 id = 0;
+        if (SUCCEEDED(args->get_NavigationId(&id))) ws_tabs[t->id].error_page = id;
+    }
+    // A refused connection is reported as "connection aborted", like a load that turned into a download. Only the
+    // refused one shows an error page.
+    bool ws_refused(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
+        COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+        args->get_WebErrorStatus(&status);
+        UINT64 id = 0;
+        return status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED && SUCCEEDED(args->get_NavigationId(&id)) &&
+               ws_tabs[t->id].error_page == id;
+    }
     // NavigationCompleted with an error. True: the question page replaces the error page.
     bool ws_https_failed(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
         if (!config.https_only || t->tor || config.tor_whole_browser) return false;
         COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
         args->get_WebErrorStatus(&status);
-        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED ||
-            status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED) return false;
+        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) return false;
+        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED && !ws_refused(t, args)) return false;
         if (status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN) {  // also what an HTTP 404 reports: that site answered
             ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2;
             int code = 0;

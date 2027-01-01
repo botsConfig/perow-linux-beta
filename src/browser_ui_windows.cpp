@@ -4969,6 +4969,7 @@ struct BrowserApp::Impl {
                 BOOL error_page = FALSE;  // WebView2's own: a failed load, which must keep what was typed for the offers
                 if (args) args->get_IsErrorPage(&error_page);
                 if (*ta && !t->goudp_view && !error_page) { p3_on_commit(t); ws_committed(t); }  // 2.7.0: the page's own zoom, hidden elements
+                else if (*ta && args && error_page) ws_error_page(t, args);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -4993,7 +4994,7 @@ struct BrowserApp::Impl {
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
                     COREWEBVIEW2_WEB_ERROR_STATUS status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                     args->get_WebErrorStatus(&status);
-                    const std::string reason=web_error_text(status);
+                    const std::string reason=ws_refused(t,args)?"Connection refused":web_error_text(status);
                     if(ws_https_failed(t,args))return S_OK;
                     if(!reason.empty()) {if(!p3_http_fallback(t,reason))show_load_error(t, reason);return S_OK;}
                 }
