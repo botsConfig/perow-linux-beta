@@ -5228,8 +5228,6 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     addAction(@"Tab switcher", @"rectangle.stack", @"tab_switcher", -1);
     addAction(@"Split screen", @"rectangle.split.2x1", @"split", impl->split_view ? 1 : 0);
     addAction(@"Mute tab", @"speaker.slash", @"mute", (wv && [impl->muted_views containsObject:wv]) ? 1 : 0);
-    if (horeyeus::mac_panels::playing_visible(*impl) && impl->mac_tb_detached(impl->mac_playing_btn))  // no room for the button
-        addItem(hy_mac_say("What is playing"), @"music.note", @selector(onPlaying:), -1);
     addItem(@"Close tab", @"xmark", @selector(onCloseActiveTab:), -1);
 
     header(@"Page");
@@ -6367,7 +6365,6 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 }
 - (void)onCheckUpdates:(id)sender { self.impl->check_for_updates(); }
 - (void)onCommandBar:(id)sender { self.impl->mac_command_bar(); }
-- (void)onPlaying:(id)sender { horeyeus::mac_panels::playing_clicked(*self.impl); }
 - (void)onFillPassword:(NSMenuItem*)sender {
     NSString* entry = [sender.representedObject isKindOfClass:[NSString class]] ? (NSString*)sender.representedObject : @"";
     self.impl->fill_password(std::string(entry.UTF8String ?: ""));

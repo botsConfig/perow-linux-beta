@@ -34,10 +34,14 @@ struct Bare {
     int opened = 0;
     void mac_key_default() { ++opened; }
 };
+struct Key {
+    bool shown, dot, open;
+    std::string tip;
+};
 struct Full {
     int key = 0, playing = 0, opened = 0;
     void mac_key_default() { ++opened; }
-    bool mac_key_state() { return true; }
+    Key mac_key_state() { return {true, true, false, "Password manager"}; }
     void mac_key_clicked() { ++key; }
     bool mac_playing_visible() { return true; }
     void mac_playing_clicked() { ++playing; }
@@ -120,11 +124,14 @@ static int run_m06_tests() {
         m06_test::Bare bare;
         mp::key_clicked(bare);
         mp::playing_clicked(bare);
-        CHECK(bare.opened == 1 && mp::key_state(bare) == 0 && !mp::playing_visible(bare), "m06: the defaults without M-03 and M-07");
+        CHECK(bare.opened == 1 && mp::key_look(bare, true).shown && !mp::key_look(bare, true).dot && !mp::key_look(bare, false).shown &&
+                  !mp::playing_visible(bare),
+              "m06: the defaults without M-03 and M-07");
         m06_test::Full full;
         mp::key_clicked(full);
         mp::playing_clicked(full);
-        CHECK(full.key == 1 && full.playing == 1 && full.opened == 0 && mp::key_state(full) == 1 && mp::playing_visible(full),
+        CHECK(full.key == 1 && full.playing == 1 && full.opened == 0 && mp::key_look(full, false).dot && mp::key_look(full, false).shown &&
+                  mp::key_look(full, false).tip == "Password manager" && mp::playing_visible(full),
               "m06: their own functions are used when they are there");
     }
 

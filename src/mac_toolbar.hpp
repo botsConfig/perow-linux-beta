@@ -8,6 +8,7 @@ NSButton* mac_side_btn = nil;
 NSButton* mac_playing_btn = nil;
 NSButton* mac_key_btn = nil;
 NSView* mac_key_dot = nil;
+std::string mac_key_tip;  // the key button's own words, when the password manager gives some
 std::function<void(const std::string&)> mac_run_action;  // the controller's -runAction: (mac_panels_wire.hpp)
 
 // A button like the others of the bar; apply_layout() places it.
@@ -126,9 +127,13 @@ void mac_tb_update() {
     mac_side_btn.layer.cornerRadius = 8;
     mac_side_btn.layer.backgroundColor = (mac_sp_shown() ? hy_color(p.card) : [NSColor clearColor]).CGColor;  // open
     mac_playing_btn.hidden = !mac_panels::playing_visible(*this);
-    mac_key_btn.hidden = !(config.password_manager_enabled && vault_available());
+    const mac_panels::KeyLook key = mac_panels::key_look(*this, config.password_manager_enabled && vault_available());
+    mac_key_btn.hidden = !key.shown;
+    mac_key_btn.layer.cornerRadius = 8;
+    mac_key_btn.layer.backgroundColor = (key.open ? hy_color(p.card) : [NSColor clearColor]).CGColor;
     mac_key_dot.layer.backgroundColor = hy_color(p.accent).CGColor;
-    mac_key_dot.hidden = mac_panels::key_state(*this) == 0;
+    mac_key_dot.hidden = !key.dot;
+    mac_key_tip = key.tip;
     mac_tb_tips();
 }
 
@@ -157,8 +162,9 @@ void mac_tb_tips() {
             case B::NewTab: b = bar(7); break;
         }
         if (!b) continue;
-        const std::string name = t.button == B::Privacy ? toolbar_tips::privacy_name(seen.observed_trackers, seen.cookie_count)
-                                                        : std::string(t.name);
+        std::string name = t.button == B::Privacy ? toolbar_tips::privacy_name(seen.observed_trackers, seen.cookie_count)
+                                                  : std::string(t.name);
+        if (t.button == B::Passwords && !mac_key_tip.empty()) name = mac_key_tip;
         const std::string keys = *t.action ? first_keys(keymap, t.action) : std::string();
         std::string words = with_keys(name, keys.empty() ? keys : shortcut_text(keys));
         if (t.button == B::Reload) words = with_keys("Reload", keys.empty() ? keys : shortcut_text(keys)) + ", Shift+click to bypass cache";

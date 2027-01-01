@@ -5,6 +5,7 @@
 
 #include "command_palette.hpp"          // addrbar::Security
 #include "download_resume_api.hpp"      // download_resume::facts_of
+#include "downloads_panel_api.hpp"      // downloads_panel::Row
 #include "download_resume_state.hpp"    // dl_pause::State, step
 #include "navigation.hpp"               // clean_pasted_input
 #include "side_panel_data.hpp"          // side_panel::clamp_width, kMinWindowWidth
@@ -118,16 +119,25 @@ inline std::string pasted_address(std::string raw) {
 // ==================== FOR THE MERGER: M-03 AND M-07 ====================
 // WEAK DEFAULTS of the four functions the toolbar calls. Each one uses the member of BrowserApp::Impl when it exists
 // and does its default otherwise, so the packages that add them need no change here:
-//   M-03  mac_key_state()        anything that becomes an int; not 0 puts the dot on the key button
+//   M-03  mac_key_state()        a struct with shown, dot, open and tip (its mac_sign_in::KeyState)
 //         mac_key_clicked()      the key button: the list of saved logins    (default: the passwords page)
 //   M-07  mac_playing_visible()  whether the "What is playing" button shows  (default: never)
 //         mac_playing_clicked()  that button was pressed                     (default: nothing)
 // Their lists can be anchored on Impl::mac_tb_anchor(Impl::mac_key_btn / mac_playing_btn), and a change of state is
 // shown by Impl::update_toolbar_state().
+// The key button: whether it is there, its dot, whether its list is open, and its own words ("" when it has none).
+struct KeyLook {
+    bool shown = false, dot = false, open = false;
+    std::string tip;
+};
 template <class App>
-int key_state(App& app) {
-    if constexpr (requires { app.mac_key_state(); }) return static_cast<int>(app.mac_key_state());
-    else return 0;
+KeyLook key_look(App& app, bool shown_alone) {  // `shown_alone`: the button without M-03
+    if constexpr (requires { app.mac_key_state().dot; }) {
+        const auto s = app.mac_key_state();
+        return {s.shown, s.dot, s.open, s.tip};
+    } else {
+        return {shown_alone, false, false, {}};
+    }
 }
 template <class App>
 void key_clicked(App& app) {
