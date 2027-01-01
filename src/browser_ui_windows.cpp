@@ -2145,6 +2145,9 @@ struct BrowserApp::Impl {
             x += width_of(id) + gap;
             if (id == kIdBookmark) { MoveWindow(GetDlgItem(hwnd, kIdSide), x, by, btn_h, btn_h, TRUE); x += btn_h + gap; }
         }
+        // A moved button takes the pixels it stood on with it, also a neighbour's: all draw themselves again.
+        for (int id : placed) InvalidateRect(GetDlgItem(hwnd, id), nullptr, FALSE);
+        InvalidateRect(GetDlgItem(hwnd, kIdSide), nullptr, FALSE);
         const int eh = std::min(url_text_h, url_h - px(4));
         MoveWindow(url_edit, url_outer.left + px(12), uby + (url_h - eh) / 2, (url_outer.right - url_outer.left) - px(24) - p1_zoom_reserved(), eh, TRUE);  // [keys] B60: room for the zoom chip
         if (bmbar) {
