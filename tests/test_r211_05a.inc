@@ -1,6 +1,7 @@
 // Tests of item r211_05a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/selection_bar_api.hpp"
 
+#include "test_js_mac.hpp"
 #include "test_js_win.hpp"
 #if !defined(_WIN32)
 #include <dlfcn.h>
@@ -14,6 +15,8 @@ static std::string r211_05a_read(std::size_t length) {
                             "var o=JSON.parse(" + horeyeus::selection_bar::read_script() + ");o.text.length+'|'+o.cut";
 #if defined(_WIN32)
     return test_js_win::js({}, run);
+#elif defined(__APPLE__)
+    return test_js_mac::js({}, run);
 #else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
