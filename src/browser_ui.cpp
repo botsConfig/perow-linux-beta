@@ -2772,7 +2772,7 @@ void BrowserApp::rename_tab(BrowserTab* tab) {
     gtk_editable_select_region(reinterpret_cast<GtkEditable*>(entry), 0, -1);
 }
 
-void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too, bool history_kept) {
+void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too, bool history_kept, bool forget) {
     if (!tab_alive(tab)) return;
     const std::string host = PrivacyManager::extract_site_host(tab->uri);
     if (host.empty()) { show_status_toast("Open a website first: this tab has no site data."); return; }
@@ -2784,7 +2784,7 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too, bool
     const bool both = shared_too && tab->own_wdm && wdm_;
     if (!tab->own_wdm || both) gtk_kept::forget_site(config_, privacy_.saved_dir(), domain);
     // report: the pass that tells the user and reloads the tab. There is one per call.
-    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report, history_kept; };
+    struct Del { BrowserApp* app; BrowserTab* tab; WebKitWebsiteDataManager* mgr; std::string domain, host; bool report, history_kept, forget; };
     const auto types = static_cast<WebKitWebsiteDataTypes>(0x3FFF);  // every website data type
     const GAsyncReadyCallback remove_matches = +[](GObject*, GAsyncResult* res, gpointer d) {
         std::unique_ptr<Del> del(static_cast<Del*>(d));
@@ -2808,17 +2808,21 @@ void BrowserApp::delete_site_data_for_tab(BrowserTab* tab, bool shared_too, bool
             del->app->show_status_toast(del->history_kept ? std::string("The history could not be changed.")
                                         : "Deleted cookies, storage and cache for " + del->domain + " and its subdomains.", 5000);
             if (del->app->tab_alive(del->tab) && del->tab->web_view) {
-                del->app->go_step_view_ = del->tab->web_view;
-                webkit_web_view_reload(del->tab->web_view);
+                // A forgotten site is not loaded again: that would put it back into the history and the stores.
+                if (del->forget) del->app->load_uri_in_tab(del->tab, "perow://home/");
+                else {
+                    del->app->go_step_view_ = del->tab->web_view;
+                    webkit_web_view_reload(del->tab->web_view);
+                }
             }
         }
         if (match) g_list_free(match);
         g_list_free_full(all, reinterpret_cast<void (*)(gpointer)>(webkit_website_data_unref));
     };
     // The tab's own store is asked first, while the tab is certainly there; the message then comes from the normal store.
-    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false, false});
+    if (both) webkit_website_data_manager_fetch(mgr, types, nullptr, remove_matches, new Del{this, tab, mgr, domain, host, false, false, false});
     WebKitWebsiteDataManager* last = both ? wdm_ : mgr;
-    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true, history_kept});
+    webkit_website_data_manager_fetch(last, types, nullptr, remove_matches, new Del{this, tab, last, domain, host, true, history_kept, forget});
 }
 
 // [data] A49: "Forget this site" = history of the host and its subdomains, cookies and other site data (the existing
@@ -2864,7 +2868,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     for (const auto& t : tabs_) if (t->web_view && t->uri.rfind("perow://history", 0) == 0) load_uri_in_tab(t.get(), "perow://history/");
     show_status_toast(history_kept ? std::string("The history could not be changed.")
                                    : "Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.", 5000);
-    delete_site_data_for_tab(tab, false, history_kept);  // cookies, storage and cache; reloads the tab when done
+    delete_site_data_for_tab(tab, false, history_kept, true);  // cookies, storage and cache; then the tab shows the start page
 }
 
 void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
