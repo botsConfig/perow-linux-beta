@@ -41,3 +41,63 @@ TEST_FILE(run_n3_00b_tests)
 
 #include "test_fix11_01.inc"
 TEST_FILE(run_fix11_01_tests)
+
+#include "test_r211_01a.inc"
+TEST_FILE(run_r211_01a_tests)
+
+#include "test_r211_01b.inc"
+TEST_FILE(run_r211_01b_tests)
+
+#include "test_r211_02a.inc"
+TEST_FILE(run_r211_02a_tests)
+
+#include "test_r211_02b.inc"
+TEST_FILE(run_r211_02b_tests)
+
+#include "test_r211_03a.inc"
+TEST_FILE(run_r211_03a_tests)
+
+#include "test_r211_03b.inc"
+TEST_FILE(run_r211_03b_tests)
+
+#include "test_r211_04a.inc"
+TEST_FILE(run_r211_04a_tests)
+
+#include "test_r211_04b.inc"
+TEST_FILE(run_r211_04b_tests)
+
+#include "test_r211_05a.inc"
+TEST_FILE(run_r211_05a_tests)
+
+#include "test_r211_05b.inc"
+TEST_FILE(run_r211_05b_tests)
+
+#include "test_r211_06a.inc"
+TEST_FILE(run_r211_06a_tests)
+
+#include "test_r211_06b.inc"
+TEST_FILE(run_r211_06b_tests)
+
+#include "test_r211_07a.inc"
+TEST_FILE(run_r211_07a_tests)
+
+#include "test_r211_07b.inc"
+TEST_FILE(run_r211_07b_tests)
+
+#include "test_r211_08a.inc"
+TEST_FILE(run_r211_08a_tests)
+
+#include "test_r211_08b.inc"
+TEST_FILE(run_r211_08b_tests)
+
+#include "test_r211_09a.inc"
+TEST_FILE(run_r211_09a_tests)
+
+#include "test_r211_09b.inc"
+TEST_FILE(run_r211_09b_tests)
+
+#include "test_r211_10a.inc"
+TEST_FILE(run_r211_10a_tests)
+
+#include "test_r211_10b.inc"
+TEST_FILE(run_r211_10b_tests)
