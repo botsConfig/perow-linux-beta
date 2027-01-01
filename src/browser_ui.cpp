@@ -83,6 +83,7 @@
 #include "ui_tabs.hpp"
 #include "community_api.hpp"
 #include "community_pages.hpp"
+#include "home_day_api.hpp"
 #include <tuple>
 #include "updater.hpp"
 // Self-contained parts of this file, moved out.
@@ -195,6 +196,8 @@ std::function<void(bool)> g_downloads_push;
 DownloadLiveMap g_download_live;
 std::map<uint64_t, std::pair<gint64, uint64_t>> g_download_sample;  // id -> time (monotonic us) and bytes of the last sample
 std::set<uint64_t> g_download_private;  // downloads that ran in an isolated or Tor tab's own context (never retried elsewhere)
+// The start page being built is asked for by an isolated or Tor tab: it gets no saved titles. Set by on_horeyeus_scheme.
+bool g_home_private = true;
 void download_live_forget(uint64_t id) {
     g_download_live.erase(id);
     g_download_sample.erase(id);
@@ -638,6 +641,7 @@ BrowserApp::BrowserApp(PrivacyManager& privacy,
 
 BrowserApp::~BrowserApp() {
     g_downloads_push = nullptr;
+    home_day::source() = nullptr;
     g_filter_loaded = nullptr;
     ++g_filter_generation;
     if (app_alive_flag()) app_alive_flag()->store(false);
@@ -3325,6 +3329,26 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         host.agent = [this]() { return build_user_agent(); };
         DownloadResume::instance().start(std::move(host));
     }
+    // The start page's date, to-do list, new articles and reading list. Saved titles are not read for a private tab.
+    home_day::source() = [this]() {
+        home_day::Day day;
+        day.data_root = UserConfig::data_root_dir();
+        day.is_private = g_home_private;
+        if (day.is_private) return day;
+        const std::vector<feeds::Feed> followed = feeds::feeds(day.data_root);
+        day.follows = !followed.empty();
+        for (const feeds::Feed& f : followed)  // the last load that worked: a failed one keeps the old articles
+            if (f.error.empty()) day.loaded = (std::max)(day.loaded, f.tried);
+        if (day.follows) day.articles = home_day::newest(day.data_root, 5);
+        std::vector<const ReadingItem*> unread;  // the list is newest first; the card shows the 3 oldest
+        for (auto it = reading_.items().rbegin(); it != reading_.items().rend(); ++it)
+            if (!it->read) unread.push_back(&*it);
+        std::stable_sort(unread.begin(), unread.end(), [](const ReadingItem* a, const ReadingItem* b) { return a->added < b->added; });
+        if (unread.size() > 3) unread.resize(3);
+        for (const ReadingItem* item : unread)
+            day.read.push_back({item->url, reading_page::shown_title(*item), reading_minutes(item->words)});
+        return day;
+    };
     g_downloads_push = [this, dl_log](bool force) {
         if (force) download_log::changed(*dl_log, config_, UserConfig::data_root_dir(), DownloadResume::instance().log_rows(downloads_), g_download_private);
         static gint64 last_push = 0;
@@ -12101,6 +12125,13 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->switch_reskin(msg.substr(14));
     } else if (trusted && msg.rfind("reskin_vote:", 0) == 0) {
         app->send_reskin_vote(msg.substr(12));
+    } else if (trusted && (msg.rfind("todo-", 0) == 0 || msg.rfind("home-article-", 0) == 0) && source_uri.rfind("perow://home", 0) == 0) {
+        // The start page's to-do list and articles (home_day.hpp). The answer holds the list: only for the start page that asked.
+        const home_day::Answer answer = home_day::handle(UserConfig::data_root_dir(), msg, std::time(nullptr));
+        if (!answer.script.empty() && app->tab_alive(sender) && sender->web_view) {
+            const std::string js = only_on(source_uri, answer.script);
+            webkit_web_view_evaluate_javascript(sender->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        }
     } else if (trusted && msg == "driftline_local_start" && source_uri.rfind("perow://home", 0) == 0) {
         // ==================== DRIFTLINE LOCAL SERVER ====================
         if (app->local_chatd_ && !app->local_chatd_->stopped && !app->local_chatd_->url.empty()) {
@@ -13173,6 +13204,11 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
             }
             if (!home_import_names.empty()) import_names = &home_import_names;
         }
+        // A view that is no known tab counts as private.
+        g_home_private = true;
+        WebKitWebView* home_view = webkit_uri_scheme_request_get_web_view(request);
+        for (const auto& t : app->tabs_)
+            if (t->web_view == home_view) g_home_private = t->isolated || t->tor_enabled || app->config_.tor_whole_browser;
         std::string html = build_home_page_html(app->bookmarks_, app->config_, &app->privacy_, app->account_, &app->extensions_.all(), &eng_stats, &icon_hosts, import_names);
         send_html(html);
         return;
