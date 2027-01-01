@@ -76,7 +76,7 @@ inline std::vector<Row> rows(const std::vector<std::pair<std::string, std::strin
 
 inline std::string title_for(const std::string& host) { return "Sign in on " + (host.empty() ? std::string("this site") : host); }
 inline std::string nothing_for(const std::string& host) {
-    return "No saved login for " + (host.empty() ? std::string("this site") : host) + ".";
+    return "No saved password for " + (host.empty() ? std::string("this site") : host) + ".";
 }
 
 }  // namespace horeyeus::sign_in

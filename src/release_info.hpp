@@ -16,7 +16,7 @@ inline constexpr const char* kReleaseNotes =
     "New\n"
     "- Side panel: keep bookmarks, history or your reading list open beside the page, with a search. Open it with the new button in the toolbar.\n"
     "- Downloads at a glance: the download button opens a small list where you can pause, resume and open files. A new download shows it for a moment; you can turn that off in Settings.\n"
-    "- Look into a link first: Alt+click a link and its page opens in a card over the one you are reading. Close it with Esc, or keep it as a tab.\n"
+    "- Preview a link first: Alt+click a link and its page opens in a card over the one you are reading. Close it with Esc, or keep it as a tab.\n"
     "- What is playing: a button in the toolbar shows which tabs make sound, and pauses or mutes them. A video can go on playing in a corner while you use other tabs.\n"
     "- Tools beside selected text: copy it, search for it, highlight it or share it. Sums and measures are worked out at once.\n"
     "- Sign in with one click: click the name or password field and choose a saved login. Websites get nothing before you choose.\n"

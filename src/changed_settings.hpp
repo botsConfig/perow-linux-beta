@@ -71,7 +71,7 @@ inline const std::vector<Known>& all_known() {
         add("download_dir", "Download folder", kGeneral, "cfg_download_dir:", "#cfg-dl-dir", Kind::Folder);
         row("ask_download_location", "Ask where to save each file", kGeneral, "cfg_ask_download");
         add("remember_downloads", "Remember downloads after closing", kGeneral, "", post("cfg_remember_downloads"), Kind::Switch, "", kLinuxOnly);
-        row("downloads_popup", "Show the list when a download starts", kGeneral, "cfg_downloads_popup", Kind::Switch, "", kLinuxOnly);
+        row("downloads_popup", "Show the download list when a download starts", kGeneral, "cfg_downloads_popup", Kind::Switch, "", kLinuxOnly);
         add("history_keep", "Keep history", kGeneral, "", "#hk-keep", Kind::Choice,
             "session=Until I close PEROW|7=7 days|30=30 days|90=90 days|365=1 year|max=As long as there is room (5000 pages)", kLinuxOnly);
         row("auto_update_enabled", "Update automatically", kGeneral, "cfg_auto_update");

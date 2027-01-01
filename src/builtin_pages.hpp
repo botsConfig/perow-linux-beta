@@ -2511,8 +2511,8 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "The list is still there after a restart. Turning this off deletes the saved list, never your files. Downloads from isolated and Tor tabs are not saved.",
                         "remember keep downloads list history after closing restart save",
                         settings_switch("cfg_remember_downloads", cfg.remember_downloads, "Remember downloads after closing"))
-        << settings_row("Show the list when a download starts", "", "download popup list button show start open",
-                        settings_switch("cfg_downloads_popup", cfg.downloads_popup, "Show the list when a download starts"))
+        << settings_row("Show the download list when a download starts", "", "download popup list button show start open",
+                        settings_switch("cfg_downloads_popup", cfg.downloads_popup, "Show the download list when a download starts"))
 #endif
 #if defined(__linux__) && !defined(__APPLE__)
         << settings_row("Keep history",
