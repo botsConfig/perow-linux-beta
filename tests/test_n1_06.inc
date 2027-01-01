@@ -128,12 +128,12 @@ static int run_n1_06_tests() {
     CHECK(ra::site_skipped(both, "one.example.com") && ra::site_skipped(both, "two.example.com"), "n1-06: two windows both keep their site");
 
     // ---- the Settings card ----
-#if defined(__linux__) && !defined(__APPLE__)
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
     horeyeus::ExtensionsManager exts;
     const std::string page = horeyeus::build_settings_page_html(all, exts, "browsing", nullptr, horeyeus::AccountSession(), true);
     CHECK(n1_06_has(page, "id=\"reading-aids\"") && n1_06_has(page, "data-post=\"cfg_aid:focus\"") &&
               n1_06_has(page, "<span class=\"row-desc\" id=\"aid-dark-note\">"),
-          "n1-06: the card is on the Linux page, and the dark row says that High contrast decides");
+          "n1-06: the card is on the page, and the dark row says that High contrast decides");
 #endif
     const std::string card = ra::card_html(
         cfg, "", [](const std::string& t, const std::string&, const std::string&, const std::string& c) { return t + c; },

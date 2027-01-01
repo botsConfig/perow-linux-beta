@@ -119,3 +119,5 @@ TEST_FILE(run_w06_tests)
 TEST_FILE(run_win_settings_tests)
 #include "test_w08.inc"
 TEST_FILE(run_w08_tests)
+#include "test_w10.inc"
+TEST_FILE(run_w10_tests)

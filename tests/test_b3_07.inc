@@ -50,7 +50,7 @@ static int b3_07_test_table() {
         {"Shortcut set", {">Shortcut set<"}},
         {"Theme", {"id=\"themes\""}},
         {"Advanced", {"id=\"sec-advanced\""}},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {"Bookmarks bar", {">Bookmarks bar<"}},
         {"History", {"id=\"hk-keep\""}},
         {"What sites may ask for", {"id=\"site-asks\""}},
@@ -78,7 +78,10 @@ static int b3_07_test_table() {
 
         std::istringstream ids(action);
         for (std::string id; ids >> id;) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
+#if defined(_WIN32)
+            if (id == "reader") continue;  // reader mode has no key action there: its row shows the place in the menu
+#endif
             CHECK(horeyeus::keybinds::find_action(id) != nullptr, "b3-07: the action exists: " + id);
 #endif
         }
@@ -116,7 +119,7 @@ static int b3_07_test_table() {
         CHECK(b3_07_found(q, "Isolated tab"), std::string("b3-07: finds the isolated tab: ") + q);
     CHECK(b3_07_found("sync", "Export and import"), "b3-07: sync is under what is missing");
     CHECK(b3_07_search("xyzzy").empty(), "b3-07: nothing for nonsense");
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     CHECK(b3_07_found("cookies", "Cookies"), "b3-07: cookies");
     CHECK(b3_07_found("staying signed in", "Privacy and security"), "b3-07: staying signed in");
 #else
@@ -184,7 +187,7 @@ static int b3_07_test_page() {
           "b3-07: translation has no link");
     CHECK(!b3_07_has(page, "href=\"http") && !b3_07_has(page, "postMessage"), "b3-07: no web links and nothing is changed");
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     bool listed = false;
     for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "help";
     CHECK(listed, "b3-07: listed on perow://pages/");

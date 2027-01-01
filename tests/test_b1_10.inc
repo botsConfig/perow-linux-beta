@@ -215,7 +215,7 @@ static int run_b1_10_tests() {
         CHECK(message && message->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kWindows),
               "b1-10: the message is listed for Linux and Windows");
         const std::string none = horeyeus::build_bookmarks_page_html(std::vector<horeyeus::BookmarkPageRow>{}, cfg);
-#if defined(__linux__) && !defined(__APPLE__)
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         CHECK(html.find("id=\"bm-pick\" aria-pressed=\"false\" onclick=\"bmPick(true)\">Select</button>") != std::string::npos &&
                   none.find("onclick=\"bmPick(true)\" disabled>Select</button>") != std::string::npos,
               "b1-10: the Select button, disabled without bookmarks");

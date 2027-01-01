@@ -140,7 +140,7 @@ static int run_b1_09_tests() {
         horeyeus::UserConfig c;
         c.permission_defaults = "notifications,location";
         const std::string html = horeyeus::build_settings_page_html(c, em, "privacy", &pm);
-#if defined(__linux__) && !defined(__APPLE__)
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         const size_t card = html.find("id=\"site-asks\"");
         const size_t next = html.find("Your data and tools");
         CHECK(card != std::string::npos && next != std::string::npos && card < next, "b1-09: the card is before Your data and tools");

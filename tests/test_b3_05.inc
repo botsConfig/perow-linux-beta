@@ -189,7 +189,7 @@ static int run_b3_05_tests() {
         CHECK(b3_05_has(card, "id=\"rl-sample\"") && b3_05_has(card, "--rl-size:24px") && b3_05_has(card, "--rl-width:68ch") &&
                   b3_05_has(card, "--rl-paper:#f6ecd9;--rl-text:#3b2f1e;--rl-link:#7a3e00\""),
               "b3-05: the sample is built with the choices set");
-#if defined(__linux__) && !defined(__APPLE__)
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         const std::string page = horeyeus::build_settings_page_html(c, horeyeus::ExtensionsManager(), "browsing");
         const std::size_t at = page.find("id=\"reader-mode\"");
         CHECK(at != std::string::npos && at < page.find("<span>Power users</span>") && at > page.find("<span>Media</span>"),

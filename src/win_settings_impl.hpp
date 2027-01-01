@@ -227,35 +227,57 @@
         UINT64 id = 0;
         if (SUCCEEDED(args->get_NavigationId(&id))) ws_tabs[t->id].error_page = id;
     }
-    // No server answered: WebView2 calls a refused connection "unknown", with no HTTP status, and shows its error page.
+    // No server answered: WebView2 calls a refused connection "unknown", with no HTTP status, and shows its error page. A
+    // failed TLS handshake looks the same, so the page is asked for the engine's error name; HTTP is offered only for a
+    // connection that was never made, as Linux offers none after a TLS error.
     // (An HTTP 404 is "unknown" too, with a status; a load that turned into a download shows no error page.)
-    bool ws_no_answer(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
+    void ws_no_answer(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
         COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
         args->get_WebErrorStatus(&status);
-        UINT64 id = 0;
+        UINT64 nav = 0;
         int code = 0;
         ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2;
-        return status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN && SUCCEEDED(args->get_NavigationId(&id)) &&
-               ws_tabs[t->id].error_page == id && SUCCEEDED(args->QueryInterface(IID_PPV_ARGS(&a2))) && a2 &&
-               SUCCEEDED(a2->get_HttpStatusCode(&code)) && code == 0;
+        if (status != COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN || FAILED(args->get_NavigationId(&nav)) ||
+            ws_tabs[t->id].error_page != nav || FAILED(args->QueryInterface(IID_PPV_ARGS(&a2))) || !a2 ||
+            FAILED(a2->get_HttpStatusCode(&code)) || code != 0) return;
+        const int tab_id = t->id;
+        const std::string url = t->url;
+        std::shared_ptr<bool> ia = alive;
+        t->webview->ExecuteScript(L"document.body?document.body.innerText:''",
+            Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, tab_id, nav, url, ia](HRESULT hr, LPCWSTR json) -> HRESULT {
+                if (!*ia || FAILED(hr) || !json || !win_settings::never_connected(to_utf8(json))) return S_OK;
+                WinTab* x = find_tab_id(tab_id);
+                if (!x || x->url != url || ws_tabs[tab_id].error_page != nav) return S_OK;  // the tab went on
+                if (!ws_https_question(x, true)) p3_http_fallback(x, "Connection refused");
+                return S_OK;
+            }).Get());
     }
-    // NavigationCompleted with an error. True: the question page replaces the error page.
+    // NavigationCompleted with an error the engine names. True: the question page replaces the error page. A certificate
+    // error is none to get round by HTTP, and "unknown" is ws_no_answer's case (or a site that answered).
     bool ws_https_failed(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
-        if (!config.https_only || t->tor || config.tor_whole_browser) return false;
         COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
         args->get_WebErrorStatus(&status);
-        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED ||
-            status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED) return false;
-        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN) {  // also what an HTTP 404 reports: that site answered
-            ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2;
-            int code = 0;
-            if (FAILED(args->QueryInterface(IID_PPV_ARGS(&a2))) || !a2 || FAILED(a2->get_HttpStatusCode(&code)) || code != 0) return false;
+        switch (status) {
+            case COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED:
+            case COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID: return false;
+            default: break;
         }
+        return ws_https_question(t, status != COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED &&
+                                        status != COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED);
+    }
+    // The mode's question, when the failed address was one it may ask about. True: the question page is shown.
+    bool ws_https_question(WinTab* t, bool reachable_by_name) {
+        if (!config.https_only || t->tor || config.tor_whole_browser) return false;
         const auto chosen = p3_https_chosen.find(t->id);
         const std::string asked = win_settings::question_after_failure(
             ws_tabs[t->id].https, config, p3_private(t), ws_https_session, t->url,
-            chosen == p3_https_chosen.end() ? std::string() : chosen->second,
-            status != COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED && status != COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED);
+            chosen == p3_https_chosen.end() ? std::string() : chosen->second, reachable_by_name);
         if (asked.empty()) return false;
         if (chosen != p3_https_chosen.end()) chosen->second.clear();
         ws_show_question(t, asked);
