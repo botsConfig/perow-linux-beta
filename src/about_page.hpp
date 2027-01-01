@@ -123,9 +123,20 @@ inline Rows settings(const AboutInfo& i) {
 
 }  // namespace about_detail
 
+// The name a build is shown by: the release id ("2.10.0-1") when it belongs to this version, so that two builds of one
+// version do not look the same; otherwise the version.
+inline std::string shown_version(const std::string& version, const std::string& release) {
+    const bool of_version = release == version || release.rfind(version + "-", 0) == 0;
+    return of_version ? release : version;
+}
+
+inline std::string shown_version(const AboutInfo& info) {
+    return info.is_beta ? info.version : shown_version(info.version, info.release);
+}
+
 // What "Copy details" copies: the two groups as plain text, one detail per line.
 inline std::string report_text(const AboutInfo& info) {
-    std::string out = "PEROW " + info.version + "\n";
+    std::string out = "PEROW " + shown_version(info) + "\n";
     if (info.is_beta && !info.release.empty()) out += "Beta release: " + info.release + "\n";
     for (const auto& [label, value] : about_detail::details(info)) out += label + ": " + value + "\n";
     out += "\nSettings\n";
@@ -142,7 +153,7 @@ inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg)
             "the selected text.</label><textarea id=\"ab-text\" readonly rows=\"16\" style=\"margin-top:8px\">"
          << d::esc(report_text(info)) << "</textarea></section>"
          << "<section class=\"card\"><div class=\"brand\">" << build_horeyeus_mark_svg(72, cfg.brand_logo)
-         << "<div><h2 class=\"ab-v\">PEROW " << d::esc(info.version)
+         << "<div><h2 class=\"ab-v\">PEROW " << d::esc(shown_version(info))
          << "</h2>"
          << (!info.is_beta || info.release.empty() ? std::string() : "<p class=\"muted\">" + d::esc(whats_new::release_line(info.release, info.release_date)) + "</p>")
          << "<p class=\"muted\">Free native browser by roman a. s. arco</p></div></div>"
