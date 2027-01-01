@@ -1903,7 +1903,9 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
       Array.from(e.dataTransfer.files).forEach((f) => compressAndAddImage(f, pos));
     }
   });
-
+)N7"
+// Microsoft's compiler takes no string piece over 16 KB.
+R"N7(
   window.addEventListener('paste', (e) => {
     const items = e.clipboardData && e.clipboardData.items;
     if (!items) return;
@@ -2137,7 +2139,9 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === 'n') { e.preventDefault(); addElement('note'); }
-    else if (k === 'm') { e.preventDefault(); addElement('mindmap'); }
+)N7"
+// Microsoft's compiler takes no string piece over 16 KB.
+R"N7(    else if (k === 'm') { e.preventDefault(); addElement('mindmap'); }
     else if (k === 'c') { e.preventDefault(); setConnectMode(!connectMode); }
     else if (k === 'f') { e.preventDefault(); fitAll(); }
     else if (k === '0') { e.preventDefault(); cam = { x: 0, y: 0, zoom: 1 }; updateWorldTransform(); }

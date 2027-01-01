@@ -1,6 +1,7 @@
 // Tests of fix fix2_09. Included by tests/test_suite.cpp after the CHECK macro.
 // Web content never reaches perow://; names cannot turn the text around.
 #include "../src/app_window.hpp"
+#include "../src/builtin_extra_pages.hpp"
 #include "../src/builtin_pages.hpp"
 #include "../src/feed_parse.hpp"
 #include "../src/feeds_store.hpp"

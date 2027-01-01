@@ -79,10 +79,10 @@ static int run_fix_12_tests() {
     const std::string cert_page = hy::build_load_error_page_html(cfg, "https://a.example/", certificate);
     CHECK(!has(cert_page, "id=\"err-offline\"") && has(cert_page, "var net=false;") && has(cert_page, "data-cause=\"certificate\""),
           "fix 12: a certificate proves that the site answered");
-    const std::string far = hy::build_load_error_page_html(cfg, "http://127.0.0.1.example.com/", "Connection refused");
-    CHECK(has(far, "id=\"err-offline\"") && has(far, "var net=true;"), "fix 12: elsewhere a lost network is still noticed");
-    const std::string near = hy::build_load_error_page_html(cfg, "http://127.0.0.1:1/", "Connection refused");
-    CHECK(has(near, "data-cause=\"refused\">") && !has(near, "id=\"err-offline\"") && has(near, ",timed=true,") && has(near, "var net=false;"),
+    const std::string far_page = hy::build_load_error_page_html(cfg, "http://127.0.0.1.example.com/", "Connection refused");
+    CHECK(has(far_page, "id=\"err-offline\"") && has(far_page, "var net=true;"), "fix 12: elsewhere a lost network is still noticed");
+    const std::string near_page = hy::build_load_error_page_html(cfg, "http://127.0.0.1:1/", "Connection refused");
+    CHECK(has(near_page, "data-cause=\"refused\">") && !has(near_page, "id=\"err-offline\"") && has(near_page, ",timed=true,") && has(near_page, "var net=false;"),
           "fix 12: a refused port on this computer keeps its page and its timed tries");
     const std::string script = rp::script("refused", "http://localhost/");
     CHECK(has(script, "function up(){return !net||navigator.onLine;}") && has(script, "if(net)window.addEventListener('offline',lost);") &&

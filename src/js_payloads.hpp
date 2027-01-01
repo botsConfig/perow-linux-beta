@@ -272,7 +272,9 @@ inline constexpr const char* kBootUserScript = R"JS(
       if (!autoFsOn() || !isWebPage()) return false;
       if (document.hidden || getFsEl() || autoFsState.active) return false;
       if (!v || v.tagName !== 'VIDEO' || !v.isConnected) return false;
-      if (v.paused || v.ended || v.readyState < 2) return false;
+)JS"
+// Microsoft's compiler takes no string piece over 16 KB.
+R"JS(      if (v.paused || v.ended || v.readyState < 2) return false;
       if (dismissedVideos.get(v) === videoKey(v)) return false;
       if (v.loop && v.muted && !v.controls) return false;
       if (Number.isFinite(v.duration) && v.duration > 0 && v.duration < 5) return false;
