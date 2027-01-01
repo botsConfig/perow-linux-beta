@@ -185,7 +185,7 @@ static int b3_07_test_page() {
           "b3-07: translation has no link");
     CHECK(!b3_07_has(page, "href=\"http") && !b3_07_has(page, "postMessage"), "b3-07: no web links and nothing is changed");
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     bool listed = false;
     for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "help";
     CHECK(listed, "b3-07: listed on perow://pages/");

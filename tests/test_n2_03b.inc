@@ -185,7 +185,7 @@ static int n2_03b_page() {
 }
 
 static int n2_03b_wiring() {
-#if defined(__linux__)  // only the Linux port has the feeds page
+#if defined(__linux__) || defined(_WIN32)  // the macOS build has no feeds page
     bool listed = false;
     for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "feeds";
     CHECK(listed, "n2-03b: the page is in internal_pages");

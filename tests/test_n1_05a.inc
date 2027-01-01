@@ -223,7 +223,7 @@ static int run_n1_05a_tests() {
               "n1-05a: the action and its group");
         bool listed = false;
         for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "highlights";
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         CHECK(listed, "n1-05a: the page is known by name");
 #endif
         const fs::path data = test_tmp_path("n1-05a-storage");
