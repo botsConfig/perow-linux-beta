@@ -1609,7 +1609,19 @@ struct BrowserApp::Impl {
     int menu_item_h() const { return px(36); }
     int menu_head_h() const { return px(28); }
     int menu_sep_h() const { return px(9); }
-    int menu_col_w() const { return px(320); }
+    int menu_col_px = 0;  // set when the menu opens: translated words are not cut, as on Linux
+    int menu_col_w() const { return std::max(px(320), menu_col_px); }
+    int menu_text_w(HFONT font, const std::wstring& text) const { return kit_text_width(menu_wnd, font, text); }
+    // The widest entry: icon column, label, shortcut, check mark.
+    int menu_wanted_col_w() const {
+        int wide = 0;
+        for (const MenuItem& it : menu_rows) {
+            if (it.header || it.label.empty()) continue;
+            const int keys_w = it.keys.empty() ? 0 : menu_text_w(menu_key_font, it.keys) + px(12);
+            wide = std::max(wide, px(36) + menu_text_w(menu_font, it.label) + keys_w + px(24) + px(10));
+        }
+        return std::min(wide, px(440));
+    }
     int menu_gap() const { return px(8); }
     int menu_pad() const { return px(8); }
     // Corner size of the active reskin's controls in screen pixels, or -1 when it has none.
@@ -1750,7 +1762,7 @@ struct BrowserApp::Impl {
             add(to_wide(reskin::display_name(rid)), on, kIdMenuReskinBase + static_cast<int>(i));
         }
         add(L"Choose reskins\x2026", false, kIdMenuChooseReskins);
-        add(L"Interface size (" + std::to_wstring(static_cast<int>(std::lround(config.ui_scale * 100.0))) + L"%)", false, kIdMenuScale);
+        add(L"Interface size", false, kIdMenuScale, L"", std::to_wstring(static_cast<int>(std::lround(config.ui_scale * 100.0))) + L"%");
         add(L"Language", false, kIdMenuLanguage);
         if (beta::dev_enabled()) add(L"Developer beta layouts", config.beta.active(), kIdMenuBeta);
 
@@ -1791,6 +1803,7 @@ struct BrowserApp::Impl {
         if (at) {}
         else if (ext) build_ext_menu();
         else build_menu();
+        menu_col_px = menu_wanted_col_w();
         std::vector<RECT> rr;
         int h = 0;
         menu_layout(rr, h);
@@ -1868,7 +1881,7 @@ struct BrowserApp::Impl {
             if (it.active)  // check at the right edge (Fluent/MDL2 E73E, else the Unicode check mark)
                 draw_text_rc(dc, std::wstring(icons_fluent ? L"\xE73E" : L"\x2713"), RECT{r.right - check_w - px(6), r.top, r.right - px(6), r.bottom},
                              col.fg, icon_font ? icon_font : bold_font, DT_CENTER | DT_VCENTER);
-            const int keys_w = it.keys.empty() ? 0 : px(96);
+            const int keys_w = it.keys.empty() ? 0 : menu_text_w(menu_key_font, it.keys) + px(12);
             draw_text_rc(dc, it.label, RECT{r.left + px(36), r.top, r.right - check_w - px(8) - keys_w, r.bottom}, clickable ? col.fg : col.muted,
                          menu_font, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
             if (!it.keys.empty())
