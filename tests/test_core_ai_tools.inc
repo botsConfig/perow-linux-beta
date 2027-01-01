@@ -716,9 +716,9 @@ static int run_ai_notes_plan_tests() {
         CHECK(ai::run_tool(env, tc).rfind("error:", 0) == 0, "bad arguments give an error text");
         env.notes_create = nullptr;
         CHECK(ai::run_tool(env, tc).find("not available") != std::string::npos, "without a host the tool says so");
-        for (bool small : {false, true}) {
+        for (bool compact : {false, true}) {
             bool has_create = false, has_list = false, has_links = false, has_tasks = false;
-            for (const auto& d : ai::tool_defs(small)) {
+            for (const auto& d : ai::tool_defs(compact)) {
                 if (d.name == "notes_create") {
                     has_create = d.schema.find("properties") && d.schema.find("properties")->find("items") && d.schema.find("required");
                     has_links = d.schema.find("properties")->find("links") != nullptr;
@@ -727,7 +727,7 @@ static int run_ai_notes_plan_tests() {
                 if (d.name == "notes_list") has_list = true;
             }
             CHECK(has_create && has_list, "both notes tools are offered");
-            CHECK(has_links == !small && has_tasks == !small, "the small-model schema is smaller");
+            CHECK(has_links == !compact && has_tasks == !compact, "the small-model schema is smaller");
         }
         const std::string prompt = ai::build_system_prompt(sb, true, "");
         CHECK(prompt.find("notes_create") != std::string::npos, "the system prompt mentions the notes tool");

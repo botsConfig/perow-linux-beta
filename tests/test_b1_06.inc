@@ -25,10 +25,10 @@ static int run_b1_06_tests() {
     horeyeus::AboutInfo bare;
     bare.version = "1.2.3";
     bare.data_dir = "~/data";
-    const std::string small = horeyeus::report_text(bare);
-    CHECK(small.rfind("PEROW 1.2.3\nData folder: ~/data\n\nSettings\nHardware acceleration: Off\n", 0) == 0 &&
-          has(small, "Extensions switched on: 0\n"), "b1-06: the copied text leaves out unknown details");
-    CHECK(!has(small, "Web engine") && !has(small, "Toolkit") && !has(small, "System:") && !has(small, "Processor") && !has(small, "Display"),
+    const std::string brief = horeyeus::report_text(bare);
+    CHECK(brief.rfind("PEROW 1.2.3\nData folder: ~/data\n\nSettings\nHardware acceleration: Off\n", 0) == 0 &&
+          has(brief, "Extensions switched on: 0\n"), "b1-06: the copied text leaves out unknown details");
+    CHECK(!has(brief, "Web engine") && !has(brief, "Toolkit") && !has(brief, "System:") && !has(brief, "Processor") && !has(brief, "Display"),
           "b1-06: no empty detail lines");
 
     std::error_code ec;

@@ -164,8 +164,13 @@ static int run_fix2_13_tests() {
               "fix2-13: a too long address starts nothing");
     }
 #endif
+#if defined(__linux__)
+    const bool app_args = aw::spawn_args("/x/perow").back() == "--app";
+#else
+    const bool app_args = true;  // app windows are started by the Linux port only
+#endif
     CHECK(horeyeus::profiles_gtk::child_args("/x/perow", "work").size() == 2 && pf::window_args("/x/perow").size() == 1 &&
-              (aw::spawn_args("/x/perow").back() == "--app"),
+              app_args,
           "fix2-13: no command line names an address");
     {
         const std::string helpers = source("gtk_system_helpers.hpp"), profiles_gtk = source("profiles_gtk.hpp");

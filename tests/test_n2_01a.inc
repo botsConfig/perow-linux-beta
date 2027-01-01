@@ -1,6 +1,7 @@
 // Tests of item n2_01a. Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/ai_secrets.hpp"
 #include "../src/profiles.hpp"
+#include "test_crypto.hpp"
 
 static void n2_01a_put(const fs::path& file, const std::string& text) {
     std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
@@ -42,7 +43,7 @@ static void n2_01a_passkeys(const fs::path& dir, const std::string& secret) {
 static int n2_01a_keyring_tests() {
     namespace pf = horeyeus::profiles;
     using Ids = std::set<std::string>;
-    horeyeus::passkeys::OpenSslCryptoBackend crypto;
+    test_crypto::PlatformCryptoBackend crypto;
     N2_01aKeyring keyring;
     pf::keyring_erase() = [&keyring](const std::string& id) { return keyring.erase(id); };
 
@@ -248,7 +249,7 @@ static int run_n2_01a_tests() {
 
     // ---- the keyring entry ----
     {
-        horeyeus::passkeys::OpenSslCryptoBackend crypto;
+        test_crypto::PlatformCryptoBackend crypto;
         N2_01aKeyring keyring;
         horeyeus::ai::SecretStore store(crypto, &keyring, base / "secrets");
         CHECK(store.set("anthropic", "k"), "n2-01a: stored");
