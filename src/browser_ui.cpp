@@ -5923,6 +5923,7 @@ void BrowserApp::playing_read(WebKitWebView* view) {
         const playing::Info info = playing::parse_info(json);
         // The page took its video back without a load (pushState, a new video element): an ordinary tab again.
         const bool back = info.unfilled && gtk_playing::corner_view() == v;
+        if (back && v == fullscreen_view_) leave_media_fullscreen(true);  // the box goes: no full screen without it
         if (back) held_view::put_back(v);
         Played* p = playing_tab(v) ? played_of(v) : nullptr;
         if (p) {

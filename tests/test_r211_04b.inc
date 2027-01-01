@@ -54,6 +54,8 @@ static int run_r211_04b_tests() {
           "r211-04b: a video put back keeps no listener");
     CHECK(in_ui("gtk_playing::corner_view() == prev_view)\n        video_tools::evaluate(prev_view, video_tools::leave_full_screen_script()"),
           "r211-04b: a browser-side leave of full screen is told to the box's page");
+    CHECK(in_ui("if (back && v == fullscreen_view_) leave_media_fullscreen(true);"),
+          "r211-04b: a page that takes its video back in full screen ends full screen");
 #endif
     return 0;
 }
