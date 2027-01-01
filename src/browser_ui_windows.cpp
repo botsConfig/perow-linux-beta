@@ -2880,7 +2880,7 @@ struct BrowserApp::Impl {
         const bool own_site = !host.empty() && !own_host.empty() && site_modes::base_domain(host) == site_modes::base_domain(own_host);
         if (host.empty() || own_site || config.tor_whole_browser) { navigate(raw); return; }
         const std::string mode = site_rules.mode_for(host);
-        if (!mode.empty()) { apply_site_mode(mode, url); return; }
+        if (!mode.empty()) { if (mode == "std") navigate(raw); else apply_site_mode(mode, url); return; }  // raw: the http offer needs what was typed
         if (!site_rules.ask || port::host_in_history(host, privacy.history())) { navigate(raw); return; }
         HMENU m = CreatePopupMenu();
         AppendMenuW(m, MF_STRING | MF_DISABLED, 0, to_wide("How should " + host + " open?").c_str());
@@ -2899,7 +2899,7 @@ struct BrowserApp::Impl {
         if (pick == 4) site_rules.ask = false;
         site_rules.set(host, chosen);
         site_rules.save(UserConfig::data_root_dir());
-        apply_site_mode(chosen, url);
+        if (chosen == "std") navigate(raw); else apply_site_mode(chosen, url);
     }
 
     // ==================== SHORTCUTS ====================
