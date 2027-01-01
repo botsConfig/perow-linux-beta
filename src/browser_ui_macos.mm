@@ -43,6 +43,9 @@
 #include "gcm_portable.hpp"
 #include "vault.hpp"
 #include "password_gen.hpp"
+#include "mac_sign_in_logic.hpp"
+// Members of Impl that are defined in mac_sign_in_impl.hpp, which the checker does not read:
+// port-check: hidden passwords, pw_ui
 // The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below). The members and selectors below are
 // defined in those files, which the checker does not read:
 // port-check: hidden p0_closed_window_push, p0LinkHover:, p0RunAction:, p0LinkHover, p0RunAction, tab_groups_save, perm_drop_view, p0_share_menu, p0_reading_after_add, p0_fullscreen_hint, p0_find_show, p0_find_run
@@ -127,6 +130,7 @@ namespace fs = std::filesystem;
 @end
 
 // ==================== PART 0 (Linux 2.7.0): OBJECTIVE-C CLASSES ====================
+#include "mac_sign_in_views.hpp"  // saved passwords in web pages: its AppKit classes
 #define HY_P0_SECTION 1
 #include "port_mac_part0.inc"
 #undef HY_P0_SECTION
@@ -1094,6 +1098,7 @@ static NSFont* hy_ui_font(CGFloat size) {
 #define HY_P0_SECTION 2
 #include "port_mac_part0.inc"
 #undef HY_P0_SECTION
+#include "mac_sign_in.hpp"  // saved passwords in web pages
 // ==================== PORT PART 3: PROTOTYPES (bodies in port_mac_part3.inc) ====================
 // (HoreyeusBaseMacController and HoreyeusBaseSchemeHandler are forward-declared at global scope above namespace horeyeus.)
 // tab_extra, g_closed_tabs, g_site_prefs, g_page_info_*, g_source_*, g_qr_url: port_mac_part0.inc section 2 (just above).
@@ -1226,6 +1231,7 @@ struct BrowserApp::Impl {
     // The vault exists and the AES-GCM self-test passed on this machine; otherwise the passwords page says unavailable.
     bool vault_available() const { return vault && passkeys::mac::MacCryptoBackend::gcm_self_test_ok(); }
     bool vault_unlocked() const { return vault_available() && vault->unlocked(); }
+#include "mac_sign_in_impl.hpp"
     // AI companion (ai_bridge.hpp). Secrets use the encrypted-file store; declared last so they are destroyed first.
     passkeys::mac::MacCryptoBackend ai_crypto;  // AES-GCM is not implemented there; the keychain store holds the secrets
     passkeys::MacKeychainSecretStore ai_keychain;
@@ -1336,6 +1342,7 @@ struct BrowserApp::Impl {
         else { for (auto& a : args) Vault::wipe(a); return; }
         for (auto& a : args) Vault::wipe(a);
         show_toast(err.empty() ? done : err);
+        if (pw_ui) pw_ui->vault_changed();  // a login that waits for the unlock goes in before the pages reload
         reload_passwords_tabs();
     }
 
@@ -1345,6 +1352,7 @@ struct BrowserApp::Impl {
         config.save();
         if (vault) vault->set_enabled(config.password_manager_enabled);
         show_toast(config.password_manager_enabled ? "PASSWORD MANAGER ON" : "PASSWORD MANAGER OFF");
+        if (pw_ui) pw_ui->vault_changed();
         for (WKWebView* wv : tabs) {
             if (![wv.URL.scheme isEqualToString:@"perow"]) continue;
             NSString* h = wv.URL.host;
@@ -1457,7 +1465,8 @@ struct BrowserApp::Impl {
             return;
         }
         const std::string host = Vault::normalize_host(uri);
-        std::vector<VaultEntry> matches = vault->for_host(host);
+        // A login picked by its id may be one the opened list showed: saved for the host without this page's port.
+        std::vector<VaultEntry> matches = vault->for_host(host, !entry_id.empty());
         std::string script;
         for (const auto& e : matches) {
             if (entry_id.empty() || e.id == entry_id) {
@@ -1474,9 +1483,9 @@ struct BrowserApp::Impl {
              completionHandler:^(id result, NSError* error) {
                  if (!guard->load()) return;
                  NSString* r = [result isKindOfClass:[NSString class]] ? (NSString*)result : nil;
-                 show_toast([r isEqualToString:@"ok"] ? "PASSWORD FILLED"
-                            : [r isEqualToString:@"nofield"] ? "No password field found on this page."
-                                                             : "Password not filled.");
+                 show_toast(ui_i18n::say([r isEqualToString:@"ok"] ? "Filled. Press the sign-in button of the page."
+                                         : [r isEqualToString:@"nofield"] ? "No password field found on this page."
+                                                                          : "Password not filled."));
              }];
     }
 
@@ -1557,6 +1566,7 @@ struct BrowserApp::Impl {
     void set_media_fullscreen(bool enter) {
         if (!window || in_media_fs == enter) return;
         in_media_fs = enter;
+        if (pw_ui) pw_ui->full_screen_changed(enter);
         if (top_bar) [top_bar setHidden:(enter ? YES : NO)];
         if (tab_strip) [tab_strip setHidden:(enter ? YES : NO)];
         if (strip_h) strip_h.constant = enter ? 0 : metrics_now().strip_h;
@@ -1785,13 +1795,16 @@ struct BrowserApp::Impl {
                                      [pages.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
                                      [pages.bottomAnchor constraintEqualToAnchor:find_view.topAnchor]]];
         }
+        // The "save the password?" bar sits right above the pages.
+        NSLayoutYAxisAnchor* above_pages = passwords().place_bar(
+            root, bm_bar ? bm_bar.bottomAnchor : bar.bottomAnchor, vertical ? strip.trailingAnchor : root.leadingAnchor, c);
         if (bm_bar) {  // the bookmarks bar sits between the toolbar and the pages (right of a side strip)
             [c addObjectsFromArray:@[[bm_bar.topAnchor constraintEqualToAnchor:bar.bottomAnchor],
                                      [bm_bar.leadingAnchor constraintEqualToAnchor:(vertical ? strip.trailingAnchor : root.leadingAnchor)],
                                      [bm_bar.trailingAnchor constraintEqualToAnchor:root.trailingAnchor], bm_h,
-                                     [pages.topAnchor constraintEqualToAnchor:bm_bar.bottomAnchor]]];
+                                     [pages.topAnchor constraintEqualToAnchor:above_pages]]];
         } else {
-            [c addObject:[pages.topAnchor constraintEqualToAnchor:bar.bottomAnchor]];
+            [c addObject:[pages.topAnchor constraintEqualToAnchor:above_pages]];
         }
         if (strip_line) {  // 1pt line on the strip's edge next to the page; none for an inline strip
             NSView* sl = strip_line;
@@ -3113,6 +3126,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
     }
     horeyeus::p3::add_user_scripts(ucc, self.impl);  // port part 3: scroll memory, password offer, filter list
+    // Saved passwords: the sign-in watcher and the save listener, never in an isolated or Tor tab.
+    self.impl->passwords().add_scripts(ucc, iso || useTor || self.impl->config.isolate_tabs || self.impl->config.tor_whole_browser);
     cfg.userContentController = ucc;
 
     HoreyeusP1WebView* wv = [[HoreyeusP1WebView alloc] initWithFrame:NSZeroRect configuration:cfg];
@@ -3159,6 +3174,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     if (old && impl->passkey_bridge) impl->passkey_bridge->cancel_for_view(old);
     [old stopLoading];
+    if (old && impl->pw_ui) impl->pw_ui->view_gone(old);
     NSTabViewItem* item = [impl->tab_view tabViewItemAtIndex:static_cast<NSInteger>(i)];
     item.view = wv;
     impl->tabs[i] = wv;
@@ -3475,6 +3491,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
 - (void)rebuildTabStrip {
     auto* impl = self.impl;
+    if (impl->pw_ui) impl->pw_ui->front_changed();  // the sign-in list, its dot and a waiting save question follow the tab
     NSStackView* strip = impl->tab_strip;
     if (!strip) return;
     NSArray<NSView*>* old = [strip.arrangedSubviews copy];
@@ -3983,6 +4000,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     const size_t activeBefore = impl->active_index();
     WKWebView* old = impl->tabs[i];
     impl->perm_drop_view(old);  // nothing may answer a prompt of a view that is going away
+    if (impl->pw_ui) impl->pw_ui->view_gone(old);
     [self p1RecordClosedTab:i];  // recently closed tabs (never private ones), kept across restarts when tabs are
     [self p1TabRemoved:old];
     if (impl->tab_goudp[i]) { [impl->tab_goudp[i] stop]; }
@@ -4058,6 +4076,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     decisionHandler:(void (^)(WKNavigationActionPolicy, WKWebpagePreferences*))decisionHandler {
     NSString* scheme = navigationAction.request.URL.scheme;
     BOOL isInternal = [scheme isEqualToString:@"perow"];
+    // A form of the page is going (before the decision below, so the page that sends it is still there to be asked).
+    if (navigationAction.navigationType == WKNavigationTypeFormSubmitted && navigationAction.sourceFrame.mainFrame)
+        self.impl->passwords().form_submitted(webView);
     auto found=std::find(self.impl->tabs.begin(),self.impl->tabs.end(),webView);
     if (self.aiPanelView && webView == self.aiPanelView) {
         // AI drop-down: only its own pages load inside it; any other link opens in a real tab and the panel closes.
@@ -4303,6 +4324,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self.impl->reader_views removeObject:webView];  // reader mode covers one page
     self.impl->perm_drop_view(webView);  // a prompt of the old page is answered "deny" (port_mac_part0.inc)
     horeyeus::p3::on_commit(self, webView);  // port part 3: site zoom and settings, error-page mark, hidden elements
+    self.impl->passwords().committed(webView);
 }
 
 // ==================== CONTROLLER: TOOLBAR AND PAGE ACTIONS ====================
@@ -6063,6 +6085,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "screenshot_full") [self takeScreenshotFull:YES];
     else if (action == "ai_panel") [self toggleAiPanel];
     else if (action == "fill_password") impl->fill_password("");
+    else if (action == "sign_in") impl->passwords().open();
+    else if (action == "save_password") impl->passwords().save_asked();
     else if (action == "save_page" || action == "save_pdf" || action == "view_source" || action == "add_search_keyword" ||
              action == "page_info" || action == "zoom_text_only") [self p0RunAction:action];  // port_mac_part0.inc (named here so the port checker sees them)
     else [self p0RunAction:action];  // save_page_as, autoplay_site (port_mac_part0.inc)

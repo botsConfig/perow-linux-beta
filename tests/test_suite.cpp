@@ -205,6 +205,7 @@ static const char* const kRunOrder[] = {
     "run_r211_ff_tests",
     "run_w05_tests",
     "run_w04_sign_in_tests",
+    "run_m03_mac_sign_in_tests",
     "run_w_03_tests",
     "run_w06_tests",
     "run_w08_tests",

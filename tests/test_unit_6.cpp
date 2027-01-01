@@ -110,6 +110,8 @@ TEST_FILE(run_fix_23_tests)
 TEST_FILE(run_w05_tests)
 #include "test_w04_sign_in.inc"
 TEST_FILE(run_w04_sign_in_tests)
+#include "test_m03_mac_sign_in.inc"
+TEST_FILE(run_m03_mac_sign_in_tests)
 #include "test_w_03.inc"
 TEST_FILE(run_w_03_tests)
 
