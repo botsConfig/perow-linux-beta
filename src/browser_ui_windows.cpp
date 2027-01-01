@@ -59,6 +59,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "platform.hpp"
 #include "reskin_runtime.hpp"
 #include "ui_i18n.hpp"
+#include "settings_follow.hpp"  // which built-in pages are drawn again (win_language.hpp)
 #include "corner_style.hpp"
 #include "chrome_layout.hpp"
 #include "page_finish.hpp"
@@ -2262,7 +2263,8 @@ struct BrowserApp::Impl {
     }
 
     // Menus, palette and tooltips are built when they open; what stays on screen is drawn again here.
-    void language_changed() {
+    void language_changed(const WinTab* shown) {
+        post_ui([this, ia = alive, id = shown ? shown->id : 0]() { if (*ia) { lang_redraw(id); refresh_ai_panel_if_stale(); } });
         update_badges();
         layout();
         if (bmbar) InvalidateRect(bmbar, nullptr, TRUE);
@@ -2359,7 +2361,7 @@ struct BrowserApp::Impl {
             const bool lang_page = u.find("perow://settings") == 0 || u.find("perow://extensions") == 0;
             if (u.find("perow://settings") == 0) {
                 const std::string pick = ui_i18n::lang_from_uri(u);
-                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); language_changed(); }
+                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); language_changed(t); }
                 const std::string corner = corners::style_from_uri(u);
                 if (!corner.empty() && corner != config.corner_style) {
                     config.corner_style = corner; config.save();
@@ -5265,6 +5267,7 @@ struct BrowserApp::Impl {
                 }
                 t->internal_doc=t->pending_internal_doc && ok;
                 t->native_step=false;
+                lang_restore(t);  // win_language.hpp
                 if(is_web(t))last_web_tab=t->id;
                 if(ok && !t->internal_doc && !t->goudp_view)t->webview->ExecuteScript(to_wide(extensions.build_all_active_script()).c_str(),nullptr);
                 if(ok && !t->goudp_view)t->webview->ExecuteScript(to_wide(reskin::build_skin_broadcast_js(config)).c_str(),nullptr);
@@ -5353,6 +5356,7 @@ struct BrowserApp::Impl {
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 #include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
+#include "win_language.hpp"  // open built-in pages follow a change of language
 #include "win_kept.hpp"  // "Stay signed in": what is kept of the chosen sites
 #include "win_tor_tabs.hpp"  // Tor tabs and Tor for the whole browser
 
