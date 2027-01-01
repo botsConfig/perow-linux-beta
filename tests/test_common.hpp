@@ -104,6 +104,21 @@ inline std::map<std::string, int (*)()>& test_files() {
         ++g_passed;                                                                            \
     } while (0)
 
+// A page script run by node, where there is one. cmd.exe (Windows) calls /dev/null "nul" and knows no single quotes.
+inline bool test_has_node() {
+#if defined(_WIN32)
+    return std::system("node --version >nul 2>&1") == 0;
+#else
+    return std::system("node --version >/dev/null 2>&1") == 0;
+#endif
+}
+inline int test_run(std::string command) {  // `command` quotes its paths with ' as sh does
+#if defined(_WIN32)
+    std::replace(command.begin(), command.end(), '\'', '"');
+#endif
+    return std::system(command.c_str());
+}
+
 // Per-process scratch paths. Several test processes may run on one machine at once (CI shards, two coders), so a test
 // never uses a fixed name under temp_root_dir(): test_tmp_path("name") gives "<name>-<pid>-<random>" (the extension, if
 // any, stays last) and every path handed out is removed again when the process exits.

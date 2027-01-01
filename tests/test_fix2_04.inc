@@ -124,7 +124,7 @@ static int fix2_04_test_video() {
     const std::string rule = tr::playing_js();
     CHECK(fix2_04_source("gtk_tab_reload.hpp").find("var playing=\" + tab_reload::playing_js() + \";\"") != std::string::npos,
           "fix2 04: the page is asked with the rule");
-    if (std::system("node --version >/dev/null 2>&1") != 0) {
+    if (!test_has_node()) {
         CHECK(rule.find("!(m.muted||m.volume===0))return true;return !(m.loop||(m.autoplay&&!m.controls));") != std::string::npos,
               "fix2 04: the video rule");
         std::cout << "[skip] fix2 04: no node here, the video rule is not run\n";
@@ -156,7 +156,7 @@ process.stdout.write(bad.length?'wrong: '+bad.join(', '):'ok');
     program.replace(program.find("RULE"), 4, rule);
     const fs::path script = test_tmp_path("fix2-04-video.js"), out = test_tmp_path("fix2-04-video.txt");
     std::ofstream(script, std::ios::binary) << program;
-    const int status = std::system(("node '" + script.string() + "' >'" + out.string() + "' 2>&1").c_str());
+    const int status = test_run("node '" + script.string() + "' >'" + out.string() + "' 2>&1");
     std::ifstream in(out, std::ios::binary);
     const std::string said((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     CHECK(status == 0 && said == "ok", "fix2 04: which media hold the reload back: " + said.substr(0, 600));

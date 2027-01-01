@@ -396,7 +396,7 @@ static int check_page() {
     const std::string html = horeyeus::build_ai_page_html(cfg);
     CHECK(html.find(".indexOf(") == std::string::npos && html.find("S.cap") != std::string::npos,
           "fix2_07: the page decides by cap, not by English words");
-    if (std::system("node --version >/dev/null 2>&1") != 0) {
+    if (!test_has_node()) {
         std::cout << "[skip] fix2_07: no node here, the page scripts are not run\n";
         return 0;
     }
@@ -417,7 +417,7 @@ static int check_page() {
                             write("entries.json", entries + "}") + "' '" + write("lines.txt", lines) + "' '" +
                             write("page.js", html.substr(from, to - from)) + "'";
     const fs::path out = test_tmp_path("fix2_07-out.txt");
-    const int status = std::system((run + " >'" + out.string() + "' 2>&1").c_str());
+    const int status = test_run(run + " >'" + out.string() + "' 2>&1");
     std::ifstream in(out, std::ios::binary);
     const std::string said = "\n" + std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     CHECK(status == 0, "fix2_07: the page scripts run:" + said.substr(0, 2000));
