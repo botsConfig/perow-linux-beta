@@ -55,9 +55,10 @@ static int run_fix2_17_tests() {
         CHECK(judged(cfg, nullptr).empty(), "fix2_17: no page shown, no offer");
 
         const std::string submit = part(fix_01_source("gtk_save_login.hpp"), "inline void on_submit_form(", "// The listener of");
+        const std::string scanned = part(fix_01_source("gtk_save_login.hpp"), "inline void on_scanned(", "inline void on_submit_form(");
         CHECK(submit.find("sign_in_address(*p.host.config, view,") != std::string::npos &&
-                  submit.find("scan->uri = uri;") != std::string::npos &&
-                  submit.find("webkit_web_view_get_uri") == std::string::npos,
+                  scanned.find("save_login::pick(sign_in_address(*p.host.config, view,") != std::string::npos &&
+                  (submit + scanned).find("webkit_web_view_get_uri") == std::string::npos,
               "fix2_17: the held form is judged and read by the shown page's address");
     }
 
