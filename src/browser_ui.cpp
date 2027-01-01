@@ -209,6 +209,11 @@ GtkWidget* downloads_anchor(GtkWidget* button, GtkWidget* menu) {
     return menu && gtk_widget_is_visible(menu) ? menu : nullptr;
 }
 
+// The downloads page says all the list says: the list does not stay over it.
+void downloads_page_in_front(const BrowserTab* tab) {
+    if (tab && tab->uri.rfind("perow://downloads", 0) == 0) gtk_downloads_panel::dismiss();
+}
+
 // Another popover of the window is open: a modal one holds the keyboard, the address suggestions never take it.
 bool popover_in_the_way(GtkWidget* window, GtkWidget* suggestions) {
     if (suggestions && gtk_widget_is_visible(suggestions)) return true;
@@ -5483,11 +5488,14 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
                           }),
                           cls, +[](gpointer d, void*) { delete static_cast<TabCbData*>(d); }, 0);
 
+    BrowserTab* const front = current_tab_;  // raw takes its place before select_tab, which then sees no change
     if (switch_to || !current_tab_) current_tab_ = raw;
     rebuild_tab_webview(raw, want_iso, want_tor);
     update_tab_label(raw);
-    if (switch_to || (current_tab_ == raw && !g_restore_defer_shown)) select_tab(raw);  // [fix3] 4
-    else update_tab_styles();
+    if (switch_to || (current_tab_ == raw && !g_restore_defer_shown)) {
+        select_tab(raw);  // [fix3] 4
+        if (front && front != raw) playing_left(front->web_view);  // its video may go to the corner
+    } else update_tab_styles();
     return raw;
 }
 
@@ -6109,6 +6117,7 @@ void BrowserApp::update_tab_icon(BrowserTab* tab, bool reset) {
 void BrowserApp::select_tab(BrowserTab* tab) {
     if (!tab) return;
     gtk_find_list::tab_selected(tab->web_view);
+    downloads_page_in_front(tab);
     held_view::put_back(gtk_peek::view());  // [peek] the card's page stays behind, or comes to the front, as an ordinary tab
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
     gtk_tab_reload::seen(tab);
@@ -13239,6 +13248,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         if (ev == WEBKIT_LOAD_COMMITTED) {
             // WebKit still reports the previous page's icon here: drop it when the site changed.
             if (PrivacyManager::extract_site_host(tab->uri) != tab->icon_host) app->update_tab_icon(tab, true);
+            if (tab == app->current_tab_ || tab == app->split_tab_) downloads_page_in_front(tab);  // typed, Back, a link
             if (!app->config_.tor_whole_browser && !tab->isolated && !tab->tor_enabled) {
                 // [fix3] 5b: an offline reading copy opened from the reading list (file:// inside reading_offline) is no visit.
                 bool offline_copy = false;

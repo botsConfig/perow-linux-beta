@@ -10,6 +10,7 @@ void toggle(GtkWidget* button, const Host& host, const std::vector<downloads_pan
 void started(GtkWidget* button, const Host& host, const std::vector<downloads_panel::Row>& rows);
 void update(const std::vector<downloads_panel::Row>& rows);
 bool is_open();
+void dismiss();
 }
 
 #if __has_include("gtk_downloads_panel.hpp")
