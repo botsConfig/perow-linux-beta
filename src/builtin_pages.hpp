@@ -2097,9 +2097,9 @@ inline std::string home_sites_rows_html(const UserConfig& cfg) {
 }
 
 // Settings -> Tabs and browsing, "Tabs and windows": where a link's tab stands and which tab follows a closed one
-// (tab_order.hpp). The Linux and Windows windows do both, macOS shows no rows.
+// (tab_order.hpp). The windows of every desktop port do both.
 inline std::string link_tab_rows_html(const UserConfig& cfg) {
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     std::string links = settings_choice("cfg_tab_links", cfg.tab_links_open, {{"beside", "Beside the page"}, {"end", "At the end"}}, "Links open");
     std::string closing = settings_choice("cfg_tab_after_close", cfg.tab_after_close,
                                           {{"opener", "The page it came from"}, {"recent", "The tab I used before"}, {"next", "The next tab"}},
@@ -2629,7 +2629,7 @@ document.addEventListener('DOMContentLoaded',()=>{
            "<button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"reloadHint(false)\">Dismiss</button></p>"
         << privacy_checkup::card_html(cfg)
         << "<div class=\"card\">" << card_title("blocked", "Tracking protection") << ""
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << settings_row("Open websites only over a secure connection",
                         "PEROW asks every website for its secure version first. If there is none, it asks you before it opens the site.",
                         "https only secure connection encrypted protection sites",
@@ -2642,7 +2642,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << settings_row("Strip tracking parameters from links", "Removes tracking tags such as utm_*, fbclid and gclid from addresses you open. A few links that need such a tag may land on a different page (off by default).",
                         "strip tracking parameters utm fbclid gclid clean urls",
                         settings_switch("cfg_cleantrack", cfg.strip_tracking_params, "Strip tracking parameters from links"))
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << (g_gpc_available ? settings_row("Tell websites not to sell or share my data",
                                            "Sends the Global Privacy Control signal. Not every website respects it.",
                                            "global privacy control gpc do not sell share data signal opt out",
@@ -2659,7 +2659,7 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "<input id=\"cfg-filter-list\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" +
                             html_escape(UserConfig::valid_filter_list_path(cfg.filter_list_path) ? cfg.filter_list_path : std::string()) + "\" aria-label=\"Filter list file\">"
                             "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_filter_list:'+document.getElementById('cfg-filter-list').value.trim());reloadHint(true);flashSaved()\">Save</button>")
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << settings_row("Hide cookie banners",
                         "Hides the cookie questions of the most common providers. PEROW does not answer them. If a site stops working, turn off blocking for that site.",
                         "hide cookie banners consent popup questions gdpr",
@@ -2689,7 +2689,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<button type=\"button\" class=\"btn" + std::string(cfg.tor_socks_port == 9150 ? " btn-primary" : "") + "\" onclick=\"post('cfg_tor_port:9150')\">9150</button>"
                         "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_tor_port:'+document.getElementById('cfg-tor-port').value);flashSaved()\">Save port</button>")
         << "</div>";
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     out << permission_defaults::card_html(cfg, card_title("camera", "What sites may ask for"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); });
 #endif
     out << "<div class=\"card\">" << card_title("archive", "Your data and tools") << ""
@@ -2789,7 +2789,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         settings_choice("cfg_bmbar_mode", cfg.bookmarks_bar_mode_effective(),
                                         {{"always", "Always"}, {"new_tab_only", "Only on the new tab page"}, {"never", "Never"}}, "Bookmarks bar"));
 #endif
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     // The card comes without its closing tag: the next "</div>" closes it, the one here closes "Tabs and windows".
     out << "</div>" << external_links::card_html(cfg, card_title("mail", "Email links"));
 #endif
@@ -2833,7 +2833,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Show a playing video in the corner when I change tabs", "", "video corner picture in picture tabs",
                         settings_switch("cfg_video_corner", cfg.video_corner, "Show a playing video in the corner when I change tabs"))
 #endif
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         // The reader card comes without its closing tag, like the one for email links.
         << "</div>" << reader_look::card_html(cfg, card_title("eye", "Reader mode"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); })
 #endif

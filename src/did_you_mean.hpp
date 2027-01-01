@@ -75,6 +75,8 @@ inline const std::vector<InternalPage>& internal_pages() {
         };
 #if defined(__linux__) || defined(_WIN32)
         if (kAiCompanionAvailable) v.push_back({"ai", "PEROW AI", "The assistant and its settings."});
+#endif
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         v.push_back({"about", "About PEROW", "Version and details for a bug report."});
 #endif
         return v;

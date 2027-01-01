@@ -35,7 +35,7 @@ static int run_n1_03a_tests() {
         CHECK(horeyeus::port::apply_setting("cfg_gpc:1", c, keys, rules, dir.string()).handled && c.gpc_enabled,
               "n1-03a: cfg_gpc:1 turns it on");
         const auto* message = horeyeus::page_messages::find("cfg_gpc:");
-        CHECK(message && message->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kWindows), "n1-03a: a page message of Linux and Windows");
+        CHECK(message && message->ports == horeyeus::page_messages::kAll, "n1-03a: a page message of every port");
     }
 #if defined(__linux__) && !defined(__APPLE__)
     // The row is in Settings, and left out when the engine has no such feature.

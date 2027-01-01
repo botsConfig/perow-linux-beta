@@ -180,6 +180,7 @@ static NSColor* p1_group_color(int idx) {
     const bool app = i < impl->tab_goudp.size() && impl->tab_goudp[i];
     if (app || i >= impl->tabs.size()) return;
     const std::string link_ok = (link.rfind("http://", 0) == 0 || link.rfind("https://", 0) == 0) ? link : std::string();
+    const uint64_t from = horeyeus::BrowserApp::Impl::ms_id(self);  // a tab opened here stands beside this one
     __weak HoreyeusP1WebView* weak_self = self;
     __weak HoreyeusBaseMacController* weak_c = c;
     [menu addItem:[NSMenuItem separatorItem]];
@@ -188,12 +189,12 @@ static NSColor* p1_group_color(int idx) {
         const horeyeus::ui_life::TabMode mode = horeyeus::ui_life::inherited_tab_mode(iso, tor, impl->config.tor_whole_browser);
         p1_add(menu, @"Open Link in New Tab", ^{
             HoreyeusBaseMacController* cc = weak_c;
-            if (cc) [cc createTabWithUrl:horeyeus::hyp1::ns_of(link_ok) isolated:mode.isolated tor:mode.tor];
+            if (cc) { cc.impl->ms_link_from = from; [cc createTabWithUrl:horeyeus::hyp1::ns_of(link_ok) isolated:mode.isolated tor:mode.tor]; }
         });
         if (!mode.isolated && !mode.tor && !impl->config.tor_whole_browser)
             p1_add(menu, @"Open Link in Isolated Tab", ^{
                 HoreyeusBaseMacController* cc = weak_c;
-                if (cc) [cc createTabWithUrl:horeyeus::hyp1::ns_of(link_ok) isolated:YES tor:NO];
+                if (cc) { cc.impl->ms_link_from = from; [cc createTabWithUrl:horeyeus::hyp1::ns_of(link_ok) isolated:YES tor:NO]; }
             });
     }
     // Selected text: the entry has a generic label (the selection is read when it is used, as on Linux).
@@ -206,6 +207,7 @@ static NSColor* p1_group_color(int idx) {
             if (!c2 || err || ![result isKindOfClass:[NSString class]]) return;
             const std::string q = horeyeus::ui_fix4::pick_search_phrase(true, horeyeus::hyp1::str_of(result), "");
             if (q.empty()) return;
+            c2.impl->ms_link_from = from;
             [c2 createTabWithUrl:horeyeus::hyp1::ns_of(c2.impl->config.search_url_for(horeyeus::hyp1::url_encode(q)))
                         isolated:NO tor:NO];
         }];
@@ -268,6 +270,17 @@ static NSColor* p1_group_color(int idx) {
 - (void)p1MenuHelpItems:(NSMenu*)m {
     auto* impl = self.impl;
     p1_add(m, @"Saved sessions", ^{ impl->navigate("perow://sessions/"); });
+    // About PEROW: the tab that already shows it, else a new one.
+    const std::string about = horeyeus::ui_i18n::say("About PEROW") + " " +
+                              horeyeus::shown_version(horeyeus::updater::kHorEyeUsVersion, horeyeus::kBetaRelease);
+    p1_add(m, horeyeus::hyp1::ns_of(about), ^{
+        for (size_t i = 0; i < impl->tabs.size(); ++i)
+            if (horeyeus::hyp1::str_of(impl->tabs[i].URL.absoluteString).rfind("perow://about", 0) == 0) {
+                [self selectTabAtIndex:static_cast<NSInteger>(i)];
+                return;
+            }
+        [self createTabWithUrl:@"perow://about/" isolated:NO tor:NO];
+    });
     if (horeyeus::last_autosave(horeyeus::hyp1::sessions_dir())) {
         p1_add(m, @"Restore previous session", ^{
             const auto prev = horeyeus::last_autosave(horeyeus::hyp1::sessions_dir());
@@ -628,7 +641,7 @@ static NSColor* p1_group_color(int idx) {
         if (i < impl->tab_goudp.size() && impl->tab_goudp[i]) break;  // a Driftline app tab keeps its page: the link opens beside it
         [self selectTabAtIndex:static_cast<NSInteger>(i)];
         NSURL* u = [NSURL URLWithString:hyp1::ns_of(target)];
-        if (u) [impl->tabs[i] loadRequest:[NSURLRequest requestWithURL:u]];
+        if (u) [impl->tabs[i] loadRequest:impl->ms_request(u)];
         return YES;
     }
     [self createTabWithUrl:hyp1::ns_of(target) isolated:NO tor:NO];
@@ -774,9 +787,15 @@ static NSColor* p1_group_color(int idx) {
         const size_t at = sel ? impl->index_of(sel) : impl->tabs.size();
         if (at < impl->tabs.size()) [self selectTabAtIndex:static_cast<NSInteger>(at)];
     } else if (!first_run) {
-        // Settings -> General "Open this page at start-up" replaces the home page (reopened tabs still win above).
-        const std::string url = (!impl->config.startup_url.empty() && UserConfig::valid_startup_url(impl->config.startup_url)) ? impl->config.startup_url : start_url;
-        [self createTabWithUrl:hyp1::ns_of(url) isolated:NO tor:NO];
+        // Settings -> General "Open these pages" replaces the home page (reopened tabs still win above).
+        const std::vector<std::string> pages = startup_pages::effective(impl->config.startup_pages, impl->config.startup_url);
+        if (pages.empty()) [self createTabWithUrl:hyp1::ns_of(start_url) isolated:NO tor:NO];
+        WKWebView* front = nil;
+        for (const std::string& page : pages) {
+            WKWebView* opened = [self createTabWithUrl:hyp1::ns_of(page) isolated:NO tor:NO];
+            if (!front) front = opened;
+        }
+        if (pages.size() > 1) [self selectTabAtIndex:static_cast<NSInteger>(impl->index_of(front))];
     }
     // First run: only the onboarding page opens, so a fresh start is not busy.
     if (first_run) {

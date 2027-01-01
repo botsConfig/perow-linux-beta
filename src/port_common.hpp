@@ -336,7 +336,7 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         if (eq == std::string::npos || !permission_defaults::set(cfg.permission_defaults, kv.substr(0, eq), kv.substr(eq + 1))) return r;
         cfg.save();
         r.toast = permission_defaults::blocked(cfg.permission_defaults, kv.substr(0, eq)) ? "Sites will be refused without asking" : "Sites can ask again";
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
     } else if (is("cfg_https_only:")) {
         const std::string v = msg.substr(15);
         if (v != "1" && v != "0") return r;

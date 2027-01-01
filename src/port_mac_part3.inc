@@ -101,6 +101,10 @@ struct TypedState {
 };
 static TypedState g_typed;  // what the user typed last and what it became (error page search link)
 
+void mark_error_page(WKWebView* wv) {
+    if (wv) [error_marks() setObject:@1 forKey:wv];  // 2 once it commits
+}
+
 bool view_shows_error_page(WKWebView* wv) {  // for the address-bar badge: "Not secure" after a failed load
     NSNumber* n = wv ? [error_marks() objectForKey:wv] : nil;
     return n && n.intValue == 2;
@@ -335,6 +339,7 @@ bool serve_page(HoreyeusBaseSchemeHandler* h, id<WKURLSchemeTask> task, const st
         });
         return true;
     }
+    if (host == "about") { send_html(impl, task, impl->ms_about_html()); return true; }
     if (host == "sessions") { send_html(impl, task, sessions_html(list_sessions(sessions_dir()), &cfg)); return true; }
     if (host == "shortcuts") { send_html(impl, task, shortcuts_help_html(shortcut_rows(impl), &cfg)); return true; }
     if (host == "source") { send_html(impl, task, source_view_html(g_source_url, g_source_text, &cfg)); return true; }
@@ -452,7 +457,11 @@ int policy_hook(HoreyeusBaseMacController* c, WKWebView* wv, WKNavigationAction*
         const ui_life::LinkOpen lo = ui_life::link_open_mode(true, true, button, mods);
         if (lo != ui_life::LinkOpen::Normal) {
             const ui_life::TabMode m = ui_life::inherited_tab_mode(impl->tab_isolated[ti], impl->tab_tor[ti], impl->config.tor_whole_browser);
-            dispatch_async(dispatch_get_main_queue(), ^{ open_tab(c, uri, lo == ui_life::LinkOpen::Foreground, m.isolated, m.tor); });
+            const uint64_t from = Impl::ms_id(wv);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                c.impl->ms_link_from = from;  // the new tab stands beside this one
+                open_tab(c, uri, lo == ui_life::LinkOpen::Foreground, m.isolated, m.tor);
+            });
             return 1;
         }
     }
@@ -468,6 +477,7 @@ void on_commit(HoreyeusBaseMacController* c, WKWebView* wv) {
     NSNumber* mark = [error_marks() objectForKey:wv];
     if (mark && mark.intValue == 1) [error_marks() setObject:@2 forKey:wv]; else [error_marks() removeObjectForKey:wv];
     if (!mark || mark.intValue != 1) [https_chosen() removeObjectForKey:wv];  // a page that really loaded ends the HTTP offer
+    impl->ms_committed(wv, mark && mark.intValue == 1);  // secure connections only (mac_page_settings.hpp)
     if (tab_is_goudp(impl, i)) return;
     const bool priv = tab_private(impl, i);
     if (is_web(u) && !priv) {
@@ -541,6 +551,12 @@ bool load_failed_hook(HoreyeusBaseMacController* c, WKWebView* wv, NSError* erro
     const std::string msg = error.localizedDescription.length ? stdstr(error.localizedDescription) : std::string("Load failed");
     NSURL* base = [NSURL URLWithString:failing];
     [error_marks() setObject:@1 forKey:wv];  // 2 once the error page commits
+    // "Secure connections only" asks instead of showing an error page (mac_page_settings.hpp).
+    NSString* typed_https = [https_chosen() objectForKey:wv];
+    if (dom == "NSURLErrorDomain" && impl->ms_https_failed(wv, uri, code, typed_https ? stdstr(typed_https) : std::string())) {
+        [https_chosen() removeObjectForKey:wv];
+        return true;
+    }
     // B53/B76: the browser chose https for a typed address and the connection was refused or timed out.
     NSString* chosen = [https_chosen() objectForKey:wv];
     if (chosen && stdstr(chosen) == uri) {
