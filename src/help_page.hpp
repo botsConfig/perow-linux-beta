@@ -70,7 +70,7 @@ inline const std::vector<Entry>& entries() {
          "While a tab plays sound, a button in the toolbar pauses it, mutes it or takes you there.", "", "",
          "Toolbar, What is playing", "music audio noise"},
         {kTabs, "Picture-in-picture, pop out video, floating video", "Video in the corner",
-         "The video stays in a small box while you use other tabs.", "", "", "Quick find, Show the video in the corner",
+         "The video stays in a small box while you use other tabs.", "", "video_corner", "Quick find, Show the video in the corner",
          "mini player pip"},
         {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "perow://tabs/",
          "tab_search", "Menu, Tabs, All open tabs", ""},
