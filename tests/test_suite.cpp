@@ -204,6 +204,7 @@ static const char* const kRunOrder[] = {
     "run_r211_ff_tests",
 };
 
+static int g_failed_files = 0;  // TEMP-W01
 int main(int argc, char** argv) {
     const fs::path test_profile = use_throwaway_profile();
     if (argc == 3 && std::string(argv[1]) == "--emit-html") return test_emit_html(argv[2]);
@@ -235,8 +236,9 @@ int main(int argc, char** argv) {
         }
         const auto run = found->second;
         left.erase(found);
-        if (run() != 0) return 1;
+        if (run() != 0) g_failed_files++;  // TEMP-W01
     }
+    if (g_failed_files) return 1;  // TEMP-W01
     for (const auto& file : left) std::cerr << "[FAIL] " << file.first << " is in a test unit but not in kRunOrder\n";
     if (!left.empty()) return 1;
 
