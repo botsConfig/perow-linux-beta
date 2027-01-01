@@ -506,6 +506,7 @@ struct WinTab {
     bool string_nav = false;     // the browser itself is loading a built-in page into the view
     bool native_step = false;    // the engine is running a back / forward step between two websites
     port::TabTrail trail;        // back / forward list including the built-in pages
+    UINT64 navigation = 0, download_navigation = 0;  // the latest one; one that became a download (win_download_page.hpp)
     std::map<std::string, std::string> page_store;  // what its built-in pages remember (page_store.hpp), memory only
     ComPtr<ICoreWebView2NewWindowRequestedEventArgs> opener_args;  // pop-up: the page that asked for it is waiting
     ComPtr<ICoreWebView2Deferral> opener_deferral;
@@ -5134,6 +5135,7 @@ struct BrowserApp::Impl {
                 t->pending_internal_doc=false;
                 if(u.rfind("perow://",0)==0) {args->put_Cancel(TRUE);navigate_tab(t,u);return S_OK;}
                 if(!parse_web_address(u).valid || !tor_may_navigate(t,u)) {args->put_Cancel(TRUE);return S_OK;}
+                args->get_NavigationId(&t->navigation);
                 t->url=u;apply_js_policy(t);tab_navigation_starting_part0(t,u);
                 p3_on_nav_start(t,u);  // 2.7.0: back/forward flag, error-page mark, reader off
                 if(t==cur){set_address(u);update_badges();}
@@ -5248,6 +5250,7 @@ struct BrowserApp::Impl {
         wvp->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                 if (!*ta || !t->webview) return S_OK;
+                if(dl_ended_navigation(t,args))return S_OK;
                 if(ws_was_stopped(t,args))return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
                 if(!ok && !t->goudp_view && tor_failed(t))return S_OK;
@@ -5287,6 +5290,7 @@ struct BrowserApp::Impl {
                         if (t->isolated || t->tor_view) private_downloads.insert(id);
                         if (t->tor_view) tor_downloads.insert(id);
                     }
+                    if (*ta) dl_page_stays(t);  // no page came of it: the address stays the shown page's
                     return S_OK;
                 }).Get(), &token);
         if (t->opener_deferral) {
@@ -5346,6 +5350,7 @@ struct BrowserApp::Impl {
 // The messages of the side page arrive from its own view, in win_side_panel.hpp:
 // port-check: ignore side-list:, side-open:, side-read:, side-remove:, side-save-page, side-close
 #include "win_downloads_panel.hpp"  // the list under the download button
+#include "win_download_page.hpp"  // a navigation that became a download leaves the address
 #include "win_toolbar_tips.hpp"  // the words on the pointer over the toolbar
 #include "win_settings_impl.hpp"  // settings that act on pages and tabs
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
