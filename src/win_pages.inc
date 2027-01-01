@@ -81,6 +81,7 @@
             wp_apps_message(tab, msg);
             return true;
         }
+        if (starts("script-") && on("perow://scripts")) { wp_scripts_message(tab, msg); return true; }
         return false;
     }
 
@@ -599,4 +600,116 @@
         if (!wp_app() || tabs.size() < 2 || !cur || cur == tabs.front().get()) return false;
         close_tab(cur);
         return true;
+    }
+
+    // ==================== USER SCRIPTS ====================
+    // The engine holds the scripts of each tab by a number; `turn` tells the numbers of an older list apart.
+    struct WpScripts { int turn = 0; std::vector<std::wstring> ids; };
+    std::map<int, WpScripts> wp_script_ids;
+    std::filesystem::file_time_type wp_scripts_seen{};
+
+    static bool wp_may_script(const WinTab* t, bool tor_whole_browser) {
+        return t && gtk_user_scripts::may_run(t->goudp_view, t->isolated, t->tor, tor_whole_browser);
+    }
+    // The change mark another window renames into place after a change (gtk_user_scripts::tell_windows).
+    static std::filesystem::file_time_type wp_scripts_mark() {
+        std::error_code ec;
+        const auto at = std::filesystem::last_write_time(gtk_user_scripts::changed_mark(UserConfig::data_root_dir()), ec);
+        return ec ? std::filesystem::file_time_type{} : at;
+    }
+    // Hands the engine the scripts that are on, in place of those it had for this tab. Ordinary tabs only.
+    void wp_scripts_attach(WinTab* t, ICoreWebView2* view) {
+        if (!view || !wp_may_script(t, config.tor_whole_browser)) return;
+        WpScripts& held = wp_script_ids[t->id];
+        for (const std::wstring& id : held.ids) view->RemoveScriptToExecuteOnDocumentCreated(id.c_str());
+        held.ids.clear();
+        const int turn = ++held.turn, tab = t->id;
+        const std::shared_ptr<bool> ia = alive, ta = t->alive;
+        const ComPtr<ICoreWebView2> kept = view;
+        for (const user_scripts::Script& s : user_scripts::all(UserConfig::data_root_dir())) {
+            gtk_user_scripts::Ready r;
+            if (!gtk_user_scripts::prepare(s, r)) continue;
+            view->AddScriptToExecuteOnDocumentCreated(to_wide(winpages::injected_script(r)).c_str(),
+                Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>(
+                    [this, ia, ta, kept, tab, turn](HRESULT hr, LPCWSTR id) -> HRESULT {
+                        if (!*ia || !*ta || FAILED(hr) || !id) return S_OK;
+                        WpScripts& now = wp_script_ids[tab];
+                        if (now.turn == turn) now.ids.push_back(id);
+                        else kept->RemoveScriptToExecuteOnDocumentCreated(id);  // the list changed meanwhile
+                        return S_OK;
+                    }).Get());
+        }
+    }
+    void wp_scripts_rebuild() {
+        wp_scripts_seen = wp_scripts_mark();
+        for (auto& t : tabs) wp_scripts_attach(t.get(), t->webview.Get());
+    }
+    // Before a page is loaded: another window may have changed the scripts.
+    void wp_scripts_follow() {
+        if (wp_scripts_mark() != wp_scripts_seen) wp_scripts_rebuild();
+    }
+    void wp_scripts_message(WinTab* tab, const std::string& msg) {
+        const gtk_user_scripts::Request request = gtk_user_scripts::parse_message(msg);
+        if (request.kind == gtk_user_scripts::Request::None) return;
+        const std::string why = gtk_user_scripts::apply(UserConfig::data_root_dir(), request);
+        // The page says itself when a switch or Remove failed; for Add the reason is only known here.
+        if (!why.empty() && request.kind == gtk_user_scripts::Request::Add) set_toast(why);
+        wp_scripts_rebuild();
+        navigate_tab(tab, "perow://scripts/");
+    }
+
+    // A bookmarklet: run once on the shown website, and only there.
+    bool wp_may_bookmarklet() {
+        return cur && !cur->internal_doc && cur->webview &&
+               gtk_user_scripts::may_start(cur->url, cur->goudp_view, cur->isolated, cur->tor, config.tor_whole_browser);
+    }
+    void wp_run_bookmarklet(const std::string& id) {
+        if (!wp_may_bookmarklet()) return;
+        for (const user_scripts::Script& s : gtk_user_scripts::bookmarklets(UserConfig::data_root_dir(), true))
+            if (s.id == id) {
+                cur->webview->ExecuteScript(to_wide("if(location.protocol==='http:'||location.protocol==='https:'){\n" + s.code + "\n}").c_str(), nullptr);
+                return;
+            }
+    }
+
+    // A ".user.js" page: offered once it is read. Never in an isolated or Tor tab.
+    void wp_scripts_ask(WinTab* t) {
+        if (t != cur || !wp_may_script(t, config.tor_whole_browser) || t->internal_doc || !gtk_user_scripts::user_js_address(t->url))
+            return;
+        const int tab = t->id;
+        const std::string url = t->url;
+        show_status_toast_action(gtk_user_scripts::kAskText, "Add", [this, tab, url]() { wp_scripts_add_page(tab, url); }, 15000);
+    }
+    // "Add", after the press: the page's text is read now and stored as a new script, which is off. Only a text page
+    // with a user script header: never a bookmarklet.
+    void wp_scripts_add_page(int tab, const std::string& url) {
+        WinTab* t = find_tab_id(tab);
+        if (!t || t->url != url || !t->webview || !wp_may_script(t, config.tor_whole_browser)) return;
+        const std::shared_ptr<bool> ia = alive, ta = t->alive;
+        t->webview->ExecuteScript(
+            L"(function(){var p=document.body&&document.body.firstElementChild,s=p&&p.tagName==='PRE'?p.textContent:'';"
+            L"return {t:String(document.contentType),n:s.length,s:s.length>512000?'':s};})()",
+            Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, ia, ta](HRESULT hr, LPCWSTR json) -> HRESULT {
+                if (!*ia || !*ta || FAILED(hr) || !json) return S_OK;
+                passkeys::Json j;
+                const std::string answer = to_utf8(json);
+                const passkeys::Json *type = nullptr, *text = nullptr;
+                if (answer.size() <= 6 * gtk_user_scripts::kMaxBytes + 256 && passkeys::json_parse(answer, j, 2)) {
+                    type = j.find("t");
+                    text = j.find("s");
+                }
+                std::string problem, id;
+                if (!type || !text || !type->is_string() || !text->is_string() || !gtk_user_scripts::text_type(type->string))
+                    problem = gtk_user_scripts::kUnreadable;
+                else if (text->string.empty() || text->string.size() > gtk_user_scripts::kMaxBytes)
+                    problem = text->string.empty() ? gtk_user_scripts::kUnreadable : gtk_user_scripts::kTooLarge;
+                else
+                    problem = user_scripts::add(UserConfig::data_root_dir(), text->string, id, user_scripts::Take::HeaderOnly);
+                if (!problem.empty()) { set_toast(problem); return S_OK; }
+                gtk_user_scripts::tell_windows(UserConfig::data_root_dir());
+                user_scripts::just_added() = id;  // before the page of scripts is drawn
+                wp_scripts_rebuild();
+                open_tab("perow://scripts/", true);
+                return S_OK;
+            }).Get());
     }

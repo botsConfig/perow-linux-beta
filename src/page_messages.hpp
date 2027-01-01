@@ -31,7 +31,7 @@ inline const std::vector<Message>& all() {
         {"theme_import:", kAll}, {"cfg_auto_update:", kAll}, {"check_updates", kAll}, {"share_url", kAll},
         {"cfg_engage:", kAll}, {"cfg_beta:", kAll}, {"cfg_beta_preset:", kLinux},
         {"cfg_release_seen:", kLinux},
-        {"script-add:", kLinux}, {"script-on:", kLinux}, {"script-off:", kLinux}, {"script-remove:", kLinux},
+        {"script-add:", kLinux | kWindows}, {"script-on:", kLinux | kWindows}, {"script-off:", kLinux | kWindows}, {"script-remove:", kLinux | kWindows},
         {"cfg_home_show:", kAll}, {"cfg_home_bg:", kAll}, {"cfg_home_bg_image:", kAll}, {"cfg_home_art:", kAll}, {"cfg_brand_logo:", kAll}, {"cfg_page_font:", kAll},
         {"cfg_home_pin:", kLinux | kWindows},
         {"todo-add:", kLinux | kWindows}, {"todo-done:", kLinux | kWindows}, {"todo-remove:", kLinux | kWindows},

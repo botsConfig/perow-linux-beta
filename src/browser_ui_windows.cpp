@@ -4551,6 +4551,17 @@ struct BrowserApp::Impl {
             for (const char* id : kFirst) bound(id);
             extra("Bookmarks page", [this]() { open_tab("perow://bookmarks/", true); });
             extra("Reading list", [this]() { open_reading_list(); });
+            extra("User scripts", [this]() { open_tab("perow://scripts/", true); });
+            if (wp_may_bookmarklet()) {
+                for (const auto& b : gtk_user_scripts::bookmarklets(UserConfig::data_root_dir(), true)) {
+                    const std::string id = b.id;
+                    extra("Run: " + b.name, [this, id]() { wp_run_bookmarklet(id); });
+                }
+                if (const int tab = cur->id; gtk_user_scripts::user_js_address(cur->url)) {
+                    const std::string url = cur->url;
+                    extra("Add this user script", [this, tab, url]() { wp_scripts_add_page(tab, url); });
+                }
+            }
             if (is_web(cur) && !p3_private(cur)) extra("Add this page's feed", [this]() { wp_add_page_feed(); });
             if (const std::string app_add = wp_app_add_address(); !app_add.empty())
                 extra("Make this website an app", [this, app_add]() { open_tab(app_add, true); });
@@ -4824,6 +4835,7 @@ struct BrowserApp::Impl {
             wvp->ExecuteScript(to_wide(build_boot_flags_js()).c_str(), nullptr);
             p3_install_scripts(wvp);  // 2.7.0: scroll position reporter, strong password button
             if (wp_app()) wvp->AddScriptToExecuteOnDocumentCreated(wp_link_script(), nullptr);
+            wp_scripts_attach(t, wvp);  // user scripts (ordinary tabs only)
         }
         tab_attach_part0(t);  // Linux 2.7.0 part 0: scripts, permission prompts, notifications, certificate events
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
@@ -4860,6 +4872,7 @@ struct BrowserApp::Impl {
                 if (!*ta) return S_OK;
                 LPWSTR raw=nullptr;args->get_Uri(&raw);std::string u=raw?to_utf8(raw):"";CoTaskMemFree(raw);
                 if(!t->goudp_view && wp_app_leaves(t, u, false)) { args->put_Cancel(TRUE); return S_OK; }
+                wp_scripts_follow();  // another window may have changed the user scripts
                 if(t==cur && is_auto_media_fs)set_fullscreen(false,false);
                 if(t->goudp_view) {  // the app may not navigate: only the browser loads its shell, once
                     if(t->pending_goudp && (u=="about:blank" || u.rfind("data:text/html",0)==0)) {t->pending_goudp=false;return S_OK;}
@@ -4990,6 +5003,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                 if (!*ta || !t->webview) return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
+                if(ok)wp_scripts_ask(t);  // a ".user.js" page: offered to the user scripts
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
                     COREWEBVIEW2_WEB_ERROR_STATUS status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                     args->get_WebErrorStatus(&status);
