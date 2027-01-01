@@ -97,6 +97,7 @@
 #include "find_seed.hpp"
 #include "gtk_highlights.hpp"  // its portable part: the checks and the store's use
 #include "selection_bar_api.hpp"
+#include "peek_api.hpp"
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
@@ -1962,6 +1963,7 @@ struct BrowserApp::Impl {
             t->controller->put_IsVisible((t.get() == cur || (two && t.get() == split)) ? TRUE : FALSE);
             t->controller->put_Bounds(r);
         }
+        pk_place_pages(area);  // the link preview's card stands over the pages
     }
 
     void layout() {
@@ -3002,12 +3004,13 @@ struct BrowserApp::Impl {
 
     void run_action(const std::string& id) {
         if (id != "ai_panel" && ai_panel_visible()) close_ai_panel();  // any other action takes over from the drop-down
+        if (pk_shortcut(id)) return;  // a shortcut closes the link preview, or first makes a tab of it
         // actions added in 2.7.0, implemented in port_win_part2.inc (p2_run_action)
         if (id == "tab_search" || id == "new_window" || id == "reopen_window" || id == "move_tab_right" || id == "move_tab_left" ||
             id == "close_window" || id == "quit_app" || id == "hard_reload" || id == "clear_data" || id == "save_offline" ||
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
-        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight" || id == "selection_tools") pt_run_action(id);
+        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight" || id == "selection_tools") pt_run_action(id);  // port-check: hidden question_bar (questions are menus here)
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -3422,7 +3425,6 @@ struct BrowserApp::Impl {
                 if(msg.rfind("cfg_restore_tabs:",0)==0)closed_tabs_save();  // the closed list follows the setting at once
                 if(set.layout_changed) sync_theme_to_webview();  // Settings -> Layout: rebuilds chrome and lays the window out
                 if(msg.rfind("cfg_aid",0)==0)ra_sync();  // reading aids: open pages change at once
-                if(msg.rfind("cfg_selection_bar",0)==0)sb_sync();
                 // A plain cfg_* switch saves without a reload (the page shows "Saved" itself); redraw only when the page content changed.
                 if(msg.rfind("cfg_",0)!=0||set.pages_changed||set.layout_changed)navigate_tab(tab,tab->url);
                 if(!set.toast.empty())set_toast(set.toast);

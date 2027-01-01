@@ -797,6 +797,8 @@
                 open_tab(link_uri, false, m.isolated, m.tor);
                 set_toast("Link opened in a new tab.");
             });
+            if (pk_offered(src, link_uri))
+                add_item(to_wide(ui_i18n::say("Preview Link")), [this, link_uri](WinTab* x) { pk_open(x, link_uri); });
             add_item(L"Open Link in Isolated Tab", [this, link_uri](WinTab* x) {
                 const ui_life::TabMode m = ui_life::inherited_tab_mode(x->isolated, x->tor, config.tor_whole_browser);
                 if (!is_web_uri(link_uri)) return;

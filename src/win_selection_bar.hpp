@@ -1,7 +1,7 @@
 // The bar at the selected text on Windows (by roman a. s. arco): copy, search, highlight, link, sums and measures, "Not on
 // this website". What is read and which buttons there are comes from selection_bar.hpp. It opens after a real button
-// release on a page (or by the action), never on the page's word: the watcher runs in a world of the browser's own and only
-// takes events the engine marks as the user's. Members of BrowserApp::Impl, included inside it.
+// release on a page (or by the action), never on the page's word: see the watcher in win_page_tools.hpp. Members of
+// BrowserApp::Impl, included inside it.
 #pragma once
 
 static constexpr const char* kSbWorld = "perowSelection";
@@ -10,8 +10,6 @@ static constexpr UINT kSbAwayMs = 8000;
 
 struct SbItem { int button; RECT r; std::wstring label; std::string tip; int icon; };  // button < 0: "More"; icon 0: words
 
-std::map<int, unsigned> sb_watching;  // tab id -> the watcher that is armed
-unsigned sb_gen = 0;
 HWND sb_wnd = nullptr;
 int sb_tab = 0;
 unsigned sb_serial = 0;  // grows with everything that makes an awaited answer too late
@@ -34,58 +32,13 @@ selection_bar::Place sb_place(WinTab* t) {
     return place;
 }
 
-// ---- watching the page ----
-static std::string sb_watch_js() {
-    return "(function(){var W=window;if(!W.__sbnext){var q=[],w=null,down=null;"
-           "var put=function(m){if(w){var f=w;w=null;f(m);}else if(q.length<8)q.push(m);};"
-           "W.__sbnext=function(){return new Promise(function(r){if(q.length)r(q.shift());else w=r;});};"
-           "var off=function(){if(W.__sblive){W.__sblive=false;put('{\"e\":\"off\"}');}};"
-           "addEventListener('mousedown',function(e){if(!e.isTrusted)return;off();"
-           "down=e.button===0?[e.clientX,e.clientY]:null;},true);"
-           "addEventListener('mouseup',function(e){if(!e.isTrusted||e.button!==0||!down)return;var d=down;down=null;"
-           "if(e.detail<2&&Math.hypot(e.clientX-d[0],e.clientY-d[1])<4)return;W.__sblive=true;"
-           "put(JSON.stringify({e:'up',x:e.clientX*devicePixelRatio,y:e.clientY*devicePixelRatio}));},true);"
-           "['wheel','keydown','scroll','pagehide','blur'].forEach(function(t){addEventListener(t,function(e){"
-           "if(e.isTrusted&&(t!=='blur'||e.target===W))off();},{capture:true,passive:true});});}"
-           "return W.__sbnext();})()";
-}
-
-void sb_watch(WinTab* t) {
-    if (!t || sb_watching.count(t->id) || !selection_bar::offered(config, sb_place(t))) return;
-    const unsigned gen = ++sb_gen;
-    const int tab = t->id;
-    sb_watching[tab] = gen;
-    std::shared_ptr<bool> ta = t->alive, ia = alive;
-    pt_worlds.run(t->webview.Get(), kSbWorld, sb_watch_js(), [this, tab, gen, ta, ia](bool has, std::string message) {
-        if (!*ia || !*ta) return;
-        const auto it = sb_watching.find(tab);
-        if (it == sb_watching.end() || it->second != gen) return;
-        sb_watching.erase(it);
-        if (!has) return;  // a new document: armed again when it has loaded
-        sb_message(tab, message);
-        if (WinTab* x = find_tab_id(tab)) sb_watch(x);
-    }, true);
-}
-
-// A setting changed: pages already open are watched too.
-void sb_sync() {
-    if (!config.selection_bar) { sb_close(); return; }
-    for (auto& t : tabs) sb_watch(t.get());
-}
-
-void sb_message(int tab, const std::string& message) {
-    passkeys::Json j;
-    if (!cur || cur->id != tab || !passkeys::json_parse(message, j, 2)) return;
-    const std::string what = j.get_string("e");
-    if (what == "off") {
-        if (!sb_keyboard) sb_close();
-        return;
-    }
-    if (what != "up" || !cur->controller) return;
+// The button was released after a drag or a double click: a little later the page is asked.
+void sb_released(int tab, double x, double y) {
+    if (!cur || cur->id != tab || !cur->controller) return;
     sb_close();
     RECT bounds{};
     cur->controller->get_Bounds(&bounds);
-    POINT at{bounds.left + static_cast<LONG>(j.get_number("x", 0)), bounds.top + static_cast<LONG>(j.get_number("y", 0))};
+    POINT at{bounds.left + static_cast<LONG>(x), bounds.top + static_cast<LONG>(y)};
     ClientToScreen(hwnd, &at);
     const unsigned serial = sb_serial;
     sb_timer = kit_later(kSbDelayMs, [this, tab, serial, at, ia = alive]() {
@@ -295,7 +248,6 @@ void sb_act(WinTab* src, const selection_bar::Button& button, const std::string&
                     if (h != site) kept += (kept.empty() ? "" : ",") + h;
                 config.selection_bar_never_sites = kept;
                 config.save();
-                sb_sync();
             }, 7000);
             break;
         }
