@@ -147,7 +147,11 @@ static int run_r211_04a_tests() {
     {
         bool listed = false;
         for (const auto& k : horeyeus::changed_settings::all_known())
+#if defined(__APPLE__)
+            listed = listed || (k.key == "video_corner" && !k.linux_only && k.message == "cfg_video_corner:");
+#else
             listed = listed || (k.key == "video_corner" && k.linux_only && k.message == "cfg_video_corner:");
+#endif
         CHECK(listed, "r211-04a: listed under settings you changed");
     }
 #if defined(__linux__)

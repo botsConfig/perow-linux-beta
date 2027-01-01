@@ -246,6 +246,13 @@ static NSColor* p1_group_color(int idx) {
     p1_add(m, @"Print selection", ^{ [self runAction:"print_selection"]; });
     p1_add(m, @"Copy page as Markdown", ^{ [self runAction:"copy_markdown"]; });
     p1_add(m, @"Add search keyword from the focused search box", ^{ [self runAction:"add_search_keyword"]; });
+    // Video and sound (mac_media.hpp)
+    if (horeyeus::video_tools::offered(uri))
+        for (const char* video : {"video_fill", "video_corner", "video_repeat", "video_frame"})
+            if (const auto* a = horeyeus::keybinds::find_action(video))
+                p1_add(m, horeyeus::hyp1::ns_of(horeyeus::ui_i18n::say(a->label)), ^{ [self runAction:video]; });
+    if (impl->mac_playing_visible())
+        p1_add(m, horeyeus::hyp1::ns_of(horeyeus::ui_i18n::say("What is playing")), ^{ impl->mac_playing_clicked(); });
 }
 
 // Replaces "Delete browsing data..." (settings link) and adds the pages and the forget entry of the Privacy section.

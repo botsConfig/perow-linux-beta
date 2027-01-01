@@ -2829,10 +2829,8 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         settings_switch("cfg_smooth_scroll", cfg.smooth_scrolling, "Smooth scrolling"))
         << settings_row("Full-screen videos automatically", "Off by default so videos play inline. Turn on to expand playing videos automatically", "auto fullscreen full-screen video",
                         settings_switch("cfg_autofs", cfg.auto_fullscreen_videos, "Full-screen videos automatically"))
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         << settings_row("Show a playing video in the corner when I change tabs", "", "video corner picture in picture tabs",
                         settings_switch("cfg_video_corner", cfg.video_corner, "Show a playing video in the corner when I change tabs"))
-#endif
 #if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         // The reader card comes without its closing tag, like the one for email links.
         << "</div>" << reader_look::card_html(cfg, card_title("eye", "Reader mode"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); })

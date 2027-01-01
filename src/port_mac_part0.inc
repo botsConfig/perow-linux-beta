@@ -727,7 +727,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
             // Never: goudp:// tabs, isolated and Tor tabs, built-in pages, a page that is loading, the split-screen pane.
             const std::string u = wv.URL.absoluteString ? std::string(wv.URL.absoluteString.UTF8String ?: "") : std::string();
-            if (p0_tab_private(i) || (!is_web_uri(u) && !ex.sleeping) || wv == split_view || wv.loading) continue;
+            if (p0_tab_private(i) || (!is_web_uri(u) && !ex.sleeping) || wv == split_view || wv == mm_corner_view || wv.loading) continue;
             port::TabActivity a;
             a.id = by_id.size() + 1;
             a.last_active = ex.last_active;
