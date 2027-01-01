@@ -430,7 +430,26 @@ void closing(HoreyeusBaseMacController* c, WKWebView* wv) {
     [st.show_later removeObjectForKey:wv];
 }
 
+// A download was cancelled from the list: WebKit tells its delegate nothing then, so the owner is told here.
+void download_cancelled(Impl* impl, WKDownload* download) {
+    if (!impl || !download || !impl->page_tools) return;
+    for (HoreyeusPtDownload* holder in [state_of(impl).saving allObjects])
+        if (holder.transfer == download && holder.done) holder.done(NO);
+}
+
 bool in_card(Impl* impl, WKWebView* wv) { return wv && impl->page_tools && state_of(impl).peek.view == wv; }
+
+// The card goes when another tab is shown, its page stays as an ordinary tab. A tab opened in the background is selected
+// for a moment only, so this looks once the selection has settled.
+static void pk_after_switch(HoreyeusBaseMacController* c) {
+    State& st = state_of(c.impl);
+    NSTabViewItem* item = [c.impl->tab_view selectedTabViewItem];
+    if (!st.peek.view || st.peek.under == item.view) return;
+    WKWebView* carded = st.peek.view;
+    const bool its_own = item == st.peek.item;
+    pk_release(c);
+    if (its_own) [c p1TabShown:carded];
+}
 
 // Another tab is shown.
 void tab_selected(HoreyeusBaseMacController* c) {
@@ -441,12 +460,7 @@ void tab_selected(HoreyeusBaseMacController* c) {
     NSTabViewItem* item = [impl->tab_view selectedTabViewItem];
     NSView* cur = item.view;
     if (st.bar.view != cur) sb_close(c);
-    if (st.peek.view && st.peek.under != cur) {  // the card's page stays as an ordinary tab
-        WKWebView* carded = st.peek.view;
-        const bool its_own = item == st.peek.item;
-        pk_release(c);
-        if (its_own) [c p1TabShown:carded];
-    }
+    if (st.peek.view && st.peek.under != cur) later(c, 0, pk_after_switch);
     if (st.find.panel && st.find.view != item.view) fl_close(c, false);
 }
 

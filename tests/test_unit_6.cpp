@@ -152,3 +152,5 @@ TEST_FILE(run_m09_tests)
 TEST_FILE(run_w14_tests)
 #include "test_w15.inc"
 TEST_FILE(run_w15_tests)
+#include "test_m13.inc"
+TEST_FILE(run_m13_tests)

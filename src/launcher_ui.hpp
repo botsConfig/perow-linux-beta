@@ -218,6 +218,9 @@ private:
 #elif defined(_WIN32)
     static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
         if (message == WM_CLOSE) return 0; // the update must not be interrupted
+        // The setup this launcher started asks every program that holds its files to end (Restart Manager), and opens the
+        // browser itself afterwards. Staying open here would leave the setup waiting for ever. Same at sign-out.
+        if (message == WM_ENDSESSION && wparam) ExitProcess(0);
         return DefWindowProcA(hwnd, message, wparam, lparam);
     }
     bool ready_ = false;

@@ -50,6 +50,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#AppName} (by roman a. s. arco)
 DisableWelcomePage=no
+; The update window of 2.8.1 refuses to close, so a silent update from it would stop at a question nobody sees.
+; Programs are asked first (the browser saves its session then) and ended only when they do not answer.
+CloseApplications=force
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"

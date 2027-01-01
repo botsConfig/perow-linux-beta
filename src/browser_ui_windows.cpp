@@ -940,6 +940,8 @@ struct BrowserApp::Impl {
     HWND cmd_edit = nullptr;
     HWND toast_lbl = nullptr;
     bool toast_on = false;  // the status line shows a message
+    std::string toast_text;  // that message, as shown
+    std::string dl_line;     // the last "Downloading to ..." message
     UINT_PTR toast_timer = 0;
     HWND engine_lbl = nullptr;  // shown over the page area when WebView2 cannot start
     HFONT icon_font = nullptr;  // Segoe Fluent Icons / Segoe MDL2 Assets (else Segoe UI Symbol): the mono fonts lack the glyphs
@@ -2010,9 +2012,9 @@ struct BrowserApp::Impl {
         layout();
     }
 
-    void set_toast(const std::string& msg) {
+    void set_toast(const std::string& msg, UINT ms = 0) {  // 0: the usual time
         if (!hwnd) return;
-        PostMessageW(hwnd, kMsgToast, 0, reinterpret_cast<LPARAM>(new std::string(ui_i18n::say(msg))));
+        PostMessageW(hwnd, kMsgToast, ms, reinterpret_cast<LPARAM>(new std::string(ui_i18n::say(msg))));
     }
 
     void apply_js_policy(WinTab* t = nullptr) {
@@ -2255,20 +2257,27 @@ struct BrowserApp::Impl {
     }
 
     // A message for the status line; it goes after the same time as on Linux.
-    void status_line(const std::string& message) {
+    void status_line(const std::string& message, UINT ms = 0) {
         kit_cancel(toast_timer);
         const bool was = toast_on;
         toast_on = !message.empty();
+        toast_text = message;
         SetWindowTextW(toast_lbl, to_wide(message).c_str());
         if (toast_on) {
             std::shared_ptr<bool> ia = alive;
-            toast_timer = kit_later(7500, [this, ia]() {
+            toast_timer = kit_later(ms ? ms : 7500, [this, ia]() {
                 if (!*ia) return;
                 toast_timer = 0;
                 status_line(std::string());
             });
         }
         if (was != toast_on) layout();
+    }
+
+    // The download is done: its "Downloading to ..." goes, unless another message has taken the line meanwhile. Queued
+    // behind the messages already posted (Linux: the finished message takes the line's place).
+    void drop_downloading_line() {
+        post_ui([this, ia = alive]() { if (*ia && toast_on && toast_text == ui_i18n::say(dl_line)) status_line(std::string()); });
     }
 
     // Menus, palette and tooltips are built when they open; what stays on screen is drawn again here.
@@ -3036,7 +3045,8 @@ struct BrowserApp::Impl {
                 return S_OK;
             }).Get(), &token);
         downloads_changed();
-        set_toast("Downloading to " + UserConfig::path_to_utf8(dest.parent_path()) + "...");  // [fix] after the destination is chosen
+        dl_line = "Downloading to " + UserConfig::path_to_utf8(dest.parent_path()) + "...";
+        set_toast(dl_line, 3500);  // [fix] after the destination is chosen
         dp_started();  // the list under the button shows it for a moment
     }
 
@@ -3155,7 +3165,7 @@ struct BrowserApp::Impl {
 
     void open_file_dialog() {
         wchar_t file[MAX_PATH * 4] = {};
-        std::wstring filter = L"Files PEROW can show (";
+        std::wstring filter = say_w(L"Files PEROW can show") + L" (";
         const auto& endings = open_file::patterns();
         for (size_t i = 0; i < endings.size(); ++i) {
             if (i) filter += L";";
@@ -3170,7 +3180,7 @@ struct BrowserApp::Impl {
             filter += to_wide(endings[i]);
         }
         filter.push_back(L'\0');
-        filter += L"All files";
+        filter += say_w(L"All files");
         filter.push_back(L'\0');
         filter += L"*.*";
         filter.push_back(L'\0');
@@ -7220,7 +7230,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             return 0;
         case kMsgToast: {
             auto* s = reinterpret_cast<std::string*>(lp);
-            if (s) { impl->status_line(*s); delete s; }
+            if (s) { impl->status_line(*s, static_cast<UINT>(wp)); delete s; }
             return 0;
         }
         case kMsgLocalChatd: {

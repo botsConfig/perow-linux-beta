@@ -494,6 +494,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             WKUserContentController* ucc = tabs[i].configuration.userContentController;
             [ucc removeAllContentRuleLists];
             if (g_filter) [ucc addContentRuleList:g_filter];
+            if (!(i < tab_tor.size() && tab_tor[i])) mac_onion::add(ucc);  // removed with the others just above
         }
         ms_sync_all();  // the report of blocked elements comes and goes with the list
     }

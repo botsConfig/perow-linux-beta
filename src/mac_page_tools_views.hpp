@@ -88,6 +88,7 @@
 @interface HoreyeusPtDownload : NSObject <WKDownloadDelegate>
 @property (nonatomic, copy) void (^decide)(NSURLResponse* response, void (^answer)(NSURL*));
 @property (nonatomic, copy) void (^done)(BOOL ok);
+@property (nonatomic, weak) WKDownload* transfer;  // set where a cancel from the downloads list must reach `done`
 @end
 
 @implementation HoreyeusPtDownload

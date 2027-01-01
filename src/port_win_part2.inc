@@ -1027,6 +1027,7 @@ void p2_download_finished(const DownloadItemInfo& d, bool ok, bool canceled) {
     } else if (ok) {
         const std::string dest = d.dest_path;
         const bool folder = !ui_gaps::download_openable(dest);
+        drop_downloading_line();
         if (!dest.empty()) show_status_toast_action("DOWNLOADED: " + dest, ui_gaps::finished_download_action(dest),
                                                     [this, dest, folder]() { p2_open_download(dest, folder); }, 7000);
         else set_toast("DOWNLOADED: " + d.filename);
