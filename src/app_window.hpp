@@ -223,6 +223,8 @@ inline Facts facts(const std::string& app_url, const std::string& shown, bool fa
     f.address = printable(page_facts::cut_text(page_facts::shown_address(shown), 200));
     const Web page = web(shown);
     if (!page.ok) {
+        // A page of PEROW is named. No website can show one (perow_access.hpp), so none can borrow the name.
+        if (page_facts::detail::starts(shown, "perow://")) f.host = "PEROW";
         f.show = true;
         return f;
     }
@@ -252,7 +254,7 @@ inline std::string title(const std::string& app_url, const std::string& app_name
     std::string lead;
     if (!shown.empty() && !own_site(app_url, shown)) {
         const Web w = web(shown);
-        lead = (w.ok ? printable(w.authority) : unknown) + ": ";
+        lead = (w.ok ? printable(w.authority) : page_facts::detail::starts(shown, "perow://") ? std::string("PEROW") : unknown) + ": ";
     }
     return lead + (page.empty() ? app_name : page + ", " + app_name);
 }
@@ -276,6 +278,43 @@ inline std::string add_address(const std::string& url, const std::string& page_t
 // A link out of an app window is a normal window, which follows the stored settings, not this window's state. So an app
 // window has no such switch, and nothing leaves it into a window that is less private.
 constexpr const char* kNoSwitch = "Not available in an app window.";
+
+// A link that is not followed, because the window it would open is less private.
+constexpr const char* kLinkStays = "Not opened in a normal window: it would be less private than this app.";
+
+// An address of PEROW that says nothing about the app's website: a page by its name alone (settings: also a section of
+// it). Any other query, path or host could carry an address, so it is not one.
+inline bool shared_page(const std::string& url) {
+    static const char* const kHosts[] = {"home", "history", "downloads", "bookmarks", "settings", "reading", "notes", "extensions",
+                                         "market", "forum", "passkeys", "passwords", "account", "profiles", "feeds", "scripts",
+                                         "apps", "import", "onboarding", "reskins", "sessions", "shortcuts", "about", "ai",
+                                         "site-settings", "cookies", "privacy-report", "recently-closed", "clear-data"};
+    if (!page_facts::detail::starts(url, "perow://")) return false;
+    const size_t end = url.find_first_of("/?#", 8);
+    const std::string host = url.substr(8, end == std::string::npos ? std::string::npos : end - 8);
+    bool known = false;
+    for (const char* name : kHosts) known = known || host == name;
+    if (!known) return false;
+    std::string rest = end == std::string::npos ? std::string() : url.substr(end);
+    if (!rest.empty() && rest[0] == '/') rest.erase(0, 1);
+    if (rest.empty()) return true;
+    if (host != "settings" || rest.rfind("?tab=", 0) != 0) return false;
+    const auto word = [](const std::string& s) {
+        return !s.empty() && s.find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == std::string::npos;
+    };
+    const size_t mark = rest.find('#');
+    return word(rest.substr(5, mark == std::string::npos ? std::string::npos : mark - 5)) &&
+           (mark == std::string::npos || word(rest.substr(mark + 1)));
+}
+
+// A page that shows what this window's process holds (the source, the facts of a page, a code for its address, the list
+// of tabs). Another window is another process and would show it empty.
+inline bool only_here(const std::string& url) {
+    if (!page_facts::detail::starts(url, "perow://")) return false;
+    const size_t end = url.find_first_of("/?#", 8);
+    const std::string host = url.substr(8, end == std::string::npos ? std::string::npos : end - 8);
+    return host == "source" || host == "page-info" || host == "qr" || host == "tabs";
+}
 
 // True: the normal window would be less private than what the tab is or was asked to be. `stored_*`: the settings the new
 // window reads.
