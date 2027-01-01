@@ -122,7 +122,7 @@ inline const std::vector<Message>& all() {
         {"cfg_email_links:", kLinux},
         {"cfg_reader:", kLinux},
         {"cfg_video_corner:", kLinux},
-        {"cfg_aid:", kLinux}, {"cfg_aid_skip:", kLinux}, {"cfg_aid_skip_remove:", kLinux},
+        {"cfg_aid:", kLinux | kWindows}, {"cfg_aid_skip:", kLinux | kWindows}, {"cfg_aid_skip_remove:", kLinux | kWindows},
         {"cfg_clear_cookies_exit:", kAll}, {"cfg_cookie_keep:", kAll},
         {"cfg_perm_default:", kLinux},
         {"cfg_https_only:", kLinux}, {"cfg_https_only_remove:", kLinux},

@@ -119,7 +119,7 @@ inline const std::vector<Action>& actions() {
         {"zoom_reset", "Reset zoom", {"ctrl+0"}},
         // [keys] A85: caret browsing (session only)
         {"caret_browsing", "Caret browsing on/off", {"f7"}},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {"reading_line", "Reading line", {"ctrl+alt+n"}},
 #endif
         {"fullscreen", "Full screen", {"f11"}},

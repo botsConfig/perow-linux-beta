@@ -91,6 +91,7 @@
 #include <ole2.h>
 #include "reading_list.hpp"
 #include "page_scroll.hpp"
+#include "reading_aids.hpp"
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
 #include <algorithm>
@@ -869,6 +870,7 @@ SavedPlacement load_window_placement() {
     return sp;
 }
 #include "port_win_part1_ns.inc"  // [2.7.0 port, part 1] helpers of the Linux 2.7.0 features (anonymous namespace)
+#include "win_page_kit.hpp"  // page tools: isolated script worlds, short waits
 
 } // namespace
 
@@ -1874,6 +1876,7 @@ struct BrowserApp::Impl {
             if (!t->goudp_view) t->webview->ExecuteScript(js.c_str(), nullptr);
         }
         refresh_ai_panel_if_stale();
+        ra_sync();  // high contrast follows the theme
     }
 
     void set_fullscreen(bool enable, bool from_auto_media = false) {
@@ -2995,7 +2998,7 @@ struct BrowserApp::Impl {
             id == "close_window" || id == "quit_app" || id == "hard_reload" || id == "clear_data" || id == "save_offline" ||
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
-        else if (id == "scroll_top" || id == "scroll_bottom") pt_run_action(id);
+        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line") pt_run_action(id);
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -3101,6 +3104,7 @@ struct BrowserApp::Impl {
             return true;
         }
         if (key == "escape" && is_auto_media_fs) { set_fullscreen(false, false); leave_page_fullscreen(); return true; }
+        if (rl_key(vk, ctrl, alt, shift)) return true;  // the reading line (win_reading_aids.hpp)
         const std::string action = keymap.match(ctrl, alt, shift, win, key);
         if (action.empty()) return false;
         run(action);
@@ -3407,6 +3411,7 @@ struct BrowserApp::Impl {
             if(set.handled) {
                 if(msg.rfind("cfg_restore_tabs:",0)==0)closed_tabs_save();  // the closed list follows the setting at once
                 if(set.layout_changed) sync_theme_to_webview();  // Settings -> Layout: rebuilds chrome and lays the window out
+                if(msg.rfind("cfg_aid",0)==0)ra_sync();  // reading aids: open pages change at once
                 // A plain cfg_* switch saves without a reload (the page shows "Saved" itself); redraw only when the page content changed.
                 if(msg.rfind("cfg_",0)!=0||set.pages_changed||set.layout_changed)navigate_tab(tab,tab->url);
                 if(!set.toast.empty())set_toast(set.toast);
@@ -3695,6 +3700,7 @@ struct BrowserApp::Impl {
         *t->alive = false;  // late callbacks must not touch this tab
         go_udp_stop(t, false);
         drop_private_profile(t);
+        pt_closing(t);
         if (t->controller) t->controller->Close();
         t->webview.Reset();
         t->controller.Reset();
@@ -4545,6 +4551,7 @@ struct BrowserApp::Impl {
             extra("Share page", [this]() { copy_text_win32(hwnd, cur_url()); set_toast("Link copied: " + cur_url()); });
             extra("PEROW AI", [this]() { open_page("perow://ai/"); });
             extra("Check for updates", [this]() { check_for_updates(); });
+            ra_palette_rows(extra);
         }
         // 3. Bookmarks and visited pages: the same sources and ranking as the address bar (suggest_combined), so the
         // privacy rules apply unchanged.
@@ -4801,6 +4808,7 @@ struct BrowserApp::Impl {
             wvp->ExecuteScript(to_wide(build_boot_flags_js()).c_str(), nullptr);
             p3_install_scripts(wvp);  // 2.7.0: scroll position reporter, strong password button
         }
+        if (!t->goudp_view) pt_attach(t);  // page tools (win_page_tools.hpp)
         tab_attach_part0(t);  // Linux 2.7.0 part 0: scripts, permission prompts, notifications, certificate events
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
         wvp->add_ContainsFullScreenElementChanged(
@@ -4944,6 +4952,7 @@ struct BrowserApp::Impl {
         wvp->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>(
             [this, t, ta](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
                 if (*ta && !t->goudp_view) p3_on_commit(t);  // 2.7.0: the page's own zoom, hidden elements
+                if (*ta) pt_new_document(t);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(

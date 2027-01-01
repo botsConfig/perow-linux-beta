@@ -1,0 +1,110 @@
+// What the page tools of the Windows port share (by roman a. s. arco): scripts in a world of the browser's own, and a
+// short wait. Included inside the anonymous namespace of browser_ui_windows.cpp (needs to_wide, to_utf8 and the JSON
+// reader of passkeys.hpp). UI thread only.
+#pragma once
+
+// ==================== A SHORT WAIT ====================
+std::map<UINT_PTR, std::function<void()>>& kit_timers() {
+    static std::map<UINT_PTR, std::function<void()>> waiting;
+    return waiting;
+}
+void CALLBACK kit_timer_proc(HWND, UINT, UINT_PTR id, DWORD) {
+    KillTimer(nullptr, id);
+    const auto it = kit_timers().find(id);
+    if (it == kit_timers().end()) return;
+    const std::function<void()> fn = std::move(it->second);
+    kit_timers().erase(it);
+    fn();
+}
+// Runs `fn` once after `ms`. The id cancels it. What `fn` captures has to check for itself that it still lives.
+UINT_PTR kit_later(UINT ms, std::function<void()> fn) {
+    const UINT_PTR id = SetTimer(nullptr, 0, ms, kit_timer_proc);
+    if (id) kit_timers()[id] = std::move(fn);
+    return id;
+}
+void kit_cancel(UINT_PTR& id) {
+    if (!id) return;
+    KillTimer(nullptr, id);
+    kit_timers().erase(id);
+    id = 0;
+}
+
+// ==================== SCRIPTS IN A WORLD OF THE BROWSER'S OWN ====================
+// The DevTools protocol makes an isolated world in the page's main frame: the scripts see the document, and the page's own
+// scripts can neither reach what they keep nor change the built-in functions they use. (Linux: a named script world.)
+class WorldScripts {
+public:
+    using Done = std::function<void(bool has, std::string)>;  // has: the script answered with a string
+
+    // `wait`: the script returns a promise and `done` comes when it is settled (never again for a new document).
+    void run(ICoreWebView2* view, const std::string& world, const std::string& js, Done done, bool wait = false) {
+        if (!view) { if (done) done(false, {}); return; }
+        const Key key{view, world};
+        const auto found = worlds->find(key);
+        if (found == worlds->end()) { make(view, key, js, std::move(done), wait); return; }
+        std::shared_ptr<Map> map = worlds;
+        ComPtr<ICoreWebView2> held = view;
+        evaluate(view, found->second, js, wait, [map, held, key, js, done, wait](bool alive_world, bool has, std::string text) {
+            if (alive_world) { if (done) done(has, std::move(text)); return; }
+            map->erase(key);  // the document it belonged to is gone
+            if (wait) { if (done) done(false, {}); }
+            else make_in(map, held.Get(), key, js, done, false);
+        });
+    }
+    // A new document, or the view goes away: its worlds are gone.
+    void forget(ICoreWebView2* view) {
+        for (auto it = worlds->begin(); it != worlds->end();)
+            it = it->first.first == view ? worlds->erase(it) : std::next(it);
+    }
+
+private:
+    using Key = std::pair<ICoreWebView2*, std::string>;
+    using Map = std::map<Key, int>;
+    std::shared_ptr<Map> worlds = std::make_shared<Map>();
+
+    static void call(ICoreWebView2* view, const wchar_t* method, const std::string& params,
+                     std::function<void(bool, const passkeys::Json&)> done) {
+        const HRESULT started = view->CallDevToolsProtocolMethod(
+            method, to_wide(params).c_str(),
+            Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>([done](HRESULT hr, LPCWSTR json) -> HRESULT {
+                passkeys::Json reply;
+                const bool ok = SUCCEEDED(hr) && json && passkeys::json_parse(to_utf8(json), reply, 64);
+                done(ok, reply);
+                return S_OK;
+            }).Get());
+        if (FAILED(started)) done(false, passkeys::Json());
+    }
+    static void evaluate(ICoreWebView2* view, int context, const std::string& js, bool wait,
+                         std::function<void(bool, bool, std::string)> done) {
+        const std::string params = "{\"expression\":" + passkeys::json_quote(js) + ",\"contextId\":" + std::to_string(context) +
+                                   ",\"returnByValue\":true,\"awaitPromise\":" + (wait ? "true" : "false") + "}";
+        call(view, L"Runtime.evaluate", params, [done](bool ok, const passkeys::Json& reply) {
+            if (!ok) { done(false, false, {}); return; }
+            const passkeys::Json* result = reply.find("result");
+            const passkeys::Json* value = result ? result->find("value") : nullptr;
+            const bool has = !reply.find("exceptionDetails") && value && value->is_string();
+            done(true, has, has ? value->string : std::string());
+        });
+    }
+    void make(ICoreWebView2* view, const Key& key, const std::string& js, Done done, bool wait) {
+        make_in(worlds, view, key, js, std::move(done), wait);
+    }
+    static void make_in(std::shared_ptr<Map> map, ICoreWebView2* view, const Key& key, const std::string& js, Done done, bool wait) {
+        ComPtr<ICoreWebView2> held = view;
+        call(view, L"Page.getFrameTree", "{}", [map, held, key, js, done, wait](bool ok, const passkeys::Json& tree) {
+            const passkeys::Json* root = ok ? tree.find("frameTree") : nullptr;
+            const passkeys::Json* frame = root ? root->find("frame") : nullptr;
+            const std::string id = frame ? frame->get_string("id") : std::string();
+            if (id.empty()) { if (done) done(false, {}); return; }
+            const std::string params = "{\"frameId\":" + passkeys::json_quote(id) + ",\"worldName\":" + passkeys::json_quote(key.second) + "}";
+            call(held.Get(), L"Page.createIsolatedWorld", params, [map, held, key, js, done, wait](bool made, const passkeys::Json& reply) {
+                const int context = made ? static_cast<int>(reply.get_number("executionContextId", 0)) : 0;
+                if (context <= 0) { if (done) done(false, {}); return; }
+                (*map)[key] = context;
+                evaluate(held.Get(), context, js, wait, [done](bool, bool has, std::string text) {
+                    if (done) done(has, std::move(text));
+                });
+            });
+        });
+    }
+};

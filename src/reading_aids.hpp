@@ -4,6 +4,7 @@
 #pragma once
 
 #include "config.hpp"
+#include "passkeys.hpp"  // json_quote
 
 #include <algorithm>
 #include <sstream>
@@ -73,6 +74,25 @@ inline std::string sheet(const UserConfig& cfg, bool dark) {
              "animation-iteration-count:1 !important;transition-delay:0s !important;transition-duration:0.001s !important;"
              "scroll-behavior:auto !important}";
     return o;
+}
+
+// For an engine without style sheets of the user: a script that puts the sheet into a document, on websites only and not on
+// the sites left alone. It is run in every new document, and again in the open ones after a change; an empty sheet takes
+// the one it put there away. A constructed sheet is not stopped by a page's content security policy.
+inline std::string sheet_script(const std::string& css, const std::vector<std::string>& skip_hosts) {
+    std::string skip;
+    for (const std::string& h : skip_hosts) skip += (skip.empty() ? "" : ",") + passkeys::json_quote(h);
+    return "(function(){try{var p=location.protocol;if(p!=='http:'&&p!=='https:')return;var css=" + passkeys::json_quote(css) +
+           ",skip=[" + skip + "],h=location.hostname.toLowerCase();"
+           "if(skip.some(function(s){return h===s||h.slice(-s.length-1)==='.'+s;}))css='';"
+           "var s=window.__perowAids;"
+           "if(!css){if(s)document.adoptedStyleSheets=document.adoptedStyleSheets.filter(function(x){return x!==s;});"
+           "window.__perowAids=undefined;return;}"
+           "if(!s){s=new CSSStyleSheet();window.__perowAids=s;}s.replaceSync(css);"
+           "var put=function(){if(window.__perowAids===s&&document.adoptedStyleSheets.indexOf(s)<0)"
+           "document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s);};put();"
+           "document.addEventListener('DOMContentLoaded',put,{once:true});addEventListener('load',put,{once:true});"
+           "}catch(_){}})()";
 }
 
 // The sheet is for websites only: built-in pages, goudp and files are never matched.
