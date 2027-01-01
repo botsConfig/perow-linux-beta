@@ -1150,6 +1150,7 @@ struct BrowserApp::Impl {
         std::shared_ptr<bool> ia = alive;
         post_ui([this, job, url, ia] {
             if (!*ia) { hidden_finish(job, false, "", "the browser is closing"); return; }
+            if (config.tor_whole_browser) { hidden_finish(job, false, "", "the hidden browser is off in Tor mode"); return; }
             if (hidden_env) { hidden_open(job, url, ia); return; }
             const std::wstring dir = to_wide(config.data_root_dir() + "\\ai-hidden-profile");
             const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
