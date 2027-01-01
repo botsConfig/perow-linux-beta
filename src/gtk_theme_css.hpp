@@ -421,6 +421,16 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "px; padding: " << px(12) << "px; }\n"
         << "#horeyeus-window > #page-question { border: none; border-radius: 0px; }\n"  // a small window of its own: no frame in a frame
         << "#page-question-title { font-weight: bold; }\n"
+        // The card of the link preview (gtk_peek.hpp): a piece of the browser, in a strong frame, over the dimmed page.
+        << "#peek-dim { background-color: alpha(#000000, 0.5); }\n"
+        << "#peek-card { background-color: " << bar << "; border: 1px solid " << strong << "; border-radius: " << px(12) << "px " << px(12) << "px 0px 0px; }\n"
+        << "#peek-card.peek-full { border: none; border-radius: 0px; }\n"
+        << "#peek-line { background-color: " << bar << "; border-bottom: 1px solid " << border << "; border-radius: " << px(11) << "px " << px(11)
+        << "px 0px 0px; padding: " << px(4) << "px " << px(4) << "px " << px(4) << "px " << px(12) << "px; min-height: " << px(36) << "px; }\n"
+        << "#peek-title { font-weight: 600; }\n"
+        << "#peek-address { color: " << muted << "; font-size: " << px(12) << "px; }\n"
+        << "#peek-line .plain-btn { border-color: " << border << "; }\n"
+        << "#peek-line .plain-btn:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         << "#page-question entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
         << "; border: 1px solid " << border << "; }\n"
         << "#page-question entry:focus { border-color: " << accent << "; }\n"
