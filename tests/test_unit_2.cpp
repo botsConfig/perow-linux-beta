@@ -1,4 +1,4 @@
-// Unit 2 of 6 of the test program; test_suite.cpp says how they fit together.
+// Unit 2 of the test program; test_suite.cpp says how they fit together.
 #include "test_common.hpp"
 
 #include "test_core_toolbar.inc"

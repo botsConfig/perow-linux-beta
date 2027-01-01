@@ -1,4 +1,4 @@
-// Unit 4 of 6 of the test program; test_suite.cpp says how they fit together.
+// Unit 4 of the test program; test_suite.cpp says how they fit together.
 #include "test_common.hpp"
 
 #include "test_core_vault.inc"
