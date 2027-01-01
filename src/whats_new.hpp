@@ -91,8 +91,8 @@ inline std::string without_entries(const std::string& notes, const std::vector<s
 
 // The entries of this release that promise something the Windows build does not have.
 inline std::vector<std::string> missing_on_windows() {
-    // The address bar's list there shows no icons or "Search with" line, and it has no offline message and no "How
-    // should this site open?" question.
+    // The address bar's list there shows no icons or "Search with" line, and there is no offline message (half of what
+    // "Questions and messages" says).
     std::vector<std::string> titles = {"A clearer address bar", "Questions and messages"};
     // The list of tabs that make sound and the corner video: there once the build has the corner's action.
     if (!keybinds::find_action("video_corner")) titles.push_back("What is playing");
