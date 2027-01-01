@@ -103,6 +103,11 @@
 #include "port_mac_part2.inc"
 #undef PORT_MAC_P2_SECTION
 
+// Video and sound (mac_media.hpp, included inside BrowserApp::Impl)
+#include "playing_state.hpp"
+#include "video_tools.hpp"
+#include "mac_media_views.hpp"
+
 // ==================== PASSKEY SYSTEM IMPORTS ====================
 // PEROW Passkeys (macOS): Security.framework keys, LocalAuthentication user verification,
 // CommonCrypto SHA-256 / PBKDF2. Imported after the portable headers so no Apple macro touches them.
@@ -2006,6 +2011,7 @@ struct BrowserApp::Impl {
         const size_t right = left + 1 < tabs.size() ? left + 1 : left - 1;
         if (tabs.size() < 2 || right >= tabs.size()) return;
         WKWebView* wv = tabs[right];
+        if (wv == mm_corner_view) mm_corner_drop();  // its video leaves the corner first
         if (wake_view) wake_view(wv);  // a restored or unloaded tab loads its page when it is shown here
         [tab_view tabViewItemAtIndex:static_cast<NSInteger>(right)].view = [[NSView alloc] initWithFrame:NSZeroRect];
         [wv removeFromSuperview];
@@ -2384,6 +2390,7 @@ struct BrowserApp::Impl {
 #define PORT_MAC_P2_SECTION 2
 #include "port_mac_part2.inc"
 #undef PORT_MAC_P2_SECTION
+#include "mac_media.hpp"
 };
 
 #define PORT_MAC_P2_SECTION 5
@@ -3139,6 +3146,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     horeyeus::p3::add_user_scripts(ucc, self.impl);  // port part 3: scroll memory, password offer, filter list
     self.impl->ms_sync(ucc);                         // scripts that a setting switches (mac_page_settings.hpp)
     if (cfg.websiteDataStore == self.impl->shared_store) self.impl->md_attach(ucc);  // kept page storage
+    self.impl->mm_setup(ucc);  // which frames are heard (mac_media.hpp)
     cfg.userContentController = ucc;
 
     HoreyeusP1WebView* wv = [[HoreyeusP1WebView alloc] initWithFrame:NSZeroRect configuration:cfg];
@@ -3184,6 +3192,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         wv = [self makeWebViewIsolated:impl->tab_isolated[i] tor:impl->tab_tor[i]];
     }
     if (old && impl->passkey_bridge) impl->passkey_bridge->cancel_for_view(old);
+    impl->mm_tab_closing(old);
     [old stopLoading];
     NSTabViewItem* item = [impl->tab_view tabViewItemAtIndex:static_cast<NSInteger>(i)];
     item.view = wv;
@@ -4016,6 +4025,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self p1RecordClosedTab:i];  // recently closed tabs (never private ones), kept across restarts when tabs are
     [self p1TabRemoved:old];
     impl->ms_tab_removed(old);
+    impl->mm_tab_closing(old);
     if (impl->tab_goudp[i]) { [impl->tab_goudp[i] stop]; }
     if (impl->passkey_bridge) impl->passkey_bridge->cancel_for_view(old);
     [old stopLoading];
@@ -4082,6 +4092,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto* impl = self.impl;
     if ([item.view isKindOfClass:[WKWebView class]]) [self p1TabShown:(WKWebView*)item.view];  // last used time; an unloaded tab loads
     impl->ms_tab_shown_soon();
+    impl->mm_tab_shown();  // the video in the corner: back to its tab, or away with the one just left
     if (!impl->split_view || !item) return;
     const NSInteger i = [tabView indexOfTabViewItem:item];
     if (i >= 0 && static_cast<size_t>(i) == impl->index_of(impl->split_view)) impl->close_split();
@@ -4351,6 +4362,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation {
     if (self.impl->passkey_bridge) self.impl->passkey_bridge->on_navigation(webView, horeyeus::passkeys::NavEvent::Committed);
     [self.impl->reader_views removeObject:webView];  // reader mode covers one page
+    self.impl->mm_document_left(webView);  // filled video, sound and the corner box belong to the old document
     self.impl->perm_drop_view(webView);  // a prompt of the old page is answered "deny" (port_mac_part0.inc)
     horeyeus::p3::on_commit(self, webView);  // port part 3: site zoom and settings, error-page mark, hidden elements
 }
@@ -6078,6 +6090,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "downloads") [self openPageTab:@"perow://downloads/" reusing:@[@"perow://downloads"]];
     else if (action == "history") [self openPageTab:@"perow://history/" reusing:@[@"perow://history"]];
     else if (action == "mute") impl->toggle_mute();
+    else if (action == "video_fill" || action == "video_repeat" || action == "video_frame" || action == "video_corner") impl->mm_video(action);
     else if (action == "print") [self printPage];
     else if (action == "settings") [self openPageTab:@"perow://settings/" reusing:@[@"perow://settings", @"perow://extensions"]];
     else if (action == "menu") { if (!impl->bar_buttons.empty()) [self onMenu:impl->bar_buttons.back()]; }
@@ -6127,6 +6140,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
         return event;
     }
+    if (impl->mm_key(event)) return nil;  // the list "What is playing"; Escape for a video that fills the tab
     if (event.window != impl->window || impl->window.attachedSheet) return event;
     if ([self p2HandleUrlKey:event]) return nil;  // Cmd+Enter / Option+Enter in the address field
     const NSEventModifierFlags f = event.modifierFlags;
@@ -6728,6 +6742,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->refresh_ai_panel = [controller]() { [controller refreshAiPanelIfStale]; };
         impl_->close_ai_panel = [controller]() { [controller closeAiPanel]; };
         impl_->wake_view = [controller](WKWebView* v) { [controller p1TabShown:v]; };
+        impl_->mm_select = [controller](WKWebView* v) { [controller selectTabAtIndex:[controller indexOfTabView:v]]; };
+        impl_->mm_run = [controller](const std::string& action) { [controller runAction:action]; };
         std::vector<std::string> reopen;
         // restored tabs (and their tab groups), start page, first run (part 1)
         [ctrl p1OpenInitialTabs:initial_url start:start_url reopen:&reopen];

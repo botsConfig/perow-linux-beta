@@ -187,7 +187,11 @@ inline const std::vector<Known>& all_known() {
         row("mouse_gestures", "Mouse gestures", kTabs, "cfg_gestures");
         row("smooth_scrolling", "Smooth scrolling", kTabs, "cfg_smooth_scroll");
         row("auto_fullscreen_videos", "Full-screen videos automatically", kTabs, "cfg_autofs");
+#if defined(__APPLE__)  // the macOS build has it too
+        row("video_corner", "Show a playing video in the corner when I change tabs", kTabs, "cfg_video_corner");
+#else
         row("video_corner", "Show a playing video in the corner when I change tabs", kTabs, "cfg_video_corner", Kind::Switch, "", kLinuxOnly);
+#endif
         // Reader mode: one message "cfg_reader:<name>=<value>", told apart by the name of the drop-down.
         auto reader = [&](const char* name, const char* title, const char* label, const char* words) {
             v.push_back({std::string("reader_") + name, title, kTabs, std::string("cfg_reader:") + name + "=",
