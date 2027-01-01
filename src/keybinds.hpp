@@ -53,20 +53,24 @@ inline const std::vector<Action>& actions() {
         {"back", "Back", {"alt+left"}},
         {"forward", "Forward", {"alt+right"}},
         {"find", "Find in page", {"ctrl+f"}},
-#if defined(__linux__)  // only the Linux port runs these two
+#if defined(__linux__) || defined(__APPLE__)  // the ports that run these two
         {"find_next", "Find next", {"f3", "ctrl+g"}},
         {"find_prev", "Find previous", {"shift+f3", "ctrl+shift+g"}},
 #endif
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
         {"find_list", "List all matches", {"ctrl+alt+j"}},
 #endif
-#if defined(__linux__)  // everyday commands, only the Linux port runs them
+#if defined(__linux__) || defined(__APPLE__)  // everyday commands, not in the Windows build
         {"home", "Home page", {"alt+home"}},
         {"open_file", "Open file", {"ctrl+o"}},
         {"bookmarks_page", "Bookmarks page", {"ctrl+shift+o"}},
         {"reader", "Reader mode", {"ctrl+alt+r"}},
         {"page_info", "Page info", {}},
+#if defined(__APPLE__)  // Command+Option+Q belongs to macOS
+        {"question_bar", "Go to the question or camera bar", {"ctrl+alt+a"}},
+#else
         {"question_bar", "Go to the question or camera bar", {"ctrl+alt+q"}},
+#endif
         {"duplicate_tab", "Duplicate tab", {}},
         {"close_other_tabs", "Close other tabs", {}},
         {"close_tabs_right", "Close tabs to the right", {}},
@@ -77,7 +81,7 @@ inline const std::vector<Action>& actions() {
         {"tabs_page", "All open tabs", {}},
         {"recently_closed", "Recently closed tabs", {}},
 #endif
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
         {"scroll_top", "Go to the top of the page", {}},
         {"scroll_bottom", "Go to the end of the page", {}},
 #endif
@@ -87,7 +91,7 @@ inline const std::vector<Action>& actions() {
         {"downloads", "Downloads", {"ctrl+j"}},
         {"clear_data", "Delete browsing data", {"ctrl+shift+delete"}},
         {"view_source", "View page source", {"ctrl+u"}},
-#if defined(__linux__) || defined(_WIN32)  // the ports that notice sign-ins
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)  // the ports that notice sign-ins
         {"save_password", "Save the password I just used", {}},
         {"sign_in", "Sign in with a saved password", {"ctrl+alt+k"}},
 #endif
@@ -98,7 +102,7 @@ inline const std::vector<Action>& actions() {
         {"print", "Print / save PDF", {"ctrl+p"}},
         {"save_page", "Save page as", {"ctrl+s"}},
         {"save_pdf", "Save page as PDF", {}},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
         {"pictures", "Pictures on this page", {}},
 #endif
         {"screenshot", "Screenshot of the visible page", {"ctrl+shift+s"}},
@@ -113,7 +117,7 @@ inline const std::vector<Action>& actions() {
         {"menu", "Open menu", {"alt+m"}},
         {"split", "Split screen", {"ctrl+backslash"}},
         {"ai_panel", "Open PEROW AI", {"ctrl+shift+space"}},
-#if defined(__linux__) || defined(_WIN32)  // the ports that have the side panel
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)  // the ports that have the side panel
         {"side_panel", "Side panel", {"ctrl+shift+l"}},
 #endif
         {"zoom_in", "Zoom in", {"ctrl+plus", "ctrl+equal"}},
@@ -121,14 +125,14 @@ inline const std::vector<Action>& actions() {
         {"zoom_reset", "Reset zoom", {"ctrl+0"}},
         // [keys] A85: caret browsing (session only)
         {"caret_browsing", "Caret browsing on/off", {"f7"}},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
         {"reading_line", "Reading line", {"ctrl+alt+n"}},
 #endif
         {"fullscreen", "Full screen", {"f11"}},
         {"devtools", "Developer tools", {"f12", "ctrl+shift+i"}},
         {"copy_text_link", "Copy link to selected text", {"ctrl+alt+c"}},
         {"highlight", "Highlight the selected text", {"ctrl+alt+g"}},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
         {"selection_tools", "Tools for the selected text", {}},
 #endif
         {"print_selection", "Print selection", {"ctrl+alt+p"}},

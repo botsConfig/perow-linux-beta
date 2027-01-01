@@ -100,9 +100,18 @@ inline std::vector<std::string> missing_on_windows() {
 }
 
 // What the cards of this build say.
+// The notes as macOS has them: its address bar list is the system's plain one, there is no offline message, and the
+// frame rate fix belongs to the Linux engine. Alt is the Option key there.
+inline std::string notes_for_mac(const std::string& notes) {
+    std::string out = without_entries(notes, {"A clearer address bar", "Questions and messages", "Smoother"});
+    for (size_t at = out.find("Alt+click"); at != std::string::npos; at = out.find("Alt+click", at)) out.replace(at, 9, "Option+click");
+    return out;
+}
 inline std::string notes_here() {
 #if defined(_WIN32)
     return without_entries(kReleaseNotes, missing_on_windows());
+#elif defined(__APPLE__)
+    return notes_for_mac(kReleaseNotes);
 #else
     return kReleaseNotes;
 #endif

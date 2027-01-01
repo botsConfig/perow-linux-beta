@@ -4192,6 +4192,7 @@ struct BrowserApp::Impl {
         }
         return out;
     }
+    // port-check: hidden build_passkeys_page_html (Windows has no passkey store)
     // Built-in pages are loaded with NavigateToString, so perow://favicon/?host=<h> has no scheme handler here: the
     // address is swapped for the cached PNG as a data: address. Only plain host names, within a size budget (the page
     // string may not pass 2 MB); an address left as it was fails to load and the page shows its letter instead.
@@ -5336,7 +5337,6 @@ struct BrowserApp::Impl {
 #include "win_pages.inc"
 #include "win_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 // The messages of the side page arrive from its own view, in win_side_panel.hpp:
-// port-check: ignore side-list:, side-open:, side-read:, side-remove:, side-save-page, side-close
 #include "win_downloads_panel.hpp"  // the list under the download button
 #include "win_toolbar_tips.hpp"  // the words on the pointer over the toolbar
 #include "win_settings_impl.hpp"  // settings that act on pages and tabs

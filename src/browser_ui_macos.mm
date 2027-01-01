@@ -44,13 +44,7 @@
 #include "vault.hpp"
 #include "password_gen.hpp"
 #include "mac_sign_in_logic.hpp"
-// Members of Impl that are defined in mac_sign_in_impl.hpp, which the checker does not read:
-// port-check: hidden passwords, pw_ui
-// Members of Impl that are defined in mac_toolbar.hpp, which the checker does not read:
-// port-check: hidden mac_language_sync
-// The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below). The members and selectors below are
-// defined in those files, which the checker does not read:
-// port-check: hidden p0_closed_window_push, p0LinkHover:, p0RunAction:, p0LinkHover, p0RunAction, tab_groups_save, perm_drop_view, p0_share_menu, p0_reading_after_add, p0_fullscreen_hint, p0_find_show, p0_find_run
+// The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below).
 #include "content_scripts.hpp"
 #include "closed_tabs_store.hpp"
 #include "find_options.hpp"
@@ -77,16 +71,9 @@
 #include "history_select.hpp"
 #include "kept_storage.hpp"
 #include "mac_data_rules.hpp"
-// The md_ members are defined in mac_data.hpp, included inside Impl:
-// port-check: hidden md_ask_again, md_attach, md_history_remove, md_hold, md_menu_row, md_page_loaded, md_page_message, md_quit, md_tab_closing, md_toggle
 #include "save_login.hpp"
 // Start page cards, feeds, "All open tabs", user scripts, profiles and website apps (bodies in mac_pages.inc)
 #include "mac_pages.hpp"
-// These messages are handled in mac_pages.inc and the headers it calls, which the checker does not read:
-// port-check: hidden app-create:, app-open:, app-remove:, bookmarks-bulk:, feed-add:, feed-read-all:, feed-read:, feed-remove:
-// port-check: hidden feeds-refresh:, home-article-read:, profile-create:, profile-delete:, profile-open:, profile-rename:
-// port-check: hidden script-add:, script-off:, script-on:, script-remove:, tabs-bookmark:, tabs-close:, tabs-select:
-// port-check: hidden todo-add:, todo-clear-done, todo-done:, todo-list, todo-remove:, todo-restore:
 #include "download_panel_rows.hpp"
 #include "mac_panels_logic.hpp"
 #include "toolbar_tips.hpp"
@@ -4475,7 +4462,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (NSApp.currentEvent.modifierFlags & NSEventModifierFlagShift) [self.impl->active_view() reloadFromOrigin];
     else [self.impl->active_view() reload];
 }
-- (void)onHome:(id)sender { self.impl->navigate(self.impl->config.homepage); }
+- (void)onHome:(id)sender {  // menu, shortcut and button: a website app has no start page of its own
+    if (horeyeus::mp::app()) { self.impl->show_toast(horeyeus::ui_i18n::say(horeyeus::app_window::kNoSwitch)); return; }
+    self.impl->navigate(self.impl->config.homepage);
+}
 - (void)onDownloads:(id)sender { self.impl->mac_dl_toggle(); }
 - (void)onShare:(id)sender { self.impl->p0_share_menu(self, @selector(onShareCopyLink:), @selector(onShareCopyMarkdown:), @selector(onShareQr:)); }
 - (void)onHistory:(id)sender { self.impl->navigate("perow://history/"); }
@@ -5373,7 +5363,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     // Linux shows "Command bar" here when its button is not in the bar; on macOS it never is.
     if (impl->config.vim_mode_enabled) addItem(hy_mac_say("Command bar"), @"terminal", @selector(onCommandBar:), -1);
-    addItem(hy_mac_say(!cur_url.empty() && impl->bookmarks.find_equivalent(cur_url) ? "Edit bookmark" : "Bookmark this page"),
+    addItem(hy_mac_say(!cur_url.empty() && impl->bookmarks.find_equivalent(cur_url) ? "Remove bookmark" : "Bookmark this page"),
             @"bookmark", @selector(onToggleBookmark:), -1);
     impl->md_menu_row(wv, addItem(@"Stay signed in", @"lock", @selector(onSaveSite:), 0));
     addItem(@"Reader mode", @"doc.plaintext", @selector(onReader:), (wv && [impl->reader_views containsObject:wv]) ? 1 : 0);
@@ -6194,6 +6184,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "find_prev") [self findStep:YES];
     else if (action == "open_file") [self openFileDialog];
     else if (action == "side_panel") impl->mac_sp_toggle();
+    else if (action == "question_bar") impl->mac_question_bar();
     else if (action == "reader") [self onReader:nil];
     else if (action == "home") [self onHome:nil];
     else if (action == "bookmarks_page") [self openPageTab:@"perow://bookmarks/" reusing:@[@"perow://bookmarks"]];
