@@ -1609,7 +1609,8 @@ struct BrowserApp::Impl {
         if (cur_url().rfind("perow://settings", 0) == 0 || cur_url().rfind("perow://extensions", 0) == 0) navigate(cur_url());
         show_menu(true);
     }
-    int menu_item_h() const { return px(36); }
+    bool menu_tight = false;  // shorter rows, so that every entry fits on a low screen
+    int menu_item_h() const { return px(menu_tight ? 30 : 36); }
     int menu_head_h() const { return px(28); }
     int menu_sep_h() const { return px(9); }
     int menu_col_px = 0;  // set when the menu opens: translated words are not cut, as on Linux
@@ -1744,9 +1745,9 @@ struct BrowserApp::Impl {
         group(L"Privacy", 1);
         add(L"Tor for the whole browser", config.tor_whole_browser, kIdMenuTor, L"\xE774");
         add(L"JavaScript blocker", config.js_blocker_enabled, kIdMenuJs, L"\xE756");
-        add(L"Site modes (isolated, Tor, standard)\x2026", false, kIdMenuSiteModes);
-        p1_menu_row(column, L"Side panel", [this]() { sp_toggle(); });
+        p1_menu_row(column, L"Side panel", [this]() { sp_toggle(); }, L"\xE8A0");
         menu_rows.back().active = sp_shown;
+        add(L"Site modes (isolated, Tor, standard)\x2026", false, kIdMenuSiteModes);
         p1_menu_privacy_rows(column);  // site settings, cookie manager, privacy report, forget this site, delete browsing data
         {
             const auto& st = privacy.stats();  // full counts (the bar button shows only the tracker count; no panel on this port)
@@ -1809,7 +1810,13 @@ struct BrowserApp::Impl {
         menu_col_px = menu_wanted_col_w();
         std::vector<RECT> rr;
         int h = 0;
+        menu_tight = false;
         menu_layout(rr, h);
+        MONITORINFO low{sizeof(low)};
+        if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &low) && h > low.rcWork.bottom - low.rcWork.top) {
+            menu_tight = true;
+            menu_layout(rr, h);
+        }
         const int w = menu_pad() * 2 + menu_col_w() * menu_cols() + menu_gap() * (menu_cols() - 1);
         RECT br{};
         int x = 0, y = 0;
