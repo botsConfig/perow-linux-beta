@@ -43,7 +43,7 @@ inline std::string feed_files_state(const std::string& data_root) {
         const auto size = it->file_size(e);
         const auto time = it->last_write_time(e);
         files.push_back(it->path().filename().string() + ' ' + std::to_string(e ? 0 : size) + ' ' +
-                        std::to_string(e ? 0 : time.time_since_epoch().count()));
+                        std::to_string(e ? 0LL : static_cast<long long>(time.time_since_epoch().count())));
     }
     std::sort(files.begin(), files.end());
     std::string out;
