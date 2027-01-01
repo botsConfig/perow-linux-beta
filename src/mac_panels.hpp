@@ -321,6 +321,22 @@ void mac_sp_message(WKScriptMessage* message) {
     }
 }
 
+// ==================== THE QUESTION OR CAMERA BAR ====================
+// "question_bar": what waits for an answer gets the keyboard (capture_state.hpp: which one first). A question of a page
+// or about a permission is a sheet here. macOS draws no bar for a camera in use.
+void mac_question_bar() {
+    NSWindow* sheet = window.attachedSheet;
+    const bool toast = p2::g_toast_btn && !p2::g_toast_btn.hidden;
+    // The bar about a password takes the keyboard itself, so it is only asked for when no sheet stands before it.
+    const bool save_login = !sheet && passwords().focus_bar();
+    switch (capture_state::first_stop(sheet != nil, save_login, false, toast)) {
+        case capture_state::KeyStop::Permission: [sheet makeKeyAndOrderFront:nil]; break;
+        case capture_state::KeyStop::Toast: [window makeFirstResponder:p2::g_toast_btn]; break;
+        case capture_state::KeyStop::None: show_toast(ui_i18n::say("There is no question right now.")); break;
+        default: break;  // the password bar has it already
+    }
+}
+
 // ==================== DOWNLOADS: PAUSE AND CONTINUE ====================
 // WebKit pauses by cancelling: the cancel hands over resume data, and a second download made from it goes on into the
 // same file. What is held lives in memory only.

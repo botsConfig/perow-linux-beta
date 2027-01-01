@@ -16,6 +16,11 @@ there is any error (or any warning with --werror). Findings can be silenced in t
 comment `// port-check: hidden palette, pin_tab` (any action id, message name, route or struct field):
 use it where a port deliberately has no such feature.
 
+A port is its main file and its own files, followed through their #include lines: port_win*, win_* (Windows) and
+port_mac*, mac_* (macOS). All checks read them; what a header included inside a struct declares (BrowserApp::Impl)
+counts as a member of that struct, and an .inc included in pieces (`#define X_SECTION n` before it) gives each place
+its own piece.
+
 Checks (details in --list-checks):
   A  parity with the shared headers   keybind actions (keybinds.hpp), page messages (page_messages.hpp),
                                       perow:// routes and cfg_* fields the Linux port has
@@ -44,10 +49,13 @@ from collections import defaultdict
 from pathlib import Path
 
 PORTS = {
-    "windows": {"file": "src/browser_ui_windows.cpp", "bit": 4, "label": "Windows"},
-    "macos": {"file": "src/browser_ui_macos.mm", "bit": 2, "label": "macOS"},
+    "windows": {"file": "src/browser_ui_windows.cpp", "bit": 4, "label": "Windows", "own": r"(port_win|win_)\w*\.(hpp|inc)"},
+    "macos": {"file": "src/browser_ui_macos.mm", "bit": 2, "label": "macOS", "own": r"(port_mac|mac_)\w*\.(hpp|inc)"},
 }
 LINUX_FILE = "src/browser_ui.cpp"
+# perow://act/ is how a Linux page acts without its message bridge, perow://side/ the address of the Linux side panel's
+# view: the other ports use their bridges and hand the panel its page directly.
+LINUX_ROUTES = {"act", "side"}
 CACHE_HOME = Path.home() / ".cache" / "horeyeus-port-check"
 OLD_CACHE_HOME = Path.home() / ".cache" / "prowseir-wincheck"  # an earlier, hand-made copy of the same toolchain
 CROSS_PLATFORM_EXCLUDE = re.compile(r"gtk|libsecret|openssl|go_native_linux")  # Linux-only headers
@@ -143,9 +151,10 @@ class Tok:
 class Source:
     """One lexed file: tokens, preprocessor directives, structural findings."""
 
-    def __init__(self, path, display):
+    def __init__(self, path, display, defines=None):
         self.path = Path(path)
         self.display = display
+        self.defines = defines or {}  # `#if NAME == value` branches of these names are left out when they differ
         self.text = self.path.read_text(encoding="utf-8", errors="replace")
         self.toks = []
         self.directives = []  # (line, text)
@@ -183,12 +192,20 @@ class Source:
                 word = re.match(r"#\s*(\w+)\s*(.*)", d)
                 if word:
                     w, rest = word.group(1), word.group(2).strip()
+                    piece = re.match(r"(\w+)\s*==\s*(\w+)$", rest)  # a frame is [inactive, had else, piece name, taken]
+                    piece = piece if piece and piece.group(1) in self.defines else None
+                    wanted = bool(piece) and self.defines[piece.group(1)] == piece.group(2)
                     if w in ("if", "ifdef", "ifndef"):
-                        skip_stack.append([w == "if" and rest in ("0", "false"), False])
+                        off = not wanted if piece else w == "if" and rest in ("0", "false")
+                        skip_stack.append([off, False, piece.group(1) if piece else None, wanted])
                     elif w in ("else", "elif") and skip_stack:
                         fr = skip_stack[-1]
-                        fr[0] = (not fr[0]) if not fr[1] and w == "else" else False
-                        fr[1] = True
+                        if fr[2]:
+                            fr[0] = fr[3] or not (wanted if w == "elif" else True)
+                            fr[3] = fr[3] or not fr[0]
+                        else:
+                            fr[0] = (not fr[0]) if not fr[1] and w == "else" else False
+                            fr[1] = True
                     elif w == "endif" and skip_stack:
                         skip_stack.pop()
             elif kind in ("ws", "lc", "bc"):
@@ -262,6 +279,167 @@ class Source:
                     self.pair_errors.append((t.line, "unexpected '%s' with no matching '%s'" % (t.t, CLOSE[t.t])))
         for j in stack:
             self.pair_errors.append((toks[j].line, "'%s' opened here is never closed" % toks[j].t))
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# The files of a port and where they are included
+# ----------------------------------------------------------------------------------------------------------------
+
+
+def brace_context(src, line=None, index=None):
+    """Where a line (or token) of a file stands: ("ns", [namespaces]), ("struct", [namespaces and structs]) or
+    ("code", []) inside a function or an @implementation."""
+    toks = src.toks
+    stack, objc = [], False
+    for i, t in enumerate(toks):
+        if (line is not None and t.line >= line) or (index is not None and i >= index):
+            break
+        if t.k == "at":
+            if t.t == "@implementation":
+                objc = True
+            elif t.t == "@end":
+                objc = False
+        elif t.t == "{" and t.k == "p":
+            j = i - 1
+            kind, names = "code", []
+            while j >= 0 and toks[j].t not in (";", "{", "}", ")", "="):
+                if toks[j].t in ("namespace", "struct", "class", "union", "extern"):
+                    head = []
+                    for x in toks[j + 1: i]:
+                        if x.t in (":", "final"):
+                            break
+                        if x.k == "id":
+                            head.append(x.t)
+                    kind = "ns" if toks[j].t in ("namespace", "extern") else "struct"
+                    names = head
+                    break
+                j -= 1
+            stack.append((kind, names))
+        elif t.t == "}" and t.k == "p" and stack:
+            stack.pop()
+    if objc or any(k == "code" for k, _ in stack):
+        return "code", []
+    kind = "struct" if any(k == "struct" for k, _ in stack) else "ns"
+    return kind, [n for _, names in stack for n in names]
+
+
+def include_sites(src, own_re, defines):
+    """(line, file name, defines at that line) for every #include of a port file."""
+    now = dict(defines)
+    out = []
+    for line, d in src.directives:
+        m = re.match(r'#\s*include\s+"([^"]+)"', d)
+        if m and own_re.fullmatch(m.group(1)):
+            out.append((line, m.group(1), dict(now)))
+            continue
+        m = re.match(r"#\s*define\s+(\w+_SECTION)\s+(\w+)", d)
+        if m:
+            now[m.group(1)] = m.group(2)
+        m = re.match(r"#\s*undef\s+(\w+)", d)
+        if m:
+            now.pop(m.group(1), None)
+    return out
+
+
+class PortFiles:
+    """The main file of a port, every own file it includes, and what those declare (own)."""
+
+    def __init__(self, repo, main, own_pattern, report):
+        self.main = main
+        self.repo = repo
+        self.own_re = re.compile(own_pattern)
+        self.files = {}  # name -> Source of the whole file
+        self.own = Index()
+        self.report = report
+        self.portable = {}  # name -> Source: gtk_*.hpp headers the port includes for their part without GTK
+        self._parse(main, "ns", [])
+        self._follow(main, {}, ("ns", []))
+        for src in self.all():
+            for _, d in src.directives:
+                m = re.match(r'#\s*include\s+"((?:\w+_)?gtk(?:_\w+)?\.hpp)"', d)
+                path = repo / "src" / m.group(1) if m else None
+                if m and m.group(1) not in self.portable and path.exists():
+                    self.portable[m.group(1)] = Source(path, "src/" + m.group(1))
+                    self._parse(self.portable[m.group(1)], "ns", [])
+
+    def all(self):
+        return [self.main] + [self.files[n] for n in sorted(self.files)]
+
+    def _parse(self, src, kind, names):
+        try:
+            if kind == "ns":
+                DeclParser(src, self.own).parse(0, len(src.toks), list(names), "ns", None)
+            else:  # the file is a piece of a struct's body
+                name = names[-1]
+                body = Struct("::".join(names), name, "struct", 1, src.display)
+                DeclParser(src, self.own).parse(0, len(src.toks), list(names), "struct", body)
+                if name in self.own.structs:
+                    st = self.own.structs[name]
+                    st.merge(body)
+                    st.liberal |= body.liberal
+                else:
+                    self.own.structs[name] = body
+                    self.own.structs_by_qual[body.qual] = body
+        except Exception as e:
+            self.report.note("%s: could not parse its own declarations (%s); member checks limited" % (src.display, e))
+
+    def _follow(self, parent, defines, outer):
+        for line, name, now in include_sites(parent, self.own_re, defines):
+            path = self.repo / "src" / name
+            if not path.exists():
+                continue
+            if name not in self.files:
+                self.files[name] = Source(path, "src/" + name)
+            kind, names = brace_context(parent, line=line)
+            if kind == "ns":  # at the file's own top level: the place the file itself stands in
+                kind, names = outer[0], outer[1] + names
+            if kind == "code" or outer[0] == "code":
+                kind, names = "code", []
+            piece = Source(path, "src/" + name, now) if now else self.files[name]
+            if kind != "code" and not piece.pair_errors:
+                self._parse(piece, kind, names)
+            self._follow(piece, now, (kind, names))
+
+
+def local_struct_names(src):
+    """Structs declared inside a function or an @implementation: the shared ones of the same name are not meant."""
+    toks = src.toks
+    return {toks[i + 1].t for i, t in enumerate(toks)
+            if t.k == "id" and t.t in ("struct", "class") and i + 2 < len(toks) and toks[i + 1].k == "id"
+            and toks[i + 2].t in ("{", ":") and brace_context(src, index=i)[0] == "code"}
+
+
+def type_aliases(src):
+    """Names a file gives a type of its own: `using A = ns::B;` -> {"A": "B"}; a template parameter or an alias of anything
+    else -> {"A": None} (unknown, never checked)."""
+    toks, out = src.toks, {}
+    for i, t in enumerate(toks):
+        if t.k != "id" or i + 2 >= len(toks) or toks[i + 1].k != "id":
+            continue
+        if t.t == "using" and toks[i + 2].t == "=":
+            j = i + 3
+            while j < len(toks) and toks[j].t != ";":
+                j += 1
+            rhs = toks[i + 3:j]
+            simple = rhs and all(x.k == "id" or x.t == "::" for x in rhs)
+            out[toks[i + 1].t] = rhs[-1].t if simple else None
+        elif t.t in ("class", "typename") and i and toks[i - 1].t in ("<", ",") and toks[i + 2].t in (">", ",", "="):
+            out[toks[i + 1].t] = None
+    return out
+
+
+def merged_index(shared, own):
+    """The shared declarations and the port's own, for the call checks."""
+    idx = Index()
+    for part in (shared, own):
+        for k, v in part.funcs.items():
+            idx.funcs[k].extend(v)
+        idx.symbols |= part.symbols
+        idx.namespaces |= part.namespaces
+        idx.aliases.update(part.aliases)
+        idx.structs_by_qual.update(part.structs_by_qual)
+    idx.structs = shared.structs
+    return idx
 
 
 # ----------------------------------------------------------------------------------------------------------------
@@ -808,6 +986,8 @@ def build_index(repo, report):
     for f in files:
         if f in port_files or f.name in ("main.cpp", "launcher.cpp") or CROSS_PLATFORM_EXCLUDE.search(f.name):
             continue
+        if any(re.fullmatch(p["own"], f.name) for p in PORTS.values()):
+            continue  # read with the port that includes it (PortFiles)
         s = Source(f, "src/" + f.name)
         srcs[f.name] = s
         if s.pair_errors:
@@ -824,7 +1004,7 @@ def build_index(repo, report):
 # ----------------------------------------------------------------------------------------------------------------
 
 
-def check_structure(src, report, is_objc):
+def check_structure(src, report, is_objc, selectors=True, parts=()):
     d = src.display
     for line, msg in src.lex_errors:
         report.error(d, line, "struct", msg)
@@ -907,8 +1087,8 @@ def check_structure(src, report, is_objc):
     if objc is not None:
         report.error(d, objc[1], "objc-scope", "%s is never closed by @end" % objc[0])
     # extern "C" is not a namespace for the purposes of the rule above: re-run the cheap check for it
-    if is_objc:
-        check_objc_selectors(src, report)
+    if is_objc and selectors:  # the [self sel] warnings of the main file: its parts declare categories of their own
+        check_objc_selectors(src, report, parts)
 
 
 OBJC_ROOT_METHODS = {"init", "alloc", "new", "class", "superclass", "self", "copy", "mutableCopy", "description", "hash", "isEqual", "isKindOfClass",
@@ -919,7 +1099,18 @@ OBJC_ROOT_METHODS = {"init", "alloc", "new", "class", "superclass", "self", "cop
                      "instanceMethodForSelector", "load", "initialize", "mutableArrayValueForKey", "setNilValueForKey"}
 
 
-def check_objc_selectors(src, report):
+def method_names_of(src):
+    """First words of the ObjC methods a file defines or declares, wherever they stand."""
+    toks, out = src.toks, set()
+    for i, t in enumerate(toks):
+        if t.k == "p" and t.t in ("-", "+") and i + 1 < len(toks) and toks[i + 1].t == "(" and src.pair[i + 1] != -1:
+            j = src.pair[i + 1] + 1
+            if j < len(toks) and toks[j].k == "id":
+                out.add(toks[j].t)
+    return out
+
+
+def check_objc_selectors(src, report, parts=()):
     """Duplicate method definitions inside one @implementation; [self sel] to selectors nobody in the file defines."""
     toks, d = src.toks, src.display
     impls = {}  # class name -> {selector: line}
@@ -1012,6 +1203,7 @@ def check_objc_selectors(src, report):
             continue
         i += 1
     # [self sel ...] inside an @implementation whose class derives from NSObject only
+    elsewhere = set().union(set(), *(method_names_of(p) for p in parts))
     cur = None
     for i, t in enumerate(toks):
         if t.k == "at" and t.t == "@implementation" and i + 1 < n and toks[i + 1].k == "id":
@@ -1048,7 +1240,7 @@ def check_objc_selectors(src, report):
             s = "".join(sel)
             if not s:
                 continue
-            if s in declared[cur] or s.rstrip(":") in OBJC_ROOT_METHODS or s.split(":")[0] in OBJC_ROOT_METHODS:
+            if s in declared[cur] or s.split(":")[0] in elsewhere or s.rstrip(":") in OBJC_ROOT_METHODS or s.split(":")[0] in OBJC_ROOT_METHODS:
                 continue
             # categories/extensions of the same class are collected in `declared` under the class name
             report.warn(d, t.line, "objc-selector", "[self %s] in @implementation %s: no method of that name is declared anywhere in this file" % (s, cur))
@@ -1115,7 +1307,7 @@ def resolve_qualified(chain, idx, aliases):
     return q, parts, cands
 
 
-def check_calls(src, idx, report, local_structs):
+def check_calls(src, idx, report, local_structs, defined):
     toks, pair, d = src.toks, src.pair, src.display
     n = len(toks)
     aliases = dict(idx.aliases)
@@ -1128,7 +1320,7 @@ def check_calls(src, idx, report, local_structs):
                 parts.append(toks[j].t)
                 j += 1
             aliases[toks[i + 1].t] = "".join(parts)
-    own = defined_in_file(src)
+    own = defined
     ns_roots = {q.split("::")[0] for q in idx.namespaces} | {q for q in idx.namespaces}
     shared_ns = set(idx.namespaces)
     short_ns = {q.split("::")[-1] for q in shared_ns}
@@ -1220,6 +1412,7 @@ def type_name(type_toks):
 
 def check_members(src, idx, report, own_structs, port_label):
     """Member accesses `var.member` / `var->member` on variables whose declared type is a shared or port-local struct."""
+    hidden_here = local_struct_names(src)
     toks, pair, d = src.toks, src.pair, src.display
     n = len(toks)
     structs = dict(idx.structs)
@@ -1232,6 +1425,12 @@ def check_members(src, idx, report, own_structs, port_label):
             structs[k] = m
         else:
             structs[k] = v
+    aliased = type_aliases(src)
+    for name in hidden_here | set(aliased):
+        structs.pop(name, None)
+    for name, target in aliased.items():
+        if target and target != name and target in structs:
+            structs[name] = structs[target]
     # variable declarations: [const] [ns::]Type [&|*] name followed by ; = ( { , ) :
     # events[var] = [(token index, type name or None)]; a use takes the nearest declaration above it (any type, so a
     # same-named variable of an unrelated type in another function makes the use unknown instead of wrong).
@@ -1473,9 +1672,11 @@ def port_serves(src, route):
     for i, t in enumerate(toks):
         if t.k != "str":
             continue
-        if t.t == route and i >= 2 and (toks[i - 1].t == "==" and toks[i - 2].t in ("host", "h", "name", "page") or (toks[i - 1].t == ":" and toks[i - 2].t == "isEqualToString")):
+        if t.t == route and i >= 2 and (toks[i - 1].t in ("==", "!=") and toks[i - 2].t in ("host", "h", "name", "page") or (toks[i - 1].t == ":" and toks[i - 2].t == "isEqualToString")):
             return True
         if t.t == route and i >= 1 and toks[i - 1].t == "==" and i >= 2 and toks[i - 2].k == "id" and "host" in toks[i - 2].t:
+            return True
+        if t.t == route and i >= 2 and toks[i - 1].t == "(" and toks[i - 2].t == "is":  # a lambda is("x")
             return True
         if t.t.startswith(pat) and (len(t.t) == len(pat) or t.t[len(pat)] in "/?#"):
             prev = toks[i - 1].t if i else ""
@@ -1493,6 +1694,20 @@ def port_serves(src, route):
         if t.k == "id" and t.t == "host" and i + 2 < n and toks[i + 1].t == "==" and toks[i + 2].k == "str" and toks[i + 2].t == route:
             return True
     return False
+
+
+def builder_routes(srcs, routes):
+    """Routes that build_load_error_page_html (builtin_extra_pages.hpp) answers itself, through `area::is_request`."""
+    extra = srcs.get("builtin_extra_pages.hpp")
+    if not extra:
+        return set()
+    toks = extra.toks
+    areas = {toks[i - 2].t for i, t in enumerate(toks) if t.t == "is_request" and i >= 2 and toks[i - 1].t == "::"}
+    out = set()
+    for s in srcs.values():
+        if any(t.t == "namespace" and any(x.t in areas for x in s.toks[i + 1:i + 4]) for i, t in enumerate(s.toks)):
+            out |= {r for r in routes for t in s.toks if t.k == "str" and t.t.startswith("perow://" + r) and len(t.t) <= len(r) + 9}
+    return out
 
 
 def linux_cfg_fields(lin):
@@ -1547,12 +1762,17 @@ def check_parity(repo, srcs, ports, lin, report, which):
     all_msg_names = {m for m, _ in messages}
     for key in which:
         port = PORTS[key]
-        src = ports[key]
+        src = ports[key].main
+        files = ports[key].all()
         d = src.display
+        ignores = set().union(*(f.ignores for f in files))
         # --- keybind actions
         inside, outside = dispatched_actions(src, actions)
+        for f in files[1:]:  # a part of the port that runs some actions itself
+            for hits in dispatched_actions(f, actions):
+                inside.update(hits)
         for a in actions:
-            if a in src.ignores or a in inside:
+            if a in ignores or a in inside:
                 continue
             if a in outside:
                 if inside:
@@ -1560,31 +1780,37 @@ def check_parity(repo, srcs, ports, lin, report, which):
                 continue
             report.error(d, 1, "action-missing", "keybind action '%s' (keybinds.hpp) is not dispatched in the %s port; dispatch it or add `// port-check: hidden %s`" % (a, port["label"], a))
         # --- page messages
-        strs = string_set(src)
+        strs = set().union(*(string_set(f) for f in files))
         shared_strs = set()
-        if pc and "apply_setting(" in {t.t for t in src.toks if t.k == "id"} | set():
-            pass
-        uses_shared = any(t.k == "id" and t.t == "apply_setting" for t in src.toks)
+        mine = {t.t for f in files for t in f.toks if t.k == "id"}
+        uses_shared = "apply_setting" in mine
         if uses_shared and pc:
             shared_strs = string_set(pc)
-        data_cmd = any(t.k == "id" and t.t == "data_command" for t in src.toks)
+        data_cmd = "data_command" in mine
         vault_prefix = "vault_" in strs
+        prefixes = tuple(x for x in strs if len(x) > 3 and x.endswith("-"))
+        parsers = [s for n, s in srcs.items() if n != "page_messages.hpp"] + list(ports[key].portable.values())
+        parsed = set().union(*(string_set(s) for s in parsers))
         for name, flags in messages:
             handled = name in strs or name in shared_strs or (name.rstrip(":") in strs)
+            if prefixes and name.startswith(prefixes) and name in parsed:
+                handled = True
             if name in ("save_all_session", "remove_trackers", "clear_cookies", "purge_cache") and data_cmd:
                 handled = True
             if name.startswith("vault_") and vault_prefix:
                 handled = True
             wanted = bool(flags & port["bit"])
-            if wanted and not handled and name not in src.ignores:
+            if wanted and not handled and name not in ignores:
                 report.error(d, 1, "message-missing", "page message '%s' is flagged for %s in page_messages.hpp but %s has no handler for it" % (name, port["label"], os.path.basename(port["file"])))
-            if not wanted and name in strs and name not in src.ignores:
-                report.warn(d, first_line_of_string(src, name), "message-extra", "%s handles '%s' although page_messages.hpp does not flag it for %s (flag it, or remove the handler)" % (os.path.basename(port["file"]), name, port["label"]))
+            if not wanted and name in strs and name not in ignores:
+                at = next(f for f in files if name in string_set(f))
+                report.warn(at.display, first_line_of_string(at, name), "message-extra", "%s handles '%s' although page_messages.hpp does not flag it for %s (flag it, or remove the handler)" % (os.path.basename(port["file"]), name, port["label"]))
         # --- routes
+        built = builder_routes(srcs, route_map) if "build_load_error_page_html" in mine else set()
         for route, line in sorted(route_map.items()):
-            if route in src.ignores:
+            if route in ignores or route in built or route in LINUX_ROUTES:
                 continue
-            if not port_serves(src, route):
+            if not any(port_serves(f, route) for f in files):
                 report.warn(d, 1, "route-missing", "the Linux port serves perow://%s/ (browser_ui.cpp:%d) but the %s port does not" % (route, line, port["label"]))
         # --- cfg fields
         for name, fields in sorted(cfgf.items()):
@@ -1592,15 +1818,14 @@ def check_parity(repo, srcs, ports, lin, report, which):
             if flags is None or not (flags & port["bit"]):
                 continue
             for field, line in sorted(set(fields)):
-                if field in src.ignores:
+                if field in ignores:
                     continue
-                if not port_touches_field(src, [pc] if pc else [], field):
+                if not port_touches_field(src, files[1:] + ([pc] if pc else []), field):
                     report.warn(d, 1, "cfg-field", "Linux handler for '%s' writes config.%s (browser_ui.cpp:%d); the %s port never uses that field" % (name, field, line, port["label"]))
         # --- shared builders the Linux port calls and this one does not
         lin_calls = shared_builder_calls(lin, srcs)
-        mine = {t.t for t in src.toks if t.k == "id"}
         for fn, line in sorted(lin_calls.items()):
-            if fn not in mine and fn not in src.ignores:
+            if fn not in mine and fn not in ignores:
                 report.warn(d, 1, "shared-unused", "Linux calls %s (browser_ui.cpp:%d); the %s port does not" % (fn, line, port["label"]))
 
 
@@ -1610,7 +1835,7 @@ def shared_builder_calls(lin, srcs):
     """Names of build_*_html/_svg style builders (declared in cross-platform shared headers) that Linux calls."""
     declared = {}
     for fname, s in srcs.items():
-        if not fname.endswith(".hpp") or CROSS_PLATFORM_EXCLUDE.search(fname):
+        if not fname.endswith(".hpp") or CROSS_PLATFORM_EXCLUDE.search(fname) or fname == "browser_ui.hpp":  # Linux's own members
             continue
         toks = s.toks
         for i, t in enumerate(toks):
@@ -1869,22 +2094,22 @@ def run(repo, which, do_compile, report):
         ports[key] = Source(p, PORTS[key]["file"])
     which = [k for k in which if k in ports]
     for key in which:
-        src = ports[key]
-        check_structure(src, report, is_objc=(key == "macos"))
-        broken = bool(src.pair_errors or src.lex_errors)
-        if broken:
-            report.note("%s: B and parts of A skipped after structural errors (the token stream cannot be trusted)" % src.display)
-            continue
-        # structs defined in the port file itself (for member checks on its own variables)
-        own = Index()
-        try:
-            DeclParser(src, own).parse(0, len(src.toks), [], "ns", None)
-        except Exception as e:
-            report.note("%s: could not parse its own declarations (%s); member checks limited to shared structs" % (src.display, e))
-        local_structs = set(own.structs)
-        check_calls(src, idx, report, local_structs - set(idx.structs))
-        check_members(src, idx, report, own.structs, key)
-    ok = [k for k in which if not (ports[k].pair_errors or ports[k].lex_errors)]
+        main = ports[key]
+        ports[key] = port = PortFiles(repo, main, PORTS[key]["own"], report)
+        files = port.all()
+        ignores = set().union(*(f.ignores for f in files))
+        defined = set().union(*(defined_in_file(f) for f in files))
+        calls_idx = merged_index(idx, port.own)
+        own_names = set(port.own.structs) - set(idx.structs)
+        for src in files:
+            src.ignores = ignores
+            check_structure(src, report, is_objc=(key == "macos"), selectors=src is main, parts=files[1:])
+            if src.pair_errors or src.lex_errors:
+                report.note("%s: B and parts of A skipped after structural errors (the token stream cannot be trusted)" % src.display)
+                continue
+            check_calls(src, calls_idx, report, own_names, defined)
+            check_members(src, idx, report, port.own.structs, key)
+    ok = [k for k in which if not any(f.pair_errors or f.lex_errors for f in ports[k].all())]
     check_parity(repo, srcs, {k: ports[k] for k in ok}, lin, report, ok)
     if do_compile:
         if "windows" in which:

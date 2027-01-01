@@ -35,12 +35,12 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"bookmarks", "Bookmarks", "Pages you saved, in folders."},
             {"history", "History", "Pages you visited, day by day."},
             {"downloads", "Downloads", "Files you downloaded and their progress."},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
             {"reading", "Reading list", "Pages you saved to read later."},
             {"feeds", "Feeds", "New articles from websites you chose."},
 #endif
             {"notes", "Notes", "Notes, checklists and mind maps on one board."},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
             {"highlights", "Highlights", "Passages you marked on websites, with your notes."},
             {"sessions", "Saved sessions", "Groups of tabs you saved to open again."},
             {"recently-closed", "Recently closed tabs", "Tabs you closed, ready to open again."},
@@ -48,7 +48,7 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"apps", "Website apps", "Websites that open in a window of their own."},
 #endif
             {"settings", "Settings", "Everything you can change in PEROW."},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
             {"profiles", "Profiles", "Separate bookmarks, history and passwords for work and home."},
             {"shortcuts", "Keyboard shortcuts", "Every action and its keys."},
             {"onboarding", "Set up PEROW", "The short walkthrough from the first start."},
@@ -60,12 +60,12 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"storage", "Stored on this computer", "Every kind of data PEROW keeps, and its size."},
             {"clear-data", "Delete browsing data", "Remove history, cookies and more for a time range."},
             {"passwords", "Passwords", "Your saved logins."},
-#if defined(__linux__)  // the Windows build has no passkey store yet
+#if defined(__linux__) || defined(__APPLE__)  // the Windows build has no passkey store yet
             {"passkeys", "Passkeys", "Sign in to websites without a password."},
 #endif
 #endif
             {"extensions", "Extensions", "Add-ons that change how PEROW works."},
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
             {"scripts", "User scripts", "Small programs that change websites."},
             {"reskins", "Reskins", "Complete looks for the whole browser."},
             {"market", "Extensions and themes market", "Extensions and themes made by others."},
@@ -73,7 +73,7 @@ inline const std::vector<InternalPage>& internal_pages() {
 #endif
             {"account", "Account", "Sign in for the forum and the market."},
         };
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         if (kAiCompanionAvailable) v.push_back({"ai", "PEROW AI", "The assistant and its settings."});
 #endif
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)

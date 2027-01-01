@@ -138,6 +138,12 @@ public:
         key_x_ = -1;
         open_by_hand();
     }
+    // The shortcut "question_bar": the keyboard goes to "Save" or "Update". False: no bar is shown.
+    bool focus_bar() {
+        if (!bar_shown_ || bar_hidden_by_video_ || !bar_yes_) return false;
+        [host_.window() makeFirstResponder:bar_yes_];
+        return true;
+    }
     // The shortcut "save_password".
     void save_asked() {
         if (!answer()) host_.toast(ui_i18n::say("There is no password to save."));

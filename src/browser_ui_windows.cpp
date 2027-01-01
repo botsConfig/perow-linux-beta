@@ -4192,6 +4192,7 @@ struct BrowserApp::Impl {
         }
         return out;
     }
+    // port-check: hidden favicon, build_passkeys_page_html (icons are put into the page; Windows has no passkey store)
     // Built-in pages are loaded with NavigateToString, so perow://favicon/?host=<h> has no scheme handler here: the
     // address is swapped for the cached PNG as a data: address. Only plain host names, within a size budget (the page
     // string may not pass 2 MB); an address left as it was fails to load and the page shows its letter instead.

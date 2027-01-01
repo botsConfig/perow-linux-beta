@@ -4470,7 +4470,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (NSApp.currentEvent.modifierFlags & NSEventModifierFlagShift) [self.impl->active_view() reloadFromOrigin];
     else [self.impl->active_view() reload];
 }
-- (void)onHome:(id)sender { self.impl->navigate(self.impl->config.homepage); }
+- (void)onHome:(id)sender {  // menu, shortcut and button: a website app has no start page of its own
+    if (horeyeus::mp::app()) { self.impl->show_toast(horeyeus::ui_i18n::say(horeyeus::app_window::kNoSwitch)); return; }
+    self.impl->navigate(self.impl->config.homepage);
+}
 - (void)onDownloads:(id)sender { self.impl->mac_dl_toggle(); }
 - (void)onShare:(id)sender { self.impl->p0_share_menu(self, @selector(onShareCopyLink:), @selector(onShareCopyMarkdown:), @selector(onShareQr:)); }
 - (void)onHistory:(id)sender { self.impl->navigate("perow://history/"); }
@@ -6184,6 +6187,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "find_prev") [self findStep:YES];
     else if (action == "open_file") [self openFileDialog];
     else if (action == "side_panel") impl->mac_sp_toggle();
+    else if (action == "question_bar") impl->mac_question_bar();
     else if (action == "reader") [self onReader:nil];
     else if (action == "home") [self onHome:nil];
     else if (action == "bookmarks_page") [self openPageTab:@"perow://bookmarks/" reusing:@[@"perow://bookmarks"]];

@@ -2512,7 +2512,7 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "remember keep downloads list history after closing restart save",
                         settings_switch("cfg_remember_downloads", cfg.remember_downloads, "Remember downloads after closing"))
 #endif
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << settings_row("Show the download list when a download starts", "", "download popup list button show start open",
                         settings_switch("cfg_downloads_popup", cfg.downloads_popup, "Show the download list when a download starts"))
 #endif
@@ -2763,7 +2763,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row_noted("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
                         "dark mode websites force dark night theme invert experimental",
                         settings_switch("cfg_force_dark", cfg.force_dark_web, "Make websites dark (experimental)")
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
                         , reading_aids::dark_note(cfg.aid_contrast)
 #endif
                         )
@@ -2797,7 +2797,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Check spelling while I type", "Uses dictionaries installed on this computer. Nothing is sent anywhere.",
                         "spell check spelling dictionary typo language writing",
                         settings_switch("cfg_spell", cfg.spell_check, "Check spelling while I type"))
-#if defined(__linux__) && !defined(__APPLE__)
+#if defined(__linux__) || defined(__APPLE__)
         << settings_row("Show tools when I select text", "", "selection selected text tools bar copy search highlight popup",
                         settings_switch("cfg_selection_bar", cfg.selection_bar, "Show tools when I select text"))
         << selection_bar_sites_html(cfg.selection_bar_never_sites)
@@ -2835,7 +2835,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         // The reader card comes without its closing tag, like the one for email links.
         << "</div>" << reader_look::card_html(cfg, card_title("eye", "Reader mode"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); })
 #endif
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << "</div>" << reading_aids::card_html(cfg, card_title("eye", "Reading aids for websites"), settings_row, settings_switch)
 #endif
         << "</div><div class=\"card\">" << card_title("code", "Power users") << ""

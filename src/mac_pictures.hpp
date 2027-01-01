@@ -181,7 +181,7 @@ static void pp_message(HoreyeusBaseMacController* c, WKScriptMessage* message) {
     } else if (r.action == "save") {
         const size_t i = impl->index_of(wv);
         if (impl->tab_tor[i] || impl->config.tor_whole_browser) {  // no address is fetched outside Tor
-            toast(impl, "Tor still blocked: no verified WKWebView SOCKS routing in this build");
+            toast(impl, "Tor blocked");
             return;
         }
         toast(impl, page_pictures::saving_text(r.items.size(), r.left_out));

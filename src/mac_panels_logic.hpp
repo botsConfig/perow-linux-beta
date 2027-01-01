@@ -3,6 +3,7 @@
 // where the added buttons stand, the words of the security pill, when a panel shows or closes, what may continue a
 // paused download. Pure, unit tested on every system (tests/test_m06.inc).
 
+#include "capture_state.hpp"            // capture_state::first_stop ("question_bar")
 #include "command_palette.hpp"          // addrbar::Security
 #include "download_resume_api.hpp"      // download_resume::facts_of
 #include "downloads_panel_api.hpp"      // downloads_panel::Row

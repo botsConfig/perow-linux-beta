@@ -756,7 +756,8 @@ bool run_action(HoreyeusBaseMacController* c, const std::string& action) {
         static const char* const kNone[] = {"tab_switcher", "tab_search", "palette", "focus_url", "split", "tabs_page", "reopen_tab",
                                             "reopen_window", "recently_closed", "pin_tab", "bookmarks_bar", "menu", "move_tab_left",
                                             "move_tab_right", "ai_panel", "close_other_tabs", "close_tabs_right", "duplicate_tab",
-                                            "reading_list", "notes", "new_iso_tab", "new_tor_tab"};
+                                            "reading_list", "notes", "new_iso_tab", "new_tor_tab",
+                                            "side_panel"};  // its button and menu row are not there either
         for (const char* none : kNone)
             if (action == none) { toast(impl, app_window::kNoSwitch); return true; }
     }

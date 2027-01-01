@@ -60,24 +60,18 @@ inline const std::vector<Entry>& entries() {
          "Menu, New, New isolated tab", "inprivate"},
         {kTabs, "Reopen closed tab, undo close tab", "Reopen closed tab", "Brings back the tab you closed last.", "", "reopen_tab",
          "Menu, New, Reopen closed tab", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Tab groups", "Tab groups", "Right-click a tab and choose Add to new group.", "", "", "Right-click a tab", ""},
-#endif
         {kTabs, "Pin tab", "Pin tab", "Pinned tabs stay small, stand first and are not closed by accident.", "", "pin_tab",
          "Right-click a tab, Pin tab", "pinned"},
         {kTabs, "Mute site, mute tab", "Mute tab", "Turns the sound of one tab off.", "", "mute", "Menu, Tabs, Mute tab", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Media controls, which tab is playing sound", "What is playing",
          "While a tab plays sound, a button in the toolbar pauses it, mutes it or takes you there.", "", "",
          "Toolbar, What is playing", "music audio noise"},
         {kTabs, "Picture-in-picture, pop out video, floating video", "Video in the corner",
          "The video stays in a small box while you use other tabs.", "", "video_corner", "Quick find, Show the video in the corner",
          "mini player pip"},
-#endif
-#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "perow://tabs/",
          "tab_search", "Menu, Tabs, All open tabs", ""},
-#endif
         {kTabs, "Split view, side by side", "Split screen", "Shows two tabs beside each other.", "", "split", "Menu, Tabs, Split screen",
          ""},
 #if defined(__linux__) || defined(_WIN32)
@@ -89,12 +83,10 @@ inline const std::vector<Entry>& entries() {
         {kPages, "Reading mode, reader view", "Reader mode", "Shows only the text and pictures of an article.", "", "reader",
          "Menu, Page, Reader mode", ""},
         {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Page, Find in page", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kPages, "Mini menu, quick search for selected text", "Tools for the selected text",
          "A small bar beside selected text copies, searches or highlights it and calculates or converts units.", "", "selection_tools",
          "Select text, or Quick find, Tools for the selected text", "selection popup convert units calculator"},
-#endif
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
         {kPages, "Zoom", "Zoom", "PEROW remembers the zoom of each website.", "perow://site-settings/", "zoom_in zoom_out",
          "Menu, Page, Zoom in", "per site"},
 #else
@@ -104,10 +96,8 @@ inline const std::vector<Entry>& entries() {
          "Menu, Page, Print or save as PDF", ""},
         {kPages, "Screenshot, take a screenshot", "Screenshot", "Of the visible part or the whole page.", "",
          "screenshot screenshot_full", "Menu, Page, Screenshot", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kPages, "View page source", "View page source", "Shows the code of the page.", "", "view_source",
          "Menu, Page, View page source", ""},
-#endif
 #if defined(__APPLE__)
         // The shortcut does not open the tools in the Mac build.
         {kPages, "Developer tools, inspect, web developer tools", "Developer tools", "For people who build websites.", "", "",
@@ -116,7 +106,6 @@ inline const std::vector<Entry>& entries() {
         {kPages, "Developer tools, inspect, web developer tools", "Developer tools", "For people who build websites.", "", "devtools",
          "Menu, Settings and help, Developer tools", ""},
 #endif
-#if defined(__linux__) || defined(_WIN32)
         {kPages, "Site information, padlock", "Page info",
 #if defined(_WIN32)
          "Connection, cookies and permissions of the page.",  // a click on the word left of the address does nothing here
@@ -127,11 +116,9 @@ inline const std::vector<Entry>& entries() {
         {kPages, "New tab page widgets, to-do list, tasks", "Your day on the start page",
          "The date, a to-do list, new articles from your feeds and what to read next.", "perow://home/", "", "",
          "todo today reminders"},
-#endif
         // ==================== BOOKMARKS AND HISTORY ====================
         {kLibrary, "Bookmark manager, manage bookmarks, library", "Bookmarks", "All saved pages, in folders.", "perow://bookmarks/", "",
          "", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kLibrary, "Bookmarks bar, bookmarks toolbar", "Bookmarks bar", "Show it always, only on new tabs, or never.",
          "perow://settings/?tab=browsing", "bookmarks_bar", "Settings, Tabs and browsing, Bookmarks bar", ""},
         {kLibrary, "Sidebar, bookmarks sidebar, history sidebar", "Side panel", "Bookmarks, history and reading list beside the page.",
@@ -142,12 +129,8 @@ inline const std::vector<Entry>& entries() {
          "perow://settings/?tab=general#downloads", "history", "Menu, Library, History", "how long"},
         {kLibrary, "Recently closed", "Recently closed tabs", "Tabs you closed, ready to open again.", "perow://recently-closed/", "",
          "", ""},
-#else
-        {kLibrary, "History", "History", "Pages you visited, day by day.", "perow://history/", "history", "Menu, Library, History", ""},
-#endif
         {kLibrary, "Downloads", "Downloads", "Files you downloaded and their progress.", "", "downloads", "Menu, Library, Downloads", ""},
         // ==================== PRIVACY ====================
-#if defined(__linux__) || defined(_WIN32)
         {kPrivacy, "Site permissions, site settings", "Site settings", "Camera, location, pop-ups and zoom for single websites.",
          "perow://site-settings/", "", "", ""},
         {kPrivacy, "Notifications, permission requests", "What sites may ask for", "Refuse questions from all websites at once.",
@@ -173,30 +156,21 @@ inline const std::vector<Entry>& entries() {
          "",
 #endif
          "Key button in the toolbar", ""},
-#endif
         // ==================== SETTINGS AND ADD-ONS ====================
         {kSettings, "Search engine", "Search engine", "Used by the address bar and the start page.",
          "perow://settings/?tab=general#search", "", "", ""},
         {kSettings, "Home button, homepage, new tab page", "Home page and new tabs", "Choose what new windows and new tabs show.",
          "perow://settings/?tab=general#search", "", "", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kSettings, "On startup, open previous windows and tabs", "When PEROW starts", "Reopen your tabs or open chosen pages.",
          "perow://settings/?tab=general#startup", "", "", "pages at start"},
-#else
-        {kSettings, "On startup, open previous windows and tabs", "When PEROW starts", "Reopen the tabs you had last time.",
-         "perow://settings/?tab=general#startup", "", "", "pages at start"},
-#endif
         {kSettings, "Default browser", "Make PEROW the default browser", "Links from other programs then open here.",
          "perow://settings/?tab=general#search", "", "", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kSettings, "Import bookmarks and settings, import data", "Import from another browser", "Brings your bookmarks and history over.",
          "perow://import/", "", "", ""},
-#endif
         {kSettings, "Firefox keyboard shortcuts", "Shortcut set", "Switches to the Firefox set of shortcuts.",
          "perow://settings/?tab=shortcuts#kb-sets", "", "", "from"},
         {kSettings, "Themes, appearance", "Theme", "Colours for the whole browser.", "perow://settings/?tab=appearance#themes", "", "",
          ""},
-#if defined(__linux__) || defined(_WIN32)
         {kSettings, "Download location", "Download folder", "Where files are saved, and whether PEROW asks each time.",
          "perow://settings/?tab=general#downloads", "", "", "downloads folder"},
         {kSettings, "Update, about Chrome, about Firefox", "About PEROW", "Version and details for a bug report.", "perow://about/", "",
@@ -205,35 +179,14 @@ inline const std::vector<Entry>& entries() {
          "", ""},
         {kSettings, "Flags, about:config", "Advanced", "Rarely needed settings, and the way back to the defaults.",
          "perow://settings/?tab=advanced", "", "", "reset"},
-#else
-        {kSettings, "Download location", "Download folder", "Where files are saved.", "perow://settings/?tab=general#downloads", "", "",
-         "downloads folder"},
-        {kSettings, "Add-ons, extensions, plugins", "Extensions", "Add-ons that change how PEROW works.", "perow://extensions/", "", "",
-         ""},
-        {kSettings, "Flags, about:config", "Advanced", "Rarely needed settings.", "perow://settings/?tab=advanced", "", "", "reset"},
-#endif
         // ==================== NOT IN PEROW ====================
         {kMissing, "Sync, Chrome sync, Firefox account", "Export and import",
          "Bookmarks and history are not copied between your computers. Export your bookmarks on one and import the file on the other.",
          "perow://bookmarks/", "", "", ""},
-#if defined(__linux__) || defined(_WIN32)
         {kMissing, "Chrome Web Store, Firefox add-ons", "Extensions market",
          "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "perow://market/", "", "", ""},
-#else
-        {kMissing, "Chrome Web Store, Firefox add-ons", "Extensions",
-         "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "perow://extensions/", "", "", ""},
-#endif
         // Nothing here replaces it, so there is no way to show.
         {kMissing, "Translate this page, Google Translate", "Not available", "PEROW does not translate websites.", "", "", "", ""},
-#if defined(__APPLE__)
-        {kTabs, "Profiles, people", "Profiles", "Each profile has its own bookmarks, history, passwords and sign-ins.",
-         "perow://profiles/", "", "Menu, New, Profiles", "users accounts"},
-#elif !defined(__linux__) && !defined(_WIN32)
-        {kMissing, "Profiles, people, guest window, containers", "Isolated tabs",
-         "There are no profiles. An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
-         "Menu, New, New isolated tab", ""},
-#endif
-#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Profiles, people", "Profiles", "Each profile has its own bookmarks, history, passwords and sign-ins.",
          "perow://profiles/", "", "Menu, New, Profiles", "users accounts"},
         {kTabs, "Guest window, containers", "Isolated tabs",
@@ -282,6 +235,10 @@ inline const std::vector<Entry>& entries() {
          "A clear band of three lines follows the pointer and the rest of the page is dimmed.", "", "reading_line",
          "Quick find, Reading line", "dyslexia"},
         {kPages, "Link preview, peek, Glance", "Preview a link",
+#if defined(__APPLE__)  // Alt is the Option key there
+         "Option+click shows the page of a link in a card over this one, and Esc closes it.", "", "",
+         "Option+click a link, or right-click it, Preview Link", "alt enter"},
+#else
          "Alt+click shows the page of a link in a card over this one, and Esc closes it.", "", "",
          "Alt+click a link, or right-click it, Preview Link", "alt enter"},
 #endif
@@ -300,14 +257,31 @@ inline std::string find_text(const Entry& e) {
                                       (*e.extra_words ? std::string(" ") + e.extra_words : std::string()));
 }
 
+// macOS keeps these for itself when Command or Option is the modifier (port_common.hpp mac_key_is_reserved), so a
+// shortcut like this never reaches the browser there.
+inline bool mac_takes(const std::string& combo) {
+    const std::string key = combo.substr(combo.rfind('+') == std::string::npos ? 0 : combo.rfind('+') + 1);
+    if (combo.find("ctrl+") != std::string::npos) return key == "h" || key == "m" || key == "q" || key == "tab" || key == "space";
+    return combo.find("alt+") != std::string::npos &&
+           (key == "left" || key == "right" || key == "up" || key == "down" || key == "backspace" || key == "delete");
+}
+
+// The shortcut shown for an action: the first one that works on this system; "" when none does. The macOS menu opens
+// the history with Command+Y whatever the shortcuts say, because Command+H hides the application.
+inline std::string shown_combo(const std::string& id, const std::vector<std::string>& combos, bool mac) {
+    for (const std::string& combo : combos)
+        if (!mac || !mac_takes(combo)) return combo;
+    return mac && id == "history" ? "ctrl+y" : "";
+}
+
 // The user's keys for the row's actions; "" when none of them has one.
 inline std::string keys_html(const Entry& e, const keybinds::Keymap& keymap) {
     std::string out;
     std::istringstream ids(e.action);
     for (std::string id; ids >> id;) {
         if (!keybinds::find_action(id)) continue;  // not on this system
-        const auto combos = keymap.combos(id);
-        if (!combos.empty()) out += "<span class=\"hp-keys\">" + shortcut_kbd(keybinds::display(combos.front()), kMacKeys) + "</span>";
+        const std::string combo = shown_combo(id, keymap.combos(id), kMacKeys);
+        if (!combo.empty()) out += "<span class=\"hp-keys\">" + shortcut_kbd(keybinds::display(combo), kMacKeys) + "</span>";
     }
     return out;
 }

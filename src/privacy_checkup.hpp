@@ -52,7 +52,7 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
     add("links", "Remove tracking tags from links",
         "Takes tags such as utm_source out of addresses you open. A few links may land on a different page.",
         on_off(cfg.strip_tracking_params), "Turn on", "cfg_cleantrack:1", "");
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     {
         const State s = !cfg.adblock_enabled ? State::Off : cfg.filter_list_file_exists() ? State::On : State::Attention;
         add("ads", "Block ads and trackers with a list",
