@@ -864,6 +864,7 @@ void webkit_web_view_evaluate_javascript(WebKitWebView* web_view,
                                          GCancellable* cancellable,
                                          GAsyncReadyCallback callback,
                                          gpointer user_data);
+void webkit_web_view_execute_editing_command(WebKitWebView* web_view, const gchar* command);
 JSCValue* webkit_web_view_evaluate_javascript_finish(WebKitWebView* web_view,
                                                      GAsyncResult* result,
                                                      GError** error);

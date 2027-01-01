@@ -79,6 +79,44 @@ static int run_r211_06b_tests() {
     CHECK(load.size() < 4000 && has(load, "// The page the view committed to:") && has(load, "video_tools::forget(view);"),
           "r211-06b: a new page closes the list of the old one");
 
+    // ---- taking the list down ----
+    const std::string widget = fix_01_source("gtk_sign_in.hpp");
+    const std::string closing = r211_06b_part(widget, "inline void close(List* list, bool to_page) {", "inline void close_open(");
+    CHECK(r211_06b_count(widget, "gtk_popover_popdown(") == 1 &&
+              has(closing, "if (gtk_widget_get_mapped(pop)) gtk_popover_popdown("),
+          "r211-06b: a list that is off the screen already (the window goes away) is not popped down");
+    const size_t later = closing.find("g_idle_add("), destroyed = closing.find("gtk_widget_destroy(");
+    CHECK(later != std::string::npos && destroyed != std::string::npos && later < destroyed,
+          "r211-06b: destroyed after the signal that closed it, not inside it");
+    CHECK(has(closing, "if (!list || list->closed) return;") && has(widget, "!l->closed && run) run("),
+          "r211-06b: a closed list takes no second press");
+
+    // ---- Tab from the name field ----
+    const std::string by_itself = r211_06b_part(widget, "inline void close_by_itself(", "inline void connect_view(");
+    CHECK(has(by_itself, "Tab* tab = by_tab ? tab_of(view) : nullptr;") &&
+              has(by_itself, "tab->tabbed_until = std::chrono::steady_clock::now() + kTabReaches;"),
+          "r211-06b: only Tab lets the list come again");
+    CHECK(has(widget, "close_by_itself(reinterpret_cast<WebKitWebView*>(w), by_tab)") &&
+              has(widget, "close_by_itself(reinterpret_cast<WebKitWebView*>(w), false)") &&
+              has(widget, "(keyval == GDK_KEY_Tab || keyval == GDK_KEY_ISO_Left_Tab) &&\n") &&
+              has(widget, "!(state & (GDK_CONTROL_MASK | GDK_MOD1_MASK));"),
+          "r211-06b: a click, Escape, typing and Ctrl+Tab are no Tab");
+    const std::string message = r211_06b_part(widget, "inline void on_message(", "inline void close_by_itself(");
+    CHECK(has(message, "if (word == \"field\" && std::chrono::steady_clock::now() < tab->tabbed_until) {") &&
+              has(message, "state.shown_here = state.unlock_offered = false;") &&
+              message.find("state.shown_here = state.unlock_offered = false;") < message.find("sign_in::decide(state)"),
+          "r211-06b: the field Tab reaches opens the list");
+    CHECK(has(widget, "tab->has_field = tab->shown_here = false;\n            tab->tabbed_until = {};"),
+          "r211-06b: a new page forgets the Tab");
+
+    // ---- what is said after filling ----
+    const std::string fill = r211_06b_part(browser, "void BrowserApp::fill_password(", "void BrowserApp::open_file_dialog");
+    const std::string said = "Filled. Press the sign-in button of the page.";
+    CHECK(has(fill, "result == \"ok\" ? \"" + said + "\"") && !has(browser, "\"PASSWORD FILLED\""),
+          "r211-06b: after filling, the message says what is left to do");
+    for (const char* lang : {"de", "es", "fr", "ru", "zh"})
+        CHECK(horeyeus::ui_i18n::plain(lang, said) != said, std::string("r211-06b: that message is translated: ") + lang);
+
 #if defined(__linux__)
     bool row = false;
     for (const auto& e : horeyeus::help_page::entries())

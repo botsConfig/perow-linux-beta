@@ -1,6 +1,33 @@
 // Tests of item r211_05a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/selection_bar_api.hpp"
 
+#include <dlfcn.h>
+
+// The script the bar runs, on a stand-in page whose selection is `length` letters: "<length answered>|<cut>".
+static std::string r211_05a_read(std::size_t length) {
+    using New = void* (*)();
+    using Eval = void* (*)(void*, const char*, gssize);
+    using Text = char* (*)(void*);
+    static const auto make = reinterpret_cast<New>(dlsym(RTLD_DEFAULT, "jsc_context_new"));
+    static const auto eval = reinterpret_cast<Eval>(dlsym(RTLD_DEFAULT, "jsc_context_evaluate"));
+    static const auto text = reinterpret_cast<Text>(dlsym(RTLD_DEFAULT, "jsc_value_to_string"));
+    if (!make || !eval || !text) return "(no engine)";
+    const std::string run = "var window={getSelection:function(){return {anchorNode:null,focusNode:null,"
+                            "toString:function(){return new Array(" + std::to_string(length + 1) + ").join('x');}};}};"
+                            "var document={activeElement:null,designMode:'off'};"
+                            "var o=JSON.parse(" + horeyeus::selection_bar::read_script() + ");o.text.length+'|'+o.cut";
+    void* context = make();
+    std::string out;
+    if (void* value = eval(context, run.c_str(), -1)) {
+        char* s = text(value);
+        out = s ? s : "";
+        g_free(s);
+        g_object_unref(value);
+    }
+    g_object_unref(context);
+    return out;
+}
+
 static int run_r211_05a_tests() {
     namespace sb = horeyeus::selection_bar;
     using horeyeus::UserConfig;
@@ -67,6 +94,19 @@ static int run_r211_05a_tests() {
     CHECK(!sb::parse("{\"text\":\"a\x01\",\"field\":false}").ok, "05a: a raw control character is not JSON");
     CHECK(!sb::parse("{\"text\":\"" + std::string(1024 * 1024, 'x') + "\",\"field\":false}").ok, "05a: 1 MB is refused");
     CHECK(sb::read_script().find("field:f") != std::string::npos, "05a: the script answers the two members");
+
+    // A selection longer than what is read: the answer says so, Copy stays, and nothing is made from the part.
+    const std::size_t most = sb::kMaxReadChars;
+    CHECK(r211_05a_read(most) == std::to_string(most) + "|false" && r211_05a_read(most + 1) == std::to_string(most) + "|true",
+          "05a: the script says when it cut the selection");
+    const sb::Read longer = sb::parse(R"({"text":"12 miles","field":false,"cut":true})");
+    CHECK(longer.ok && longer.cut && !sb::parse(R"({"text":"x","field":false,"cut":false})").cut, "05a: a cut selection is read as cut");
+    CHECK(kinds(sb::buttons(cfg, page, longer)) == "CHNO", "05a: cut, Copy stays; no result, Search or link");
+    CHECK(kinds(sb::buttons(cfg, hidden, longer)) == "CO", "05a: cut in an isolated tab");
+    const auto of_part = sb::buttons(cfg, page, longer), of_all = sb::buttons(cfg, page, read("two words"));
+    CHECK(!of_part.empty() && of_part[0].what == sb::Do::Copy && of_part[0].value == "page",
+          "05a: cut, Copy is left to the engine");
+    CHECK(!of_all.empty() && of_all[0].what == sb::Do::Copy && of_all[0].value.empty(), "05a: else the read text is copied");
 
     // Sums and measures.
     CHECK(sb::result_of("12 miles") == "19.3 km", "05a: miles");

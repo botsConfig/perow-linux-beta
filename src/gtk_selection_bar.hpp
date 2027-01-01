@@ -29,6 +29,7 @@ struct State {
     GtkWidget* pop = nullptr;
     GtkWidget* box = nullptr;
     WebKitWebView* view = nullptr;  // of the open bar
+    WebKitWebView* asked = nullptr;  // of the selection still waited for
     guint away = 0;                 // the 8 second timer
     std::uint64_t serial = 0;
     double press_x = 0, press_y = 0;
@@ -49,7 +50,10 @@ struct Ask {
     std::uint64_t serial = 0;
     double x = 0, y = 0;
     bool keyboard = false;
-    explicit Ask(WebKitWebView* v) : view(v), serial(state().serial) { g_object_ref(v); }
+    explicit Ask(WebKitWebView* v) : view(v), serial(state().serial) {
+        g_object_ref(v);
+        state().asked = v;
+    }
     ~Ask() { g_object_unref(view); }
     bool current() const { return alive && alive->load() && serial == state().serial; }
 };
@@ -269,6 +273,7 @@ inline GtkWidget* bar(const Host& host, bool keyboard, GtkWidget** focus) {
 // A wheel turn or a key in the page, or the view going away: gone at once; the selection stays.
 inline void dismiss() {
     ++state().serial;
+    state().asked = nullptr;
     drop();
 }
 
@@ -456,5 +461,8 @@ inline void open_for_keyboard(WebKitWebView* view) {
 }
 
 inline void close() { detail::dismiss(); }
+inline void close(WebKitWebView* view) {
+    if (view && (detail::state().view == view || detail::state().asked == view)) detail::dismiss();
+}
 
 }  // namespace horeyeus::gtk_selection_bar

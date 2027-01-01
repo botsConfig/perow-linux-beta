@@ -146,7 +146,7 @@ function hasHeader(t){var inside=false,comment=false,a=t.replace(/^\ufeff/,'').s
 // A name field nobody typed in says what the first line says.
 function form(){var t=el('sc-text').value,mark=isMark(t);el('sc-name-box').hidden=!mark;
  if(mark&&!hand)el('sc-name').value=split(t).name.slice(0,100);
- el('sc-add').disabled=busy||!t.trim()||(mark&&!el('sc-name').value.trim());}
+ el('sc-add').disabled=busy||!t.trim();}  // a missing name leaves "Add" live: the press says what is missing
 function fail(text){el('sc-err').textContent=text;}
 function idle(){busy=false;el('sc-add').textContent='Add';form();}
 function add(){
@@ -154,7 +154,7 @@ function add(){
  var code=mark?split(t).code:'',send=mark?'// @name '+name+'\n'+code:t;
  var bad=mark?(!name?SAY.name:!code.slice(11).trim()?SAY.header:''):(!hasHeader(t)?SAY.header:'');
  if(new TextEncoder().encode(send).length>512000)bad=SAY.big;else if(!bad&&rows().length>=100)bad=SAY.full;
- fail(bad);el('sc-status').textContent='';if(bad){el('sc-text').focus();return;}
+ fail(bad);el('sc-status').textContent='';if(bad){el(bad===SAY.name?'sc-name':'sc-text').focus();return;}
  busy=true;el('sc-add').disabled=true;el('sc-add').textContent='Adding\u2026';
  keep({act:'add',ids:ids(),text:t,name:el('sc-name').value,mark:mark,hand:hand});
  post('script-add:'+JSON.stringify({text:send}));

@@ -19,7 +19,7 @@ inline constexpr size_t kSearchChars = 200;           // longer: no Search
 inline constexpr size_t kLinkChars = 2000;            // longer: no link to the text
 inline constexpr size_t kShownChars = 40;             // of the selection or a result, in a label or a tooltip
 
-// Answers {"text":"...","field":false}. A selection or focus in a field or an editable element gives field=true and no
+// Answers {"text":"...","field":false,"cut":false}. A selection or focus in a field or an editable element gives field=true and no
 // text, so that nothing typed (a password) is ever read. With the focus in a frame the main page's selection is old.
 inline std::string read_script() {
     return "(function(){try{var d=document,a=d.activeElement;"
@@ -29,8 +29,8 @@ inline std::string read_script() {
            "var s=window.getSelection(),g=a?a.tagName:'';"
            "var f=g==='INPUT'||g==='TEXTAREA'||g==='SELECT'||!!(a&&a.isContentEditable)||d.designMode==='on'||"
            "!!(s&&(ed(s.anchorNode)||ed(s.focusNode)));"
-           "return JSON.stringify({text:f||!s||g==='IFRAME'||g==='FRAME'?'':String(s).slice(0," +
-           std::to_string(kMaxReadChars) + "),field:f});}catch(_){return ''}})()";
+           "var t=f||!s||g==='IFRAME'||g==='FRAME'?'':String(s),m=" + std::to_string(kMaxReadChars) + ";"
+           "return JSON.stringify({text:t.slice(0,m),field:f,cut:t.length>m});}catch(_){return ''}})()";
 }
 
 // Anything that is not the script's object gives ok=false. Control characters other than line breaks and tabs go.
@@ -44,6 +44,8 @@ inline Read parse(const std::string& json) {
     if (!text || !text->is_string() || !field || !field->is_bool()) return out;
     out.ok = true;
     out.field = field->boolean;
+    const passkeys::Json* cut = root.find("cut");
+    out.cut = cut && cut->is_bool() && cut->boolean;
     for (const char c : text->string) {
         const auto b = static_cast<unsigned char>(c);
         if ((b < 0x20 && c != '\n' && c != '\t') || b == 0x7f) continue;
@@ -186,11 +188,12 @@ inline std::vector<Button> buttons(const UserConfig& cfg, const Place& place, co
     std::vector<Button> out;
     if (!read.ok || read.field || !offered(cfg, place)) return out;
     const std::string line = ui_life::clean_selection(read.text, kMaxReadChars);
-    const size_t chars = quick_answers::detail::char_count(line);
+    // A cut selection counts as longer than every limit: nothing is made from the part that was read.
+    const size_t chars = read.cut ? kMaxReadChars + 1 : quick_answers::detail::char_count(line);
     if (chars - static_cast<size_t>(std::count(line.begin(), line.end(), ' ')) < 2) return out;
-    const std::string result = result_of(line);
+    const std::string result = read.cut ? std::string() : result_of(line);
     if (!result.empty()) out.push_back({Do::Result, shown(result), result});
-    out.push_back({Do::Copy, "Copy", ""});
+    out.push_back({Do::Copy, "Copy", read.cut ? "page" : ""});  // "page": the engine copies the whole selection itself
     if (chars <= kSearchChars) out.push_back({Do::Search, "Search", line});
     // A private tab keeps nothing and hands out no address.
     if (!place.is_private) {

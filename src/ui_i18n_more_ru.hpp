@@ -3205,6 +3205,7 @@ R"HXI18N(
 "No saved password for this site":"Для этого сайта нет сохранённого пароля",
 "No saved password for <1/>":"Для <1/> нет сохранённого пароля",
 "PASSWORD FILLED":"ПАРОЛЬ ПОДСТАВЛЕН",
+"Filled. Press the sign-in button of the page.":"Заполнено. Нажмите кнопку входа на странице.",
 "No password field found on this page.":"На этой странице не найдено поле пароля.",
 "Password not filled.":"Пароль не подставлен.",
 "PEROW cannot show this kind of file.":"PEROW не может показать файл такого типа.",

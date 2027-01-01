@@ -1,6 +1,7 @@
 // Tests of item r211_10b. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/user_scripts_page.hpp"
 #include "../src/web_suggest.hpp"
+#include "test_shared.hpp"
 
 #include <dlfcn.h>
 
@@ -97,11 +98,15 @@ static int run_r211_10b_tests() {
                   "wire()") == "// @name Mine\njavascript:alert(2)",
               "r211_10b: a name typed by hand wins");
         CHECK(run("put('// @name One\\njavascript:a');put('// @name Two\\njavascript:b');", "state()") == "false|Two|false" &&
-                  run("put('// @name One\\njavascript:a');put('javascript:b');", "state()") == "false||true",
+                  run("put('// @name One\\njavascript:a');put('javascript:b');", "state()") == "false||false",
               "r211_10b: a name taken from a line goes with that line");
         CHECK(run("put('// @name\\njavascript:x');add();", "state()+'|'+sent.length+'|'+get('sc-err').textContent") ==
-                  "false||true|0|Enter a name.",
-              "r211_10b: an empty name line asks for a name");
+                  "false||false|0|Enter a name.",
+              "r211_10b: an empty name line asks for a name, and Add stays pressable");
+        CHECK(run("put('// @name\\njavascript:x');var at='';get('sc-name').focus=function(){at='name';};add();", "at") == "name",
+              "r211_10b: the cursor goes to the missing name");
+        CHECK(run("put('// @name\\njavascript:x');add();named('Mine');add();", "wire()") == "// @name Mine\njavascript:x",
+              "r211_10b: with the name typed it is sent");
         CHECK(run("put('// @name Hello\\njavascript:  ');add();", "sent.length+'|'+get('sc-err').textContent") ==
                   "0|This is not a user script. It has no header.",
               "r211_10b: a name line does not count as code");
@@ -119,6 +124,26 @@ static int run_r211_10b_tests() {
         user_scripts::Info info;
         CHECK(user_scripts::read_info(run(named, "wire()"), info) && info.script.by_hand && info.script.name == "Hello",
               "r211_10b: the browser takes what was sent, with that name");
+    }
+
+    // ==================== THE OFFLINE NOTE GOES WITH ITS TAB ====================
+    {
+        using test_fix2_13_detail::body;
+        const std::string ui = test_fix2_13_detail::source("browser_ui.cpp");
+        const auto has = [](const std::string& hay, const char* needle) { return hay.find(needle) != std::string::npos; };
+        CHECK(has(body(ui, "static void load_note_drop("), "g_load_note == gtk_label_get_text("),
+              "r211_10b: a later message in the same bar stays");
+        CHECK(has(body(ui, "gboolean BrowserApp::on_load_failed("), "g_load_note_view = view;"),
+              "r211_10b: the note is remembered with the tab that failed");
+        CHECK(has(body(ui, "void BrowserApp::close_tab("),
+                  "if (tab->web_view == g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);"),
+              "r211_10b: it goes when that tab is closed");
+        CHECK(has(body(ui, "void BrowserApp::select_tab("),
+                  "if (tab->web_view != g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);"),
+              "r211_10b: it goes when another tab comes to the front");
+        CHECK(has(body(ui, "void BrowserApp::on_load_changed("),
+                  "if (mark != 1) load_note_drop(app->toast_bar_, app->toast_lbl_);"),
+              "r211_10b: it goes when a load works, not when the error page itself commits");
     }
     return 0;
 }
