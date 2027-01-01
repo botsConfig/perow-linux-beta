@@ -322,7 +322,6 @@ private:
     GtkWidget* playing_btn_ = nullptr;              // shown only while there are rows
     guint playing_timer_ = 0;
     unsigned playing_ticks_ = 0;
-    std::string playing_seen_;                      // the rows last shown, so the list is redrawn only on a change
     void update_nav_buttons();
     void update_security_badge();
     void render_privacy_panel();

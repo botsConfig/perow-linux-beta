@@ -5516,10 +5516,10 @@ void BrowserApp::playing_changed(BrowserTab* tab) {
         p->since.silent = 0;
         p->refused = false;
         if (!p->since.started) p->since.started = playing_now();
-    } else if (!p->since.heard) {
-        p->since.started = 0;  // too short to be listed: the two seconds count anew
-    } else if (!p->since.silent) {
-        p->since.silent = playing_now();
+    } else {
+        if (p->since.started && !p->since.silent && playing_now() - p->since.started >= 2000) p->since.heard = true;
+        if (!p->since.heard) p->since.started = 0;  // too short to be listed: the two seconds count anew
+        else if (!p->since.silent) p->since.silent = playing_now();
     }
     if (!playing_timer_) {
         playing_ticks_ = 0;
@@ -5583,8 +5583,7 @@ std::vector<gtk_playing::Row> BrowserApp::playing_rows() const {
         row.paused = row.can_pause && p->info.ok ? p->info.paused || p->info.ended : !webkit_web_view_is_playing_audio(t->web_view);
         row.in_corner = gtk_playing::corner_view() == t->web_view;
         row.video = row.in_corner || (scripted && p->info.video && !p->info.foreign && t.get() != split_tab_);
-        if (!row.can_pause) row.note = ui_i18n::say("Only the page itself can pause this.");
-        else if (p->refused) row.note = ui_i18n::say("Play it on the page.");
+        if (row.can_pause && p->refused) row.note = "Play it on the page.";  // the list translates and words the rest
         rows.push_back(std::move(row));
     }
     return rows;
@@ -5612,14 +5611,7 @@ void BrowserApp::playing_update() {
             if (took == homebar_fit_took_.end()) homebar_fit_took_.push_back(playing_btn_);
         }
     }
-    std::string seen;
-    for (const auto& r : rows) {
-        seen += std::to_string(reinterpret_cast<std::uintptr_t>(r.view)) + '\x1f' + r.title + '\x1f' + r.site + '\x1f' + r.note + '\x1f';
-        for (const bool b : {r.paused, r.muted, r.can_pause, r.video, r.in_corner}) seen += b ? '1' : '0';
-    }
-    if (seen == playing_seen_) return;
-    playing_seen_ = std::move(seen);
-    gtk_playing::refresh();
+    gtk_playing::refresh();  // redraws an open list only when a row changed
 }
 
 gtk_playing::Host BrowserApp::playing_host() {
@@ -5693,13 +5685,14 @@ void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
                 if (o.get() != t && o.get() != split_tab_ && o->web_view && !held_view::is_held(o->web_view) &&
                     (!other || o->shown_order > other->shown_order)) other = o.get();
             if (other) select_tab(other);
-            else open_new_tab();
+            else run_action("new_tab");
             if (current_tab_ == t || !playing_tab(v)) { video_tools::leave(v); return; }
         }
         if (WebKitWebView* old = gtk_playing::corner_view()) held_view::put_back(old);  // a second video replaces the first
         const Played* p = played_of(v);
         if (!gtk_playing::corner_open(v, playing_title(*t, p ? p->info : playing::Info{}), size)) video_tools::leave(v);
-        else if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        else if (current_tab_ && current_tab_->web_view && !gtk_widget_has_focus(url_entry_))  // a new tab: keep its address bar
+            gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
         playing_update();
     });
 }
