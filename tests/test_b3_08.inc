@@ -115,7 +115,7 @@ static int run_b3_08_tests() {
         {"clear_cookies_on_exit", "1"}, {"https_only", "1"}, {"cookie_keep_sites", "example.org,example.com"}, {"allow_popups", "0"},
         {"unload_idle_tabs_minutes", "30"}, {"confirm_close_tabs", "0"}, {"force_dark_web", "1"}, {"default_zoom", "1.25"},
         {"tab_min_size", "small"}, {"tab_close_button", "always"}, {"tab_drag_mode", "off"}, {"bookmarks_bar_mode", "always"},
-        {"email_links", "gmail"}, {"spell_check", "0"}, {"autofill_enabled", "1"}, {"spell_check_languages", "de_DE"},
+        {"email_links", "gmail"}, {"spell_check", "0"}, {"selection_bar", "0"}, {"autofill_enabled", "1"}, {"spell_check_languages", "de_DE"},
         {"smooth_media_playback", "0"}, {"mouse_gestures", "1"}, {"smooth_scrolling", "0"}, {"auto_fullscreen_videos", "1"},
         {"vim_mode_enabled", "1"}, {"password_manager_enabled", "0"}, {"hardware_acceleration", "1"},
         {"extensions_store_url", "https://example.org/ext"}, {"forum_url", "https://example.org/forum"},
