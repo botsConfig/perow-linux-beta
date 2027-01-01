@@ -100,6 +100,8 @@
 #include "peek_api.hpp"
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
+#include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
+#include "save_login_waiting.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -168,6 +170,7 @@ constexpr int kIdAiBtn = 1090;         // PEROW AI button on the homebar
 constexpr int kIdExt = 1023;            // puzzle-piece button: installed extensions with on/off rows
 constexpr int kIdBmBar = 1025;         // bookmarks bar row under the toolbar (Settings -> Browsing, Ctrl+Shift+B)
 constexpr int kIdNewTabBtn = 1024;     // + in the toolbar (reskins that put the new-tab button there)
+constexpr int kIdPasswords = 1064;     // key button of the password manager: the list of saved logins
 constexpr int kIdMenuNewTab = 2001;
 constexpr int kIdMenuDl = 2002;
 constexpr int kIdMenuHistory = 2003;
@@ -878,6 +881,7 @@ SavedPlacement load_window_placement() {
 }
 #include "port_win_part1_ns.inc"  // [2.7.0 port, part 1] helpers of the Linux 2.7.0 features (anonymous namespace)
 #include "win_page_kit.hpp"  // page tools: isolated script worlds, short waits
+#include "win_sign_in.hpp"  // saved passwords in web pages (uses the drawing helpers and WinTab above)
 
 } // namespace
 
@@ -916,13 +920,13 @@ struct BrowserApp::Impl {
     int homebar_fit_tier = 0;
     static int homebar_fit_rank(int id) {
         if (id == kIdShare || id == kIdSec) return 1;
-        if (id == kIdFwd || id == kIdDl || id == kIdCmdBtn || id == kIdAiBtn) return 2;
+        if (id == kIdFwd || id == kIdDl || id == kIdCmdBtn || id == kIdAiBtn || id == kIdPasswords) return 2;
         if (id == kIdHome || id == kIdBookmark || id == kIdPrivacy || id == kIdExt) return 3;
         return 0;
     }
     std::vector<int> homebar_fit_hidden() const {
         std::vector<int> out;
-        for (int id : {kIdShare, kIdSec, kIdFwd, kIdDl, kIdCmdBtn, kIdAiBtn, kIdHome, kIdBookmark, kIdPrivacy, kIdExt}) {
+        for (int id : {kIdShare, kIdSec, kIdFwd, kIdDl, kIdCmdBtn, kIdAiBtn, kIdPasswords, kIdHome, kIdBookmark, kIdPrivacy, kIdExt}) {
             const int rank = homebar_fit_rank(id);
             if (rank > 0 && rank <= homebar_fit_tier) out.push_back(id);
         }
@@ -977,6 +981,7 @@ struct BrowserApp::Impl {
     // vault so the vault goes first.
     passkeys::WinCryptoBackend vault_crypto;
     std::unique_ptr<Vault> vault;
+    win_sign_in::Passwords<Impl> pw_ui{*this};  // key button, list, question bar (win_sign_in.hpp)
     std::unique_ptr<passkeys::DpapiOsSecretStore> ai_os_secret;
     std::unique_ptr<ai::SecretStore> ai_secrets;
     std::unique_ptr<ai::AiService> ai_service;
@@ -1306,7 +1311,8 @@ struct BrowserApp::Impl {
                                      {kIdTheme, L"\xE713", L"\x2699", L"SET"}, {kIdMenu, L"\xE712", L"\x22EE", L"..."},
                                      {kIdBookmark, L"\xE734", L"\x2606", L"*"}, {kIdPrivacy, L"\xEA18", L"\x2625", L"Priv"},
                                      {kIdExt, L"\xEA86", L"\x29C9", L"Ext"}, {kIdNewTabBtn, L"\xE710", L"+", L"+"},
-                                     {kIdAiBtn, L"\xE8BD", L"\x2726", L"AI"}};
+                                     {kIdAiBtn, L"\xE8BD", L"\x2726", L"AI"},
+                                     {kIdPasswords, L"\xE8D7", L"\x26BF", L"Key"}};
             for (const IconBtn& ib : icons) {
                 const wchar_t* g = icons_fluent ? ib.fluent : ib.legacy;
                 if (has_glyph(g)) btn_glyph[ib.id] = g;
@@ -1326,7 +1332,7 @@ struct BrowserApp::Impl {
         }
         if (hwnd) {
             for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
-                           kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdCmd, kIdRunCmd, kIdNewTabBtn}) {
+                           kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdCmd, kIdRunCmd, kIdNewTabBtn, kIdPasswords}) {
                 HWND c = GetDlgItem(hwnd, id);
                 if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(id == kIdUrl ? url_font : ((id == kIdCmd || id == kIdToast) ? mono_font : bold_font)), TRUE);
             }
@@ -1347,7 +1353,7 @@ struct BrowserApp::Impl {
             InvalidateRect(hwnd, nullptr, TRUE);
             if (tabbar) InvalidateRect(tabbar, nullptr, FALSE);
             for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy, kIdCmdBtn,
-                           kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdRunCmd, kIdNewTabBtn}) {
+                           kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdRunCmd, kIdNewTabBtn, kIdPasswords}) {
                 if (HWND c = GetDlgItem(hwnd, id)) InvalidateRect(c, nullptr, TRUE);
             }
         }
@@ -1973,7 +1979,7 @@ struct BrowserApp::Impl {
         int w = rc.right - rc.left, h = rc.bottom - rc.top;
         int show_chrome = is_fullscreen ? SW_HIDE : SW_SHOW;
         for (int id : {kIdTabBar, kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
-                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdNewTabBtn}) {
+                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdNewTabBtn, kIdPasswords}) {
             if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, show_chrome);
         }
         if (bmbar && is_fullscreen) ShowWindow(bmbar, SW_HIDE);
@@ -1983,6 +1989,7 @@ struct BrowserApp::Impl {
         if (is_fullscreen) {
             RECT wrc{0, 0, w, h};
             place_pages(wrc);
+            pw_ui.hide_bar();
             return;
         }
         const chrome::Metrics m = sm();
@@ -1994,7 +2001,7 @@ struct BrowserApp::Impl {
         const int cap_h = cap_row_h();  // caption row with the window buttons: everything starts below it
         tool_y = cap_h + (place == chrome::Place::Top ? strip_h : 0);
         const int bm_h = bmbar_height();  // the bookmarks bar sits right under the toolbar row
-        const int pages_top = tool_y + home_h + bm_h;
+        const int pages_top = tool_y + home_h + bm_h + pw_ui.bar_height();  // the save-password question sits above the page
         const int pages_bottom = std::max(pages_top + px(100), h - bot_h - (place == chrome::Place::Bottom ? strip_h : 0));
         const int pages_left = place == chrome::Place::Left ? m.side_w : 0;
         const int by = tool_y + (home_h - btn_h) / 2;
@@ -2015,7 +2022,7 @@ struct BrowserApp::Impl {
                 case I::Privacy: return kIdPrivacy;    case I::Command: return kIdCmdBtn;
                 case I::Settings: return kIdTheme;     case I::Extensions: return kIdExt;
                 case I::Menu: return kIdMenu;          case I::NewTab: return kIdNewTabBtn;
-                case I::Ai: return kIdAiBtn;
+                case I::Ai: return kIdAiBtn;            case I::Passwords: return kIdPasswords;
                 default: return 0;
             }
         };
@@ -2029,6 +2036,7 @@ struct BrowserApp::Impl {
         {
             auto base_off = [&](int id) {  // off for another reason: share lives in the menu only, downloads show once one exists
                 return id == kIdShare || (id == kIdDl && downloads.empty()) || (id == kIdCmdBtn && !config.vim_mode_enabled) ||
+                       (id == kIdPasswords && !config.password_manager_enabled) ||
                        std::find(plan_hidden_ids.begin(), plan_hidden_ids.end(), id) != plan_hidden_ids.end();
             };
             int fixed_w = 2 * pad;
@@ -2053,7 +2061,7 @@ struct BrowserApp::Impl {
         }
         const std::vector<int> fit_hidden = homebar_fit_hidden();
         auto fit_off = [&](int id) {
-            return id == kIdShare || (id == kIdDl && downloads.empty()) ||
+            return id == kIdShare || (id == kIdDl && downloads.empty()) || (id == kIdPasswords && !config.password_manager_enabled) ||
                    std::find(fit_hidden.begin(), fit_hidden.end(), id) != fit_hidden.end();
         };
         for (int id : fit_hidden) if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, SW_HIDE);
@@ -2070,7 +2078,7 @@ struct BrowserApp::Impl {
             ++n_fixed;
         }
         for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy, kIdCmdBtn, kIdTheme, kIdExt,
-                       kIdAiBtn, kIdMenu, kIdNewTabBtn}) {
+                       kIdAiBtn, kIdMenu, kIdNewTabBtn, kIdPasswords}) {
             if (std::find(placed.begin(), placed.end(), id) == placed.end())
                 if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, SW_HIDE);
         }
@@ -2110,6 +2118,8 @@ struct BrowserApp::Impl {
             if (bm_h > 0) { MoveWindow(bmbar, 0, tool_y + home_h, w, bm_h, TRUE); ShowWindow(bmbar, SW_SHOW); InvalidateRect(bmbar, nullptr, FALSE); }
             else ShowWindow(bmbar, SW_HIDE);
         }
+
+        pw_ui.place_bar(tool_y + home_h + bm_h, w);
 
         const int web_h = pages_bottom - pages_top;
         RECT wrc{pages_left, pages_top, w, pages_bottom - fl_height()};  // the list of finds, when open, stands under the page
@@ -2244,6 +2254,7 @@ struct BrowserApp::Impl {
                 html = build_passwords_page_html(vault && vault->exists(), unlocked, entries, config, err,
                                                  (unlocked && err.empty()) ? &health : nullptr, config.autofill_profile);
                 Vault::wipe(entries);
+                win_sign_in::add_page_post(html);
             }
             else if (u.find("perow://passkeys") == 0) html = build_unavailable_page_html(config, "Passkeys", "Built-in passkeys are not ready on this system yet. Websites can still use the passkeys of your system or a security key.");
             else if (u.find("perow://ai") == 0) html = build_ai_page_html(config, ai_panel::wants_panel_layout(u));
@@ -3005,6 +3016,9 @@ struct BrowserApp::Impl {
     void run_action(const std::string& id) {
         if (id != "ai_panel" && ai_panel_visible()) close_ai_panel();  // any other action takes over from the drop-down
         if (pk_shortcut(id)) return;  // a shortcut closes the link preview, or first makes a tab of it
+        if (id == "sign_in") { pw_ui.open(); return; }
+        if (id == "save_password") { pw_ui.save_asked(); return; }
+        pw_ui.close_list();
         // actions added in 2.7.0, implemented in port_win_part2.inc (p2_run_action)
         if (id == "tab_search" || id == "new_window" || id == "reopen_window" || id == "move_tab_right" || id == "move_tab_left" ||
             id == "close_window" || id == "quit_app" || id == "hard_reload" || id == "clear_data" || id == "save_offline" ||
@@ -3172,19 +3186,13 @@ struct BrowserApp::Impl {
         }
         Vault::wipe(matches);
         if (script.empty()) { set_toast("No saved password for " + (host.empty() ? std::string("this site") : host)); return; }
-        std::wstring wide = to_wide(script);
-        Vault::wipe(script);
-        std::shared_ptr<bool> ta = t->alive;
-        t->webview->ExecuteScript(wide.c_str(), Callback<ICoreWebView2ExecuteScriptCompletedHandler>(
-            [this, ta](HRESULT, LPCWSTR result) -> HRESULT {
-                if (!*ta) return S_OK;
-                const std::string r = result ? to_utf8(result) : std::string();
-                set_toast(r == "\"ok\"" ? "PASSWORD FILLED"
-                          : r == "\"nofield\"" ? "No password field found on this page."
-                                               : "Password not filled.");
-                return S_OK;
-            }).Get());
-        SecureZeroMemory(&wide[0], wide.size() * sizeof(wchar_t));
+        std::shared_ptr<bool> ta = t->alive, ia = alive;
+        win_sign_in::run_in_vault_world(t->webview.Get(), script, [this, ta, ia](const std::string& r) {
+            if (!*ia || !*ta) return;
+            set_toast(ui_i18n::say(r == "ok" ? "Filled. Press the sign-in button of the page."
+                                   : r == "nofield" ? "No password field found on this page."
+                                                    : "Password not filled."));
+        });
     }
 
     // True for an http(s) website in a normal tab, with address autofill on and an address saved (never a built-in page or a goudp app).
@@ -3274,6 +3282,8 @@ struct BrowserApp::Impl {
         config.save();
         if (vault) vault->set_enabled(config.password_manager_enabled);
         set_toast(config.password_manager_enabled ? "PASSWORD MANAGER ON" : "PASSWORD MANAGER OFF");
+        pw_ui.vault_changed();
+        layout();  // the key button comes and goes with the manager
         for (const auto& t : tabs) {
             if (t->url.rfind("perow://passwords", 0) == 0) navigate_tab(t.get(), "perow://passwords/");
             else if (t->url.rfind("perow://extensions", 0) == 0 || t->url.rfind("perow://settings", 0) == 0)
@@ -3307,7 +3317,8 @@ struct BrowserApp::Impl {
         else { for (auto& a : args) Vault::wipe(a); return; }
         for (auto& a : args) Vault::wipe(a);
         set_toast(err.empty() ? done : err);
-        reload_password_tabs();
+        pw_ui.vault_changed();  // the dot, and a login that waits for the unlock
+        reload_password_tabs();  // after it, so that the page lists that login
     }
 
     // totp-refresh: / totp-set: / vault-export of perow://passwords. Two-factor secrets stay out of logs, page HTML and toasts;
@@ -3454,6 +3465,10 @@ struct BrowserApp::Impl {
         if(msg=="site_clear_all:") {privacy.clear_all_saved_sites();navigate_tab(tab,"perow://settings/?tab=privacy");return;}
         if(msg=="history_clear:") {privacy.clear_history();p3win::g_history_titles.keep_only(privacy.history());navigate_tab(tab,"perow://history/");return;}
         // Password vault: the privileged bridge and the passwords page only (the same rules as the Linux port).
+        if(trusted && msg.rfind("password-ask-again:",0)==0 && tab->url.rfind("perow://passwords",0)==0) {
+            if(msg.size()<=1024 && save_login::ask_again(config,page_actions::url_decode(msg.substr(19)))) config.save();
+            return;
+        }
         if(trusted && msg.rfind("vault_",0)==0 && tab->url.rfind("perow://passwords",0)==0) {
             handle_vault_message(msg);
             Vault::wipe(msg);
@@ -3650,6 +3665,7 @@ struct BrowserApp::Impl {
         reveal_tab(t);
         if (t->controller) t->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         update_badges();
+        pw_ui.tab_selected(t);
         if (tab_groups_.groups().size()) tab_groups_refresh();  // a collapsed group keeps the open tab visible
         invalidate_tabbar();
     }
@@ -3712,6 +3728,7 @@ struct BrowserApp::Impl {
         const bool was_cur = (t == cur);
         if (was_cur && is_auto_media_fs) set_fullscreen(false, false);
         *t->alive = false;  // late callbacks must not touch this tab
+        pw_ui.tab_closed(t);
         go_udp_stop(t, false);
         drop_private_profile(t);
         pt_closing(t);
@@ -4824,6 +4841,7 @@ struct BrowserApp::Impl {
         }
         if (!t->goudp_view) pt_attach(t);  // page tools (win_page_tools.hpp)
         tab_attach_part0(t);  // Linux 2.7.0 part 0: scripts, permission prompts, notifications, certificate events
+        pw_ui.new_view(t);  // sign-in watcher and save listener, each in a script world of its own
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
         wvp->add_ContainsFullScreenElementChanged(
             Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(
@@ -4967,6 +4985,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
                 if (*ta && !t->goudp_view) p3_on_commit(t);  // 2.7.0: the page's own zoom, hidden elements
                 if (*ta) pt_new_document(t);
+                if (*ta) pw_ui.committed(t);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -5929,7 +5948,7 @@ struct BrowserApp::Impl {
         const int id = static_cast<int>(d->CtlID);
         wchar_t buf[128] = {};
         GetWindowTextW(d->hwndItem, buf, 127);
-        const bool hot = (hover_btn == id) || (d->itemState & ODS_SELECTED);
+        const bool hot = (hover_btn == id) || (d->itemState & ODS_SELECTED) || (id == kIdPasswords && pw_ui.key_active());
         // One neutral look: no fill at rest, card fill on hover, text/icon in the palette fg. Only the security
         // badge keeps a status colour (ok / danger, muted for local pages).
         COLORREF fill = hot ? col.card : col.bar, text = col.fg;
@@ -5939,7 +5958,7 @@ struct BrowserApp::Impl {
         }
         const bool icon_btn = id == kIdBack || id == kIdFwd || id == kIdReload || id == kIdHome || id == kIdBookmark ||
                               id == kIdDl || id == kIdShare || id == kIdTheme || id == kIdMenu || id == kIdPrivacy || id == kIdExt ||
-                              id == kIdNewTabBtn || id == kIdAiBtn;
+                              id == kIdNewTabBtn || id == kIdAiBtn || id == kIdPasswords;
         round_box(dc, r, icon_btn ? corners::native_radius(config.corner_style, r.bottom - r.top, corner_px()) : ctl_radius(r.bottom - r.top), fill, fill, 1, col.bar);
         HFONT font = bold_font;
         std::wstring label = buf;
@@ -5971,6 +5990,7 @@ struct BrowserApp::Impl {
             }
         }
         draw_text_rc(dc, label, r, text, font, DT_CENTER | DT_VCENTER);
+        if (id == kIdPasswords) pw_ui.draw_dot(dc, r);
     }
 
     void paint_main(HDC dc, const RECT& client) {
@@ -6585,7 +6605,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
         case WM_CAPTURECHANGED:
             impl->pressed_caption = 0;
             return DefWindowProcW(hwnd, msg, wp, lp);
-        case WM_SIZE: impl->hide_suggestions(); impl->layout(); return 0;
+        case WM_SIZE: impl->hide_suggestions(); impl->pw_ui.close_list(); impl->layout(); return 0;
         case WM_DPICHANGED: {
             // lParam: the size and position Windows suggests for the new DPI (same physical size on the new monitor).
             const auto* sug = reinterpret_cast<const RECT*>(lp);
@@ -6615,6 +6635,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
         case WM_MOVE:
             impl->hide_suggestions();
             impl->pt_window_changed();
+            impl->pw_ui.close_list();
             for (auto& tb : impl->tabs) if (tb->controller) tb->controller->NotifyParentWindowPositionChanged();
             return 0;
         case WM_GETMINMAXINFO: {
@@ -6678,6 +6699,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdHome) impl->navigate(impl->config.homepage);
             else if (id == kIdBookmark) impl->toggle_bookmark();
             else if (id == kIdAiBtn) impl->toggle_ai_panel();
+            else if (id == kIdPasswords) impl->pw_ui.key_clicked();
             else if (id == kIdPrivacy) impl->navigate("perow://settings/?tab=privacy");
             else if (id == kIdCmdBtn) { if (impl->config.vim_mode_enabled) SetFocus(impl->cmd_edit); }
             else if (id == kIdDl) impl->navigate("perow://downloads/");
@@ -6987,6 +7009,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     mkBtn(kIdExt, L"Ext");
     mkBtn(kIdNewTabBtn, L"+");
     mkBtn(kIdAiBtn, L"AI");
+    mkBtn(kIdPasswords, L"Key");
     CreateWindowW(L"STATIC", L"LOCAL", WS_CHILD | WS_VISIBLE | SS_OWNERDRAW, 0, 0, 60, 28,
                   impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdSec)), wc.hInstance, nullptr);
     CreateWindowW(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 100, 28,
@@ -7020,6 +7043,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
 void BrowserApp::run() {
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        if (impl_->pw_ui.translate(msg)) continue;  // the sign-in list sees its keys before any shortcut
         // First click into the address bar selects the whole address, like other browsers.
         if (msg.message == WM_LBUTTONDOWN && msg.hwnd == impl_->url_edit && GetFocus() != impl_->url_edit) {
             impl_->focus_address();
