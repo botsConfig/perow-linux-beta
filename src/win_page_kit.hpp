@@ -109,3 +109,91 @@ private:
         });
     }
 };
+
+// ==================== THE TOOLS' OWN SMALL WINDOWS ====================
+// A window class whose procedure gets the pointer given to CreateWindowExW in GWLP_USERDATA.
+void kit_register(const wchar_t* name, WNDPROC proc) {
+    WNDCLASSW wc{};
+    if (GetClassInfoW(GetModuleHandleW(nullptr), name, &wc)) return;
+    wc = WNDCLASSW{};
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = proc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    wc.lpszClassName = name;
+    RegisterClassW(&wc);
+}
+
+// Paints off-screen and copies at once: no flicker.
+struct KitPaint {
+    HWND wnd;
+    PAINTSTRUCT ps{};
+    HDC screen, dc;
+    HBITMAP bitmap;
+    HGDIOBJ old;
+    RECT rc{};
+    explicit KitPaint(HWND h) : wnd(h) {
+        screen = BeginPaint(h, &ps);
+        GetClientRect(h, &rc);
+        dc = CreateCompatibleDC(screen);
+        bitmap = CreateCompatibleBitmap(screen, std::max<LONG>(1, rc.right), std::max<LONG>(1, rc.bottom));
+        old = SelectObject(dc, bitmap);
+    }
+    ~KitPaint() {
+        BitBlt(screen, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        EndPaint(wnd, &ps);
+    }
+    KitPaint(const KitPaint&) = delete;
+    KitPaint& operator=(const KitPaint&) = delete;
+};
+
+int kit_text_width(HWND h, HFONT font, const std::wstring& text) {
+    HDC dc = GetDC(h);
+    if (!dc) return 0;
+    HGDIOBJ old = SelectObject(dc, font);
+    SIZE size{};
+    GetTextExtentPoint32W(dc, text.c_str(), static_cast<int>(text.size()), &size);
+    SelectObject(dc, old);
+    ReleaseDC(h, dc);
+    return size.cx;
+}
+
+// The system's tooltips over parts of a window. The browser does not link comctl32, so its start-up call is looked up.
+class KitTips {
+public:
+    void set(HWND owner, const std::vector<std::pair<RECT, std::wstring>>& areas) {
+        close();
+        using Init = BOOL(WINAPI*)(const INITCOMMONCONTROLSEX*);
+        static const Init init = []() {
+            const HMODULE lib = LoadLibraryW(L"comctl32.dll");
+            return lib ? reinterpret_cast<Init>(reinterpret_cast<void*>(GetProcAddress(lib, "InitCommonControlsEx"))) : nullptr;
+        }();
+        const INITCOMMONCONTROLSEX which{sizeof(INITCOMMONCONTROLSEX), ICC_WIN95_CLASSES};
+        if (!init || !init(&which)) return;
+        tip = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0, 0, 0,
+                              owner, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!tip) return;
+        SendMessageW(tip, TTM_SETMAXTIPWIDTH, 0, 420);
+        UINT_PTR id = 1;
+        for (const auto& a : areas) {
+            if (a.second.empty()) continue;
+            TOOLINFOW info{};
+            info.cbSize = TTTOOLINFOW_V2_SIZE;
+            info.uFlags = TTF_SUBCLASS;
+            info.hwnd = owner;
+            info.uId = id++;
+            info.rect = a.first;
+            info.lpszText = const_cast<LPWSTR>(a.second.c_str());  // copied by the control
+            SendMessageW(tip, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&info));
+        }
+    }
+    void close() {
+        if (tip && IsWindow(tip)) DestroyWindow(tip);
+        tip = nullptr;
+    }
+private:
+    HWND tip = nullptr;
+};

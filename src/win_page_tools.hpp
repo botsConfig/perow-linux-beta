@@ -11,6 +11,7 @@ void pt_run_action(const std::string& id) {
     if (id == "scroll_top" || id == "scroll_bottom") pt_scroll(id == "scroll_bottom");
     else if (id == "reading_line") rl_toggle();
     else if (id == "pictures") pp_open();
+    else if (id == "find_list") fl_show();
 }
 
 void pt_scroll(bool end) {
@@ -19,6 +20,7 @@ void pt_scroll(bool end) {
 
 #include "win_reading_aids.hpp"
 #include "win_pictures.hpp"
+#include "win_find_list.hpp"
 
 // ==================== WHAT HAPPENS TO A TAB ====================
 // A new view (not a goudp:// app's), before its first page loads.
@@ -29,6 +31,7 @@ void pt_new_document(WinTab* t) {
     pt_worlds.forget(t->webview.Get());
     rl_tabs.erase(t->id);
     pp_waiting.erase(t->id);
+    if (fl_open && t->id == fl_tab) fl_close(false);
 }
 
 void pt_closing(WinTab* t) {
@@ -36,4 +39,13 @@ void pt_closing(WinTab* t) {
     rl_tabs.erase(t->id);
     ra_scripts.erase(t->id);
     pp_waiting.erase(t->id);
+}
+
+// Another tab is shown.
+void pt_tab_selected() { fl_tab_changed(); }
+
+// Keys the tools take before the shortcuts. True = used up.
+bool pt_key(unsigned vk, bool ctrl, bool alt, bool shift) {
+    if (fl_has_focus()) return false;  // the panel handles its own keys
+    return rl_key(vk, ctrl, alt, shift);
 }

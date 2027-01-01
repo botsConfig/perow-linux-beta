@@ -93,6 +93,9 @@
 #include "page_scroll.hpp"
 #include "reading_aids.hpp"
 #include "page_pictures.hpp"
+#include "find_list.hpp"
+#include "find_seed.hpp"
+#include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
 #include <algorithm>
@@ -2105,8 +2108,9 @@ struct BrowserApp::Impl {
         }
 
         const int web_h = pages_bottom - pages_top;
-        RECT wrc{pages_left, pages_top, w, pages_bottom};
+        RECT wrc{pages_left, pages_top, w, pages_bottom - fl_height()};  // the list of finds, when open, stands under the page
         place_pages(wrc);
+        fl_layout(pages_left, pages_bottom, w - pages_left);
         if (engine_lbl) MoveWindow(engine_lbl, pages_left + px(24), pages_top + px(24), std::max(px(100), w - pages_left - 2 * px(24)), std::max(px(40), web_h - 2 * px(24)), TRUE);
         MoveWindow(toast_lbl, px(6), h - bot_h + px(2), w - px(12), px(18), TRUE);
         p1_layout_chrome(pages_left, pages_bottom, w);  // [2.7.0 port, part 1] zoom chip and link bar
@@ -2999,7 +3003,7 @@ struct BrowserApp::Impl {
             id == "close_window" || id == "quit_app" || id == "hard_reload" || id == "clear_data" || id == "save_offline" ||
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
-        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures") pt_run_action(id);
+        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list") pt_run_action(id);
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -3105,7 +3109,7 @@ struct BrowserApp::Impl {
             return true;
         }
         if (key == "escape" && is_auto_media_fs) { set_fullscreen(false, false); leave_page_fullscreen(); return true; }
-        if (rl_key(vk, ctrl, alt, shift)) return true;  // the reading line (win_reading_aids.hpp)
+        if (pt_key(vk, ctrl, alt, shift)) return true;  // page tools (win_page_tools.hpp)
         const std::string action = keymap.match(ctrl, alt, shift, win, key);
         if (action.empty()) return false;
         run(action);
@@ -3631,6 +3635,7 @@ struct BrowserApp::Impl {
         p1_select_before(t);  // [2.7.0 port, part 1]
         cur = t;
         if (t == split) split = nullptr;  // showing the right half's own tab ends split screen
+        pt_tab_selected();
         SetWindowTextW(url_edit, to_wide(t->url).c_str());
         p1_select_after(t);  // a restored tab loads on its first showing; an unloaded one wakes
         layout();

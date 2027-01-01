@@ -56,6 +56,8 @@ inline const std::vector<Action>& actions() {
 #if defined(__linux__)  // only the Linux port runs these two
         {"find_next", "Find next", {"f3", "ctrl+g"}},
         {"find_prev", "Find previous", {"shift+f3", "ctrl+shift+g"}},
+#endif
+#if defined(__linux__) || defined(_WIN32)
         {"find_list", "List all matches", {"ctrl+alt+j"}},
 #endif
 #if defined(__linux__)  // everyday commands, only the Linux port runs them
