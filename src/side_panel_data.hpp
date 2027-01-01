@@ -57,7 +57,7 @@ inline std::string list_stamp(const std::string& section, std::int64_t now, cons
         const auto size = std::filesystem::file_size(p, ec);
         if (!ec) out += ' ' + std::to_string(size);
         const auto at = std::filesystem::last_write_time(p, ec);
-        if (!ec) out += ' ' + std::to_string(at.time_since_epoch().count());
+        if (!ec) out += ' ' + std::to_string(static_cast<long long>(at.time_since_epoch().count()));
     };
     if (section == "bookmarks") {
         out += ' ' + std::to_string(bookmarks.page_bookmarks().size());

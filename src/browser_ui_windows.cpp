@@ -106,6 +106,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 #include "gtk_icons.hpp"  // its portable part: the icon outlines
 #include "side_panel_data.hpp"
+#include "win_download_rows.hpp"  // the rows of the list under the download button
 
 #include <algorithm>
 #include <cctype>
@@ -2862,6 +2863,7 @@ struct BrowserApp::Impl {
                 DownloadItemInfo* d = *ia ? find_download(id) : nullptr;
                 COREWEBVIEW2_DOWNLOAD_STATE state = COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
                 if (!d || !o || FAILED(o->get_State(&state)) || state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS) return S_OK;
+                if (dp_held(o, *d, state)) return S_OK;  // paused from the list
                 const bool ok = state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED;
                 if (d->status == "downloading") {
                     d->status = ok ? "completed" : "failed: " + p2_download_failure(o);  // [save] the reason, not just "interrupted"
@@ -2877,6 +2879,7 @@ struct BrowserApp::Impl {
             }).Get(), &token);
         downloads_changed();
         set_toast("Downloading to " + UserConfig::path_to_utf8(dest.parent_path()) + "...");  // [fix] after the destination is chosen
+        dp_started();  // the list under the button shows it for a moment
     }
 
     void cancel_download(const std::string& id) {
@@ -5094,6 +5097,9 @@ struct BrowserApp::Impl {
 #include "port_win_part3.inc"
 #include "win_page_tools.hpp"  // tools inside pages: scroll, reading aids, pictures, list of finds, highlights, ...
 #include "win_side_panel.hpp"  // bookmarks, history and the reading list beside the page
+// The messages of the side page arrive from its own view, in win_side_panel.hpp:
+// port-check: ignore side-list:, side-open:, side-read:, side-remove:, side-save-page, side-close
+#include "win_downloads_panel.hpp"  // the list under the download button
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5972,7 +5978,7 @@ struct BrowserApp::Impl {
         const bool icon_btn = id == kIdBack || id == kIdFwd || id == kIdReload || id == kIdHome || id == kIdBookmark ||
                               id == kIdDl || id == kIdShare || id == kIdTheme || id == kIdMenu || id == kIdPrivacy || id == kIdExt ||
                               id == kIdNewTabBtn || id == kIdAiBtn || id == kIdSide;
-        if (id == kIdSide && sp_shown) fill = col.card;  // open
+        if ((id == kIdSide && sp_shown) || (id == kIdDl && dp_shown())) fill = col.card;  // open
         round_box(dc, r, icon_btn ? corners::native_radius(config.corner_style, r.bottom - r.top, corner_px()) : ctl_radius(r.bottom - r.top), fill, fill, 1, col.bar);
         HFONT font = bold_font;
         std::wstring label = buf;
@@ -6716,7 +6722,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdAiBtn) impl->toggle_ai_panel();
             else if (id == kIdPrivacy) impl->navigate("perow://settings/?tab=privacy");
             else if (id == kIdCmdBtn) { if (impl->config.vim_mode_enabled) SetFocus(impl->cmd_edit); }
-            else if (id == kIdDl) impl->navigate("perow://downloads/");
+            else if (id == kIdDl) impl->dp_toggle();
             else if (id == kIdShare) impl->share_current_url();  // [keys] A95: Copy link / Markdown link / QR code
             else if (id >= kIdMenuP0First && id <= kIdMenuP0Last) impl->menu_command_part0(id);
             else if (id == kIdTheme) impl->navigate("perow://settings/");

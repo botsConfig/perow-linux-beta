@@ -2,6 +2,7 @@
 // tests/test_unit_6.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/page_messages.hpp"
 #include "../src/side_panel_data.hpp"
+#include "../src/win_download_rows.hpp"
 
 static int run_w06_tests() {
     namespace sp = horeyeus::side_panel;
@@ -37,6 +38,23 @@ static int run_w06_tests() {
         const auto* m = horeyeus::page_messages::find(name);
         CHECK(m && (m->ports & horeyeus::page_messages::kWindows), std::string("w06: handled on Windows: ") + name);
     }
+    {
+        std::vector<horeyeus::DownloadItemInfo> list(3);
+        const char* names[] = {"setup.msi", "notes.txt", "macro.vbs"};
+        for (size_t i = 0; i < list.size(); ++i) {
+            list[i].id = i + 1;
+            list[i].filename = names[i];
+            list[i].dest_path = std::string("C:\\d\\") + names[i];
+            list[i].status = "completed";
+        }
+        for (const auto& row : horeyeus::win_download_rows::rows(list, nullptr)) {
+            bool opens = false;
+            for (const auto& b : row.buttons) opens = opens || b.message.rfind("download-open:", 0) == 0;
+            CHECK(opens == (row.name == "notes.txt"), "w06: no Open for a file Windows can run: " + row.name);
+        }
+    }
+    const auto* popup = horeyeus::page_messages::find("cfg_downloads_popup:");
+    CHECK(popup && (popup->ports & horeyeus::page_messages::kWindows), "w06: Windows takes the download list setting");
     fs::remove_all(dir, ec);
     return 0;
 }
