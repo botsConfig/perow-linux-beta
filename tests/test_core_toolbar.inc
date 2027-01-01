@@ -181,7 +181,8 @@ static int run_core_toolbar_tests() {
             // Branches that hand their messages over to a header of the feature.
             for (const auto& [call, header] : {std::pair<const char*, const char*>{"app_window::page_message(", "app_window.hpp"},
                                                {"gtk_user_scripts::parse_message(", "gtk_user_scripts.hpp"},
-                                               {"profiles_gtk::handle(", "profiles_gtk.hpp"}}) {
+                                               {"profiles_gtk::handle(", "profiles_gtk.hpp"},
+                                               {"home_day::handle(", "home_day.hpp"}}) {
                 if (code.find(call) == std::string::npos) continue;
                 std::ifstream part(src / header);
                 code.append(std::istreambuf_iterator<char>(part), std::istreambuf_iterator<char>());
