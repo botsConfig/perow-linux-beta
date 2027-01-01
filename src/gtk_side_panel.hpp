@@ -11,6 +11,7 @@
 #include "gtk_frame_rate.hpp"
 #include "gtk_perow_access.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "page_finish.hpp"
 #include "privacy_manager.hpp"
 #include "reading_list.hpp"
 #include "side_panel_api.hpp"
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -53,6 +55,7 @@ struct Host {
     std::function<void(const std::string&, bool)> open;  // address, in a tab behind
     std::function<void()> save_page, focus_page;
     std::function<void(const std::string&)> drop_offline, toast;
+    std::function<std::string()> front_address;  // of the page the tab in front shows
 };
 
 struct Ui {
@@ -64,6 +67,9 @@ struct Ui {
     side_panel::List last;  // what the page asked for last
     std::string sent;       // the answer it has
     std::string key;        // what the loaded page was made from
+    std::string stamp;      // what the sent list was made from (list_stamp)
+    std::uint64_t titles = 0;  // page titles that came
+    int can_save = -1;      // what the page was told about "Save this page"; -1: nothing yet
     bool shown = false, narrow = false, measured = false, full = false;
     bool focus_pending = false, flush_pending = false, save_pending = false;
 };
@@ -123,7 +129,7 @@ inline std::vector<side_panel::Row> rows_of(const std::string& section) {
         }
     } else if (section == "history") {
         const std::vector<std::string>& urls = h.privacy->history();
-        for (std::size_t i = urls.size(); i-- > 0;) {  // newest first
+        for (std::size_t i = 0; i < urls.size(); ++i) {  // oldest first, as side_panel::pick takes it
             side_panel::Row r;
             r.kind = "history"; r.url = urls[i]; r.title = h.history_title(urls[i]); r.time = h.privacy->history_time(i);
             out.push_back(std::move(r));
@@ -145,39 +151,89 @@ inline bool listed(const std::string& section, const std::string& url) {
     return std::any_of(rows.begin(), rows.end(), [&](const side_panel::Row& r) { return r.url == url; });
 }
 
+// What the list of `section` is made from, found out without going through it: counts, the last visit, file times and
+// the day (for "Today"). Another text means the list may be another one.
+inline std::string list_stamp(const std::string& section, std::int64_t now) {
+    const Host& h = g_ui.host;
+    std::string out = section + ' ' + std::to_string(history_floor_div(now + history_local_utc_offset_sec(now), 86400));
+    auto file = [&](const std::filesystem::path& p) {
+        std::error_code ec;
+        const auto size = std::filesystem::file_size(p, ec);
+        if (!ec) out += ' ' + std::to_string(size);
+        const auto at = std::filesystem::last_write_time(p, ec);
+        if (!ec) out += ' ' + std::to_string(at.time_since_epoch().count());
+    };
+    if (section == "bookmarks") {
+        out += ' ' + std::to_string(h.bookmarks->page_bookmarks().size());
+        file(std::filesystem::path(h.bookmarks->storage_dir()) / "bookmarks.tsv");
+    } else if (section == "history") {
+        const std::vector<std::string>& urls = h.privacy->history();
+        out += ' ' + std::to_string(urls.size()) + ' ' + std::to_string(g_ui.titles);
+        if (!urls.empty()) out += ' ' + std::to_string(h.privacy->history_time(urls.size() - 1)) + ' ' + urls.back();
+    } else if (section == "reading") {
+        out += ' ' + std::to_string(h.reading->items().size()) + ' ' + std::to_string(h.reading->unread_count());
+        file(h.reading->file_path());
+        file(h.reading->words_path());
+    }
+    return out;
+}
+
+// A page got its title: it may stand in the history list.
+inline void title_changed() { ++g_ui.titles; }
+
 // Answers the page's last question; without `always` only when the answer is another one than before.
 inline void flush(bool always = false) {
     if (!g_ui.view || !g_ui.shown || !g_ui.last.ok || committed_uri(g_ui.view) != kPageUrl) return;
     bool more = false;
-    const std::vector<side_panel::Row> rows =
-        side_panel::pick(g_ui.last, rows_of(g_ui.last.section), static_cast<std::int64_t>(std::time(nullptr)), more);
+    const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
+    g_ui.stamp = list_stamp(g_ui.last.section, now);
+    const std::vector<side_panel::Row> rows = side_panel::pick(g_ui.last, rows_of(g_ui.last.section), now, more);
     std::string script = side_panel::answer_script(g_ui.last, rows, more);
     if (!always && script == g_ui.sent) return;
     g_ui.sent = std::move(script);
     run(only_internal(g_ui.sent));
 }
 
-// Something the panel lists may have changed. Several calls in a row make one answer.
+// Answers again only when the list is made from something else than at the last answer.
+inline void refresh() {
+    if (g_ui.last.ok && list_stamp(g_ui.last.section, static_cast<std::int64_t>(std::time(nullptr))) != g_ui.stamp) flush();
+}
+
+// "Save this page" is for websites: told by the committed address of the tab in front, once the page has asked for a
+// list (its script is there then), and again when the answer changes.
+inline void sync_save() {
+    if (!g_ui.view || !g_ui.shown || !g_ui.last.ok || !g_ui.host.front_address || committed_uri(g_ui.view) != kPageUrl) return;
+    const int can = ReadingList::is_savable_url(g_ui.host.front_address()) ? 1 : 0;
+    if (can == g_ui.can_save) return;
+    g_ui.can_save = can;
+    run(only_internal(can ? "sideCanSave(true);" : "sideCanSave(false);"));
+}
+
+// Something the panel lists, or the tab in front, may have changed. Several calls in a row make one answer.
 inline void changed() {
+    sync_save();
     if (!g_ui.shown || g_ui.flush_pending) return;
     g_ui.flush_pending = true;
     g_timeout_add(200, +[](gpointer) -> gboolean {
         if (!alive()) return 0;
         g_ui.flush_pending = false;
-        flush();
+        refresh();
         return 0;
     }, nullptr);
 }
 
-// Colours, language, scale and corners are baked into the page.
+// Colours, fonts, language, scale and corners are baked into the page: told from the settings, not by building it.
 inline std::string page_key() {
     const UserConfig& c = *g_ui.host.cfg;
-    return side_panel::page_html(c) + '\n' + c.ui_language + '\n' + c.corner_style + '\n' + std::to_string(c.ui_scale);
+    const beta::Preset* p = reskin_with_corners(c);
+    return page_vars_css(c.palette()) + page_text_css(c) + (p ? reskin_radius_css(*p) : std::string()) + '\n' + c.ui_language +
+           '\n' + c.corner_style + '\n' + std::to_string(c.ui_scale);
 }
 
 inline void load() {
     g_ui.last = side_panel::List();
     g_ui.sent.clear();
+    g_ui.can_save = -1;
     g_ui.key = page_key();
     webkit_web_view_set_zoom_level(g_ui.view, scale());
     gtk_perow_access::loading(g_ui.view, kPageUrl);
@@ -251,7 +307,8 @@ inline void ensure_view() {
     load();
 
     // Once a second, while the panel is shown: a changed look loads the page again, and a change that no one
-    // announced (a title that came late, the reading list from the menu, cleared history) reaches the list.
+    // announced (a title that came late, the reading list from the menu, cleared history) reaches the list. With
+    // nothing changed no page and no list is built.
     g_timeout_add(1000, +[](gpointer) -> gboolean {
         if (!alive() || !g_ui.view) return 0;
         if (!g_ui.shown) return 1;
@@ -259,7 +316,10 @@ inline void ensure_view() {
             gtk_widget_set_size_request(g_ui.panel, px(240), -1);
             gtk_paned_set_position(reinterpret_cast<GtkPaned*>(g_ui.paned), px(std::clamp(saved_width(*g_ui.host.cfg), 240, 480)));
             load();
-        } else flush();
+        } else {
+            sync_save();
+            refresh();
+        }
         return 1;
     }, nullptr);
 }
@@ -329,9 +389,9 @@ inline void on_message(WebKitUserContentManager*, WebKitJavascriptResult* res, g
         if (list.section != saved_section(*g_ui.host.cfg)) {
             set_saved_section(*g_ui.host.cfg, list.section);
             g_ui.host.cfg->save();
-            g_ui.key = page_key();  // the page itself changed section: nothing to load again
         }
         flush(true);
+        sync_save();
     } else if (rest("side-open:", json)) {
         const side_panel::Act act = side_panel::parse_act(json);
         if (act.ok && g_ui.last.ok && listed(g_ui.last.section, act.url)) g_ui.host.open(act.url, act.flag);
