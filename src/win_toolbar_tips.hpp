@@ -17,7 +17,7 @@ void toolbar_tips() {
     const struct { int id; std::string name; const char* action; } buttons[] = {
         {kIdBack, "Back", "back"}, {kIdFwd, "Forward", "forward"}, {kIdReload, "Reload / stop", "reload"}, {kIdHome, "Home", ""},
         {kIdSec, "Page info", ""}, {kIdBookmark, "Bookmark this page", "bookmark"}, {kIdSide, "Side panel", "side_panel"},
-        {kIdDl, "Downloads", "downloads"}, {kIdPasswords, "Sign in with a saved password", "sign_in"}, {kIdAiBtn, "PEROW AI", "ai_panel"},
+        {kIdDl, "Downloads", "downloads"}, {kIdPasswords, "Sign in with a saved password", "sign_in"}, {kIdPlaying, "What is playing", ""}, {kIdAiBtn, "PEROW AI", "ai_panel"},
         {kIdPrivacy, "Privacy shield: trackers " + std::to_string(seen.observed_trackers) + ", cookies " + std::to_string(seen.cookie_count), ""},
         {kIdTheme, "Settings", "settings"}, {kIdExt, "Extensions", ""}, {kIdMenu, "Menu", ""}, {kIdNewTabBtn, "New Tab", "new_tab"}};
     for (const auto& b : buttons) {
