@@ -113,7 +113,7 @@ inline const std::vector<Action>& actions() {
         {"menu", "Open menu", {"alt+m"}},
         {"split", "Split screen", {"ctrl+backslash"}},
         {"ai_panel", "Open PEROW AI", {"ctrl+shift+space"}},
-#if defined(__linux__)  // only the Linux port has the side panel
+#if defined(__linux__) || defined(_WIN32)  // the ports that have the side panel
         {"side_panel", "Side panel", {"ctrl+shift+l"}},
 #endif
         {"zoom_in", "Zoom in", {"ctrl+plus", "ctrl+equal"}},
