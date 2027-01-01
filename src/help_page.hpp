@@ -222,7 +222,7 @@ inline const std::vector<Entry>& entries() {
          "Menu, Library, Downloads", ""},
         {kLibrary, "Downloads panel, download bubble", "Downloads under the button",
          "The download button shows the newest downloads in a small list, where you can stop or open them.",
-         "perow://settings/?tab=general#downloads", "", "Download button in the toolbar", "popup popover list"},
+         "", "", "Download button in the toolbar", "popup popover list"},
         {kLibrary, "Bookmark tags, labels", "Tags",
          "Add words to a bookmark when you edit it, then find it by them in the address bar.", "perow://bookmarks/", "", "", ""},
         {kLibrary, "Delete several history entries, select history", "Select pages in History",
