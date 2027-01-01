@@ -4816,7 +4816,7 @@ struct BrowserApp::Impl {
             p3_install_scripts(wvp);  // 2.7.0: scroll position reporter, strong password button
         }
         tab_attach_part0(t);  // Linux 2.7.0 part 0: scripts, permission prompts, notifications, certificate events
-        pw_ui.attach(t);  // sign-in watcher and save listener, each in a script world of its own
+        pw_ui.new_view(t);  // sign-in watcher and save listener, each in a script world of its own
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
         wvp->add_ContainsFullScreenElementChanged(
             Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(

@@ -279,6 +279,11 @@ public:
             if (press && !on_button && GetAncestor(msg.hwnd, GA_ROOT) == owner) close(false);  // went on elsewhere
             return false;
         }
+        if (msg.message == WM_SYSKEYDOWN || msg.message == WM_SYSKEYUP) {  // Alt: to Windows (Alt+F4), never a shortcut
+            if (msg.message == WM_SYSKEYDOWN) TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+            return true;
+        }
         if (msg.message != WM_KEYDOWN && msg.message != WM_KEYUP && msg.message != WM_CHAR) return false;
         const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0, alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
         const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0, chord = ctrl || alt;
@@ -1057,6 +1062,11 @@ public:
         SelectObject(dc, pen);
     }
 
+    // A tab got a view (its first, or a new one after an app page).
+    void new_view(WinTab* t) {
+        if (t) attached_.erase(t->id);
+        attach(t);
+    }
     // The watcher and the listener of a tab: never in an isolated or Tor tab, never in a goudp app.
     void attach(WinTab* t) {
         wire();
