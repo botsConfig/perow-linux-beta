@@ -119,6 +119,7 @@
 #include "gtk_reading_aids.hpp"
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
+#include "gtk_peek_api.hpp"       // a link's page in a card over the present one
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
 
 #include <algorithm>
@@ -320,6 +321,28 @@ std::string g_source_url, g_source_text;
 bool g_caret_browsing = false, g_zoom_text_only = false;
 // [keys] A31 link address on hover and B60 zoom chip: widgets built in init_ui, reused from the existing toast / badge looks
 GtkWidget *g_link_bar = nullptr, *g_link_lbl = nullptr, *g_zoom_box = nullptr, *g_zoom_chip = nullptr;
+
+// [peek] The preview card (gtk_peek.hpp). What its hooks do is set in build_window: one window per process.
+struct PeekWays {
+    std::function<void(WebKitWebView* from, const std::string& url)> open;  // from the card itself: loads in the card
+    std::function<void(WebKitWebView*)> close, keep;  // card and tab away; the card becomes a tab in front
+} g_peek;
+peek::Place peek_place(const BrowserTab& t, bool split_open, GtkWidget* area) {
+    return {t.udp != nullptr || is_go_url(t.uri) || is_goudp_url(t.uri), app_window::active(), split_open,
+            gtk_widget_get_allocated_width(area), gtk_widget_get_allocated_height(area)};
+}
+// "field" when what has the keyboard in the page is a text field or a list: Escape is then its own.
+const char* peek_field_js() {
+    return "(function(){var e=document.activeElement;while(e){if(e.shadowRoot&&e.shadowRoot.activeElement){e=e.shadowRoot.activeElement;continue;}"
+           "if(e.tagName==='IFRAME'){var d=null;try{d=e.contentDocument&&e.contentDocument.activeElement;}catch(x){}if(d){e=d;continue;}}break;}"
+           "return e&&(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='SELECT'||e.tagName==='INPUT'&&"
+           "!/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(e.type))?'field':'';})()";
+}
+// The card's line: the title as the tab has it, the address of the page the view shows (never one the page names).
+void peek_refresh(const BrowserTab& t, bool loading) {
+    if (!t.web_view || t.web_view != gtk_peek::view()) return;
+    gtk_peek::update(t.web_view, t.title == "New Tab" ? std::string() : t.title, committed_uri(t.web_view), loading);
+}
 void keys_zoom_chip_set(double zoom, double default_zoom) {
     if (!g_zoom_box || !g_zoom_chip) return;
     const std::string txt = zoom_chip_text(zoom, default_zoom);
@@ -4142,6 +4165,30 @@ void BrowserApp::build_window() {
     gtk_widget_set_no_show_all(g_link_bar, 1);
     gtk_overlay_add_overlay(page_overlay, g_link_bar);
     gtk_overlay_set_overlay_pass_through(page_overlay, g_link_bar, 1);
+    // [peek] The preview card: under the card of a page's question, over the link address.
+    g_peek.open = [this](WebKitWebView* from, const std::string& url) {
+        BrowserTab* src = nullptr;
+        for (const auto& t : tabs_) if (t->web_view == from) { src = t.get(); break; }
+        if (!src) return;
+        if (from == gtk_peek::view()) { load_uri_in_tab(src, url); return; }  // only one card
+        if (src != current_tab_ || gtk_peek::view()) return;
+        const ui_life::TabMode m = ui_life::inherited_tab_mode(src->isolated, src->tor_enabled, config_.tor_whole_browser);
+        BrowserTab* t = open_link_tab(src, url, false, m.isolated, m.tor);
+        if (!t) return;
+        if (!gtk_peek::open(t->web_view)) { select_tab(t); return; }
+        peek_refresh(*t, true);
+        gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(t->web_view));
+    };
+    g_peek.close = [this](WebKitWebView* view) {
+        for (const auto& t : tabs_) if (t->web_view == view) { close_tab(t.get()); break; }
+        if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+    };
+    g_peek.keep = [this](WebKitWebView* view) {
+        for (const auto& t : tabs_) if (t->web_view == view) { select_tab(t.get()); break; }
+    };
+    gtk_peek::build(page_overlay, notebook_, {  // later: the card's own widgets are still handling the click or key
+        [](WebKitWebView* view) { defer_ui([view]() { g_peek.close(view); }); },
+        [](WebKitWebView* view) { defer_ui([view]() { g_peek.keep(view); }); }});
     page_question_gtk::set_tab_area(page_overlay);  // the card of a page's question floats at the top of the page area
     horeyeus_signal_connect(notebook_, "hide", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer o) { gtk_widget_hide(static_cast<GtkWidget*>(o)); }), page_overlay);
     horeyeus_signal_connect(notebook_, "show", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer o) { gtk_widget_show(static_cast<GtkWidget*>(o)); }), page_overlay);
@@ -4410,7 +4457,7 @@ struct LifeMenuAct {
     BrowserApp* app;
     WebKitWebView* view;
     std::shared_ptr<std::atomic<bool>> alive;
-    int kind;  // 0 link in tab, 1 link isolated, 2 search, 3 source, 4 page info
+    int kind;  // 0 link in tab, 1 link isolated, 2 search, 3 source, 4 page info, 8 link preview
     std::string text;
     std::shared_ptr<std::string> pre;  // [fix4] 1: kind 2 only, the selection asked for (async) when the menu opened
 };
@@ -4436,6 +4483,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
             for (const auto& t : app->tabs_) if (t->web_view == a->view) { src = t.get(); break; }
             if (!src) return;
             if (a->kind == 70) { app->select_tab(src); app->run_action("pictures"); return; }
+            if (a->kind == 8) { g_peek.open(a->view, a->text); return; }  // [peek] Preview Link
             if (a->kind == 3 || a->kind == 4) {
                 app->select_tab(src);
                 app->run_action(a->kind == 3 ? "view_source" : "page_info");
@@ -4496,6 +4544,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
     webkit_context_menu_append(menu, webkit_context_menu_item_new_separator());
     if (!link_uri.empty()) {
         life_menu_add("Open Link in New Tab", 0, link_uri);
+        if (peek::offered(link_uri, peek_place(*src, split_tab_ != nullptr, notebook_))) life_menu_add("Preview Link", 8, link_uri);
         if (!app_window::active()) life_menu_add("Open Link in Isolated Tab", 1, link_uri);
     }
     if (search) {
@@ -4641,6 +4690,8 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         auto* app = static_cast<BrowserApp*>(d);
         if (!app_alive_flag() || !app_alive_flag()->load()) return;
         if (app->current_tab_ && reinterpret_cast<GObject*>(app->current_tab_->web_view) == obj) app->update_nav_buttons();
+        for (const auto& t : app->tabs_)  // [peek] the card's address follows them too
+            if (reinterpret_cast<GObject*>(t->web_view) == obj) peek_refresh(*t, webkit_web_view_is_loading(t->web_view) != 0);
     }), this);
     horeyeus_signal_connect(tab->web_view, "notify::estimated-load-progress",
                             reinterpret_cast<GCallback>(on_progress_notify), this);
@@ -5465,6 +5516,7 @@ void BrowserApp::update_tab_icon(BrowserTab* tab, bool reset) {
 void BrowserApp::select_tab(BrowserTab* tab) {
     if (!tab) return;
     gtk_find_list::tab_selected(tab->web_view);
+    held_view::put_back(gtk_peek::view());  // [peek] the card's page stays behind, or comes to the front, as an ordinary tab
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
     gtk_tab_reload::seen(tab);
     url_new_tab_ = nullptr;
@@ -8436,6 +8488,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         GtkWidget* focused = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(app->window_));
         bool in_entry = (focused == app->url_entry_ || focused == app->cmd_entry_ || focused == app->find_entry_);
         bool in_wv = (app->current_tab_ && focused == reinterpret_cast<GtkWidget*>(app->current_tab_->web_view));
+        in_wv = in_wv || (focused && focused == reinterpret_cast<GtkWidget*>(gtk_peek::view()));  // [peek] typing in the card
         if (!in_entry && !in_wv) { app->open_command_prompt(); return 1; }
     }
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
@@ -8445,6 +8498,24 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         if (app->menu_popover_ && gtk_widget_is_visible(app->menu_popover_)) {
             gtk_popover_popdown(reinterpret_cast<GtkPopover*>(app->menu_popover_));
             return 1;
+        }
+        // [peek] Escape closes the card, unless a field of its page or of the toolbar has the keyboard.
+        if (WebKitWebView* card = gtk_peek::view(); card && !app->is_html_fullscreen_) {
+            if (video_tools::leave(card)) return 1;
+            GtkWidget* focus = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(app->window_));
+            if (focus == reinterpret_cast<GtkWidget*>(card)) {
+                // The page gets the key too. A key it leaves unused comes by here a second time: ask only once,
+                // or a page that leaves its field on Escape would lose the card on the same press.
+                static guint asked_at = 0;
+                if (const guint at = gdk_event_get_time(event); at != asked_at) {
+                    asked_at = at;
+                    eval_js_text(card, peek_field_js(), [](WebKitWebView* v, bool, std::string answer) {
+                        if (v == gtk_peek::view() && answer != "field") g_peek.close(v);
+                    });
+                }
+                return 0;
+            }
+            if (focus != app->url_entry_ && focus != app->find_entry_ && focus != app->cmd_entry_) { g_peek.close(card); return 1; }
         }
         // A video that fills the tab goes back first.
         if (app->current_tab_ && video_tools::leave(app->current_tab_->web_view)) return 1;
@@ -8497,6 +8568,11 @@ gboolean BrowserApp::on_window_key_release(GtkWidget*, GdkEvent* event, gpointer
 }
 
 void BrowserApp::run_action(const std::string& id) {
+    // [peek] A shortcut with the card open closes it, or first makes it an ordinary tab in front.
+    if (WebKitWebView* card = gtk_peek::view()) {
+        if (peek::for_action(id) == peek::Next::Close) { g_peek.close(card); return; }
+        g_peek.keep(card);
+    }
     WebKitWebView* wv = (current_tab_ && current_tab_->web_view) ? current_tab_->web_view : nullptr;
     if (id == "tab_switcher") { if (switcher_win_) close_tab_switcher(true); else open_tab_switcher(); }
     else if (id == "tab_search") toggle_tab_search();  // [tabs] A54
@@ -12473,6 +12549,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                     [app](const std::string& text) { app->show_status_toast(text, 5000); });
         }
     }
+    peek_refresh(*tab, ev != WEBKIT_LOAD_FINISHED);
     if (tab == app->current_tab_) {
         if (ev == WEBKIT_LOAD_STARTED) {
             app->page_is_loading_ = true;
@@ -12517,6 +12594,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
             if (!t->udp && !t->isolated && !t->tor_enabled && !app->config_.tor_whole_browser && should_record_history(t->uri, false))
                 g_history_titles.set(t->uri, t->title);
             app->update_tab_label(t.get());
+            peek_refresh(*t, webkit_web_view_is_loading(view) != 0);
             if (t.get() == app->current_tab_) {
                 gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_),
                                      profiles_gtk::window_title(tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
@@ -12725,6 +12803,21 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
         }
         return 1;
     }
+    // [peek] Alt+click and Alt+Enter on a web link of the page in front: its page in a card over this one.
+    if (peek::wants(webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED,
+                    webkit_navigation_action_is_user_gesture(action) != 0, webkit_navigation_action_get_mouse_button(action),
+                    webkit_navigation_action_get_modifiers(action))) {
+        for (const auto& t : app->tabs_) {
+            if (t->web_view != view) continue;
+            const bool in_card = view == gtk_peek::view();
+            if ((!in_card && t.get() != app->current_tab_) ||
+                !peek::offered(uri, peek_place(*t, app->split_tab_ != nullptr, app->notebook_))) break;
+            if (in_card && type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) break;  // loads in the card as it is
+            webkit_policy_decision_ignore(decision);
+            defer_ui([view, uri]() { g_peek.open(view, uri); });
+            return 1;
+        }
+    }
     // [life] A43: Ctrl+click and middle-click on a link open a background tab (Shift: in front), next to the current tab, with the
     // privacy mode of the tab the click was in (isolation and Tor are inherited, never dropped). Only a real user click counts.
     {
@@ -12767,9 +12860,11 @@ gboolean BrowserApp::on_enter_fullscreen(WebKitWebView* view, gpointer data) {
     return 0;
 }
 
-gboolean BrowserApp::on_leave_fullscreen(WebKitWebView*, gpointer data) {
+gboolean BrowserApp::on_leave_fullscreen(WebKitWebView* view, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     app->leave_media_fullscreen(false);
+    // [peek] back in the card, and so is the keyboard: leaving gave it to the page behind
+    if (view == gtk_peek::view()) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(view));
     return 0;
 }
 
@@ -12782,6 +12877,8 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // [save] download defects: a navigation that turned into a download is reported as a failed load: no error page, no error mark.
     if (error && is_download_handoff_failure(g_quark_to_string(error->domain), error->code)) {
         debuglog::log("load", "load handed over to a download, code " + std::to_string(error->code));
+        // [peek] A link that is a download closes the card; the download goes on.
+        if (view == gtk_peek::view()) defer_ui([view]() { if (view == gtk_peek::view()) g_peek.close(view); });
         return 1;
     }
     if (error) debuglog::log("load", "load failed, code " + std::to_string(error->code));

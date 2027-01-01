@@ -233,6 +233,9 @@ inline const std::vector<Entry>& entries() {
         {kPages, "Reading ruler, line focus", "Reading line",
          "A clear band of three lines follows the pointer and the rest of the page is dimmed.", "", "reading_line",
          "Quick find, Reading line", "dyslexia"},
+        {kPages, "Link preview, peek, Glance", "Preview a link",
+         "Alt+click shows the page of a link in a card over this one, and Esc closes it.", "", "",
+         "Alt+click a link, or right-click it, Preview Link", "alt enter"},
 #endif
     };
     return list;
