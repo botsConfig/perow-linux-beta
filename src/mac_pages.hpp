@@ -25,6 +25,7 @@ namespace horeyeus::mp {
 // ---- start and page traffic ----
 void start(HoreyeusBaseMacController* c);                 // in init_ui, before the first tabs
 void stop();                                              // the program ends: running feed loads end with it
+NSArray<NSString*>* window_args(NSString* url);           // for another window of this profile
 void window_setup(NSWindow* window);                      // a profile's title; an app window's own size and place
 // A message of a built-in page that this part handles. The caller has checked main frame, origin and token.
 bool message(HoreyeusBaseMacController* c, WKWebView* wv, const std::string& msg, const std::string& source);

@@ -587,6 +587,11 @@ void window_setup(NSWindow* window) {
     retitle(window);
 }
 
+NSArray<NSString*>* window_args(NSString* url) {
+    const std::string profile = profiles::profile_option(profiles::active_id());  // "" for Main
+    return profile.empty() ? @[url] : @[p3::nss(profile), url];
+}
+
 bool app_open(HoreyeusBaseMacController* c) {
     if (!app()) return false;
     const std::string address = app_window::state().address;

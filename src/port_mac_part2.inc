@@ -301,7 +301,7 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
         if (exePath && arg && [[NSFileManager defaultManager] isExecutableFileAtPath:exePath]) {
             NSTask* task = [[NSTask alloc] init];
             task.executableURL = [NSURL fileURLWithPath:exePath];
-            task.arguments = @[arg];
+            task.arguments = horeyeus::mp::window_args(arg);  // in this window's profile
             NSError* err = nil;
             started = [task launchAndReturnError:&err];
         }

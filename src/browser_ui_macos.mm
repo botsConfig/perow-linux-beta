@@ -62,6 +62,11 @@
 #include "ui_sugg.hpp"
 // Start page cards, feeds, "All open tabs", user scripts, profiles and website apps (bodies in mac_pages.inc)
 #include "mac_pages.hpp"
+// These messages are handled in mac_pages.inc and the headers it calls, which the checker does not read:
+// port-check: hidden app-create:, app-open:, app-remove:, bookmarks-bulk:, feed-add:, feed-read-all:, feed-read:, feed-remove:
+// port-check: hidden feeds-refresh:, home-article-read:, profile-create:, profile-delete:, profile-open:, profile-rename:
+// port-check: hidden script-add:, script-off:, script-on:, script-remove:, tabs-bookmark:, tabs-close:, tabs-select:
+// port-check: hidden todo-add:, todo-clear-done, todo-done:, todo-list, todo-remove:, todo-restore:
 
 #include <algorithm>
 #include <atomic>
@@ -3858,7 +3863,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (exePath && arg && [[NSFileManager defaultManager] isExecutableFileAtPath:exePath]) {
         NSTask* task = [[NSTask alloc] init];
         task.executableURL = [NSURL fileURLWithPath:exePath];
-        task.arguments = @[arg];
+        task.arguments = horeyeus::mp::window_args(arg);  // in this window's profile
         NSError* err = nil;
         started = [task launchAndReturnError:&err];
     }
