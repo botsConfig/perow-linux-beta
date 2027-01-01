@@ -110,6 +110,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 #include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
 #include "save_login_waiting.hpp"
+#include "page_store.hpp"  // what a built-in page remembers when it is drawn again
 #include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
 #include "gtk_icons.hpp"  // its portable part: the icon outlines
 #include "side_panel_data.hpp"
@@ -505,6 +506,7 @@ struct WinTab {
     bool string_nav = false;     // the browser itself is loading a built-in page into the view
     bool native_step = false;    // the engine is running a back / forward step between two websites
     port::TabTrail trail;        // back / forward list including the built-in pages
+    std::map<std::string, std::string> page_store;  // what its built-in pages remember (page_store.hpp), memory only
     ComPtr<ICoreWebView2NewWindowRequestedEventArgs> opener_args;  // pop-up: the page that asked for it is waiting
     ComPtr<ICoreWebView2Deferral> opener_deferral;
     HICON favicon = nullptr;     // website icon (ICoreWebView2_15); not drawn on built-in pages
@@ -2440,6 +2442,7 @@ struct BrowserApp::Impl {
             html = finish_builtin_page(html, config, lang_page);
             inline_bookmark_icons(html);  // perow://favicon/?host= has no scheme handler here: inline the cached PNGs
             html.insert(0,"<script>window.webkit={messageHandlers:{horeyeus:{postMessage:function(m){window.chrome.webview.postMessage(String(m))}}}};</script>");
+            html.insert(0, page_store::script(t->page_store, u, "@internal:" + config.bridge_token + ":"));  // its place
             html.insert(0, port::page_fragment_script(u));  // "#card" of a link: the page scrolls to it
             // NavigateToString pages have no location.search: hand the (sanitized) query over for the pages that read it.
             if (const std::string pq = safe_page_query(u); !pq.empty())
@@ -3564,6 +3567,10 @@ struct BrowserApp::Impl {
         if(msg.size()>24*1024*1024)return;
         const std::string prefix="@internal:"+config.bridge_token+":";
         std::string allowedProj=origin_of_win(account.api_origin.empty()?"https://horeyeus.com":account.api_origin);
+        // A built-in page that is still loading may already write down its place (page_store.hpp).
+        if((tab->internal_doc || tab->pending_internal_doc) && source=="about:blank" && msg.rfind(prefix+page_store::kMessage,0)==0) {
+            page_store::keep(tab->page_store,msg.substr(prefix.size()));return;
+        }
         bool trusted=tab->internal_doc && source=="about:blank" && msg.rfind(prefix,0)==0;
         if(trusted)msg.erase(0,prefix.size());
         else if(msg=="open_cmd") {if(config.vim_mode_enabled)SetFocus(cmd_edit);return;}

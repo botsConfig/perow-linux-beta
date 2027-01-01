@@ -2289,9 +2289,9 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "const SETTINGS_INITIAL=" << ExtensionsManager::js_string_literal(active_sec) << ";"
         << "const BRIDGE_PREFIX = " << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
         << "let CUR_SEC=SETTINGS_INITIAL;"
-        // Remember the section and the scroll position so a change that reloads this page (its own location.reload(), a handler
+        // Remember the section, the search and the scroll position so a change that reloads this page (its own location.reload(), a handler
         // that redraws it, or the perow://act/ round trip, which calls window.__hyKeep first) returns to the same place.
-        << "function keepPlace(){try{sessionStorage.setItem('hy_sec',JSON.stringify({s:CUR_SEC,y:Math.round(window.pageYOffset||0),t:Date.now()}));}catch(_){}}"
+        << "function keepPlace(){try{const f=document.getElementById('s-q');sessionStorage.setItem('hy_sec',JSON.stringify({s:CUR_SEC,q:f?f.value:'',y:Math.round(window.pageYOffset||0),t:Date.now()}));}catch(_){}}"
         << "window.__hyKeep=keepPlace;"
         << "function post(m){keepPlace();try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}"
         << "function toggle(el){if(el.dataset.msg){post(el.dataset.msg);if(el.dataset.reload!=='0')setTimeout(()=>location.reload(),150);}else{post(el.dataset.post+':'+(el.checked?'1':'0'));flashSaved();}}"
@@ -2414,11 +2414,13 @@ function kwReset(){post('cfg_search_keywords:');setTimeout(()=>location.reload()
 function previewTheme(el){const pv=document.getElementById('theme-preview');if(!pv)return;let p;try{p=JSON.parse(el.dataset.pal||pv.dataset.active);}catch(_){return;}
  for(const k of ['bg','bar','card','fg','muted','border','accent'])pv.style.setProperty('--pv-'+k,p[k]);}
 document.addEventListener('DOMContentLoaded',()=>{
+ let back=false;
  try{const o=JSON.parse(sessionStorage.getItem('hy_sec')||'null');sessionStorage.removeItem('hy_sec');
-  if(o&&Date.now()-o.t<5000&&document.getElementById('sec-'+o.s)){setSection(o.s);
+  if(o&&Date.now()-o.t<5000&&document.getElementById('sec-'+o.s)){back=true;setSection(o.s);
+   const f=document.getElementById('s-q');if(o.q&&f){f.value=o.q;filterSettings(o.q);}
    const y=Math.max(0,Number(o.y)||0);if(y){window.scrollTo(0,y);window.addEventListener('load',()=>window.scrollTo(0,y));}}}catch(_){}
  document.querySelectorAll('.navlink').forEach(b=>b.addEventListener('click',()=>setSection(b.dataset.sec)));
- gotoHash();
+ if(!back) gotoHash();
  try{if(sessionStorage.getItem('hy_rh'))reloadHint(true);}catch(_){}
  const ps=document.getElementById('sec-privacy');if(ps)ps.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('.row')&&RH_NEEDS.includes(t.dataset.post||t.dataset.msg))reloadHint(true);});
  const q=document.getElementById('s-q');if(q){q.addEventListener('input',()=>filterSettings(q.value));q.addEventListener('keydown',e=>{if(e.key==='Escape'){q.value='';filterSettings('');}});}
