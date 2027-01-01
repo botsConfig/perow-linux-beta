@@ -641,7 +641,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             if (!result.matchFound) {
                 g_find.total = 0; g_find.current = 0; g_find.counted = true;
                 me->p0_find_refresh();
-                me->show_toast("No match on this page");
+                me->show_toast("No matches");
                 return;
             }
             if (!fresh && g_find.counted) {

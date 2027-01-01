@@ -2364,7 +2364,7 @@ struct BrowserApp::Impl {
         } else if (cmd == "isolate" || cmd == "iso") {
             config.isolate_tabs = !config.isolate_tabs;
             config.save();  // the switch is kept for the next start
-            show_toast(config.isolate_tabs ? "TAB ISOLATION ON (new tabs get dedicated ephemeral data stores)" : "TAB ISOLATION OFF: new tabs use the standard shared session (existing [ISO] tabs stay isolated until toggled/closed).");
+            show_toast(config.isolate_tabs ? "TAB ISOLATION ON: every new tab uses its own ephemeral isolated container (cookies/storage never shared). Click ISO again to turn OFF." : "TAB ISOLATION OFF: new tabs use the standard shared session (existing [ISO] tabs stay isolated until toggled/closed).");
         } else if (cmd == "tor") {
             config.tor_whole_browser = !config.tor_whole_browser;
             config.save();  // the switch is kept for the next start
@@ -2376,7 +2376,7 @@ struct BrowserApp::Impl {
         } else if (cmd == "js" || cmd == "jsblock") {
             config.js_blocker_enabled = !config.js_blocker_enabled;
             config.save();  // the switch is kept for the next start
-            show_toast(config.js_blocker_enabled ? "JS BLOCKER ON (external JS disabled)" : "JS BLOCKER OFF: JavaScript enabled normally.");
+            show_toast(config.js_blocker_enabled ? "JS BLOCKER ON: external site JavaScript disabled (click JS:BLK again to turn OFF)." : "JS BLOCKER OFF: JavaScript enabled normally.");
             WKWebView* wv = active_view();
             if (wv) [wv reload];
         } else if (cmd.rfind("scale ", 0) == 0) {
@@ -2420,7 +2420,7 @@ struct BrowserApp::Impl {
             config.allow_popups = !config.allow_popups;
             config.save();
             apply_popup_setting();
-            show_toast(config.allow_popups ? "Pop-up windows allowed" : "Pop-up windows blocked");
+            show_toast(config.allow_popups ? "POP-UP WINDOWS -> ALLOWED" : "POP-UP WINDOWS -> BLOCKED");
         }
         else if (cmd == "split") toggle_split();
         else if (cmd == "reader") toggle_reader_mode();
@@ -5437,7 +5437,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             const std::string id = list[i].id;
             if (!impl->config.beta.is_installed(id)) continue;
             const bool on = impl->config.beta.preset == id || (id == "classic" && !impl->config.beta.active());
-            NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:horeyeus::reskin::display_name(id).c_str()]
+            NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:hy_mac_say(horeyeus::reskin::display_name(id))
                                                         action:@selector(onReskin:) keyEquivalent:@""];
             it.target = self;
             it.tag = static_cast<NSInteger>(i);
@@ -6704,7 +6704,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->url_box = urlBox;
         [bar addArrangedSubview:urlBox];
         bar.alignment = NSLayoutAttributeCenterY;
-        impl_->bookmark_btn = addBtn(@"star", @"Add bookmark", @"\xE2\x98\x86", @selector(onToggleBookmark:));
+        impl_->bookmark_btn = addBtn(@"star", @"Bookmark this page", @"\xE2\x98\x86", @selector(onToggleBookmark:));
         impl_->privacy_btn = addBtn(@"shield", @"Privacy", @"\xE2\x98\xA5", @selector(onPrivacy:));
         impl_->privacy_btn.imagePosition = NSImageLeft;  // shield + tracker count
         impl_->downloads_btn = addBtn(@"arrow.down.circle", @"Downloads", @"\xE2\x86\x93", @selector(onDownloads:));
