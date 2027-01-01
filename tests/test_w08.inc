@@ -33,13 +33,13 @@ static int run_w08_tests() {
               "w08-2: a tab behind does not replace the question");
         q.wait_for_unlock(20);
         CHECK(q.asked.for_unlock && q.asked_tab == 0, "w08-2: chosen for saving");
+        q.tab_closed(1);
+        CHECK(q.asked.login.user == "anna", "w08-2: it outlives its tab");
         CHECK(!q.sign_in(2, login("carl"), offer("carl"), false, 30) && !q.sign_in(1, login("dora"), offer("dora"), true, 40) &&
                   q.asked.login.user == "anna" && q.asked.login.password == "pw-of-anna" && q.asked.for_unlock,
               "w08-2: nothing replaces it, from behind or from the front");
         CHECK(!q.next(2, 50, again) && q.asked.login.user == "anna", "w08-2: coming to the front does not replace it either");
         CHECK(q.aside.size() == 2 && q.aside.at(2).login.user == "carl", "w08-2: one login per tab, the newest");
-        q.tab_closed(0);
-        CHECK(q.asked.login.user == "anna", "w08-2: it outlives its tab");
         q.end();
         CHECK(q.next(2, 60, again) && q.asked.login.user == "carl" && q.asked_tab == 2, "w08-2: then the tab in front gets its turn");
         const uint64_t before = q.asked.number;

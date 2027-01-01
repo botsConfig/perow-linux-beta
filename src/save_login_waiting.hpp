@@ -110,7 +110,7 @@ struct Questions {
     // The tab closed or got another view: what was read in it goes, but not a login that already waits for the unlock.
     void tab_closed(uint64_t tab) {
         drop_aside(tab);
-        if (asked_tab == tab) end();
+        if (tab != 0 && asked_tab == tab) end();
     }
     // Wipes what is older than its time.
     void expire(int64_t now_ms) {
