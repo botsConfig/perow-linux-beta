@@ -173,14 +173,14 @@ void perm_prompt_front() {
         if (!p.tab_alive || !*p.tab_alive) { perm_finish(p, false, false); continue; }
         enum { kAllow = 1, kBlock, kAllowKeep, kBlockKeep };
         HMENU m = CreatePopupMenu();
-        AppendMenuW(m, MF_STRING | MF_DISABLED, 0, to_wide(p.host + " wants to " + p.what).c_str());
+        AppendMenuW(m, MF_STRING | MF_DISABLED, 0, say_w(p.host + " wants to " + p.what).c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, kAllow, L"Allow");
-        AppendMenuW(m, MF_STRING, kBlock, L"Block");
+        AppendMenuW(m, MF_STRING, kAllow, say_w(L"Allow").c_str());
+        AppendMenuW(m, MF_STRING, kBlock, say_w(L"Block").c_str());
         if (p.can_remember) {
             AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-            AppendMenuW(m, MF_STRING, kAllowKeep, L"Allow and remember for this site");
-            AppendMenuW(m, MF_STRING, kBlockKeep, L"Block and remember for this site");
+            AppendMenuW(m, MF_STRING, kAllowKeep, say_w(L"Allow and remember for this site").c_str());
+            AppendMenuW(m, MF_STRING, kBlockKeep, say_w(L"Block and remember for this site").c_str());
         }
         RECT r{};
         GetWindowRect(url_edit ? url_edit : hwnd, &r);
@@ -582,7 +582,7 @@ void save_page_as() {
     const std::string url = cur->url;
     if (is_goudp_url(url) || url.rfind("go://", 0) == 0 || url.rfind("perow://", 0) == 0) { set_toast("This page cannot be saved."); return; }
     const std::string suggested = page_save_name(cur->title, url, ".mhtml");
-    const std::string picked = save_dialog_pick(L"Save page as", config.download_folder(platform::downloads_dir()).string(), suggested,
+    const std::string picked = save_dialog_pick(say_w(L"Save page as").c_str(), config.download_folder(platform::downloads_dir()).string(), suggested,
                                                 L"Web page, single file (*.mhtml)\0*.mhtml\0All files\0*.*\0", L"mhtml");
     if (picked.empty()) return;
     std::shared_ptr<bool> ta = cur->alive;
@@ -618,7 +618,7 @@ void save_page_pdf() {
     ComPtr<ICoreWebView2_7> w7;
     if (FAILED(cur->webview.As(&w7)) || !w7) { set_toast("The PDF could not be saved."); return; }
     const std::string suggested = page_save_name(cur->title, url, ".pdf");
-    const std::string picked = save_dialog_pick(L"Save as PDF", config.download_folder(platform::downloads_dir()).string(), suggested,
+    const std::string picked = save_dialog_pick(say_w(L"Save as PDF").c_str(), config.download_folder(platform::downloads_dir()).string(), suggested,
                                                 L"PDF document (*.pdf)\0*.pdf\0All files\0*.*\0", L"pdf");
     if (picked.empty()) return;
     std::shared_ptr<bool> ta = cur->alive;

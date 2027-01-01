@@ -38,7 +38,7 @@
         wchar_t file[MAX_PATH * 2] = {0};
         const std::wstring sug = to_wide(suggested);
         if (!sug.empty() && sug.size() < MAX_PATH) wcsncpy_s(file, sug.c_str(), _TRUNCATE);
-        const std::wstring wtitle = to_wide(title);
+        const std::wstring wtitle = say_w(std::string(title));
         static const wchar_t kHtmlFilter[] = L"Bookmark files (*.html;*.htm)\0*.html;*.htm\0All files\0*.*\0";
         static const wchar_t kAnyFilter[] = L"All files\0*.*\0";
         OPENFILENAMEW ofn;

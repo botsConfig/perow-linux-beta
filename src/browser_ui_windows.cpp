@@ -772,7 +772,7 @@ fs::path pick_passwords_export_file(HWND owner) {
     dlg->SetFileTypeIndex(1);
     dlg->SetDefaultExtension(L"csv");
     dlg->SetFileName(L"perow-passwords.csv");
-    dlg->SetTitle(L"Export passwords");
+    dlg->SetTitle(to_wide(ui_i18n::say("Export passwords")).c_str());
     if (FAILED(dlg->Show(owner))) return {};  // cancelled
     ComPtr<IShellItem> item;
     if (FAILED(dlg->GetResult(&item)) || !item) return {};
@@ -876,6 +876,7 @@ SavedPlacement load_window_placement() {
     sp.valid = true;
     return sp;
 }
+#include "win_texts.hpp"  // drawn texts in the language of the settings
 #include "port_win_part1_ns.inc"  // [2.7.0 port, part 1] helpers of the Linux 2.7.0 features (anonymous namespace)
 #include "win_page_kit.hpp"  // page tools: isolated script worlds, short waits
 
@@ -1024,6 +1025,7 @@ struct BrowserApp::Impl {
         // Installer hand-off (reskins picked in the installer): consumed once, then deleted.
         if (reskin::consume_seed_file(config, UserConfig::data_root_dir())) config.save();
         if (ui_i18n::consume_language_seed(config, UserConfig::data_root_dir())) config.save();
+        ui_i18n::ui_language_source() = &config.ui_language;  // the texts drawn here follow it
         account = load_account_session(UserConfig::data_root_dir());
         extensions.init(config.extensions_dir());
         keymap.load(UserConfig::data_root_dir());
@@ -1509,7 +1511,7 @@ struct BrowserApp::Impl {
             else if (it.kind == SuggestKind::Bookmark && is_history_web_url(it.value) && it.label != it.value)
                 text = it.label + "  \xE2\x80\x94  " + it.value;
             HICON bicon = it.kind == SuggestKind::Bookmark ? bm_icon(it.value) : nullptr;
-            if (p2_row_is_switch(i)) text += "  \xE2\x80\x94  Switch to tab";  // [sugg] B63
+            if (p2_row_is_switch(i)) text += "  \xE2\x80\x94  " + ui_i18n::say("Switch to tab");  // [sugg] B63
             std::wstring label = search ? L"\x2315  " + to_wide(text)
                                  : (it.kind == SuggestKind::Bookmark && !bicon) ? L"\x2605  " + to_wide(text) : to_wide(text);
             if (bicon) {
@@ -1550,7 +1552,7 @@ struct BrowserApp::Impl {
         menu_rows.clear();
         ext_menu_ids.clear();
         MenuItem h;
-        h.label = L"Extensions";
+        h.label = say_w(L"Extensions");
         h.header = true;
         menu_rows.push_back(h);
         for (const auto& ex : extensions.all()) {
@@ -1564,7 +1566,7 @@ struct BrowserApp::Impl {
         }
         if (ext_menu_ids.empty()) {
             MenuItem none;
-            none.label = L"No extensions installed";
+            none.label = say_w(L"No extensions installed");
             menu_rows.push_back(none);
         }
         MenuItem h2;
@@ -1572,7 +1574,7 @@ struct BrowserApp::Impl {
         h2.header = true;
         menu_rows.push_back(h2);
         MenuItem manage;
-        manage.label = L"Manage extensions";
+        manage.label = say_w(L"Manage extensions");
         manage.cmd = kIdMenuExts;
         manage.icon = L"\xE713";
         menu_rows.push_back(manage);
@@ -1613,14 +1615,14 @@ struct BrowserApp::Impl {
         auto group = [&](const wchar_t* title, int col_index) {
             column = col_index;
             MenuItem h;
-            h.label = title;
+            h.label = say_w(title);
             h.header = true;
             h.column = column;
             menu_rows.push_back(h);
         };
         auto add = [&](const std::wstring& l, bool on, int cmd, const wchar_t* icon = L"", const std::wstring& shortcut = std::wstring()) {
             MenuItem m;
-            m.label = l;
+            m.label = say_w(l);
             m.active = on;
             m.cmd = cmd;
             m.icon = icon;
@@ -1633,7 +1635,7 @@ struct BrowserApp::Impl {
         // replace Linux's scrolling list so the popup fits a laptop screen. Shortcuts show the user's current keys.
         auto keys = [&](const char* action) -> std::wstring {
             const auto list = keymap.combos(action);
-            return list.empty() ? std::wstring() : to_wide(keybinds::display(list.front()));
+            return list.empty() ? std::wstring() : to_wide(ui_i18n::say_keys(keybinds::display(list.front())));
         };
         group(L"New", 0);
         add(L"New tab", false, kIdMenuNewTab, L"\xE710", keys("new_tab"));
@@ -1919,7 +1921,7 @@ struct BrowserApp::Impl {
 
     void set_toast(const std::string& msg) {
         if (!hwnd) return;
-        PostMessageW(hwnd, kMsgToast, 0, reinterpret_cast<LPARAM>(new std::string(msg)));
+        PostMessageW(hwnd, kMsgToast, 0, reinterpret_cast<LPARAM>(new std::string(ui_i18n::say(msg))));
     }
 
     void apply_js_policy(WinTab* t = nullptr) {
@@ -2126,6 +2128,13 @@ struct BrowserApp::Impl {
         invalidate_tabbar();
     }
 
+    // Menus, palette and tooltips are built when they open; what stays on screen is drawn again here.
+    void language_changed() {
+        update_badges();
+        layout();
+        if (bmbar) InvalidateRect(bmbar, nullptr, TRUE);
+    }
+
     // ==================== BADGES AND NAVIGATION ====================
     // Refreshes the security badge, bookmark star and privacy counters for the active tab.
     void update_badges() {
@@ -2207,7 +2216,7 @@ struct BrowserApp::Impl {
             const bool lang_page = u.find("perow://settings") == 0 || u.find("perow://extensions") == 0;
             if (u.find("perow://settings") == 0) {
                 const std::string pick = ui_i18n::lang_from_uri(u);
-                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); }
+                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); language_changed(); }
                 const std::string corner = corners::style_from_uri(u);
                 if (!corner.empty() && corner != config.corner_style) {
                     config.corner_style = corner; config.save();
@@ -2889,13 +2898,13 @@ struct BrowserApp::Impl {
         if (!mode.empty()) { apply_site_mode(mode, url); return; }
         if (!site_rules.ask || port::host_in_history(host, privacy.history())) { navigate(raw); return; }
         HMENU m = CreatePopupMenu();
-        AppendMenuW(m, MF_STRING | MF_DISABLED, 0, to_wide("How should " + host + " open?").c_str());
+        AppendMenuW(m, MF_STRING | MF_DISABLED, 0, say_w("How should " + host + " open?").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 1, L"&Standard");
-        AppendMenuW(m, MF_STRING, 2, L"&Isolated");
-        AppendMenuW(m, MF_STRING, 3, L"&Tor");
+        AppendMenuW(m, MF_STRING, 1, say_menu(L"&Standard").c_str());
+        AppendMenuW(m, MF_STRING, 2, say_menu(L"&Isolated").c_str());
+        AppendMenuW(m, MF_STRING, 3, say_menu(L"&Tor").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 4, L"Standard, and do not ask about new sites again");
+        AppendMenuW(m, MF_STRING, 4, say_menu(L"Standard, and do not ask about new sites again").c_str());
         POINT at{url_outer.left, url_outer.bottom};
         ClientToScreen(hwnd, &at);
         const int pick = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, at.x, at.y, 0, hwnd, nullptr);
@@ -2986,7 +2995,8 @@ struct BrowserApp::Impl {
         ofn.hwndOwner = hwnd;
         ofn.lpstrFile = file;
         ofn.nMaxFile = static_cast<DWORD>(sizeof(file) / sizeof(file[0]));
-        ofn.lpstrTitle = L"Open file";
+        const std::wstring open_title = say_w(L"Open file");
+        ofn.lpstrTitle = open_title.c_str();
         ofn.lpstrFilter = filter.c_str();
         ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
         if (!GetOpenFileNameW(&ofn)) return;
@@ -3239,7 +3249,7 @@ struct BrowserApp::Impl {
         for (const auto& c : choices) {
             ComPtr<ICoreWebView2ContextMenuItem> item;
             const std::wstring label = c.first.empty() ? std::wstring(L"Fill password on this page") : L"Fill password: " + to_wide(c.second);
-            if (FAILED(env9->CreateContextMenuItem(label.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) continue;
+            if (FAILED(env9->CreateContextMenuItem(say_w(label).c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) continue;
             EventRegistrationToken tok{};
             item->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>(
                 [this, t, ta, id = c.first](ICoreWebView2ContextMenuItem*, IUnknown*) -> HRESULT {
@@ -3250,7 +3260,7 @@ struct BrowserApp::Impl {
         }
         if (want_addr) {
             ComPtr<ICoreWebView2ContextMenuItem> item;
-            if (SUCCEEDED(env9->CreateContextMenuItem(L"Fill address form", nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) && item) {
+            if (SUCCEEDED(env9->CreateContextMenuItem(say_w(L"Fill address form").c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) && item) {
                 EventRegistrationToken tok{};
                 item->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>(
                     [this, t, ta](ICoreWebView2ContextMenuItem*, IUnknown*) -> HRESULT {
@@ -3590,8 +3600,8 @@ struct BrowserApp::Impl {
                 if(!pext_why.empty())set_toast("Extension: "+pext_why);
                 // Yes = apply to all sites, No = only this site, Cancel = do not install (a MessageBox cannot relabel its
                 // buttons, so the choice is spelled out in the text).
-                const int answer=MessageBoxW(hwnd,to_wide("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
-                                             L"PEROW extension",MB_YESNOCANCEL|MB_ICONQUESTION);
+                const int answer=MessageBoxW(hwnd,say_w("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
+                                             say_w(L"PEROW extension").c_str(),MB_YESNOCANCEL|MB_ICONQUESTION);
                 if(answer!=IDYES && answer!=IDNO)return;
                 ext.global=(answer==IDYES);
                 if(ext.global)ext.site_pattern="*";
@@ -3622,7 +3632,7 @@ struct BrowserApp::Impl {
              "PEROW needs the Microsoft Edge WebView2 Runtime. Install it from\n"
              "https://developer.microsoft.com/microsoft-edge/webview2/\n"
              "and start the browser again.";
-        if (engine_lbl) { SetWindowTextW(engine_lbl, to_wide(m.str()).c_str()); ShowWindow(engine_lbl, SW_SHOW); }
+        if (engine_lbl) { SetWindowTextW(engine_lbl, say_w(m.str()).c_str()); ShowWindow(engine_lbl, SW_SHOW); }
         set_toast("WebView2 Runtime unavailable: pages cannot be shown");
     }
 
@@ -3801,10 +3811,11 @@ struct BrowserApp::Impl {
     // colours). Each row's action is kept in ctx_actions and runs when its row is picked (WM_COMMAND kIdCtxBase + n).
     std::vector<std::function<void()>> ctx_actions;
     void ctx_begin() { menu_rows.clear(); ctx_actions.clear(); }
-    void ctx_add(const std::wstring& label, std::function<void()> fn, bool on = false, const wchar_t* icon = L"") {
+    // as_is: the label is a name the user or a page gave.
+    void ctx_add(const std::wstring& label, std::function<void()> fn, bool on = false, const wchar_t* icon = L"", bool as_is = false) {
         if (ctx_actions.size() > static_cast<size_t>(kIdCtxMax - kIdCtxBase)) return;
         MenuItem m;
-        m.label = label;
+        m.label = as_is ? label : say_w(label);
         m.active = on;
         m.cmd = kIdCtxBase + static_cast<int>(ctx_actions.size());
         m.icon = icon;
@@ -4374,7 +4385,7 @@ struct BrowserApp::Impl {
         fill_rc(dc, RECT{rc.left, rc.bottom - 1, rc.right, rc.bottom}, col.border);
         const auto& all = bookmarks.page_bookmarks();
         if (all.empty()) {
-            draw_text_rc(dc, L"Bookmark a page with Ctrl+D and it shows up here", RECT{px(12), rc.top, rc.right - px(12), rc.bottom}, col.muted, menu_font,
+            draw_text_rc(dc, say_w(L"Bookmark a page with Ctrl+D and it shows up here"), RECT{px(12), rc.top, rc.right - px(12), rc.bottom}, col.muted, menu_font,
                          DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
             return;
         }
@@ -4428,7 +4439,7 @@ struct BrowserApp::Impl {
             std::wstring name = to_wide(all[i].title.empty() ? all[i].url : all[i].title);
             if (name.size() > 44) { name.resize(43); name += L'\x2026'; }
             const std::string url = all[i].url;
-            ctx_add(name, [this, url]() { open_bookmark(url, false); });
+            ctx_add(name, [this, url]() { open_bookmark(url, false); }, false, L"", true);
         }
         if (menu_rows.empty()) return;
         POINT at{L.more.left, rc.bottom};
@@ -4534,15 +4545,15 @@ struct BrowserApp::Impl {
                 if (!a) return;
                 PaletteRow r;
                 r.kind = PaletteKind::Action;
-                r.label = a->label;
-                r.shortcut = key_of(id);
+                r.label = ui_i18n::say(a->label);
+                r.shortcut = ui_i18n::say_keys(key_of(id));
                 r.action = id;
                 add(std::move(r));
             };
             auto extra = [&](const std::string& label, std::function<void()> fn) {
                 PaletteRow r;
                 r.kind = PaletteKind::Action;
-                r.label = label;
+                r.label = ui_i18n::say(label);
                 r.fn = std::move(fn);
                 add(std::move(r));
             };
@@ -4621,7 +4632,7 @@ struct BrowserApp::Impl {
         if (all && !q.text.empty()) {
             PaletteRow r;
             r.kind = PaletteKind::Web;
-            r.label = "Search the web for \"" + q.text + "\"";
+            r.label = ui_i18n::say("Search the web for \"" + q.text + "\"");
             r.detail = q.text;
             rows.push_back(std::move(r));
         }
@@ -4751,10 +4762,10 @@ struct BrowserApp::Impl {
         const RECT eb{pad, pad, rc.right - pad, pad + palette_edit_h()};
         round_box(dc, eb, ctl_radius(palette_edit_h()), col.card, col.border, 1, col.panel);
         if (palette_hint_on)
-            draw_text_rc(dc, L"Prefix:  > actions    @ tabs    * bookmarks    # history", RECT{pad + px(6), eb.bottom, rc.right - pad, palette_rows_top()},
+            draw_text_rc(dc, say_w(L"Prefix:  > actions    @ tabs    * bookmarks    # history"), RECT{pad + px(6), eb.bottom, rc.right - pad, palette_rows_top()},
                          col.muted, menu_key_font, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
         if (palette_rows.empty()) {
-            draw_text_rc(dc, L"No matches", palette_row_rect(0), col.muted, menu_font, DT_LEFT | DT_VCENTER);
+            draw_text_rc(dc, say_w(L"No matches"), palette_row_rect(0), col.muted, menu_font, DT_LEFT | DT_VCENTER);
             return;
         }
         for (int k = 0; k < palette_visible_rows(); ++k) {
@@ -4780,7 +4791,7 @@ struct BrowserApp::Impl {
                                   : r.kind == PaletteKind::Bookmark ? L"Bookmark" : r.kind == PaletteKind::History ? L"History" : L"Web";
             const int kind_w = px(74), mid_w = px(190);
             RECT kr{row.right - px(8) - kind_w, row.top, row.right - px(8), row.bottom};
-            draw_text_rc(dc, kind, kr, col.muted, menu_key_font, DT_RIGHT | DT_VCENTER);
+            draw_text_rc(dc, say_w(kind), kr, col.muted, menu_key_font, DT_RIGHT | DT_VCENTER);
             std::wstring mid;
             if (!r.shortcut.empty()) mid = to_wide(r.shortcut);
             else if (r.kind == PaletteKind::Tab || r.kind == PaletteKind::Bookmark) mid = to_wide(palette_pretty_url(r.detail));
@@ -5892,7 +5903,7 @@ struct BrowserApp::Impl {
             if (vertical) {  // the side strip names the button, like Linux
                 RECT gl{pb.left, pb.top, pb.left + px(36), pb.bottom};
                 draw_glyph(dc, L"\xE710", L"+", gl, hp ? col.fg : col.muted);
-                draw_text_rc(dc, L"New tab", RECT{gl.right, pb.top, pb.right, pb.bottom}, hp ? col.fg : col.muted, mono_font, DT_LEFT | DT_VCENTER);
+                draw_text_rc(dc, say_w(L"New tab"), RECT{gl.right, pb.top, pb.right, pb.bottom}, hp ? col.fg : col.muted, mono_font, DT_LEFT | DT_VCENTER);
             } else {
                 draw_glyph(dc, L"\xE710", L"+", g.plus, hp ? col.fg : col.muted);
             }
