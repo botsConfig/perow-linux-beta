@@ -275,7 +275,8 @@
             if (o.get() != t && ks_shared(o.get()) && o->webview) last = false;
         if (!last) { view->Close(); return; }
         view->put_IsVisible(FALSE);
-        ks_store(false, [view]() { view->Close(); });
+        // Closed from the message loop: closing a view inside one of its own answers crashes the engine's loader.
+        ks_store(false, [this, view]() { post_ui([view]() { view->Close(); }); });
     }
     // The window is closing, while its tabs are still there.
     void ks_close() {
