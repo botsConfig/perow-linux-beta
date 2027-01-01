@@ -83,7 +83,11 @@ static void pp_data(HoreyeusBaseMacController* c, const std::shared_ptr<PictureB
         HoreyeusBaseMacController* me = weak_c;
         if (!me || !alive->load() || !me.impl) return;
         Impl* impl = me.impl;
-        if (dest.empty()) { toast(impl, "Nothing was saved."); return; }
+        if (dest.empty()) {  // this one was cancelled: the next one still comes
+            toast(impl, "Nothing was saved.");
+            later(me, 0, [batch](HoreyeusBaseMacController* x) { pp_next(x, batch); });
+            return;
+        }
         std::ofstream out(dest, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         out.close();
@@ -118,22 +122,24 @@ static void pp_load(HoreyeusBaseMacController* c, std::shared_ptr<PictureBatch> 
                         impl->active_downloads.emplace_back(fetch->id, download);
                         HoreyeusPtDownload* holder = [[HoreyeusPtDownload alloc] init];
                         __weak HoreyeusPtDownload* weak_holder = holder;
-                        // Ends the row once and goes on with the next picture (unless nothing is to be saved).
-                        auto finish = [weak_c, alive, fetch, batch, weak_holder](const std::string& status, bool go_on) {
+                        // Ends the row once and goes on with the next picture, also when this one was cancelled.
+                        auto finish = [weak_c, alive, fetch, batch, weak_holder](const std::string& status) {
                             HoreyeusBaseMacController* x = weak_c;
                             if (!x || !alive->load() || !x.impl || fetch->settled) return;
                             fetch->settled = true;
                             pp_settle(x.impl, fetch->id, status);
                             if (HoreyeusPtDownload* h = weak_holder)  // let go later: this runs inside its own block
                                 later(x, 0, [h](HoreyeusBaseMacController* y) { [state_of(y.impl).saving removeObject:h]; });
-                            if (go_on) later(x, 0, [batch](HoreyeusBaseMacController* y) { pp_next(y, batch); });
+                            later(x, 0, [batch](HoreyeusBaseMacController* y) { pp_next(y, batch); });
                         };
+                        holder.transfer = download;
                         holder.decide = ^(NSURLResponse* response, void (^answer)(NSURL*)) {
+                            if (fetch->settled) { answer(nil); return; }  // cancelled before the name was asked for
                             HoreyeusBaseMacController* x = weak_c;
                             const NSInteger code = [response isKindOfClass:[NSHTTPURLResponse class]]
                                 ? ((NSHTTPURLResponse*)response).statusCode : 200;
                             if (!x || !alive->load() || !x.impl || code >= 400) {
-                                finish("failed: the picture could not be saved", true);
+                                finish("failed: the picture could not be saved");
                                 answer(nil);
                                 return;
                             }
@@ -142,9 +148,9 @@ static void pp_load(HoreyeusBaseMacController* c, std::shared_ptr<PictureBatch> 
                             pp_destination(x, batch, name, [weak_c, alive, fetch, finish, answer](std::filesystem::path dest) {
                                 HoreyeusBaseMacController* y = weak_c;
                                 DownloadItemInfo* row = y && alive->load() && y.impl ? y.impl->find_download(fetch->id) : nullptr;
-                                if (dest.empty() || !row) {
-                                    if (row) toast(y.impl, "Nothing was saved.");
-                                    finish("canceled", false);
+                                if (dest.empty() || !row || fetch->settled) {
+                                    if (row && dest.empty()) toast(y.impl, "Nothing was saved.");
+                                    finish("canceled");
                                     answer(nil);
                                     return;
                                 }
@@ -154,7 +160,7 @@ static void pp_load(HoreyeusBaseMacController* c, std::shared_ptr<PictureBatch> 
                                 answer([NSURL fileURLWithPath:p3::nss(dest.string())]);
                             });
                         };
-                        holder.done = ^(BOOL ok) { finish(ok ? "completed" : "failed: the picture could not be saved", true); };
+                        holder.done = ^(BOOL ok) { finish(ok ? "completed" : "failed: the picture could not be saved"); };
                         [state_of(impl).saving addObject:holder];
                         download.delegate = holder;
                     }];

@@ -1160,6 +1160,7 @@ void loaded(HoreyeusBaseMacController* c, WKWebView* wv);
 void closing(HoreyeusBaseMacController* c, WKWebView* wv);
 void tab_selected(HoreyeusBaseMacController* c);
 bool in_card(BrowserApp::Impl* impl, WKWebView* wv);  // its page is shown in the link preview
+void download_cancelled(BrowserApp::Impl* impl, WKDownload* download);
 void settings_changed(BrowserApp::Impl* impl);
 bool own_keys(HoreyeusBaseMacController* c, NSEvent* event);
 bool key(HoreyeusBaseMacController* c, NSEvent* event);
@@ -2112,7 +2113,9 @@ struct BrowserApp::Impl {
         for (const auto& a : active_downloads) {
             if (std::to_string(a.first) != id) continue;
             if (DownloadItemInfo* d = find_download(a.first)) d->status = "canceled";
-            [a.second cancel:nil];
+            WKDownload* handle = a.second;
+            [handle cancel:nil];
+            pt::download_cancelled(this, handle);  // a batch of pictures goes on with the next one
             active_downloads.erase(std::remove_if(active_downloads.begin(), active_downloads.end(),
                                                   [&](const auto& x) { return std::to_string(x.first) == id; }), active_downloads.end());
             say_download_cancelled(id);

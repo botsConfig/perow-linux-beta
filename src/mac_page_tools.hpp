@@ -430,6 +430,13 @@ void closing(HoreyeusBaseMacController* c, WKWebView* wv) {
     [st.show_later removeObjectForKey:wv];
 }
 
+// A download was cancelled from the list: WebKit tells its delegate nothing then, so the owner is told here.
+void download_cancelled(Impl* impl, WKDownload* download) {
+    if (!impl || !download || !impl->page_tools) return;
+    for (HoreyeusPtDownload* holder in [state_of(impl).saving allObjects])
+        if (holder.transfer == download && holder.done) holder.done(NO);
+}
+
 bool in_card(Impl* impl, WKWebView* wv) { return wv && impl->page_tools && state_of(impl).peek.view == wv; }
 
 // Another tab is shown.
