@@ -630,6 +630,8 @@ void webkit_web_context_set_spell_checking_enabled(WebKitWebContext* context, gb
 void webkit_web_context_set_spell_checking_languages(WebKitWebContext* context, const gchar* const* languages);
 WebKitFaviconDatabase* webkit_web_context_get_favicon_database(WebKitWebContext* context);
 void webkit_favicon_database_clear(WebKitFaviconDatabase* database);
+void webkit_favicon_database_get_favicon(WebKitFaviconDatabase* database, const gchar* page_uri,
+                                         GCancellable* cancellable, GAsyncReadyCallback callback, gpointer user_data);
 WebKitCookieManager* webkit_web_context_get_cookie_manager(WebKitWebContext* context);
 void webkit_web_context_register_uri_scheme(WebKitWebContext* context,
                                             const gchar* scheme,
@@ -978,6 +980,9 @@ void cairo_surface_set_device_scale(cairo_surface_t* surface, double x_scale, do
 cairo_surface_t* webkit_web_view_get_favicon(WebKitWebView* web_view);  // borrowed: do not destroy
 struct GtkImage;
 void gtk_image_set_from_surface(GtkImage* image, cairo_surface_t* surface);
+GtkWidget* gtk_image_new_from_surface(cairo_surface_t* surface);
+cairo_surface_t* webkit_favicon_database_get_favicon_finish(WebKitFaviconDatabase* database, GAsyncResult* result,
+                                                            GError** error);  // a new reference
 void gtk_image_clear(GtkImage* image);
 gint gtk_widget_get_scale_factor(GtkWidget* widget);
 void gtk_widget_set_visible(GtkWidget* widget, gboolean visible);
