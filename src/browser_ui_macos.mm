@@ -1265,6 +1265,9 @@ struct BrowserApp::Impl {
     NSSearchField* find_field = nil;
     NSLayoutConstraint* find_h = nil;
     bool in_media_fs = false;
+    bool media_fs_window = false;          // media full screen put the window into full screen, so it takes it out again
+    bool media_fs_by_page = false;         // a page asked for it: it ends with its tab's turn in front (as on Linux)
+    WKWebView* __weak media_fs_view = nil;  // that page's tab
     bool vote_in_flight = false;  // one anonymous reskin vote request at a time
     unsigned long long suggest_gen = 0;      // bumped on every address-bar change; an older web answer is dropped
     std::vector<Suggestion> suggest_local;   // local rows of the text now typed (web rows are merged into these)
@@ -1629,10 +1632,35 @@ struct BrowserApp::Impl {
         mac_sp_layout();
         if (toast_h) toast_h.constant = enter ? 0 : 18;
         if (cmd_h) cmd_h.constant = (enter || !config.vim_mode_enabled) ? 0 : 26;
+        // A window that was in full screen before stays in it (Linux: the same).
         BOOL isWinFs = (([window styleMask] & NSWindowStyleMaskFullScreen) != 0);
-        if (isWinFs != (enter ? YES : NO)) {
-            [window toggleFullScreen:nil];
+        if (enter) {
+            media_fs_window = !isWinFs;
+            if (!isWinFs) [window toggleFullScreen:nil];
+        } else {
+            if (isWinFs && media_fs_window) [window toggleFullScreen:nil];
+            media_fs_window = media_fs_by_page = false;
+            media_fs_view = nil;
         }
+    }
+
+    // The browser ends media full screen by itself: the page puts its video back too.
+    void leave_media_fullscreen() {
+        if (!in_media_fs) return;
+        WKWebView* wv = media_fs_view;
+        set_media_fullscreen(false);
+        if (wv && index_of(wv) < tabs.size())
+            [wv evaluateJavaScript:@"try{if(window.__horeyeusExitMediaFs)window.__horeyeusExitMediaFs();}catch(_){}" completionHandler:nil];
+    }
+
+    // Another tab is in front. Looked at once the selection has settled: a background tab is selected for a moment only.
+    void media_fs_tab_shown() {
+        if (!media_fs_by_page) return;
+        auto guard = alive;
+        Impl* me = this;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (guard->load() && me->media_fs_by_page && me->active_view() != me->media_fs_view) me->leave_media_fullscreen();
+        });
     }
 
     std::string build_boot_flags_js() const {
@@ -2050,6 +2078,7 @@ struct BrowserApp::Impl {
     void toggle_split() {
         if (split_view) { close_split(); show_toast("Split screen off"); return; }
         if (!split_pane) return;
+        if (media_fs_by_page) leave_media_fullscreen();  // a page's full screen and split screen never stand together
         const size_t left = active_index();
         if (tabs.size() < 2 && create_tab) {
             create_tab("perow://home/", false, false);
@@ -2429,7 +2458,7 @@ struct BrowserApp::Impl {
         else if (cmd == "reader") toggle_reader_mode();
         else if (cmd == "mute") toggle_mute();
         else if (cmd == "update") check_for_updates();
-        else if (cmd == "fs" || cmd == "fullscreen") { set_media_fullscreen(!in_media_fs); }
+        else if (cmd == "fs" || cmd == "fullscreen") { if (in_media_fs) leave_media_fullscreen(); else set_media_fullscreen(true); }
         else if (cmd == "autofs") { config.auto_fullscreen_videos = !config.auto_fullscreen_videos; config.save(); sync_theme_to_tabs(); show_toast(std::string("AUTO FULL-SCREEN VIDEOS -> ") + (config.auto_fullscreen_videos ? "ON" : "OFF")); }
         else if (cmd == "smoothmedia" || cmd == "smooth") { config.smooth_media_playback = !config.smooth_media_playback; config.save(); sync_theme_to_tabs(); show_toast(std::string("SMOOTH MEDIA PLAYBACK -> ") + (config.smooth_media_playback ? "ON" : "OFF")); }
         else if (!cmd.empty()) navigate(cmd);
@@ -4181,9 +4210,16 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     impl->ms_tab_shown_soon();
     impl->mm_tab_shown();  // the video in the corner: back to its tab, or away with the one just left
     horeyeus::pt::tab_selected(self);  // page tools: what floated over the other page goes
+    impl->media_fs_tab_shown();
     if (!impl->split_view || !item) return;
     const NSInteger i = [tabView indexOfTabViewItem:item];
     if (i >= 0 && static_cast<size_t>(i) == impl->index_of(impl->split_view)) impl->close_split();
+}
+
+// The window left full screen by the system's own means (its green button, the View menu) while media full screen had
+// hidden the toolbar and the tabs: they come back.
+- (void)windowDidExitFullScreen:(NSNotification*)notification {
+    if (self.impl && notification.object == self.impl->window) self.impl->leave_media_fullscreen();
 }
 
 // ==================== CONTROLLER: NAVIGATION POLICY AND PASSKEY HOOKS ====================
@@ -4473,6 +4509,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 }
 
 - (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation {
+    if (self.impl->media_fs_by_page && webView == self.impl->media_fs_view) self.impl->set_media_fullscreen(false);
     if (self.impl->passkey_bridge) self.impl->passkey_bridge->on_navigation(webView, horeyeus::passkeys::NavEvent::Committed);
     [self.impl->reader_views removeObject:webView];  // reader mode covers one page
     self.impl->mm_document_left(webView);  // filled video, sound and the corner box belong to the old document
@@ -5765,8 +5802,12 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if(trusted)msg.erase(0,prefix.size());
     else if(msg=="open_cmd") {if(self.impl->config.vim_mode_enabled)[self.impl->window makeFirstResponder:self.impl->cmd_field];return;}
     else if(msg=="media_fs:enter") {
-        if(self.impl->config.auto_fullscreen_videos && message.webView == self.impl->active_view() && ![message.webView.URL.scheme isEqualToString:@"perow"]) {
-            self.impl->set_media_fullscreen(true);
+        if(self.impl->config.auto_fullscreen_videos && message.webView == self.impl->active_view() && !self.impl->split_view && ![message.webView.URL.scheme isEqualToString:@"perow"]) {
+            if(!self.impl->in_media_fs) {
+                self.impl->set_media_fullscreen(true);
+                self.impl->media_fs_by_page = true;
+                self.impl->media_fs_view = message.webView;
+            }
         }
         return;
     } else if(msg=="media_fs:exit") {
@@ -6247,6 +6288,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "zoom_out") [self applyZoomDelta:-0.1];
     else if (action == "zoom_reset") [self applyZoomDelta:0];
     else if (action == "fullscreen") {
+        if (impl->in_media_fs) { impl->leave_media_fullscreen(); return; }  // as on Linux
         const bool entering = (impl->window.styleMask & NSWindowStyleMaskFullScreen) == 0;
         [impl->window toggleFullScreen:nil];
         if (entering) impl->p0_fullscreen_hint();
