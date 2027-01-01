@@ -140,6 +140,14 @@ inline const std::vector<Entry>& entries() {
          "blocking own"},
         {kPrivacy, "Password manager, logins and passwords", "Passwords", "Your saved logins, encrypted on this computer.",
          "perow://passwords/", "", "", ""},
+        {kPrivacy, "Autofill, sign in automatically, saved passwords", "Sign in with a saved password",
+         "Click the sign-in field of a page and pick your saved name.", "",
+#if __has_include("gtk_sign_in.hpp")
+         "sign_in",
+#else
+         "",
+#endif
+         "Key button in the toolbar", ""},
 #endif
         // ==================== SETTINGS AND ADD-ONS ====================
         {kSettings, "Search engine", "Search engine", "Used by the address bar and the start page.",
