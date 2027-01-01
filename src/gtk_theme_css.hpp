@@ -326,6 +326,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#load-bar progress { background-color: " << accent << "; min-height: 3px; }\n"
         << "#privacy-panel { background-color: " << panel << "; border-left: 1px solid " << border << "; padding: " << px(10) << "px; }\n"
         << "#privacy-header { border-bottom: 1px solid " << border << "; padding-bottom: 6px; margin-bottom: 6px; }\n"
+        << "#side-panel { background-color: " << panel << "; border-right: 1px solid " << border << "; }\n"
         << ".panel-title { color: " << fg << "; font-weight: bold; font-size: " << px(14) << "px; }\n"
         << ".panel-summary { color: " << fg << "; background-color: " << card << "; border: 1px solid " << border << "; padding: " << px(8) << "px; font-size: " << px(12) << "px; }\n"
         << ".panel-meta { color: " << muted << "; font-size: " << px(12) << "px; }\n"

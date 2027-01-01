@@ -471,6 +471,7 @@ private:
     std::string url_new_tab_text_;                 // the address put into the bar for it, to tell typed text apart
     std::shared_ptr<LocalChatd> local_chatd_;  // "Run a server on this PC" (Driftline)
     GtkWidget* bookmark_btn_ = nullptr;
+    GtkWidget* side_btn_ = nullptr;  // "Side panel" (gtk_side_panel.hpp)
     GtkWidget* bookmarks_open_btn_ = nullptr;
     GtkWidget* iso_btn_ = nullptr;
     GtkWidget* tor_btn_ = nullptr;
