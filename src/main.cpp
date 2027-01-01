@@ -6,6 +6,7 @@
 #include "platform.hpp"
 #include "privacy_manager.hpp"
 #include "profiles.hpp"
+#include "session_dirs.hpp"
 #include "start_url.hpp"
 #if defined(__linux__)
   #include "app_window.hpp"
@@ -15,6 +16,7 @@
   #include "passkeys_libsecret.hpp"
 #elif defined(_WIN32)
   #include "app_window.hpp"
+  #include "win_session_data.hpp"
   #include "win_shortcuts.hpp"
 #endif
 
@@ -90,23 +92,9 @@ void print_help(const char* prog) {
 // in-memory contexts but share the session cache folder) in <temp>/perow-session-<pid>-<token>.
 // PrivacyManager deletes it at exit, but WebKit's network process can write to it again afterwards
 // (HSTS, resource-load statistics and storage files contain the visited host names), and a killed
-// browser never deletes it. Only directories with exactly this name pattern are ever touched.
-// "perow-session-<pid>-<token>" (or the older prefix) -> pid, or -1 when the name is not one of ours.
-long long session_dir_pid(const std::string& name) {
-    size_t i = 0;
-    for (const char* prefix : horeyeus::kSessionDirPrefixes)
-        if (name.rfind(prefix, 0) == 0) { i = std::char_traits<char>::length(prefix); break; }
-    if (i == 0 || name.size() <= i) return -1;
-    long long pid = 0;
-    size_t digits = 0;
-    while (i < name.size() && name[i] >= '0' && name[i] <= '9' && digits < 10) { pid = pid * 10 + (name[i] - '0'); ++i; ++digits; }
-    if (digits == 0 || i >= name.size() || name[i] != '-' || i + 1 >= name.size()) return -1;
-    for (size_t k = i + 1; k < name.size(); ++k) {
-        const char c = name[k];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return -1;
-    }
-    return pid;
-}
+// browser never deletes it. On Windows the engine still holds the files then (win_session_data.hpp).
+// Only directories with exactly this name pattern (session_dirs.hpp) are ever touched.
+using horeyeus::session_dirs::session_dir_pid;
 
 #if defined(__linux__)
 void sweep_stale_session_dirs() {
@@ -140,6 +128,9 @@ void final_session_sweep(const std::string& session_dir) {
     }
     if (fs::exists(session_dir, ec)) fs::remove_all(session_dir, ec);
 }
+#elif defined(_WIN32)
+void sweep_stale_session_dirs() { horeyeus::win_session::start_sweep(); }  // does not wait: a thread of its own
+void final_session_sweep(const std::string& session_dir) { horeyeus::win_session::remove_session(session_dir); }
 #else
 void sweep_stale_session_dirs() {}
 void final_session_sweep(const std::string&) {}
