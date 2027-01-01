@@ -219,23 +219,28 @@
             }).Get());
     }
     // The cookies and page storage of the chosen sites go to disk. `wait` holds the caller until then (at closing),
-    // at most 2 seconds, with messages flowing.
-    void ks_store(bool wait) {
+    // at most 2 seconds, with messages flowing. `then` runs once everything is read.
+    void ks_store(bool wait, std::function<void()> then = {}) {
         const std::string dir = privacy.saved_dir();
-        if (dir.empty() || config.tor_whole_browser || ks_state != KsState::Done) return;
-        const auto list = kept_cookies::list_on_disk(dir, config.config_path(), config.cookie_keep_sites);
+        std::optional<std::vector<std::string>> list;
+        if (!dir.empty() && !config.tor_whole_browser && ks_state == KsState::Done)
+            list = kept_cookies::list_on_disk(dir, config.config_path(), config.cookie_keep_sites);
         std::error_code ec;
-        if (!list || (list->empty() && !std::filesystem::exists(kept_cookies::file_in(dir), ec))) return;
+        if (!list || (list->empty() && !std::filesystem::exists(kept_cookies::file_in(dir), ec))) {
+            if (then) then();
+            return;
+        }
         auto pending = std::make_shared<int>(0);
+        const auto answered = [pending, then]() { if (--*pending == 0 && then) then(); };
         std::shared_ptr<bool> ia = alive;
         const unsigned generation = kept_cookies::generation();
         if (const ComPtr<ICoreWebView2CookieManager> jar = ks_manager()) {
             ++*pending;
-            ks_read(jar.Get(), [this, ia, dir, generation, pending](bool ok, const KsLive& live) {
-                --*pending;
+            ks_read(jar.Get(), [this, ia, dir, generation, answered](bool ok, const KsLive& live) {
                 if (ok && *ia && generation == kept_cookies::generation())
                     kept_cookies::store_now(dir, config.config_path(), config.cookie_keep_sites, live.cookies, ks_base,
                                             static_cast<int64_t>(std::time(nullptr)));
+                answered();
             });
         }
         privacy.refresh_saved_sites();
@@ -246,11 +251,12 @@
                 kept_cookies::site_for(host, *list).empty())
                 continue;
             ++*pending;
-            ks_page_storage(t.get(), host, [ia, dir, host, generation, pending](const std::string& json) {
-                --*pending;
+            ks_page_storage(t.get(), host, [ia, dir, host, generation, answered](const std::string& json) {
                 if (*ia && generation == kept_cookies::generation()) kept_storage::update_storage(dir, host, json);
+                answered();
             });
         }
+        if (*pending == 0 && then) then();
         if (!wait) return;
         const ULONGLONG deadline = GetTickCount64() + 2000;
         while (*pending > 0 && GetTickCount64() < deadline) {
@@ -258,6 +264,18 @@
             if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
             else MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
         }
+    }
+    // Closes a tab's engine view. The last ordinary one is the only way to the cookies and its page's storage (the
+    // cookie manager of a closed view answers no more), so it goes after what the chosen sites hold was read.
+    void ks_close_view(WinTab* t) {
+        const ComPtr<ICoreWebView2Controller> view = t->controller;
+        if (!view) return;
+        bool last = ks_shared(t) && !ks_closed;
+        for (const auto& o : tabs)
+            if (o.get() != t && ks_shared(o.get()) && o->webview) last = false;
+        if (!last) { view->Close(); return; }
+        view->put_IsVisible(FALSE);
+        ks_store(false, [view]() { view->Close(); });
     }
     // The window is closing, while its tabs are still there.
     void ks_close() {

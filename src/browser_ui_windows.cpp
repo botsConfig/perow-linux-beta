@@ -2451,7 +2451,7 @@ struct BrowserApp::Impl {
         pw_ui.view_replaced(t);  // the sign-in list and the save question belonged to the old view
         *t->alive = false;
         t->alive = std::make_shared<bool>(true);
-        if (t->controller) t->controller->Close();
+        ks_close_view(t);
         t->webview.Reset();
         t->controller.Reset();
         t->goudp_view = goudp;
@@ -3905,7 +3905,7 @@ struct BrowserApp::Impl {
         pt_closing(t);
         vt_forget(t);
         pl_forget(t);
-        if (t->controller) t->controller->Close();
+        ks_close_view(t);  // Close(), after the sign-ins were read when this was the last ordinary tab
         t->webview.Reset();
         t->controller.Reset();
         tabs.erase(tabs.begin() + idx);

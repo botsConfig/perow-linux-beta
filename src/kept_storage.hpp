@@ -165,7 +165,7 @@ inline std::vector<kept_cookies::Cookie> read_session_cookies(const std::string&
 
 // The folders of a profile that hold nothing to keep: every cache.
 inline bool cache_folder(const std::string& name) {
-    for (const char* cache : {"Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
+    for (const char* cache : {"Cache", "cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache",
                               "GraphiteDawnCache", "GrShaderCache", "ShaderCache", "CacheStorage", "ScriptCache"})
         if (name == cache) return true;
     return false;
