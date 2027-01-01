@@ -4814,7 +4814,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                 place.app_window = app_window::active();
                 place.full_screen = is_window_fullscreen_ || is_html_fullscreen_;
                 place.is_private = t->isolated || t->tor_enabled || config_.tor_whole_browser;
-                g_object_set_data_full(view, "pw-selection-host", new std::string(SitePrefs::host_of(place.url)),
+                g_object_set_data_full(view, "pw-selection-site", new std::string(SitePrefs::host_of(place.url)),
                                        +[](gpointer p) { delete static_cast<std::string*>(p); });
                 return true;
             }
@@ -4825,7 +4825,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
             BrowserTab* src = nullptr;
             for (const auto& t : tabs_) if (t->web_view == view) { src = t.get(); break; }
             if (!src) return;
-            const auto* opened = static_cast<const std::string*>(g_object_get_data(view, "pw-selection-host"));
+            const auto* opened = static_cast<const std::string*>(g_object_get_data(view, "pw-selection-site"));
             const std::string host = SitePrefs::host_of(committed_uri(view));
             if (!opened || host.empty() || host != *opened) return;
             switch (button.what) {
@@ -4852,15 +4852,17 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
 #if __has_include("selection_bar.hpp")  // the two settings come with the rules of the bar
             case selection_bar::Do::Never: {  // "Not on this website"
                 if (src->isolated || src->tor_enabled || config_.tor_whole_browser) break;  // it would store the address
+                const std::string site = button.value;  // the host as the rules of the bar compare it
+                if (site.empty()) break;
                 std::string& list = config_.selection_bar_never_sites;
                 // The newest stands first: a full list loses its oldest entry.
-                list = UserConfig::sanitize_password_never_sites(list.empty() ? host : host + "," + list);
+                list = UserConfig::sanitize_selection_bar_never_sites(list.empty() ? site : site + "," + list);
                 config_.save();
-                show_status_toast_action("The bar stays away on " + host + ".", "Undo", [this, host]() {
+                show_status_toast_action("The bar stays away on " + site + ".", "Undo", [this, site]() {
                     std::istringstream in(config_.selection_bar_never_sites);
                     std::string kept;
                     for (std::string h; std::getline(in, h, ',');)
-                        if (h != host) kept += (kept.empty() ? "" : ",") + h;
+                        if (h != site) kept += (kept.empty() ? "" : ",") + h;
                     config_.selection_bar_never_sites = kept;
                     config_.save();
                 }, 7000);

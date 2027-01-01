@@ -40,7 +40,7 @@ static int run_r211_05b_tests() {
                                    "place.app_window = app_window::active();",
                                    "place.full_screen = is_window_fullscreen_ || is_html_fullscreen_;",
                                    "place.is_private = t->isolated || t->tor_enabled || config_.tor_whole_browser;",
-                                   "\"pw-selection-host\", new std::string(SitePrefs::host_of(place.url))"}),
+                                   "\"pw-selection-site\", new std::string(SitePrefs::host_of(place.url))"}),
           "r211-05b: what the rules are told about the place, and the website kept when the bar opens");
 
     const size_t act_at = host.find("const selection_bar::Button& button, const std::string& text");
@@ -62,10 +62,12 @@ static int run_r211_05b_tests() {
                                   "\"copy_text_link\""}),
           "r211-05b: highlight and link act on the tab the bar stands on");
     CHECK(r211_05b_in_order(act, {"Do::Never:", "if (src->isolated || src->tor_enabled || config_.tor_whole_browser) break;",
-                                  "config_.selection_bar_never_sites", "config_.save();", "\"Undo\"",
-                                  "if (h != host)", "config_.save();", "Do::Off:", "config_.selection_bar = false;",
+                                  "const std::string site = button.value;", "config_.selection_bar_never_sites", "config_.save();", "\"Undo\"",
+                                  "if (h != site)", "config_.save();", "Do::Off:", "config_.selection_bar = false;",
                                   "config_.save();"}),
           "r211-05b: a private tab stores no address; both choices are saved, and one is undone");
+    // The bar itself keeps its Host on the view as "pw-selection-host": the website needs a key of its own.
+    CHECK(ui.find("\"pw-selection-host\"") == std::string::npos, "r211-05b: the data of the bar on the view is left alone");
 
     CHECK(r211_05b_in_order(r211_05b_function(ui, "void BrowserApp::run_action("),
                             {"else if (id == \"highlight\")", "else if (id == \"selection_tools\")",
