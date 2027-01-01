@@ -7152,7 +7152,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuConfig) impl->open_page("perow://settings/?tab=advanced");
             else if (id == kIdMenuExtSettings) impl->open_page("perow://settings/?tab=extensions");
             else if (id == kIdMenuShortcuts) impl->open_page("perow://settings/?tab=shortcuts");
-            else if (id == kIdMenuLanguage) impl->open_page("perow://settings/?tab=general");
+            else if (id == kIdMenuLanguage) impl->open_page("perow://settings/?tab=general#language");
             else if (id == kIdMenuSiteModes) impl->open_page("perow://settings/?tab=privacy");
             else if (id == kIdMenuBeta) impl->open_page("perow://settings/?tab=beta");
             else if (id == kIdMenuDocs) impl->open_page("https://horeyeus.com/#docs");

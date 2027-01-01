@@ -2379,7 +2379,7 @@ function gotoHash(){let h='';try{h=decodeURIComponent((location.hash||'').slice(
  const sec=document.getElementById('sec-'+h),el=sec?null:document.getElementById(h);if(!sec&&!el)return;
  const owner=sec||el.closest('.sec');if(!owner)return;setSection(owner.id.slice(4));
  const head=sec?document.getElementById('sec-title'):(el.closest('.card')||el).querySelector('h2')||el;
- if(el)(el.closest('.card')||el).scrollIntoView({block:'start'});
+ if(h==='language')el.closest('.row')?.scrollIntoView({block:'center'});else if(el)(el.closest('.card')||el).scrollIntoView({block:'start'});
  if(head){head.style.outline='2px solid var(--accent)';head.style.outlineOffset='4px';setTimeout(()=>{head.style.outline='';head.style.outlineOffset='';},1600);}}
 window.addEventListener('hashchange',gotoHash);
 // A privacy change only reaches pages loaded from now on: say so and offer to reload the open tabs. The flag survives the page reload some switches cause.
@@ -2488,7 +2488,7 @@ document.addEventListener('DOMContentLoaded',()=>{
             << settings_row("New tabs open", "What a new tab shows", "new tab page blank start homepage",
                             settings_choice("cfg_newtab", cfg.new_tab_page, {{"home", "Start page"}, {"homepage", "Home page"}, {"blank", "Blank page"}}, "New tabs open"))
             << settings_row("Language", "Language of the built-in pages", "language translate english french german spanish russian chinese",
-                            "<div data-lang-picker></div>")
+                            "<div id=\"language\" data-lang-picker></div>")
             << settings_row("Make PEROW the default browser", "Links from other programs open in PEROW. PEROW asks your system, which may ask you to confirm.",
                             "default browser xdg-settings make default links open",
                             "<button type=\"button\" class=\"btn\" onclick=\"setDefaultBrowser()\">Make default</button>"
