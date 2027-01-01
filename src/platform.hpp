@@ -192,7 +192,7 @@ inline std::filesystem::path temp_root_dir() {
 }
 
 // ==================== DATA AND TEMP DIRECTORIES ====================
-// The data folder of the active browser profile (profiles.hpp). Empty: the main one. Only Linux reads it.
+// The data folder of the active browser profile (profiles.hpp). Empty: the main one. Linux and Windows read it.
 inline std::string& data_dir_override() {
     static std::string dir;
     return dir;
@@ -200,6 +200,7 @@ inline std::string& data_dir_override() {
 
 inline std::string user_data_dir(const std::string& app_name) {
 #if defined(_WIN32)
+    if (app_name == "perow" && !data_dir_override().empty()) return data_dir_override();
     const char* local_app = std::getenv("LOCALAPPDATA");
     if (local_app && *local_app) {
         return (std::filesystem::path(local_app) / app_name).string();

@@ -4,6 +4,9 @@
     bool wp_home_private = true;  // the start page being built stands in a private tab: no saved titles for it
 
     void wp_start() {
+        // Tabs are handed over only between windows of one profile (tab_drop_outside).
+        SetPropW(hwnd, L"PerowProfile", wp_window_mark());
+        wp_retitle();
         // The start page's date, to-do list, new articles and reading list. Saved titles are not read for a private tab.
         home_day::source() = [this]() {
             home_day::Day day;
@@ -26,6 +29,7 @@
         };
     }
     void wp_stop() {
+        RemovePropW(hwnd, L"PerowProfile");
         home_day::source() = nullptr;
         feeds::fetch::stop_all();  // running loads end with the window
     }
@@ -51,6 +55,16 @@
         }
         if ((starts("feed-") || starts("feeds-")) && on("perow://feeds")) { wp_feeds_message(tab, msg); return true; }
         if (starts("bookmarks-bulk:") && on("perow://bookmarks")) { wp_bookmarks_bulk(msg.substr(15)); return true; }
+        // Create, rename, delete and open of perow://profiles (profiles_gtk.hpp). The page loads itself again after each.
+        if (starts("profile-") && on("perow://profiles")) {
+            const size_t colon = msg.find(':');
+            std::map<std::string, std::string> f;
+            if (colon == std::string::npos || msg.size() > 1024 || !p3win::json_string_members(msg.substr(colon + 1), f)) return true;
+            const std::string toast = profiles_gtk::handle(msg.substr(0, colon + 1), f["id"], f["name"]);
+            if (!toast.empty()) set_toast(toast);
+            wp_retitle();
+            return true;
+        }
         return false;
     }
 
@@ -187,4 +201,30 @@
         bookmarks_changed();
         p3_refresh_pages("perow://bookmarks");
         if (!done.message.empty()) set_toast(done.message);
+    }
+
+    // ==================== PROFILES ====================
+    static HANDLE wp_window_mark() {
+        return reinterpret_cast<HANDLE>(static_cast<uintptr_t>(std::hash<std::string>{}("profile " + profiles::active_id()) | 1u));
+    }
+    bool wp_takes_tabs(HWND other) const { return GetPropW(other, L"PerowProfile") == wp_window_mark(); }
+    static std::string wp_profile_name() {
+        return profiles_gtk::is_main(profiles::active_id()) ? std::string() : profiles::active_name();
+    }
+    // Main looks as before; another profile's window says which one it is.
+    void wp_retitle() {
+        const std::string name = wp_profile_name();
+        if (!name.empty())
+            SetWindowTextW(hwnd, to_wide(profiles_gtk::titled("PEROW // by roman a. s. arco", profiles::active_id(), name)).c_str());
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+    // The profile's name at the right end of the caption row, as above the tabs on Linux.
+    void wp_paint_caption(HDC dc, const RECT& client) {
+        const std::string name = wp_profile_name();
+        if (name.empty() || !cap_row_h()) return;
+        const RECT r{client.right / 2, 0, caption_rect(1, client.right).left - px(12), cap_row_h()};
+        draw_text_rc(dc, to_wide(name), r, col.muted, menu_key_font, DT_RIGHT | DT_VCENTER | DT_END_ELLIPSIS);
+    }
+    std::wstring wp_profile_menu_label() const {
+        return to_wide(profiles_gtk::menu_label_for(profiles::active_id(), wp_profile_name()));
     }

@@ -15,6 +15,10 @@
 
 #include <dlfcn.h>
 #include <unistd.h>
+#elif defined(_WIN32)
+#include "start_url.hpp"
+
+#include <windows.h>
 #endif
 
 namespace horeyeus::profiles_gtk {
@@ -94,7 +98,28 @@ inline bool open_window(const std::string& id, bool in_use) {
     const std::string exe = live_program(std::string(buf, static_cast<size_t>(n))).string();  // an update may have replaced it
     return start_url::spawn_detached(exe, child_args(exe, id), child_url(in_use));
 }
+#elif defined(_WIN32)
+// ==================== ANOTHER PROFILE'S WINDOW (Windows) ====================
+// The same program with the profile on its command line; the address goes through the environment (start_url.hpp).
+inline bool open_window(const std::string& id, bool in_use) {
+    wchar_t exe[MAX_PATH] = {};
+    const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH || !profiles::valid_id(id)) return false;
+    std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --profile=" + std::wstring(id.begin(), id.end());  // an id is ASCII
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    start_url::set_env(child_url(in_use));
+    const BOOL ok = CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+    start_url::set_env("");
+    if (!ok) return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+#endif
 
+#if defined(__linux__) || defined(_WIN32)
 // ==================== THE PAGE'S BUTTONS ====================
 // verb: "profile-create:", "profile-rename:", "profile-delete:" or "profile-open:". id and name come from the page: the calls of
 // profiles.hpp check them, and only an id that is in the list ever reaches a command line. Returns the toast ("" =

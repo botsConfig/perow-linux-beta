@@ -1632,6 +1632,7 @@ struct BrowserApp::Impl {
         add(L"New Tor tab", false, kIdMenuTorTab, L"\xE774", keys("new_tor_tab"));
         add(L"Reopen closed tab", false, kIdMenuReopenTab, L"\xE72C", keys("reopen_tab"));
         add(L"New Window", false, kIdMenuP0NewWindow, L"\xE710", keys("new_window"));
+        p1_menu_row(column, wp_profile_menu_label(), [this]() { open_tab("perow://profiles/", true); }, L"\xE77B");
         add(L"Reopen closed window", false, kIdMenuP0ReopenWindow, L"\xE72C", keys("reopen_window"));
         add(L"Recently closed", false, kIdMenuP0Recent, L"\xE81C");
 
@@ -5474,7 +5475,8 @@ struct BrowserApp::Impl {
         if (n == 0 || n >= MAX_PATH) return false;
         std::string arg;
         for (char c : url) { if (c == '"') arg += "%22"; else arg.push_back(c); }  // never a quote inside the quoted argument
-        std::wstring cmd = L"\"" + std::wstring(exe) + L"\" \"" + to_wide(arg) + L"\"";
+        const std::string profile = profiles::profile_option(profiles::active_id());  // the new window stays in the profile
+        std::wstring cmd = L"\"" + std::wstring(exe) + L"\" " + (profile.empty() ? std::wstring() : to_wide(profile) + L" ") + L"\"" + to_wide(arg) + L"\"";
         STARTUPINFOW si{};
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
@@ -5495,7 +5497,7 @@ struct BrowserApp::Impl {
         HWND under = WindowFromPoint(at);
         HWND top = under ? GetAncestor(under, GA_ROOT) : nullptr;
         wchar_t cls[64] = {};
-        if (under && top && top != hwnd && GetClassNameW(under, cls, 63) && std::wstring(cls) == L"PerowTabBar") {
+        if (under && top && top != hwnd && GetClassNameW(under, cls, 63) && std::wstring(cls) == L"PerowTabBar" && wp_takes_tabs(top)) {
             COPYDATASTRUCT cds{};
             cds.dwData = kTabCopyData;
             cds.cbData = static_cast<DWORD>(payload.size());
@@ -5953,6 +5955,7 @@ struct BrowserApp::Impl {
         const int home_h = home_bar_h();
         fill_rc(dc, RECT{0, 0, client.right, cap_row_h()}, col.bar);
         for (int k = 1; k <= 3; ++k) draw_caption(dc, caption_rect(k, client.right), k);
+        wp_paint_caption(dc, client);
         fill_rc(dc, RECT{0, tool_y, client.right, tool_y + home_h}, col.bar);
         fill_rc(dc, RECT{0, tool_y + home_h - 1, client.right, tool_y + home_h}, col.border);
         const bool focused = GetFocus() == url_edit;  // accent only on the address focus ring
