@@ -56,5 +56,13 @@ static int run_w15_tests() {
         CHECK(page(false).find("often.example") != std::string::npos, "w15: a normal start page shows the site visited often");
         CHECK(page(true).find("often.example") == std::string::npos, "w15: a private start page carries no history at all");
     }
+    // The menu's "Language" of Windows opens the settings at the language choice.
+    {
+        horeyeus::ExtensionsManager extensions;
+        horeyeus::PrivacyManager pm;
+        const std::string html = horeyeus::build_settings_page_html(horeyeus::UserConfig(), extensions, "general", &pm);
+        CHECK(html.find("id=\"language\" data-lang-picker") != std::string::npos && html.find("h==='language'") != std::string::npos,
+              "w15: the language choice has its own anchor");
+    }
     return 0;
 }
