@@ -1,7 +1,6 @@
 // TEMPORARY measurement: what holds the window's thread. Not for release.
 #pragma once
 #if defined(_WIN32)
-#include <winsock2.h>
 #include <windows.h>
 #include <dbghelp.h>
 #include <algorithm>

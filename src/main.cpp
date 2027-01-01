@@ -14,7 +14,6 @@
   #include "gtk_webkit_abi.hpp"
   #include "passkeys_libsecret.hpp"
 #elif defined(_WIN32)
-#include "win_slowlog.hpp"  // W09TMP
   #include "app_window.hpp"
   #include "win_shortcuts.hpp"
 #endif
@@ -33,6 +32,10 @@
   #include <sys/stat.h>
   #include <sys/types.h>
   #include <unistd.h>
+#endif
+
+#if defined(_WIN32)
+#include "win_slowlog.hpp"  // W09TMP
 #endif
 
 // ==================== SHUTDOWN FLAG, SIGNALS AND HELP ====================
