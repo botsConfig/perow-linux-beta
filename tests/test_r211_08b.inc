@@ -40,10 +40,6 @@ static int run_r211_08b_tests() {
     bool row = false;
     for (const auto& e : horeyeus::help_page::entries())
         if (std::string(e.ours) == "Your day on the start page") row = std::string(e.href) == "perow://home/";
-#if defined(__linux__) || defined(_WIN32)
     CHECK(row, "r211-08b: Where is it? has the row");
-#else
-    CHECK(!row, "r211-08b: not in the macOS build");
-#endif
     return 0;
 }

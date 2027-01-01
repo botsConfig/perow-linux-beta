@@ -284,7 +284,6 @@ static int b2_07_test_pages() {
     const std::string settings = horeyeus::build_settings_page_html(cfg, exts, "general", &pm);
     CHECK(b2_07_has(settings, "<span id=\"hk-row\">Pages you visit are saved on this computer for 90 days.</span>"),
           "b2-07: the row History tells the truth");
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
     CHECK(b2_07_has(settings, ">Keep history</span>") && b2_07_has(settings, "<option value=\"90\"") &&
               settings.find(">Keep history</span>") < settings.find("id=\"hk-row\""),
           "b2-07: the row Keep history stands before History");
@@ -293,9 +292,6 @@ static int b2_07_test_pages() {
     cfg.history_keep = "session";
     CHECK(b2_07_has(horeyeus::build_settings_page_html(cfg, exts, "general", &pm), "data-saved=\"0\""), "b2-07: nothing saved yet");
     cfg.history_keep = "90";
-#else
-    CHECK(!b2_07_has(settings, ">Keep history</span>"), "b2-07: no row on this system");
-#endif
 
     const std::string history = horeyeus::build_history_page_dated_html({}, cfg, 2000000000, 0);
     CHECK(b2_07_has(history, "Isolated and Tor tabs are never recorded. <span>Kept for 90 days.</span>"), "b2-07: the history header");

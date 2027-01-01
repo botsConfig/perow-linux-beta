@@ -22,12 +22,8 @@ static bool r211_03b_order(const std::string& part, const std::string& first, co
 
 static int run_r211_03b_tests() {
     const std::string page = horeyeus::help_page::page_html(horeyeus::UserConfig(), horeyeus::keybinds::Keymap());
-#if defined(__linux__) || defined(_WIN32)
     CHECK(page.find("Preview a link") != std::string::npos && page.find("Preview Link") != std::string::npos,
           "r211-03b: Where is it? names the link preview");
-#else
-    CHECK(page.find("Preview a link") == std::string::npos, "r211-03b: no preview row outside Linux");
-#endif
 
     const std::string ui = r211_03b_source("browser_ui.cpp");
     const std::string policy = r211_03b_part(ui, "gboolean BrowserApp::on_decide_policy(", "\n}\n");

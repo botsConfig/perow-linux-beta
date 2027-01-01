@@ -128,13 +128,11 @@ static int run_n1_06_tests() {
     CHECK(ra::site_skipped(both, "one.example.com") && ra::site_skipped(both, "two.example.com"), "n1-06: two windows both keep their site");
 
     // ---- the Settings card ----
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
     horeyeus::ExtensionsManager exts;
     const std::string page = horeyeus::build_settings_page_html(all, exts, "browsing", nullptr, horeyeus::AccountSession(), true);
     CHECK(n1_06_has(page, "id=\"reading-aids\"") && n1_06_has(page, "data-post=\"cfg_aid:focus\"") &&
               n1_06_has(page, "<span class=\"row-desc\" id=\"aid-dark-note\">"),
           "n1-06: the card is on the page, and the dark row says that High contrast decides");
-#endif
     const std::string card = ra::card_html(
         cfg, "", [](const std::string& t, const std::string&, const std::string&, const std::string& c) { return t + c; },
         [](const std::string& key, bool, const std::string&) {
@@ -148,7 +146,6 @@ static int run_n1_06_tests() {
 
     // ---- action, help, reading line ----
     const auto* action = horeyeus::keybinds::find_action("reading_line");
-#if defined(__linux__) || defined(_WIN32)
     CHECK(action != nullptr, "n1-06: the action exists");
     horeyeus::keybinds::Keymap fresh;
     CHECK(fresh.match(true, true, false, false, "n") == "reading_line", "n1-06: Ctrl+Alt+N");
@@ -164,9 +161,6 @@ static int run_n1_06_tests() {
             if (std::string(e.ours) == "Reading aids for websites") found = n1_06_has(horeyeus::help_page::find_text(e), word);
         CHECK(found, std::string("n1-06: Where is it? finds the card: ") + word);
     }
-#else
-    CHECK(action == nullptr, "n1-06: not on macOS yet");
-#endif
     const std::string on = ra::line_script(true);
     CHECK(n1_06_has(on, "attachShadow({mode:'closed'})") && n1_06_has(on, "pointer-events:none") && n1_06_has(on, "0,0,0,0.35") &&
               n1_06_has(ra::line_script(false), "__perowLine.end()") && n1_06_has(ra::line_step_script(-1), "step(-1)") &&

@@ -258,10 +258,14 @@ int main(int argc, char** argv) {
         }
         const auto run = found->second;
         left.erase(found);
-        if (run() != 0) return 1;
+        if (run() != 0 && !test_keep_going()) return 1;
     }
     for (const auto& file : left) std::cerr << "[FAIL] " << file.first << " is in a test unit but not in kRunOrder\n";
     if (!left.empty()) return 1;
+    if (g_failed) {
+        std::cerr << "[FAIL] " << g_failed << " checks failed, " << g_passed << " passed\n";
+        return 1;
+    }
 
     std::cout << "[PASS] All " << g_passed << " PEROW tests passed!\n";
     return 0;

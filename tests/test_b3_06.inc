@@ -264,7 +264,6 @@ static int run_b3_06_tests() {
 
     // ---- ways in ----
     {
-#if defined(__linux__) || defined(_WIN32)
         CHECK(sp::is_request("perow://storage/") && sp::is_request("perow://storage") && sp::is_request("PEROW://STORAGE/#left-over") &&
                   sp::is_request("perow://storage?x=1") && !sp::is_request("perow://storagex/") && !sp::is_request("https://storage/") &&
                   !sp::is_request(""),
@@ -276,9 +275,6 @@ static int run_b3_06_tests() {
         bool listed = false;
         for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "storage";
         CHECK(listed, "b3-06: listed on the page of all pages");
-#else
-        CHECK(!sp::is_request("perow://storage/"), "b3-06: the page is Linux only");
-#endif
     }
     return 0;
 }

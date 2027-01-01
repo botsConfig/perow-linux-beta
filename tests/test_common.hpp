@@ -95,11 +95,20 @@ inline std::map<std::string, int (*)()>& test_files() {
 }
 #define TEST_FILE(run) static const bool test_file_##run = test_files().emplace(#run, &run).second;
 
+// PEROW_TESTS_ALL=1: a failed check is counted and the run goes on, so one run on a far-away system names every failure.
+inline int g_failed = 0;
+inline bool test_keep_going() {
+    static const bool on = std::getenv("PEROW_TESTS_ALL") != nullptr;
+    return on;
+}
+
 #define CHECK(cond, msg)                                                                       \
     do {                                                                                       \
         if (!(cond)) {                                                                         \
             std::cerr << "[FAIL] " << msg << " (" << __FILE__ << ":" << __LINE__ << ")\n";     \
-            return 1;                                                                          \
+            ++g_failed;                                                                        \
+            if (!test_keep_going()) return 1;                                                  \
+            break;                                                                             \
         }                                                                                      \
         ++g_passed;                                                                            \
     } while (0)

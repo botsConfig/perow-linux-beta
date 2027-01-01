@@ -44,12 +44,8 @@ static int run_b1_05_tests() {
     {
         std::string ids;
         for (const auto& it : pc::items(fresh)) ids += it.id + " ";
-#if defined(__linux__) || defined(_WIN32)
         CHECK(ids == "cookies links ads https popups exit typing tabs logs ", "b1-05: the nine lines in their order: " + ids);
         CHECK(pc::summary(pc::items(fresh)) == "3 protections on. 6 things you can change.", "b1-05: summary of today's defaults");
-#else
-        CHECK(ids == "cookies links popups typing tabs logs ", "b1-05: lines without the filter list and cookies at exit: " + ids);
-#endif
         for (const auto& it : pc::items(fresh)) {
             CHECK(it.state != State::Attention, "b1-05: nothing needs attention by default: " + it.id);
             CHECK(it.state == State::On ? (it.button.empty() && it.message.empty() && it.href.empty())
@@ -81,7 +77,6 @@ static int run_b1_05_tests() {
         CHECK(b105_line(c, "logs").state == State::Attention && b105_line(c, "logs").button == "Turn off logs" &&
                   b105_line(c, "logs").message == "cfg_debuglogs:0",
               "b1-05: debug logs on need attention");
-#if defined(__linux__) || defined(_WIN32)
         // Cookies are forgotten at closing anyway; only a saved session with cookies keeps them.
         const pfs::path saved = pfs::path(horeyeus::UserConfig::data_root_dir()) / "saved_data";
         pfs::remove(saved / "tabs.txt", ec);
@@ -94,7 +89,6 @@ static int run_b1_05_tests() {
         CHECK(b105_line(c, "exit").state == State::On, "b1-05: cookies deleted at exit");
         pfs::remove(saved / "tabs.txt", ec);
         pfs::remove_all(saved / "webkit_data", ec);
-#endif
     }
 
     // ---- what is typed ----

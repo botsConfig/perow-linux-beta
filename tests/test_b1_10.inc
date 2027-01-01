@@ -214,7 +214,6 @@ static int run_b1_10_tests() {
         const auto* message = horeyeus::page_messages::find("bookmarks-bulk:");
         CHECK(message && message->ports == horeyeus::page_messages::kAll, "b1-10: every port handles the message");
         const std::string none = horeyeus::build_bookmarks_page_html(std::vector<horeyeus::BookmarkPageRow>{}, cfg);
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         CHECK(html.find("id=\"bm-pick\" aria-pressed=\"false\" onclick=\"bmPick(true)\">Select</button>") != std::string::npos &&
                   none.find("onclick=\"bmPick(true)\" disabled>Select</button>") != std::string::npos,
               "b1-10: the Select button, disabled without bookmarks");
@@ -237,11 +236,6 @@ static int run_b1_10_tests() {
                   safe.find("aria-label=\"Folder menu: F &quot;q&quot; &lt;b&gt;\"") != std::string::npos &&
                   safe.find("aria-label=\"Select A &quot;q&quot; &lt;b&gt;\"") != std::string::npos,
               "b1-10: titles and folder names are escaped");
-#else
-        // The controls themselves: the script of the tags page names them on every port and finds none here.
-        CHECK(html.find("id=\"bm-pick\"") == std::string::npos && html.find("type=\"checkbox\" data-pick") == std::string::npos,
-              "b1-10: no selecting controls where the message is not handled");
-#endif
     }
     fs::remove_all(dir);
     return 0;
