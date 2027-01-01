@@ -1497,7 +1497,7 @@ R"HXI18N(
 "Saved passkeys ({1})":"Claves de acceso guardadas ({1})",
 "Created {1} · used {2} time(s)":"Creada: {1} · usos: {2}",
 "Passwords // PEROW":"Contraseñas // PEROW",
-"PEROW Passwords":"PEROW Passwords",
+"PEROW Passwords":"Contraseñas de PEROW",
 "Encrypted on this computer · locked by your master password":"Cifradas en este equipo · protegidas por su contraseña principal",
 "Add a password":"Añadir una contraseña",
 "Site, e.g. example.com":"Sitio, p. ej. example.com",
