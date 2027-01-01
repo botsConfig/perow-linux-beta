@@ -69,6 +69,12 @@
 #include "permission_defaults.hpp"
 #include "startup_pages.hpp"
 #include "tab_order.hpp"
+#include "history_select.hpp"
+#include "kept_storage.hpp"
+#include "mac_data_rules.hpp"
+// The md_ members are defined in mac_data.hpp, included inside Impl:
+// port-check: hidden md_ask_again, md_attach, md_history_remove, md_hold, md_menu_row, md_page_loaded, md_page_message, md_quit, md_tab_closing, md_toggle
+#include "save_login.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1512,6 +1518,7 @@ struct BrowserApp::Impl {
         site_rules.load(UserConfig::data_root_dir());
         reading.init(bookmarks.storage_dir());
         p0_init_stores();  // closed tabs, site prefs, filter list, spell checking (port_mac_part0.inc)
+        md_start();  // the remembered downloads come back (mac_data.hpp)
         {   // Bookmark icons of hosts that no longer have a bookmark are removed at start (as on Linux).
             std::set<std::string> keep;
             for (const auto& bm : bookmarks.page_bookmarks()) {
@@ -1878,6 +1885,8 @@ struct BrowserApp::Impl {
         return out;
     }
 
+#include "mac_data.hpp"
+
     bool active_is_goudp() const {
         const size_t i = active_index();
         return i < tab_goudp.size() && tab_goudp[i] != nil;
@@ -2036,6 +2045,7 @@ struct BrowserApp::Impl {
     }
 
     void downloads_changed() {
+        md_downloads_saved();
         update_toolbar_state();
         for (WKWebView* wv : tabs)
             if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"downloads"]) [wv reload];
@@ -2273,6 +2283,7 @@ struct BrowserApp::Impl {
                 if (tabs[i].URL.absoluteString) urls.emplace_back([tabs[i].URL.absoluteString UTF8String]);
             }
             privacy.save_all_browsing_data(urls, [this](const std::string& st) { show_toast(st); });
+            md_save_session();
         } else if (cmd == "rt") {
             for (WKWebView* wv : web_tabs()) [wv evaluateJavaScript:[NSString stringWithUTF8String:kStripDomTrackersScript] completionHandler:nil];
             // Only the sites on the tracker list lose their stored data.
@@ -2291,6 +2302,7 @@ struct BrowserApp::Impl {
             for (WKWebsiteDataStore* store in data_stores())
                 [store removeDataOfTypes:[NSSet setWithObject:WKWebsiteDataTypeCookies] modifiedSince:[NSDate distantPast] completionHandler:^{}];
             privacy.remove_all_cookies({}, [this](const std::string& st) { show_toast(st); });
+            md_forget_all(false);
         } else if (cmd == "isolate" || cmd == "iso") {
             config.isolate_tabs = !config.isolate_tabs;
             config.save();  // the switch is kept for the next start
@@ -3126,6 +3138,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     horeyeus::p3::add_user_scripts(ucc, self.impl);  // port part 3: scroll memory, password offer, filter list
     self.impl->ms_sync(ucc);                         // scripts that a setting switches (mac_page_settings.hpp)
+    if (cfg.websiteDataStore == self.impl->shared_store) self.impl->md_attach(ucc);  // kept page storage
     cfg.userContentController = ucc;
 
     HoreyeusP1WebView* wv = [[HoreyeusP1WebView alloc] initWithFrame:NSZeroRect configuration:cfg];
@@ -3995,6 +4008,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     impl->close_split();
     const size_t activeBefore = impl->active_index();
     WKWebView* old = impl->tabs[i];
+    impl->md_tab_closing(old);
     // Settings: the tab that follows (mac_page_settings.hpp), shown before the closed one leaves so that no other loads.
     const size_t follows = i == activeBefore ? impl->ms_after_close(old) : 0;
     if (i == activeBefore) [impl->tab_view selectTabViewItemAtIndex:static_cast<NSInteger>(follows >= i ? follows + 1 : follows)];
@@ -4077,6 +4091,16 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)webView:(WKWebView*)webView decidePolicyForNavigationAction:(WKNavigationAction*)navigationAction
     preferences:(WKWebpagePreferences*)preferences
     decisionHandler:(void (^)(WKNavigationActionPolicy, WKWebpagePreferences*))decisionHandler {
+    {   // a website waits until the kept sign-ins are back (mac_data.hpp); the handler is still called exactly once
+        __weak HoreyeusBaseMacController* weakSelf = self;
+        if (self.impl->md_hold(webView, navigationAction.request.URL, ^{
+                HoreyeusBaseMacController* me = weakSelf;
+                if (me && [me indexOfTabView:webView] >= 0)
+                    [me webView:webView decidePolicyForNavigationAction:navigationAction preferences:preferences decisionHandler:decisionHandler];
+                else
+                    decisionHandler(WKNavigationActionPolicyCancel, preferences);
+            })) return;
+    }
     NSString* scheme = navigationAction.request.URL.scheme;
     BOOL isInternal = [scheme isEqualToString:@"perow"];
     auto found=std::find(self.impl->tabs.begin(),self.impl->tabs.end(),webView);
@@ -4356,19 +4380,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)onNotes:(id)sender { self.impl->navigate("perow://notes/"); }
 - (void)onAccount:(id)sender { [self openPageTab:@"perow://settings/?tab=account" reusing:@[@"perow://settings", @"perow://extensions"]]; }
 - (void)onPasskeys:(id)sender { self.impl->navigate("perow://passkeys/"); }
-- (void)onSaveSite:(id)sender {
-    WKWebView* wv = self.impl->active_view();
-    std::string u = (wv && wv.URL.absoluteString) ? std::string([wv.URL.absoluteString UTF8String]) : "";
-    std::string host = horeyeus::PrivacyManager::extract_site_host(u);
-    if (host.empty()) { self.impl->show_toast("Open a website first to save its site data."); return; }
-    if (self.impl->privacy.is_site_saved(host)) {
-        self.impl->privacy.remove_saved_site(host);
-        self.impl->show_toast("REMOVED SAVED SITE DATA: " + host);
-    } else {
-        self.impl->privacy.save_site_data(host, "{}");
-        self.impl->show_toast("SAVED SITE DATA FOR: " + host);
-    }
-}
+- (void)onSaveSite:(id)sender { self.impl->md_toggle(self.impl->active_view()); }
 - (void)onPrint:(id)sender {
     [self printPage];
 }
@@ -5248,9 +5260,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     addItem(@"Bookmark this page", @"bookmark", @selector(onToggleBookmark:),
             (!cur_url.empty() && impl->bookmarks.is_bookmarked(cur_url)) ? 1 : 0);
-    addItem(cur_host.empty() ? @"Save site data (open a site first)"
-                             : [NSString stringWithFormat:@"Always save data for %s", cur_host.c_str()],
-            @"lock", @selector(onSaveSite:), (!cur_host.empty() && impl->privacy.is_site_saved(cur_host)) ? 1 : 0);
+    impl->md_menu_row(wv, addItem(@"Stay signed in", @"lock", @selector(onSaveSite:), 0));
     addItem(@"Reader mode", @"doc.plaintext", @selector(onReader:), (wv && [impl->reader_views containsObject:wv]) ? 1 : 0);
     addAction(@"Save to reading list", @"text.badge.plus", @"read_later", -1);
     addAction(@"Find in page", @"magnifyingglass", @"find", -1);
@@ -5581,12 +5591,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     [webView evaluateJavaScript:[NSString stringWithUTF8String:horeyeus::reskin::build_skin_broadcast_js(self.impl->config).c_str()]
               completionHandler:nil];
-    if (self.impl->privacy.is_site_saved(u)) {
-        std::string restore = self.impl->privacy.build_site_storage_restore_script(u);
-        if (!restore.empty()) {
-            [webView evaluateJavaScript:[NSString stringWithUTF8String:restore.c_str()] completionHandler:nil];
-        }
-    }
+    self.impl->md_page_loaded(webView);  // its kept page storage is back: from now on what the site says counts
     if (self.impl->account.is_signed_in()) {
         std::string allowed = horeyeus::origin_of(self.impl->account.api_origin);
         if (!allowed.empty() && horeyeus::origin_of(u) == allowed) {
@@ -5865,15 +5870,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     } else if (msg == "dl_clear_done:") {
         horeyeus::port::drop_finished_downloads(self.impl->downloads);
         self.impl->downloads_changed();
-    } else if (msg.rfind("site_save:", 0) == 0) {
-        self.impl->privacy.save_site_data(msg.substr(10), "{}");
+    } else if (msg.rfind("site_save:", 0) == 0 || msg.rfind("site_remove:", 0) == 0 || msg == "site_clear_all:") {
+        self.impl->md_page_message(msg);
         reply("perow://settings/?tab=privacy");
-    } else if (msg.rfind("site_remove:", 0) == 0) {
-        self.impl->privacy.remove_saved_site(msg.substr(12));
-        reply("perow://settings/?tab=privacy");
-    } else if (msg == "site_clear_all:") {
-        self.impl->privacy.clear_all_saved_sites();
-        reply("perow://settings/?tab=privacy");
+    } else if (msg.rfind("history-remove-many:", 0) == 0 || msg.rfind("history-remove-site:", 0) == 0) {
+        if (srcStr.rfind("perow://history", 0) == 0) self.impl->md_history_remove(from, msg);
+    } else if (msg.rfind("password-ask-again:", 0) == 0) {
+        if (srcStr.rfind("perow://passwords", 0) == 0) self.impl->md_ask_again(from, msg);
     } else if (msg == "history_clear:") {
         self.impl->privacy.clear_history();
         horeyeus::p3::history_cleared(self.impl);  // port part 3: the title memory follows
@@ -6409,6 +6412,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         NSURL* u = [NSURL URLWithString:str];
         if (u) [self openExternalUrls:@[u]];
     }
+}
+// The chosen sites' sign-ins are read and written before the app ends (mac_data.hpp).
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender {
+    return self.impl->md_quit(^{ [sender replyToApplicationShouldTerminate:YES]; }) ? NSTerminateLater : NSTerminateNow;
 }
 - (void)applicationWillTerminate:(NSNotification*)notification {
     self.impl->p0_closed_window_push();  // part 0: closing the window with tabs in it -> "Reopen closed window"

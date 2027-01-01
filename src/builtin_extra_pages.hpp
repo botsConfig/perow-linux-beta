@@ -717,12 +717,14 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
     const std::string where = folder.empty() ? std::string("your Downloads folder") : folder;
     std::string note = "This list clears when PEROW closes. Your files stay in ";
     std::string keep;  // the "Remember downloads" switch under the note
-#if defined(__linux__) && !defined(__APPLE__)
+#if defined(__linux__) || defined(__APPLE__)
     if (cfg.remember_downloads)
         note = cfg.tor_whole_browser ? "Nothing new is remembered while Tor is on. Your files stay in "
                                      : "Downloads stay in this list until you clear them. Your files stay in ";
+#if !defined(__APPLE__)
     else if (!cfg.tor_whole_browser)  // paused downloads of normal tabs come back without that switch
         note = "This list clears when PEROW closes. Paused downloads stay. Your files stay in ";
+#endif
     keep = std::string("<div style=\"display:flex;align-items:center;gap:8px;margin-top:8px\">"
                        "<label class=\"switch\"><input type=\"checkbox\" role=\"switch\" id=\"dl-keep\" aria-labelledby=\"dl-keep-l\"") +
            (cfg.remember_downloads ? " checked" : "") +
@@ -1020,7 +1022,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<div><h1>History</h1>"
         << "<div class=\"muted\">Isolated and Tor tabs are never recorded. <span>"
         << history_keep::keep_text(history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path())).header << "</span>"
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << " <a href=\"perow://settings/?tab=general#downloads\" style=\"color:var(--accent)\" aria-label=\"Change how long history is kept\">Change</a>"
 #endif
         << "</div></div></div>"
@@ -1174,7 +1176,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
 }
 
 // ==================== SAVED SITES SETTINGS SECTION ====================
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
 // "Cookies and saved data": the websites PEROW stays signed in on (kept_cookies.hpp) and what this session stored.
 inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, const UserConfig* cfg = nullptr) {
     const std::vector<std::string> list = kept_cookies::sites(cfg ? cfg->cookie_keep_sites : std::string(),

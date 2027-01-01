@@ -70,7 +70,7 @@ inline const std::vector<Message>& all() {
         {"app-create:", kLinux | kWindows}, {"app-open:", kLinux | kWindows}, {"app-remove:", kLinux | kWindows},  // perow://apps/
         {"vault_create:", kAll}, {"vault_unlock:", kAll}, {"vault_lock:", kAll},
         {"vault_add:", kAll}, {"vault_update:", kAll}, {"vault_delete:", kAll},
-        {"password-ask-again:", kLinux | kWindows},  // passwords page
+        {"password-ask-again:", kAll},  // passwords page
         // Import data from other browsers (bookmarks/history and passwords CSV -> vault, all ports)
         {"import_run:", kAll}, {"import_csv:", kAll},
         // Beta pages (Linux): the page posts them, the handler is added by the wiring in browser_ui.cpp. Entries without a
@@ -85,10 +85,10 @@ inline const std::vector<Message>& all() {
         {"bookmark-edit:", kAll}, {"bookmark-keyword:", kAll}, {"bookmark-move:", kAll},
         {"bookmarks-bulk:", kLinux | kWindows},
         {"session-save:", kAll}, {"session-open:", kAll}, {"session-delete:", kAll},
-        {"session-rename:", kLinux | kWindows}, {"session-drop-tab:", kLinux | kWindows},
+        {"session-rename:", kAll}, {"session-drop-tab:", kAll},
         {"profile-create:", kLinux | kWindows}, {"profile-rename:", kLinux | kWindows}, {"profile-delete:", kLinux | kWindows},
         {"profile-open:", kLinux | kWindows},
-        {"storage-delete:", kLinux | kWindows},
+        {"storage-delete:", kAll},
         {"feed-add:", kLinux | kWindows}, {"feed-remove:", kLinux | kWindows}, {"feed-read:", kLinux | kWindows},
         {"feed-read-all:", kLinux | kWindows},
         {"feeds-refresh:", kLinux | kWindows},
@@ -115,10 +115,10 @@ inline const std::vector<Message>& all() {
         {"cfg_selection_bar:", kLinux | kWindows}, {"cfg_selection_bar_again:", kLinux | kWindows},
         {"cfg_startup_pages:", kAll}, {"startup-from-tabs", kAll},
         {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kAll}, {"cfg_spell:", kAll},
-        {"cfg_remember_downloads:", kLinux | kWindows},
+        {"cfg_remember_downloads:", kAll},
         {"cfg_downloads_popup:", kLinux | kWindows},
-        {"cfg_history_keep:", kLinux | kWindows},
-        {"history-remove-many:", kLinux | kWindows}, {"history-remove-site:", kLinux | kWindows},
+        {"cfg_history_keep:", kAll},
+        {"history-remove-many:", kAll}, {"history-remove-site:", kAll},
         {"cfg_smooth_scroll:", kAll}, {"cfg_min_font:", kAll}, {"cfg_bmbar_mode:", kAll}, {"reload_tabs", kAll},
         {"cfg_unload_minutes:", kAll}, {"cfg_gestures:", kAll}, {"cfg_autofill:", kAll},
         {"cfg_tab_links:", kAll}, {"cfg_tab_after_close:", kAll},

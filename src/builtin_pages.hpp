@@ -2506,7 +2506,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << settings_row("Ask where to save each file", "A save window opens for every download, starting in the download folder above.",
                         "ask where save download location folder prompt each file dialog",
                         settings_switch("cfg_ask_download", cfg.ask_download_location, "Ask where to save each file"))
-#if defined(__linux__) && !defined(__APPLE__)
+#if defined(__linux__) || defined(__APPLE__)
         << settings_row("Remember downloads after closing",
                         "The list is still there after a restart. Turning this off deletes the saved list, never your files. Downloads from isolated and Tor tabs are not saved.",
                         "remember keep downloads list history after closing restart save",
@@ -2516,7 +2516,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << settings_row("Show the download list when a download starts", "", "download popup list button show start open",
                         settings_switch("cfg_downloads_popup", cfg.downloads_popup, "Show the download list when a download starts"))
 #endif
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << settings_row("Keep history",
                         "Pages older than this are deleted by themselves. Pages without a known date, such as an imported history, stay until you delete them.",
                         "history keep days save remember forget delete old automatically",
@@ -2697,7 +2697,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<a class=\"btn\" href=\"perow://site-settings\">Site settings&hellip;</a>")
         << settings_row("Delete browsing data", "Remove history, cookies and the cache for a time range", "clear browsing data history cookies cache delete erase",
                         "<a class=\"btn\" href=\"perow://clear-data\">Delete browsing data&hellip;</a>")
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << settings_row("Delete the cookies of a saved session when I close PEROW",
                         "PEROW always forgets cookies when it closes, except on the websites under Stay signed in. Only Save all session data keeps the others too. Switched on, those are deleted as well.",
                         "cookies delete exit close clear sign out session",

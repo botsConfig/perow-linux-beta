@@ -96,7 +96,7 @@ void print_help(const char* prog) {
 // Only directories with exactly this name pattern (session_dirs.hpp) are ever touched.
 using horeyeus::session_dirs::session_dir_pid;
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 void sweep_stale_session_dirs() {
     namespace fs = std::filesystem;
     std::error_code ec;

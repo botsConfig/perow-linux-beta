@@ -851,7 +851,7 @@ inline std::string privacy_report_html(const std::string& json, const UserConfig
          << "<section class=\"card\"><div class=\"actions\">"
          << "<a class=\"btn\" href=\"perow://site-settings\">Site settings</a>"
          << "<a class=\"btn\" href=\"perow://cookies\">Cookies</a>"
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
          << "<a class=\"btn\" href=\"perow://storage/\">Stored on this computer</a>"
 #endif
          << "<a class=\"btn btn-del\" href=\"perow://clear-data\">Delete browsing data</a></div></section>";

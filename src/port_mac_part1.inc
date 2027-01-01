@@ -312,6 +312,7 @@ static NSColor* p1_group_color(int idx) {
                     @"Forget this site"))
         return;
     using namespace horeyeus::hyp1;
+    impl->md_forget_this_site(site);  // what is stored for it leaves the disk at once
     const size_t history_removed = impl->privacy.remove_history_for_host(site);
     horeyeus::p3::history_cleared(impl);  // [fix4] 3: the history titles follow
     if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // also subdomains only another window stored
@@ -341,6 +342,8 @@ static NSColor* p1_group_color(int idx) {
     const bool iso = impl->tab_isolated[i], tor = impl->tab_tor[i], app = impl->tab_goudp[i] != nil;
     const std::string site = horeyeus::SitePrefs::host_of(uri);
     __weak WKWebView* weak = wv;
+    if (const std::string keep = impl->md_tab_row(wv); !keep.empty())  // "Stay signed in" on this website (mac_data.hpp)
+        p1_add(m, horeyeus::hyp1::ns_of(keep), ^{ impl->md_toggle(weak); });
     if (!iso && !tor && !app && !impl->config.tor_whole_browser && !site.empty()) {
         // Per-site user agent: stored in Site settings and used for every visit to this site.
         NSMenu* sub = [[NSMenu alloc] initWithTitle:@"User agent"];
