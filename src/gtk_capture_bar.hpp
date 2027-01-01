@@ -331,7 +331,7 @@ inline bool capture_focus_bar() {
     if (first == capture_state::KeyStop::None) return false;
     const int i = static_cast<int>(first);
     if (first == capture_state::KeyStop::Permission) g_capture_question = gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_perm_lbl));
-    if (first == capture_state::KeyStop::SaveLogin) g_capture_save_question = save_login_ui::prompt().waiting.number;
+    if (first == capture_state::KeyStop::SaveLogin) g_capture_save_question = save_login_ui::prompt().questions.asked.number;
     for (GtkWidget* button : stops[i]) capture_follow(button);
     gtk_widget_grab_focus(stops[i].front());
     return true;
@@ -370,7 +370,7 @@ inline bool capture_bar_key(guint keyval, bool ctrl_or_alt, bool shift) {
     }
     const bool answers = bar == save || (bar == g_perm_bar && focus != g_perm_remember);
     // Another question took the place of the one the keyboard was put on: this key press was not meant for it.
-    const bool other = bar == save ? g_capture_save_question != save_login_ui::prompt().waiting.number
+    const bool other = bar == save ? g_capture_save_question != save_login_ui::prompt().questions.asked.number
                                    : answers && g_capture_question != gtk_label_get_text(reinterpret_cast<GtkLabel*>(g_perm_lbl));
     if (other) {
         g_capture_hooks.focus_page();

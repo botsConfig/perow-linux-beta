@@ -42,7 +42,9 @@ static int run_w08_tests() {
         CHECK(q.asked.login.user == "anna", "w08-2: it outlives its tab");
         q.end();
         CHECK(q.next(2, 60, again) && q.asked.login.user == "carl" && q.asked_tab == 2, "w08-2: then the tab in front gets its turn");
-        CHECK(q.next(1, 70, again) && q.asked.login.user == "dora" && q.asked_tab == 1 && q.aside.at(2).login.user == "carl",
+        const uint64_t before = q.asked.number;
+        CHECK(q.next(1, 70, again) && q.asked.login.user == "dora" && q.asked_tab == 1 && q.aside.at(2).login.user == "carl" &&
+                  q.asked.number > before,
               "w08-2: another tab in front: its question; the shown one waits for its tab");
         CHECK(q.next(2, 80, again) && q.asked.login.user == "carl", "w08-2: and comes back");
         q.tab_closed(2);

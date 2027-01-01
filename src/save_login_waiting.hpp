@@ -89,8 +89,10 @@ struct Questions {
             drop_aside(tab);
             return false;
         }
+        const uint64_t number = asked.number;
         set_aside(tab);
         copy(asked, it->second);
+        asked.number = number + 1;  // another question than the one before it
         asked.offer = offer;
         asked_tab = tab;
         drop_aside(tab);
