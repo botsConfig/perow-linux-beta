@@ -239,9 +239,11 @@ inline const char* page_script() {
 var q=document.getElementById('q'),list=document.getElementById('list'),save=document.getElementById('save'),
     empty=document.getElementById('empty'),limit=document.getElementById('limit'),said=document.getElementById('status'),
     tabs=Array.prototype.slice.call(document.querySelectorAll('.side-tab'));
-var section=SIDE_SECTION,number=0,timer=0,shown=null,folded=new Set(),current='';
+var section=SIDE_SECTION,number=0,timer=0,shown=null,folded=new Set(),current='',held=false,waiting=null;
 var HINTS={bookmarks:'Search bookmarks',history:'Search history',reading:'Search reading list'};
 var NONE={bookmarks:'No bookmarks yet. Press Ctrl+D on a page to keep it.',history:'No pages visited yet.',reading:'Nothing saved for later.'};
+// A name set by this script is translated here: the page's translation does not watch attributes.
+function tr(s){var i=window.HoreyeusI18n;return i?i.t(s):s;}
 function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(SIDE_PREFIX+m);}catch(_){}}
 function ask(){clearTimeout(timer);number++;post('side-list:'+JSON.stringify({section:section,query:q.value,number:number}));}
 function make(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -328,11 +330,13 @@ function draw(){
   mark(next||null);
   if(had){
     // A row that is gone leaves the focus on the one that took its place; after the last one it goes to the search.
-    if(!same&&at>=now.length)q.focus();
+    // Without scrolling: a redraw leaves the list where the user has it.
+    var stay={preventScroll:true};
+    if(!same&&at>=now.length)q.focus(stay);
     else if(next){
       var button=same&&act?next.parentNode.querySelector('[data-act="'+act+'"]'):null;
-      (button||next).focus();
-    }else q.focus();
+      (button||next).focus(stay);
+    }else q.focus(stay);
   }
   empty.hidden=rows.length>0;
   empty.textContent=rows.length?'':(searching?'Nothing found for '+shown.query.trim()+'.':NONE[shown.section]);
@@ -342,19 +346,32 @@ function draw(){
 // The browser's answer, also sent again when bookmarks, history or the reading list change.
 function sideRows(d){
   if(!d||d.number<number||d.section!==section)return;
-  var fresh=!shown||shown.section!==d.section||shown.query!==d.query;
+  if(held){waiting=d;return;}  // a redraw between press and release would take the pressed row away
+  waiting=null;
+  var fresh=!shown||shown.section!==d.section||shown.query!==d.query,y=window.scrollY;
   shown=d;
   if(fresh){current='';}
   draw();
-  if(fresh)window.scrollTo(0,0);
+  window.scrollTo(0,fresh?0:y);
 }
+// After the release, and after the click that comes with it.
+function release(){
+  if(!held)return;
+  held=false;
+  if(waiting)setTimeout(function(){var d=waiting;waiting=null;if(d)sideRows(d);},0);
+}
+document.addEventListener('mousedown',function(){held=true;},true);
+document.addEventListener('mouseup',release,true);
+document.addEventListener('contextmenu',release,true);  // a menu takes the release with it
+document.addEventListener('mousemove',function(e){if(!e.buttons)release();},true);
+window.addEventListener('blur',release);
 // Whether the page in front is a website, which "Save this page" needs.
 function sideCanSave(on){save.disabled=!on;}
 function choose(name){
   section=name;
   tabs.forEach(function(t){var on=t.getAttribute('data-s')===name;t.setAttribute('aria-selected',String(on));t.tabIndex=on?0:-1;
     if(on)document.getElementById('body').setAttribute('aria-labelledby',t.id);});
-  q.placeholder=HINTS[name];q.setAttribute('aria-label',HINTS[name]);
+  var hint=tr(HINTS[name]);q.placeholder=hint;q.setAttribute('aria-label',hint);
   save.hidden=name!=='reading';
 }
 tabs.forEach(function(t,i){

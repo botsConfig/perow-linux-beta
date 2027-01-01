@@ -4286,6 +4286,7 @@ void BrowserApp::build_window() {
             delete_offline_copy((fs::path(bookmarks_.storage_dir()) / "reading_offline").string(), path);
         };
         host.toast = [this](const std::string& text) { show_status_toast(text, 4000); };
+        host.front_address = [this]() { return current_tab_ ? committed_uri(current_tab_->web_view) : std::string(); };
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(content_row_), side_panel_gtk::build(std::move(host), paned_), 1, 1, 0);
         side_panel_gtk::set_button(side_btn_);
     }
@@ -9038,6 +9039,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         bool in_entry = (focused == app->url_entry_ || focused == app->cmd_entry_ || focused == app->find_entry_);
         bool in_wv = (app->current_tab_ && focused == reinterpret_cast<GtkWidget*>(app->current_tab_->web_view));
         in_wv = in_wv || (focused && focused == reinterpret_cast<GtkWidget*>(gtk_peek::view()));  // [peek] typing in the card
+        in_wv = in_wv || side_panel_gtk::is_view(reinterpret_cast<WebKitWebView*>(focused));  // [side] typing in its search
         if (!in_entry && !in_wv) { app->open_command_prompt(); return 1; }
     }
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
@@ -13341,8 +13343,10 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
         if (t->web_view == view) {
             t->title = title;
             // [fix4] 3: same conditions as privacy_.record_history on load commit: normal tabs, web pages only; memory only.
-            if (!t->udp && !t->isolated && !t->tor_enabled && !app->config_.tor_whole_browser && should_record_history(t->uri, false))
+            if (!t->udp && !t->isolated && !t->tor_enabled && !app->config_.tor_whole_browser && should_record_history(t->uri, false)) {
                 g_history_titles.set(t->uri, t->title);
+                side_panel_gtk::title_changed();
+            }
             app->update_tab_label(t.get());
             peek_refresh(*t, webkit_web_view_is_loading(view) != 0);
             if (t.get() == app->current_tab_) {
