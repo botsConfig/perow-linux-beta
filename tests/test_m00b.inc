@@ -7,7 +7,7 @@ static int run_m00b_tests() {
     const std::string js = horeyeus::page_watch::watch_js();
     auto has = [&js](const char* needle) { return js.find(needle) != std::string::npos; };
     CHECK(has("new Promise") && has("return W.__sbnext();"), "page watch: answers with a promise");
-    CHECK(has("isTrusted") && has("e:'up'") && has("e:'link'") && has("\\\"off\\\""), "page watch: only the user's events, three answers");
+    CHECK(has("isTrusted") && has("e:'up'") && has("e:'link'") && has("\"off\""), "page watch: only the user's events, three answers");
 
     namespace tt = horeyeus::toolbar_tips;
     size_t count = 0;
