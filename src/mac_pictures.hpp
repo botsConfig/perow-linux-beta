@@ -99,7 +99,8 @@ static void pp_data(HoreyeusBaseMacController* c, const std::shared_ptr<PictureB
     });
 }
 
-static void pp_load(HoreyeusBaseMacController* c, const std::shared_ptr<PictureBatch>& batch, const Picked& item) {
+// `batch` by value: the blocks below outlive this call, and a block does not copy what a reference stands for.
+static void pp_load(HoreyeusBaseMacController* c, std::shared_ptr<PictureBatch> batch, const Picked& item) {
     WKWebView* wv = batch->view;
     NSURL* url = [NSURL URLWithString:p3::nss(item.url)];
     if (!url) { later(c, 0, [batch](HoreyeusBaseMacController* x) { pp_next(x, batch); }); return; }

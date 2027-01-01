@@ -1335,6 +1335,7 @@ struct BrowserApp::Impl {
             struct State { std::mutex m; std::condition_variable cv; bool done = false, ok = false; std::string text, err; };
             auto st = std::make_shared<State>();
             const std::string ua = build_user_agent();
+            const std::string page = url, picture = shot;  // the block's own copies: this call may give up waiting first
             dispatch_async(dispatch_get_main_queue(), ^{
                 HoreyeusHiddenLoader* loader = [[HoreyeusHiddenLoader alloc] init];
                 loader.done = ^(BOOL ok, NSString* t, NSString* e) {
@@ -1344,8 +1345,8 @@ struct BrowserApp::Impl {
                       st->err = e ? std::string(e.UTF8String ?: "") : std::string(); }
                     st->cv.notify_all();
                 };
-                [loader startWithURL:[NSString stringWithUTF8String:url.c_str()] userAgent:[NSString stringWithUTF8String:ua.c_str()]
-                                shot:shot.empty() ? nil : [NSString stringWithUTF8String:shot.c_str()]];
+                [loader startWithURL:[NSString stringWithUTF8String:page.c_str()] userAgent:[NSString stringWithUTF8String:ua.c_str()]
+                                shot:picture.empty() ? nil : [NSString stringWithUTF8String:picture.c_str()]];
             });
             std::unique_lock<std::mutex> lk(st->m);
             if (!st->cv.wait_for(lk, std::chrono::seconds(35), [&] { return st->done; })) { err = "the page took too long"; return false; }

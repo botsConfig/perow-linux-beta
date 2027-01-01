@@ -943,8 +943,9 @@ void notice_window_if_unfocused(NSWindow* window) {
         const std::string suggested = page_save_name(title, url, ".webarchive");
         auto guard = alive;
         Impl* me = this;
-        p0_save_dialog("Save page as", suggested, [guard, me, wv](const std::string& picked) {
-            if (picked.empty() || !guard->load()) return;
+        p0_save_dialog("Save page as", suggested, [guard, me, wv](const std::string& chosen) {
+            if (chosen.empty() || !guard->load()) return;
+            const std::string picked = chosen;  // the block's own copy
             me->show_toast("Saving the page...");
             [wv createWebArchiveDataWithCompletionHandler:^(NSData* data, NSError* err) {
                 if (!guard->load()) return;
@@ -964,8 +965,9 @@ void notice_window_if_unfocused(NSWindow* window) {
         const std::string suggested = page_save_name(title, url, ".pdf");
         auto guard = alive;
         Impl* me = this;
-        p0_save_dialog("Save as PDF", suggested, [guard, me, wv](const std::string& picked) {
-            if (picked.empty() || !guard->load()) return;
+        p0_save_dialog("Save as PDF", suggested, [guard, me, wv](const std::string& chosen) {
+            if (chosen.empty() || !guard->load()) return;
+            const std::string picked = chosen;  // the block's own copy
             me->show_toast("Saving the PDF...");
             [wv createPDFWithConfiguration:[[WKPDFConfiguration alloc] init] completionHandler:^(NSData* data, NSError* err) {
                 if (!guard->load()) return;
@@ -982,10 +984,11 @@ void notice_window_if_unfocused(NSWindow* window) {
     void p0_reading_after_add(WKWebView* wv, const std::string& url) {
         auto guard = alive;
         Impl* me = this;
+        const std::string page = url;  // the block's own copy
         [wv evaluateJavaScript:[NSString stringWithUTF8String:ui_data::word_count_js().c_str()] completionHandler:^(id value, NSError* err) {
             if (!guard->load() || err || ![value isKindOfClass:[NSNumber class]]) return;
             const int words = ui_data::reading_words_clamped([(NSNumber*)value doubleValue]);
-            if (words > 0) me->reading.set_words(url, words);
+            if (words > 0) me->reading.set_words(page, words);
         }];
         for (const std::string& gone : reading.take_evicted_offline_paths()) p3::delete_offline_copy(this, gone);
     }

@@ -220,12 +220,13 @@ void mm_save_from_view(WKWebView* wv, const video_tools::Rect& rect, int view_wi
     conf.rect = CGRectMake(cut.x, cut.y, cut.w, cut.h);
     auto guard = alive;
     Impl* me = this;
+    const std::string page = url;  // the block's own copy, not the caller's reference
     [wv takeSnapshotWithConfiguration:conf completionHandler:^(NSImage* image, NSError* error) {
         if (!guard->load()) return;
         NSData* tiff = error ? nil : image.TIFFRepresentation;
         NSBitmapImageRep* rep = tiff ? [[NSBitmapImageRep alloc] initWithData:tiff] : nil;
         NSData* png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-        const fs::path dest = me->mm_picture_path(url);
+        const fs::path dest = me->mm_picture_path(page);
         if (png && [png writeToFile:mm_ns(dest.string()) atomically:YES])
             me->mm_say("Picture saved in the size shown on the page: " + dest.filename().string());
         else

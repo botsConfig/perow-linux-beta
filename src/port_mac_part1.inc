@@ -131,7 +131,8 @@ static BOOL p1_confirm(NSString* title, NSString* text, NSString* action) {
 }
 
 // Website data (cookies, storage, caches) of one site and its subdomains, then `done` on the main queue.
-static void p1_delete_site_data(horeyeus::BrowserApp::Impl* impl, const std::string& site, std::function<void()> done) {
+// `site` by value: the blocks run later and would keep a reference only as a reference.
+static void p1_delete_site_data(horeyeus::BrowserApp::Impl* impl, const std::string site, std::function<void()> done) {
     NSSet<NSString*>* kinds = [WKWebsiteDataStore allWebsiteDataTypes];
     NSArray<WKWebsiteDataStore*>* stores = impl->data_stores().allObjects;
     __block NSUInteger pending = stores.count;
