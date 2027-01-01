@@ -194,8 +194,8 @@ static int run_ai_page_tests() {
     CHECK(big.w == 420 && big.h == 600, "the panel is 420 x 600 in a big window");
     const panel::Size scaled = panel::clamp_size(1.5, 1920, 1080, 60);
     CHECK(scaled.w == 630 && scaled.h == 900, "the panel grows with the UI scale");
-    const panel::Size small = panel::clamp_size(1.0, 400, 500, 80);
-    CHECK(small.w == 376 && small.h == 396, "the panel keeps 24 px of room to the window edges and the toolbar");
+    const panel::Size narrow = panel::clamp_size(1.0, 400, 500, 80);
+    CHECK(narrow.w == 376 && narrow.h == 396, "the panel keeps 24 px of room to the window edges and the toolbar");
     const panel::Size tiny = panel::clamp_size(1.0, 100, 100, 90);
     CHECK(tiny.w >= 200 && tiny.h >= 200, "the panel never shrinks to nothing");
     CHECK(panel::clamp_size(std::nan(""), 1280, 800, 50).w == 420 && panel::clamp_size(9.0, 5000, 5000, 0).w == 840,

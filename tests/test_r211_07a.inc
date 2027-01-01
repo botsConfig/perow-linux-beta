@@ -1,5 +1,8 @@
 // Tests of item r211_07a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
+#include "../src/page_style.hpp"
+#if defined(__linux__)
 #include "../src/gtk_theme_css.hpp"
+#endif
 #include "../src/suggest_look_api.hpp"
 
 static int run_r211_07a_tests() {
@@ -69,10 +72,12 @@ static int run_r211_07a_tests() {
           "07a: only a keyword of the user hides the line");
 
     // ---- the look ----
+#if defined(__linux__)  // the style sheet of the GTK window
     const std::string css = horeyeus::build_theme_css(horeyeus::UserConfig{});
     const size_t line = css.find(".suggest-engine.suggest-sel {");
     CHECK(css.find(".suggest-engines.with-rows {") != std::string::npos && line != std::string::npos &&
               line < css.find(".suggest-row.suggest-sel .icon-sm"),
           "07a: the engine line has its rules, before the accent of the chosen row");
+#endif
     return 0;
 }

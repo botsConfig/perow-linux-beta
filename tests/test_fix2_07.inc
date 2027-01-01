@@ -171,12 +171,12 @@ static int check_failing_sends() {
     want("local", text::kUnreadable);
     CHECK(wrong.empty(), "fix2_07: a failing send in every mode says a text of the list:" + wrong);
 
-    ai::Hardware small;
-    small.ram_free_mb = 100;
-    const std::string no_ram = ai::pick_tier(small).reason;
-    small.ram_free_mb = 100000;
-    small.disk_free_mb = 10;
-    const std::string no_disk = ai::pick_tier(small).reason;
+    ai::Hardware weak;
+    weak.ram_free_mb = 100;
+    const std::string no_ram = ai::pick_tier(weak).reason;
+    weak.ram_free_mb = 100000;
+    weak.disk_free_mb = 10;
+    const std::string no_disk = ai::pick_tier(weak).reason;
     for (const std::string& why : {no_ram, no_disk})
         CHECK(listed(text::cannot_run(why)) && listed(text::reason_sentence(why)) && text::reason_sentence(why)[0] == 'N',
               "fix2_07: why the free AI cannot run is a whole sentence: " + text::reason_sentence(why));
