@@ -1732,6 +1732,9 @@ struct BrowserApp::Impl {
         add(L"Page info", false, kIdMenuP0PageInfo, L"\xE946");
         add(L"Reader mode", cur && cur->reader, kIdMenuReader, L"\xE736");
         add(L"Find in page", false, kIdMenuFind, L"\xE721", keys("find"));
+        // Linux opens the list from a button on its find bar; the engine's find bar takes none.
+        if (cur && is_web(cur))
+            p1_menu_row(column, L"List all matches", [this]() { run_action("find_list"); }, L"\xE721", p1_keys("find_list"));
         add(L"Quick find", false, kIdMenuQuickFind, L"\xE721", keys("palette"));
         add(L"Zoom in", false, kIdMenuZoomIn, L"\xE8A3");
         add(L"Zoom out", false, kIdMenuZoomOut);

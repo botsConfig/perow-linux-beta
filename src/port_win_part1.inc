@@ -837,6 +837,8 @@
         if (bare) {
             add_item(L"View Page Source", [this](WinTab* x) { select_tab(x); run_action("view_source"); });
             add_item(L"Page Info", [this](WinTab* x) { select_tab(x); run_action("page_info"); });
+            if (is_web_uri(src->url) && !wp_app())  // as on Linux, in the page's own menu
+                add_item(L"Pictures on this page", [this](WinTab* x) { select_tab(x); run_action("pictures"); });
         }
     }
 
