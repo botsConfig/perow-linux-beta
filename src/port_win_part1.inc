@@ -123,8 +123,6 @@
             });
         }
         p1_menu_row(column, L"Keyboard shortcuts", [this]() { open_tab("perow://shortcuts/", true); });
-        p1_menu_row(column, L"About PEROW " + to_wide(shown_version(updater::kHorEyeUsVersion, kBetaRelease)),
-                    [this]() { open_page("perow://about/"); });
     }
 
     // ==================== FORGET THIS SITE (A49) ====================

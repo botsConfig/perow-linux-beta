@@ -1747,7 +1747,7 @@ struct BrowserApp::Impl {
         add(L"Contact and support", false, kIdMenuContact);
         add(L"Check for updates", false, kIdMenuUpdates, L"\xE895");
         add(L"Developer tools", false, kIdMenuDevtools, L"\xE756", keys("devtools"));
-        add(L"About PEROW " + to_wide(updater::kHorEyeUsVersion), false, kIdMenuAbout);
+        add(L"About PEROW " + to_wide(shown_version(updater::kHorEyeUsVersion, kBetaRelease)), false, kIdMenuAbout);
     }
 
     // ==================== MENU LAYOUT AND PAINTING ====================
@@ -6747,8 +6747,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuBeta) impl->open_page("perow://settings/?tab=beta");
             else if (id == kIdMenuDocs) impl->open_page("https://horeyeus.com/#docs");
             else if (id == kIdMenuContact) impl->open_page("https://horeyeus.com/contact.html");
-            else if (id == kIdMenuAbout)
-                impl->set_toast(std::string("PEROW ") + updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
+            else if (id == kIdMenuAbout) impl->open_page("perow://about/");
             else if (id == kIdMenuScale) {  // same 85 / 100 / 125 / 150 cycle as Linux
                 const int pct = static_cast<int>(std::lround(impl->config.ui_scale * 100.0));
                 const double next = (pct < 100) ? 1.00 : (pct < 120) ? 1.25 : (pct < 145) ? 1.50 : 0.85;
