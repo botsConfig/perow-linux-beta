@@ -4911,11 +4911,11 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
                                  bool force_isolated,
                                  bool force_tor) {
     if (app_window::active() && !tabs_.empty()) {  // a website app has one page: every other tab is a normal window
-        UserConfig stored;  // what the normal window will read
-        stored.load();
         const std::string target = url.empty() ? config_.new_tab_url() : url;
         // The source, page info, QR code and tab list live in this process: a new one would show them empty.
         if (app_window::only_here(target)) { show_status_toast(app_window::kNoSwitch); return nullptr; }
+        UserConfig stored;  // what the normal window will read
+        stored.load();
         bool lost = app_window::would_lose_privacy(force_tor || (current_tab_ && current_tab_->tor_enabled),
                                                    force_isolated || (current_tab_ && current_tab_->isolated),
                                                    config_.tor_whole_browser, stored.tor_whole_browser, stored.isolate_tabs);
