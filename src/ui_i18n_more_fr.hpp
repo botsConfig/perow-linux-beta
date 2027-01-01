@@ -3928,7 +3928,6 @@ R"HXI18N(
 "SMOOTH MEDIA PLAYBACK -> ON":"LECTURE MULTIMÉDIA FLUIDE -> ACTIVÉE",
 "Deleted the data of <1/>":"Données de <1/> supprimées",
 "Installed live extension: <1/>":"Extension installée : <1/>",
-"INSTALL EXTENSION: <1/> (v<2/>)":"INSTALLER L’EXTENSION : <1/> (v<2/>)",
 "Zoom <1/>%":"Zoom <1/> %",
 "Zoom <1/>% (remembered for this site)":"Zoom <1/> % (mémorisé pour ce site)",
 "Filter list loaded: <1/> rules":"Liste de filtres chargée : <1/> règles",

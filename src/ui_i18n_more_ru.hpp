@@ -4057,7 +4057,6 @@ R"HXI18N(
 "SMOOTH MEDIA PLAYBACK -> ON":"ПЛАВНОЕ ВОСПРОИЗВЕДЕНИЕ -> ВКЛ",
 "Deleted the data of <1/>":"Данные <1/> удалены",
 "Installed live extension: <1/>":"Расширение установлено: <1/>",
-"INSTALL EXTENSION: <1/> (v<2/>)":"УСТАНОВИТЬ РАСШИРЕНИЕ: <1/> (v<2/>)",
 "Zoom <1/>%":"Масштаб <1/>%",
 "Zoom <1/>% (remembered for this site)":"Масштаб <1/>% (запомнен для этого сайта)",
 "Filter list loaded: <1/> rules":"Список фильтров загружен, правил: <1/>",

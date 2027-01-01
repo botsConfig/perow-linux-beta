@@ -3992,7 +3992,6 @@ R"HXI18N(
 "SMOOTH MEDIA PLAYBACK -> ON":"流畅的媒体播放 -> 开",
 "Deleted the data of <1/>":"已删除 <1/> 的数据",
 "Installed live extension: <1/>":"已安装扩展：<1/>",
-"INSTALL EXTENSION: <1/> (v<2/>)":"安装扩展：<1/>（v<2/>）",
 "Zoom <1/>%":"缩放 <1/>%",
 "Zoom <1/>% (remembered for this site)":"缩放 <1/>%（已为此网站记住）",
 "Filter list loaded: <1/> rules":"过滤列表已加载：<1/> 条规则",

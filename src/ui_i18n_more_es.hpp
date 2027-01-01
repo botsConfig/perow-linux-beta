@@ -4029,7 +4029,6 @@ R"HXI18N(
 "SMOOTH MEDIA PLAYBACK -> ON":"REPRODUCCIÓN MULTIMEDIA FLUIDA -> SÍ",
 "Deleted the data of <1/>":"Se han eliminado los datos de <1/>",
 "Installed live extension: <1/>":"Extensión instalada: <1/>",
-"INSTALL EXTENSION: <1/> (v<2/>)":"INSTALAR EXTENSIÓN: <1/> (v<2/>)",
 "Zoom <1/>%":"Zoom <1/> %",
 "Zoom <1/>% (remembered for this site)":"Zoom <1/> % (recordado para este sitio)",
 "Filter list loaded: <1/> rules":"Lista de filtros cargada: <1/> reglas",
