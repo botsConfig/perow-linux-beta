@@ -115,7 +115,7 @@ static int run_r211_04a_tests() {
     {
         bool listed = false;
         for (const auto& k : horeyeus::changed_settings::all_known())
-            listed = listed || (k.key == "video_corner" && k.linux_only && k.message == "cfg_video_corner");
+            listed = listed || (k.key == "video_corner" && k.linux_only && k.message == "cfg_video_corner:");
         CHECK(listed, "r211-04a: listed under settings you changed");
     }
 #if defined(__linux__)
