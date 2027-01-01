@@ -477,6 +477,7 @@ private:
         b.action = @selector(press:);
         b.bordered = NO;
         [b setButtonType:NSButtonTypeMomentaryChange];
+        b.focusRingType = NSFocusRingTypeNone;  // the list draws its own (paint_focus)
         b.attributedTitle = [[NSAttributedString alloc]
             initWithString:title
                 attributes:@{NSFontAttributeName: hy_ui_font(13), NSForegroundColorAttributeName: hy_color(color)}];
