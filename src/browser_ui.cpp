@@ -1520,6 +1520,10 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
     fs_restore_split_ = false;
     fs_restore_notebook_ = false;
 
+    // [playing] a corner box in full screen covers the page area until its page has left full screen too
+    if (notify_js && prev_view && gtk_playing::corner_view() == prev_view)
+        video_tools::evaluate(prev_view, video_tools::leave_full_screen_script(), [](WebKitWebView*, const std::string&) {});
+
     if (notify_js && prev_view) {
         for (const auto& t : tabs_) {
             if (t->web_view == prev_view) {

@@ -94,13 +94,28 @@ var saved = [v].concat(found.item.chain).map(function (el) {
 });
 var controls = v.getAttribute('controls');
 var at = location.href.split('#')[0];
-var timer = 0;
+var timer = 0, lifted = false;
+// WebKit refuses full screen for an open popover, which is how the video fills the view. In the corner box (box_script)
+// the popover is closed for the time of full screen, so the video's own button works.
+function refused() {
+  if (!W.__perowVideo || !W.__perowVideo.box) return;
+  if (lifted) { lower(); return; }  // refused for another reason
+  lifted = true;
+  try { v.hidePopover(); v.requestFullscreen().catch(function () {}); } catch (e) { lower(); }
+}
+function lower() {
+  if (!lifted || v.matches(':fullscreen')) return;
+  lifted = false;
+  try { v.showPopover(); } catch (e) {}
+}
 function put(el, name, value) { if (value === null) el.removeAttribute(name); else el.setAttribute(name, value); }
 function undo() {
   if (!W.__perowVideo) return;
   W.__perowVideo = null;
   clearInterval(timer);
   W.removeEventListener('pagehide', undo);
+  v.removeEventListener('fullscreenerror', refused);
+  v.removeEventListener('fullscreenchange', lower);
   saved.forEach(function (s) {
     try { s.el.hidePopover(); } catch (e) {}
     put(s.el, 'popover', s.popover);
@@ -126,10 +141,12 @@ try {
   v.setAttribute('controls', '');
 } catch (e) { undo(); return 'error'; }
 timer = setInterval(function () {
-  if (!v.isConnected || !v.ownerDocument.defaultView || !v.matches(':popover-open') ||
+  if (!v.isConnected || !v.ownerDocument.defaultView || (!lifted && !v.matches(':popover-open')) ||
       location.href.split('#')[0] !== at) undo();
 }, 400);
 W.addEventListener('pagehide', undo);
+v.addEventListener('fullscreenerror', refused);
+v.addEventListener('fullscreenchange', lower);
 return 'filled';
 )JS";
 
@@ -182,6 +199,12 @@ inline std::string wrap(const char* body) { return std::string("(function () {\n
 
 inline std::string fill_script() { return detail::wrap(detail::kFill); }
 inline std::string unfill_script() { return std::string("(function () {") + detail::kUnfill + "})()"; }
+// For a filled view that stands in the corner box: its video may go full screen.
+inline std::string box_script() { return "(function () { if (window.__perowVideo) window.__perowVideo.box = true; return ''; })()"; }
+// The browser left full screen by itself (tab switch, F11): the page leaves it too.
+inline std::string leave_full_screen_script() {
+    return "(function () { if (document.fullscreenElement) document.exitFullscreen().catch(function () {}); return ''; })()";
+}
 inline std::string repeat_script() { return detail::wrap(detail::kRepeat); }
 inline std::string frame_script() { return detail::wrap(detail::kFrame); }
 
