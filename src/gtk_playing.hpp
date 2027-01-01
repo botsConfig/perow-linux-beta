@@ -281,6 +281,13 @@ inline void toggle_list(GtkWidget* button, const Host& host) {
     g_list.host = host;
     g_list.rows = std::move(rows);
     g_list.button = button;
+    // The window closes with the list open: the popover is hidden only after its button, which is gone by then.
+    if (!g_object_get_data(button, "playing-watched")) {
+        g_object_set_data(button, "playing-watched", button);
+        horeyeus_signal_connect(button, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget* w, gpointer) {
+            if (g_list.button == w) g_list = List{};
+        }), nullptr);
+    }
     g_list.pop = gtk_popover_new(button);
     gtk_widget_set_name(g_list.pop, "playing-pop");
     add_class(g_list.pop, "menu-popover");
@@ -326,7 +333,10 @@ inline void toggle_list(GtkWidget* button, const Host& host) {
     }), nullptr);
     gtk_popover_popup(reinterpret_cast<GtkPopover*>(g_list.pop));
     focus_at(0, 0);
+    if (host.opened) host.opened();  // the rows may be old: ask the pages
 }
+
+inline bool list_open() { return detail::g_list.pop != nullptr; }
 
 inline void refresh() {
     using namespace detail;

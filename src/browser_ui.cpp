@@ -222,6 +222,11 @@ GtkWidget* downloads_anchor(GtkWidget* button, GtkWidget* menu) {
     return menu && gtk_widget_is_visible(menu) ? menu : nullptr;
 }
 
+// The downloads page says all the list says: the list does not stay over it.
+void downloads_page_in_front(const BrowserTab* tab) {
+    if (tab && tab->uri.rfind("perow://downloads", 0) == 0) gtk_downloads_panel::dismiss();
+}
+
 // Another popover of the window is open: a modal one holds the keyboard, the address suggestions never take it.
 bool popover_in_the_way(GtkWidget* window, GtkWidget* suggestions) {
     if (suggestions && gtk_widget_is_visible(suggestions)) return true;
@@ -4776,6 +4781,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                                               reinterpret_cast<GtkWidget*>(tab->web_view));
         if (old_page >= 0) gtk_notebook_remove_page(reinterpret_cast<GtkNotebook*>(notebook_), old_page);
         tab->web_view = nullptr;
+        playing_update();  // the row of the old view goes with it, also while no timer runs
     }
     release_tab_context(tab);
 
@@ -5502,11 +5508,14 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
                           }),
                           cls, +[](gpointer d, void*) { delete static_cast<TabCbData*>(d); }, 0);
 
+    BrowserTab* const front = current_tab_;  // raw takes its place before select_tab, which then sees no change
     if (switch_to || !current_tab_) current_tab_ = raw;
     rebuild_tab_webview(raw, want_iso, want_tor);
     update_tab_label(raw);
-    if (switch_to || (current_tab_ == raw && !g_restore_defer_shown)) select_tab(raw);  // [fix3] 4
-    else update_tab_styles();
+    if (switch_to || (current_tab_ == raw && !g_restore_defer_shown)) {
+        select_tab(raw);  // [fix3] 4
+        if (front && front != raw) playing_left(front->web_view);  // its video may go to the corner
+    } else update_tab_styles();
     return raw;
 }
 
@@ -5587,6 +5596,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
         gtk_widget_destroy(window_);
         return;
     }
+    playing_update();  // its row goes with it, also while no timer runs
     if (was_current) {
         select_tab(tabs_[tab_order::after_close(tab_order_refs(), idx, opener, config_.tab_after_close)].get());
     } else {
@@ -5869,40 +5879,53 @@ void BrowserApp::playing_changed(BrowserTab* tab) {
         if (!p->since.heard) p->since.started = 0;  // too short to be listed: the two seconds count anew
         else if (!p->since.silent) p->since.silent = playing_now();
     }
-    if (!playing_timer_) {
-        playing_ticks_ = 0;
-        playing_timer_ = g_timeout_add(500, +[](gpointer d) -> gboolean {
-            auto* c = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-            if (!c->second || !c->second->load()) { delete c; return 0; }
-            BrowserApp* app = c->first;
-            const bool read = ++app->playing_ticks_ % 2 == 0;  // the pages are asked once a second
-            bool more = false;
-            for (const auto& t : app->tabs_) {
-                Played* known = t->web_view ? played_of(t->web_view) : nullptr;
-                if (!known || (!known->since.started && !known->since.heard)) continue;
-                more = true;
-                if (read) app->playing_read(t->web_view);
-            }
-            app->playing_update();
-            if (more) return 1;
-            app->playing_timer_ = 0;
-            delete c;
-            return 0;
-        }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
-    }
+    playing_wake();
     playing_read(tab->web_view);
     playing_update();
+}
+
+// The pages are asked only while something can change: sound, an open list, a video in the corner, a row on its way out.
+void BrowserApp::playing_wake() {
+    if (playing_timer_) return;
+    playing_ticks_ = 0;
+    playing_timer_ = g_timeout_add(500, +[](gpointer d) -> gboolean {
+        auto* c = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
+        if (!c->second || !c->second->load()) { delete c; return 0; }
+        BrowserApp* app = c->first;
+        const bool read = ++app->playing_ticks_ % 2 == 0;  // the pages are asked once a second
+        const std::int64_t now = playing_now();
+        // The corner's page is asked with or without a row: it may take its video back at any time.
+        WebKitWebView* corner = gtk_playing::corner_view();
+        bool more = corner != nullptr;
+        if (corner && read) app->playing_read(corner);
+        for (const auto& t : app->tabs_) {
+            const Played* known = t->web_view && t->web_view != corner ? played_of(t->web_view) : nullptr;
+            if (!known || !playing::ask_again(known->since, known->info, now, gtk_playing::list_open())) continue;
+            more = true;
+            if (read) app->playing_read(t->web_view);
+        }
+        app->playing_update();
+        if (more) return 1;
+        app->playing_timer_ = 0;
+        delete c;
+        return 0;
+    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
 }
 
 void BrowserApp::playing_read(WebKitWebView* view) {
     const BrowserTab* tab = playing_tab(view);
     if (!tab || !playing_scripted(*tab)) return;
     video_tools::evaluate(view, playing::info_script(), [this](WebKitWebView* v, const std::string& json) {
+        const playing::Info info = playing::parse_info(json);
+        // The page took its video back without a load (pushState, a new video element): an ordinary tab again.
+        const bool back = info.unfilled && gtk_playing::corner_view() == v;
+        if (back) held_view::put_back(v);
         Played* p = playing_tab(v) ? played_of(v) : nullptr;
-        if (!p) return;
-        p->info = playing::parse_info(json);
-        if (p->info.ok && !p->info.paused) p->refused = false;
-        playing_update();
+        if (p) {
+            p->info = info;
+            if (p->info.ok && !p->info.paused) p->refused = false;
+        }
+        if (p || back) playing_update();
     });
 }
 
@@ -5925,7 +5948,7 @@ std::vector<gtk_playing::Row> BrowserApp::playing_rows() const {
         gtk_playing::Row row;
         row.view = t->web_view;
         row.title = playing_title(*t, p->info);
-        row.site = PrivacyManager::extract_site_host(t->uri);
+        row.site = PrivacyManager::extract_site_host(committed_uri(t->web_view));  // the page that plays, not one still loading
         row.muted = t->muted;
         row.can_pause = scripted && !p->info.foreign;
         row.paused = row.can_pause && p->info.ok ? p->info.paused || p->info.ended : !webkit_web_view_is_playing_audio(t->web_view);
@@ -5974,6 +5997,11 @@ gtk_playing::Host BrowserApp::playing_host() {
     };
     host.corner = [this](WebKitWebView* view) { playing_to_corner(view, true); };  // "back" goes through select
     host.rows = [this]() { return playing_rows(); };
+    host.opened = [this]() {
+        for (const auto& t : tabs_)
+            if (t->web_view && played_of(t->web_view)) playing_read(t->web_view);
+        playing_wake();
+    };
     return host;
 }
 
@@ -6025,6 +6053,7 @@ void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
         g_object_set_data(v, video_tools::kFilledMark, v);
         if (!t || t == split_tab_ || held_view::is_held(v)) { video_tools::leave(v); return; }
         if (t == current_tab_) {  // the corner is for watching beside another tab: show the one used before
+            if (!say_why) { video_tools::leave(v); return; }  // by itself: the user is back already and stays
             BrowserTab* other = nullptr;
             for (const auto& o : tabs_)
                 if (o.get() != t && o.get() != split_tab_ && o->web_view && !held_view::is_held(o->web_view) &&
@@ -6038,6 +6067,7 @@ void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
         if (!gtk_playing::corner_open(v, playing_title(*t, p ? p->info : playing::Info{}), size)) video_tools::leave(v);
         else if (current_tab_ && current_tab_->web_view && !gtk_widget_has_focus(url_entry_))  // a new tab: keep its address bar
             gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        playing_wake();
         playing_update();
     });
 }
@@ -6109,6 +6139,7 @@ void BrowserApp::update_tab_icon(BrowserTab* tab, bool reset) {
 void BrowserApp::select_tab(BrowserTab* tab) {
     if (!tab) return;
     gtk_find_list::tab_selected(tab->web_view);
+    downloads_page_in_front(tab);
     held_view::put_back(gtk_peek::view());  // [peek] the card's page stays behind, or comes to the front, as an ordinary tab
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
     gtk_tab_reload::seen(tab);
@@ -13247,6 +13278,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         if (ev == WEBKIT_LOAD_COMMITTED) {
             // WebKit still reports the previous page's icon here: drop it when the site changed.
             if (PrivacyManager::extract_site_host(tab->uri) != tab->icon_host) app->update_tab_icon(tab, true);
+            if (tab == app->current_tab_ || tab == app->split_tab_) downloads_page_in_front(tab);  // typed, Back, a link
             if (!app->config_.tor_whole_browser && !tab->isolated && !tab->tor_enabled) {
                 // [fix3] 5b: an offline reading copy opened from the reading list (file:// inside reading_offline) is no visit.
                 bool offline_copy = false;

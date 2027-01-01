@@ -133,6 +133,15 @@ static int run_r211_02a_tests() {
         CHECK(!dp::can_clear(dp::rows(list, nullptr)), "02a: nothing finished");
         list.push_back(r211_02a_item(2, "b", "completed", 1.0, 1));
         CHECK(dp::can_clear(dp::rows(list, nullptr)), "02a: one finished");
+        std::vector<DownloadItemInfo> busy;
+        for (int i = 1; i <= 6; ++i) busy.push_back(r211_02a_item(i, "r" + std::to_string(i), "downloading"));
+        CHECK(!dp::can_clear(dp::rows(busy, nullptr)), "02a: a full list with nothing finished anywhere");
+        busy.insert(busy.begin(), r211_02a_item(7, "old", "completed", 1.0, 1));
+        const auto shown = dp::rows(busy, nullptr);
+        CHECK(shown.size() == 5 && std::none_of(shown.begin(), shown.end(), dp::is_finished) && dp::can_clear(shown),
+              "02a: finished ones behind a full list of running ones can be cleared");
+        busy.erase(busy.begin());
+        CHECK(!dp::can_clear(dp::rows(busy, nullptr)), "02a: cleared: the button goes grey");
     }
 
     // ---- when it opens by itself ----

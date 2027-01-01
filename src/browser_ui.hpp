@@ -313,6 +313,7 @@ private:
     void playing_page_left(WebKitWebView* view);    // another page: the row goes, the corner closes
     void playing_left(WebKitWebView* view);         // this tab was left: offer the corner, or open it (setting)
     void playing_read(WebKitWebView* view);         // what the page says about its sound
+    void playing_wake();                            // starts the timer that asks; it stops by itself
     void playing_update();                          // button and list follow the rows
     std::vector<gtk_playing::Row> playing_rows() const;
     gtk_playing::Host playing_host();
