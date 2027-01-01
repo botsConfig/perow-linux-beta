@@ -222,7 +222,10 @@ inline void build(GtkWidget* page_overlay, GtkWidget* notebook, Host host) {
     gtk_container_add(reinterpret_cast<GtkContainer*>(g_card.dim), g_card.grip);
     horeyeus_signal_connect(g_card.dim, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, GdkEvent* event, gpointer) -> gboolean {
         guint button = 0;
-        if (gdk_event_get_event_type(event) == 4 /* GDK_BUTTON_PRESS */ && gdk_event_get_button(event, &button) && button == 1) detail::ask(true);
+        if (gdk_event_get_event_type(event) != 4 /* GDK_BUTTON_PRESS */ || !gdk_event_get_button(event, &button) || button != 1) return 1;
+        // The keyboard comes from wherever it is to the card first, so closing gives it to the page behind.
+        if (detail::g_card.view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(detail::g_card.view));
+        detail::ask(true);
         return 1;
     }), nullptr);
     horeyeus_signal_connect(g_card.dim, "destroy",
