@@ -107,6 +107,7 @@
 #include "gtk_tab_memory.hpp"
 #include "gtk_tab_reload.hpp"
 #include "gtk_engine_switch.hpp"
+#include "gtk_frame_rate.hpp"  // windows draw as often as their monitor shows a picture
 #include "gtk_site_blocking.hpp"
 #include "gtk_https_only.hpp"
 #include "gtk_perow_access.hpp"  // web content never reaches perow://
@@ -4282,6 +4283,7 @@ void BrowserApp::build_window() {
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(root_box_), cmd_bar_, 0, 1, 0);
 
     // ==================== INITIAL VISIBILITY ====================
+    gtk_frame_rate::watch_window(window_, true);
     gtk_widget_show_all(window_);
     apply_bookmarks_bar();  // the bar is no_show_all: shown only when the setting is on
     // A few seconds after the window is up: fetch the icons of bookmarks that have none yet (not blocking startup).
@@ -4590,6 +4592,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                      "user-content-manager", tab->content_manager,
                      nullptr));
     watch_committed(tab->web_view);
+    gtk_frame_rate::watch_view(tab->web_view);
     gtk_perow_access::watch(tab->web_view);
 
     WebKitSettings* settings = webkit_web_view_get_settings(tab->web_view);
@@ -6723,6 +6726,7 @@ void BrowserApp::ensure_ai_panel_view() {
     holder->web_view = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "web-context", web_ctx_, "user-content-manager", holder->content_manager, nullptr));
     watch_committed(holder->web_view);
+    gtk_frame_rate::watch_view(holder->web_view);
     gtk_perow_access::watch(holder->web_view);
     WebKitSettings* settings = webkit_web_view_get_settings(holder->web_view);
     if (settings) {
@@ -9553,6 +9557,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     g_signal_connect_data(pwin, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) {}),
                           pd, +[](gpointer d, void*) { delete static_cast<PopupData*>(d); }, 0);
     if (app_window::active()) { app_window::popup_line(pwin, pbox, pbar, popup_wv); pd->bar = nullptr; }  // its line stays in full screen too
+    gtk_frame_rate::watch_window(pwin, false);
     gtk_widget_show_all(pwin);
     return reinterpret_cast<GtkWidget*>(popup_wv);
 }

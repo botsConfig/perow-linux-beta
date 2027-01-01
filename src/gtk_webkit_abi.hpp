@@ -1137,4 +1137,34 @@ void webkit_script_dialog_confirm_set_confirmed(WebKitScriptDialog* dialog, gboo
 const gchar* webkit_script_dialog_prompt_get_default_text(WebKitScriptDialog* dialog);
 void webkit_script_dialog_prompt_set_text(WebKitScriptDialog* dialog, const gchar* text);
 
+// ==================== FRAME RATE: FRAME CLOCK, MONITOR, DRAWING WITH OPENGL ====================
+struct GdkFrameTimings;
+struct GdkMonitor;
+struct GdkGLContext;
+struct GdkDrawingContext;
+GdkFrameClock* gtk_widget_get_frame_clock(GtkWidget* widget);
+GdkFrameTimings* gdk_frame_clock_get_current_timings(GdkFrameClock* frame_clock);
+gint64 gdk_frame_timings_get_frame_counter(GdkFrameTimings* timings);
+gint64 gdk_frame_timings_get_frame_time(GdkFrameTimings* timings);
+gint64 gdk_frame_timings_get_refresh_interval(GdkFrameTimings* timings);
+GdkDisplay* gdk_window_get_display(GdkWindow* window);
+GdkWindow* gdk_window_get_toplevel(GdkWindow* window);
+GdkMonitor* gdk_display_get_monitor_at_window(GdkDisplay* display, GdkWindow* window);
+int gdk_monitor_get_refresh_rate(GdkMonitor* monitor);  // in 1/1000 Hz
+GdkGLContext* gdk_gl_context_get_current(void);
+GdkWindow* gdk_gl_context_get_window(GdkGLContext* context);
+GdkDrawingContext* gdk_cairo_get_drawing_context(cairo_t* cr);
+GdkWindow* gdk_drawing_context_get_window(GdkDrawingContext* context);
+void gdk_cairo_draw_from_gl(cairo_t* cr, GdkWindow* window, int source, int source_type, int buffer_scale,
+                            int x, int y, int width, int height);
+void gtk_render_background(GtkStyleContext* context, cairo_t* cr, double x, double y, double width, double height);
+void gtk_render_frame(GtkStyleContext* context, cairo_t* cr, double x, double y, double width, double height);
+void gtk_style_context_get_background_color(GtkStyleContext* context, guint state, GdkRGBA* color);
+void gtk_container_forall(GtkContainer* container, void (*callback)(GtkWidget* widget, gpointer data), gpointer data);
+double gtk_widget_get_opacity(GtkWidget* widget);
+void g_signal_handler_disconnect(gpointer instance, gulong handler_id);
+void cairo_rectangle(cairo_t* cr, double x, double y, double width, double height);
+void cairo_set_fill_rule(cairo_t* cr, int fill_rule);
+void cairo_clip(cairo_t* cr);
+
 } // extern "C"
