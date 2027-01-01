@@ -1,10 +1,12 @@
 // Tests of the faults of the first test round on Windows that have rules of their own. Included by
 // tests/test_unit_6.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/builtin_pages.hpp"
+#include "../src/onion_rule.hpp"
 #include "../src/page_store.hpp"
 #include "../src/port_common.hpp"
 #include "../src/ui_gaps.hpp"
 #include "../src/profiles.hpp"
+#include "../src/web_suggest.hpp"
 #include "test_js_mac.hpp"
 #include "test_js_win.hpp"
 #if !defined(_WIN32)
@@ -113,6 +115,27 @@ static int run_w14_tests() {
         const std::string page = horeyeus::build_settings_page_html(cfg, horeyeus::ExtensionsManager(), "general");
         CHECK(page.find("q:f?f.value:''") != std::string::npos && page.find("filterSettings(o.q)") != std::string::npos,
               "w14: Settings keeps what was searched for across a redraw");
+    }
+
+    // ---- a .onion address goes over Tor or not at all ----
+    {
+        namespace on = horeyeus::onion;
+        for (const char* url : {"http://abc.onion/", "HTTPS://Sub.ABC.ONION:8080/a?b#c", "http://abc.onion./x",
+                                "ws://user:pw@abc.onion", "http://abc.on%69on/", "http://abc%2Eonion/", "http://abc\xE3\x80\x82onion/",
+                                "https://abc.onion?q=1"})
+            CHECK(on::is_onion_url(url) && on::blocked(url, false) && !on::blocked(url, true), std::string("w14: onion ") + url);
+        for (const char* url : {"https://example.org/abc.onion", "https://abc.onion.example.org/", "https://example.org/?u=http://abc.onion",
+                                "http://abc.onion@example.org/", "https://onion.org/", "https://abconion/", "http://[::1]/",
+                                "perow://tor-blocked/", "abc.onion is a search", ""})
+            CHECK(!on::blocked(url, false), std::string("w14: not onion ") + url);
+        std::vector<std::string> found;
+        CHECK(!horeyeus::ai::system_lookup("abc.onion", found) && found.empty(), "w14: the browser's own look-up refuses the name");
+        horeyeus::UserConfig cfg;
+        cfg.web_suggestions_enabled = true;
+        CHECK(!horeyeus::web_suggest_wanted(cfg, "abc.onion mirror"), "w14: such a name is not sent to the search company");
+        const std::string held = horeyeus::build_tor_blocked_page_html(cfg, false);
+        CHECK(held.find("post('tor_direct')") == std::string::npos && held.find("post('tor_retry')") != std::string::npos,
+              "w14: its blocked page offers Tor only");
     }
 
     // ---- the toast and the size of a finished download ----

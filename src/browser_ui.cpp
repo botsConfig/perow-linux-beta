@@ -113,6 +113,8 @@
 #include "gtk_frame_rate.hpp"  // windows draw as often as their monitor shows a picture
 #include "gtk_site_blocking.hpp"
 #include "gtk_https_only.hpp"
+#include "gtk_onion.hpp"
+#include "onion_rule.hpp"
 #include "gtk_perow_access.hpp"  // web content never reaches perow://
 #include "popup_address.hpp"
 #include "app_window.hpp"
@@ -1578,6 +1580,12 @@ void BrowserApp::rebuild_user_scripts() {
         continue;
     webkit_user_content_manager_remove_all_filters(manager);
     if (g_filter) webkit_user_content_manager_add_filter(manager, g_filter);
+    // No .onion name is looked up past Tor, also not for a part of a page (gtk_onion.hpp).
+    if (config_.tor_whole_browser || std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
+            return t->content_manager == manager && t->tor_enabled; }))
+        gtk_onion::forget(manager);
+    else
+        gtk_onion::attach(manager);
     // Cookie banners: where a tab shows a page, that page decides (gtk_blocking::sync below). A tab without one yet, the
     // shared manager and the AI panel know no exceptions.
     const bool page_decides = std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
@@ -3599,6 +3607,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         app_alive_flag());
 
     ucm_ = webkit_user_content_manager_new();
+    gtk_onion::load(UserConfig::data_root_dir() + "/onion-filter");
     rebuild_user_scripts();
     webkit_user_content_manager_register_script_message_handler(ucm_, "horeyeus");
     horeyeus_signal_connect(ucm_, "script-message-received::horeyeus",
@@ -7737,6 +7746,11 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
     }
     if ((tab->tor_enabled || config_.tor_whole_browser) && uri.rfind("perow://", 0) != 0 && !tab->pending_tor_url.empty()) {
         tab->pending_tor_url = uri; uri = "perow://tor-blocked/";
+    }
+    {  // A .onion address goes over Tor or not at all (onion_rule.hpp): typed, restored, or Tor just turned off.
+        const bool over_tor = tab->tor_enabled || config_.tor_whole_browser;
+        if (!over_tor && uri != "perow://tor-blocked/") tab->pending_tor_url.clear();  // nothing is held back any more
+        if (onion::blocked(uri, over_tor)) { tab->pending_tor_url = uri; uri = "perow://tor-blocked/"; }
     }
     tab->uri = uri;
     {
@@ -13531,6 +13545,17 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
             return 1;
         }
     }
+    // A .onion address without Tor (onion_rule.hpp). What the user did opens the "Tor blocked" page; a script, frame
+    // or redirect is only refused, the page stays.
+    if (onion::is_onion_url(uri))
+        for (const auto& t : app->tabs_) {
+            if (t->web_view != view || !onion::blocked(uri, t->tor_enabled || app->config_.tor_whole_browser)) continue;
+            webkit_policy_decision_ignore(decision);
+            if (!webkit_navigation_action_is_user_gesture(action)) app->show_status_toast("Tor blocked", 5000);
+            else if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) app->open_link_tab(t.get(), uri, true, t->isolated, false);
+            else app->load_uri_in_tab(t.get(), uri);
+            return 1;
+        }
     if (type == WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION) {
         const gchar* method = webkit_uri_request_get_http_method(req);
         gtk_tab_reload::navigating(view, uri, static_cast<int>(webkit_navigation_action_get_navigation_type(action)),
@@ -14111,7 +14136,10 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         return;
     }
     if (host == "tor-blocked") {
-        send_html(build_tor_blocked_page_html(app->config_, !app_window::active())); return;
+        bool onion_held = false;  // a .onion address is never offered over a direct connection
+        WebKitWebView* req_view = webkit_uri_scheme_request_get_web_view(request);
+        for (auto& t : app->tabs_) if (t->web_view == req_view) onion_held = onion::is_onion_url(t->pending_tor_url);
+        send_html(build_tor_blocked_page_html(app->config_, !app_window::active() && !onion_held)); return;
     }
     if (host == "home" || host.empty()) {
         const EngagementStats eng_stats = engagement_open_home(app->config_);

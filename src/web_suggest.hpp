@@ -274,6 +274,7 @@ inline bool web_suggest_wanted(const UserConfig& cfg, const std::string& typed, 
     if (!cfg.web_suggestions_enabled || cfg.tor_whole_browser || tor_active || cfg.search_engine == "custom") return false;
     const std::string t = suggest_normalize(typed);
     if (t.size() < 2 || t.size() > 256) return false;
+    if (t.find(".onion") != std::string::npos) return false;  // a hidden service is no business of a search company
     if (web_suggest_detail::blocked_prefix(t)) return false;
     if (quick_answers::answer(typed)) return false;  // answered on this computer: nothing to ask
     return true;

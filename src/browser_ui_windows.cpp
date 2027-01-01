@@ -111,6 +111,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
 #include "save_login_waiting.hpp"
 #include "page_store.hpp"  // what a built-in page remembers when it is drawn again
+#include "onion_rule.hpp"  // a .onion address goes over Tor or not at all
 #include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
 #include "gtk_icons.hpp"  // its portable part: the icon outlines
 #include "side_panel_data.hpp"
@@ -1159,7 +1160,7 @@ struct BrowserApp::Impl {
             if (hidden_env) { hidden_open(job, url, ia); return; }
             const std::wstring dir = to_wide(config.data_root_dir() + "\\ai-hidden-profile");
             const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
-                nullptr, dir.c_str(), nullptr,
+                nullptr, dir.c_str(), win_tor::direct_options().Get(),
                 Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                     [this, job, url, ia](HRESULT hr, ICoreWebView2Environment* e) -> HRESULT {
                         if (!*ia) { hidden_finish(job, false, "", "the browser is closing"); return S_OK; }
@@ -2368,7 +2369,7 @@ struct BrowserApp::Impl {
                     if (hwnd) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);  // new corners
                 }
             }
-            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app());
+            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app() && !onion::is_onion_url(t->pending_tor_url));
             else if (ws_page(u, html)) {}  // about, logo, creator, favicon
             else if (p3_serves_page(u) && p3_page(t, u, html)) {}  // 2.7.0 pages: cookies, sessions, page info, site settings, history (dated), ...
             else if (u.find("perow://bookmarks") == 0) { const std::set<std::string> icon_hosts = bookmark_icon_hosts(); html = build_bookmarks_page_html(bookmarks, config, &icon_hosts); }
@@ -5585,7 +5586,7 @@ struct BrowserApp::Impl {
         std::wstring user_data = to_wide(privacy.data_dir());
         std::shared_ptr<bool> ia = alive;
         const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
-            nullptr, user_data.c_str(), nullptr,
+            nullptr, user_data.c_str(), win_tor::direct_options().Get(),
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                 [this, ia](HRESULT hr, ICoreWebView2Environment* created_env) -> HRESULT {
                     if (!*ia) return S_OK;
