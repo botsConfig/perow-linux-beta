@@ -119,6 +119,7 @@
 #include "gtk_reading_aids.hpp"
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
+#include "gtk_playing_api.hpp"    // what is playing, and the video in the corner
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
 
 #include <algorithm>
@@ -963,6 +964,7 @@ void BrowserApp::apply_beta_layout() {
 // rank 1 yet: it is for one that gives way before all others.
 int BrowserApp::homebar_fit_rank(GtkWidget* w) const {
     if (!w) return 0;
+    if (w == playing_btn_) return 1;  // sound of a website must never push the security label out
     if (w == share_btn_ || w == sec_w(sec_badge_)) return 2;
     if (w == forward_btn_ || w == downloads_btn_ || w == cmd_toggle_btn_ || w == passwords_btn_ || w == ai_btn_) return 3;
     if (w == home_btn_ || w == bookmark_btn_ || w == privacy_btn_ || w == extensions_btn_) return 4;
@@ -971,7 +973,7 @@ int BrowserApp::homebar_fit_rank(GtkWidget* w) const {
 
 std::vector<GtkWidget*> BrowserApp::homebar_fit_hidden() const {
     std::vector<GtkWidget*> out;
-    for (GtkWidget* w : {share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
+    for (GtkWidget* w : {playing_btn_, share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
                          home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_}) {
         const int rank = homebar_fit_rank(w);
         if (rank > 0 && rank <= homebar_fit_tier_) out.push_back(w);
@@ -996,7 +998,7 @@ int BrowserApp::homebar_fit_width(GtkWidget* w) {
 // Hides the buttons of the current tier and brings back the ones a wider window has room for again. Only buttons
 // this function hid itself come back, so a button that is off for another reason (setting, toolbar style) stays off.
 void BrowserApp::apply_homebar_fit() {
-    for (GtkWidget* w : {share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
+    for (GtkWidget* w : {playing_btn_, share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
                          home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_}) {
         const int rank = homebar_fit_rank(w);
         if (rank == 0) continue;
@@ -1009,7 +1011,8 @@ void BrowserApp::apply_homebar_fit() {
             }
         } else if (took != homebar_fit_took_.end()) {
             homebar_fit_took_.erase(took);
-            const bool off = (w == passwords_btn_ && !config_.password_manager_enabled) || (w == cmd_toggle_btn_ && !config_.vim_mode_enabled);
+            const bool off = (w == passwords_btn_ && !config_.password_manager_enabled) || (w == cmd_toggle_btn_ && !config_.vim_mode_enabled) ||
+                             (w == playing_btn_ && playing_rows().empty());
             if (!off) gtk_widget_show(w);
         }
     }
@@ -1101,6 +1104,19 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
         for (size_t i = 0; i < order.size(); ++i) {
             if (order[i].w == url_entry_) { gtk_box_reorder_child(reinterpret_cast<GtkBox*>(home_bar_), g_zoom_box, static_cast<gint>(i) + 1); break; }
         }
+    }
+
+    // "What is playing" is not part of the plan either: right of the downloads button, wherever that one is now.
+    if (playing_btn_ && gtk_widget_get_parent(playing_btn_) == home_bar_) {
+        GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(home_bar_));
+        int at = 0, downloads_at = -1, own_at = -1;
+        for (GList* k = kids; k; k = k->next, ++at) {
+            if (k->data == downloads_btn_) downloads_at = at;
+            else if (k->data == playing_btn_) own_at = at;
+        }
+        g_list_free(kids);
+        if (downloads_at >= 0)
+            gtk_box_reorder_child(reinterpret_cast<GtkBox*>(home_bar_), playing_btn_, own_at < downloads_at ? downloads_at : downloads_at + 1);
     }
 
     // Address width: centred caps at ~760px between the spacers; inline keeps a usable minimum.
@@ -2337,6 +2353,8 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Split screen", key("split"), "layout-grid", "s"), split_tab_ != nullptr, [this]() { toggle_split_screen(); });
     const bool is_muted = current_tab_ && current_tab_->muted;
     add(menu_entry("Mute tab", key("mute"), "", "s"), is_muted, [this]() { toggle_mute_current_tab(); });
+    if (playing_btn_ && !gtk_widget_get_visible(playing_btn_) && !playing_rows().empty())  // the window has no room for the button
+        add(menu_entry("What is playing", "", "music"), false, [this]() { defer_ui([this]() { gtk_playing::toggle_list(menu_btn_, playing_host()); }); });
     add(menu_entry("Close tab", key("close_tab"), "x"), false, [this]() { close_current_tab_guarded(); });
 
     cat("Page");
@@ -3963,6 +3981,15 @@ void BrowserApp::build_window() {
     gtk_widget_set_no_show_all(downloads_btn_, 1);
     gtk_widget_hide(downloads_btn_);
 
+    // Hidden until something plays (playing_update shows it).
+    playing_btn_ = make_plain("music", "What is playing", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+        auto* app = static_cast<BrowserApp*>(d);
+        gtk_playing::toggle_list(app->playing_btn_, app->playing_host());
+    }), this);
+    gtk_widget_show(static_cast<GtkWidget*>(g_object_get_data(playing_btn_, "icon")));  // show_all passes this button by
+    gtk_widget_set_no_show_all(playing_btn_, 1);
+    gtk_tab_reload::set_accessible_name(playing_btn_, ui_i18n::say("What is playing"));
+
     // Share lives in the menu and the address-bar context menu now; the widget stays (never shown) so the
     // toolbar arrangement code keeps working.
     share_btn_ = make_plain("share", "Share page", reinterpret_cast<GCallback>(on_share_btn_clicked), this);
@@ -4024,6 +4051,7 @@ void BrowserApp::build_window() {
     apply_shortcut_tips();
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), bookmark_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), downloads_btn_, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), playing_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), share_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), passwords_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), ai_btn_, 0, 0, 0);
@@ -4145,6 +4173,7 @@ void BrowserApp::build_window() {
     page_question_gtk::set_tab_area(page_overlay);  // the card of a page's question floats at the top of the page area
     horeyeus_signal_connect(notebook_, "hide", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer o) { gtk_widget_hide(static_cast<GtkWidget*>(o)); }), page_overlay);
     horeyeus_signal_connect(notebook_, "show", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer o) { gtk_widget_show(static_cast<GtkWidget*>(o)); }), page_overlay);
+    gtk_playing::build_corner(page_overlay, notebook_, playing_host());
     gtk_paned_pack1(reinterpret_cast<GtkPaned*>(workspace_paned_), page_overlay, 1, 1);
 
     split_container_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
@@ -5425,6 +5454,283 @@ void BrowserApp::update_tab_audio(BrowserTab* tab) {
     if (playing || tab->muted) gtk_widget_show(tab->mute_btn);
     else gtk_widget_hide(tab->mute_btn);
     fit_tabs_to_window();  // the button changes how much room the tab needs
+    playing_changed(tab);
+}
+
+// ==================== WHAT IS PLAYING, VIDEO IN THE CORNER ====================
+namespace {
+
+// What is known about one view's sound. Kept on the view, so it goes when the view does.
+struct Played {
+    playing::Since since;
+    playing::Info info;
+    bool refused = false;  // Play was pressed and the page stayed paused
+};
+
+constexpr const char* kPlayedKey = "pw-playing";
+
+Played* played_of(WebKitWebView* view, bool make = false) {
+    auto* p = static_cast<Played*>(g_object_get_data(view, kPlayedKey));
+    if (p || !make) return p;
+    p = new Played;
+    g_object_set_data_full(view, kPlayedKey, p, +[](gpointer d) { delete static_cast<Played*>(d); });
+    return p;
+}
+
+std::int64_t playing_now() { return g_get_monotonic_time() / 1000; }
+
+// goudp:// and go:// pages and built-in pages get no script.
+bool playing_scripted(const BrowserTab& t) { return !t.udp && video_tools::offered(t.uri); }
+
+// The name of the piece with its artist when the website gives one, else the name of the tab. From the page: cut short.
+std::string playing_title(const BrowserTab& t, const playing::Info& info) {
+    if (!info.title.empty()) return info.artist.empty() ? info.title : info.title + " \xE2\x80\x94 " + info.artist;
+    const std::string name = t.custom_title.empty() ? tab_page_name(t) : t.custom_title;
+    std::size_t end = 0;
+    for (int chars = 0; end < name.size() && chars < 200; ++chars) end += std::max<std::size_t>(1, ui_life::utf8_len_at(name, end));
+    return name.substr(0, std::min(end, name.size()));
+}
+
+// The setting "Show a playing video in the corner when I change tabs".
+template <class Config> bool corner_by_itself(const Config& config) {
+    if constexpr (requires { config.video_corner; }) return config.video_corner;
+    else return false;
+}
+
+bool g_corner_offered = false;  // the offer is made once per start
+
+}  // namespace
+
+BrowserTab* BrowserApp::playing_tab(WebKitWebView* view) const {
+    for (const auto& t : tabs_)
+        if (view && t->web_view == view) return t.get();
+    return nullptr;
+}
+
+void BrowserApp::playing_changed(BrowserTab* tab) {
+    if (!tab || !tab->web_view || app_window::active()) return;
+    const bool sound = webkit_web_view_is_playing_audio(tab->web_view);
+    Played* p = played_of(tab->web_view, sound);
+    if (!p) return;
+    if (sound) {
+        p->since.silent = 0;
+        p->refused = false;
+        if (!p->since.started) p->since.started = playing_now();
+    } else if (!p->since.heard) {
+        p->since.started = 0;  // too short to be listed: the two seconds count anew
+    } else if (!p->since.silent) {
+        p->since.silent = playing_now();
+    }
+    if (!playing_timer_) {
+        playing_ticks_ = 0;
+        playing_timer_ = g_timeout_add(500, +[](gpointer d) -> gboolean {
+            auto* c = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
+            if (!c->second || !c->second->load()) { delete c; return 0; }
+            BrowserApp* app = c->first;
+            const bool read = ++app->playing_ticks_ % 2 == 0;  // the pages are asked once a second
+            bool more = false;
+            for (const auto& t : app->tabs_) {
+                Played* known = t->web_view ? played_of(t->web_view) : nullptr;
+                if (!known || (!known->since.started && !known->since.heard)) continue;
+                more = true;
+                if (read) app->playing_read(t->web_view);
+            }
+            app->playing_update();
+            if (more) return 1;
+            app->playing_timer_ = 0;
+            delete c;
+            return 0;
+        }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
+    }
+    playing_read(tab->web_view);
+    playing_update();
+}
+
+void BrowserApp::playing_read(WebKitWebView* view) {
+    const BrowserTab* tab = playing_tab(view);
+    if (!tab || !playing_scripted(*tab)) return;
+    video_tools::evaluate(view, playing::info_script(), [this](WebKitWebView* v, const std::string& json) {
+        Played* p = playing_tab(v) ? played_of(v) : nullptr;
+        if (!p) return;
+        p->info = playing::parse_info(json);
+        if (p->info.ok && !p->info.paused) p->refused = false;
+        playing_update();
+    });
+}
+
+void BrowserApp::playing_page_left(WebKitWebView* view) {
+    // Only the corner's own view: a preview card also holds a view, and loads its page in it.
+    if (gtk_playing::corner_view() == view) held_view::put_back(view);
+    if (Played* p = played_of(view)) {
+        *p = Played{};
+        playing_update();
+    }
+}
+
+std::vector<gtk_playing::Row> BrowserApp::playing_rows() const {
+    std::vector<gtk_playing::Row> rows;
+    const std::int64_t now = playing_now();
+    for (const auto& t : tabs_) {
+        const Played* p = t->web_view ? played_of(t->web_view) : nullptr;
+        if (!p || !playing::listed(p->since, p->info, now)) continue;
+        const bool scripted = playing_scripted(*t);
+        gtk_playing::Row row;
+        row.view = t->web_view;
+        row.title = playing_title(*t, p->info);
+        row.site = PrivacyManager::extract_site_host(t->uri);
+        row.muted = t->muted;
+        row.can_pause = scripted && !p->info.foreign;
+        row.paused = row.can_pause && p->info.ok ? p->info.paused || p->info.ended : !webkit_web_view_is_playing_audio(t->web_view);
+        row.in_corner = gtk_playing::corner_view() == t->web_view;
+        row.video = row.in_corner || (scripted && p->info.video && !p->info.foreign && t.get() != split_tab_);
+        if (!row.can_pause) row.note = ui_i18n::say("Only the page itself can pause this.");
+        else if (p->refused) row.note = ui_i18n::say("Play it on the page.");
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+void BrowserApp::playing_update() {
+    const std::int64_t now = playing_now();
+    for (const auto& t : tabs_) {
+        Played* p = t->web_view ? played_of(t->web_view) : nullptr;
+        if (!p) continue;
+        if (p->since.started && !p->since.silent && now - p->since.started >= 2000) p->since.heard = true;
+        // Ended or removed long enough ago: a new sound of this page has to last two seconds again.
+        if (p->since.heard && p->since.silent && !playing::listed(p->since, p->info, now)) *p = Played{};
+    }
+    const std::vector<gtk_playing::Row> rows = playing_rows();
+    if (playing_btn_) {
+        const auto took = std::find(homebar_fit_took_.begin(), homebar_fit_took_.end(), playing_btn_);
+        const bool room = homebar_fit_rank(playing_btn_) > homebar_fit_tier_;
+        if (rows.empty() || room) {
+            if (took != homebar_fit_took_.end()) homebar_fit_took_.erase(took);
+            gtk_widget_set_visible(playing_btn_, !rows.empty());
+        } else {  // no room: it comes back with the others when the window is wider
+            if (gtk_widget_get_visible(playing_btn_)) homebar_fit_width(playing_btn_);
+            gtk_widget_hide(playing_btn_);
+            if (took == homebar_fit_took_.end()) homebar_fit_took_.push_back(playing_btn_);
+        }
+    }
+    std::string seen;
+    for (const auto& r : rows) {
+        seen += std::to_string(reinterpret_cast<std::uintptr_t>(r.view)) + '\x1f' + r.title + '\x1f' + r.site + '\x1f' + r.note + '\x1f';
+        for (const bool b : {r.paused, r.muted, r.can_pause, r.video, r.in_corner}) seen += b ? '1' : '0';
+    }
+    if (seen == playing_seen_) return;
+    playing_seen_ = std::move(seen);
+    gtk_playing::refresh();
+}
+
+gtk_playing::Host BrowserApp::playing_host() {
+    gtk_playing::Host host;
+    host.select = [this](WebKitWebView* view) {
+        if (BrowserTab* t = playing_tab(view)) select_tab(t);
+    };
+    host.play_pause = [this](WebKitWebView* view) { playing_play_pause(view); };
+    host.mute = [this](WebKitWebView* view) {
+        if (BrowserTab* t = playing_tab(view)) toggle_mute_tab(t);
+        playing_update();
+    };
+    host.corner = [this](WebKitWebView* view) {
+        if (gtk_playing::corner_view() != view) playing_to_corner(view, true);
+        else held_view::put_back(view);
+        playing_update();
+    };
+    host.rows = [this]() { return playing_rows(); };
+    return host;
+}
+
+void BrowserApp::playing_play_pause(WebKitWebView* view) {
+    const BrowserTab* tab = playing_tab(view);
+    Played* p = tab && playing_scripted(*tab) ? played_of(view) : nullptr;
+    if (!p) return;
+    const bool play = p->info.ok ? p->info.paused || p->info.ended : !webkit_web_view_is_playing_audio(view);
+    p->refused = false;
+    video_tools::evaluate(view, playing::play_script(play), [](WebKitWebView*, const std::string&) {});
+    // A website may refuse or undo it: the state read back after half a second decides.
+    struct Ctx { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; WebKitWebView* view; bool play; };
+    g_timeout_add(500, +[](gpointer d) -> gboolean {
+        std::unique_ptr<Ctx> c(static_cast<Ctx*>(d));
+        if (!c->alive || !c->alive->load() || !c->app->playing_tab(c->view)) return 0;
+        video_tools::evaluate(c->view, playing::info_script(), [app = c->app, play = c->play](WebKitWebView* v, const std::string& json) {
+            Played* known = app->playing_tab(v) ? played_of(v) : nullptr;
+            if (!known) return;
+            known->info = playing::parse_info(json);
+            known->refused = play && known->info.paused;
+            app->playing_update();
+        });
+        return 0;
+    }, new Ctx{this, app_alive_flag(), view, play});
+}
+
+void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
+    const BrowserTab* tab = playing_tab(view);
+    if (!tab || app_window::active() || tab == split_tab_ || gtk_playing::corner_view() == view) return;
+    if (!playing_scripted(*tab)) {
+        if (say_why) show_status_toast("There is no video on this page.");
+        return;
+    }
+    const playing::Size size = playing::box_size(gtk_widget_get_allocated_width(notebook_), gtk_widget_get_allocated_height(notebook_),
+                                                 gtk_widget_get_allocated_width(window_));
+    if (size.w <= 0 || size.h <= 0) {
+        if (say_why) show_status_toast("The window is too small for that.");
+        return;
+    }
+    video_tools::leave(view);  // a video that fills the tab is put back first
+    video_tools::evaluate(view, video_tools::fill_script(), [this, size, say_why](WebKitWebView* v, const std::string& code) {
+        BrowserTab* t = playing_tab(v);
+        if (code != "filled") {
+            const std::string text = video_tools::result_text(code);
+            if (say_why && t && !text.empty()) show_status_toast(text);
+            return;
+        }
+        g_object_set_data(v, video_tools::kFilledMark, v);
+        if (!t || t == split_tab_ || held_view::is_held(v)) { video_tools::leave(v); return; }
+        if (t == current_tab_) {  // the corner is for watching beside another tab: show the one used before
+            BrowserTab* other = nullptr;
+            for (const auto& o : tabs_)
+                if (o.get() != t && o.get() != split_tab_ && o->web_view && !held_view::is_held(o->web_view) &&
+                    (!other || o->shown_order > other->shown_order)) other = o.get();
+            if (other) select_tab(other);
+            else open_new_tab();
+            if (current_tab_ == t || !playing_tab(v)) { video_tools::leave(v); return; }
+        }
+        if (WebKitWebView* old = gtk_playing::corner_view()) held_view::put_back(old);  // a second video replaces the first
+        const Played* p = played_of(v);
+        if (!gtk_playing::corner_open(v, playing_title(*t, p ? p->info : playing::Info{}), size)) video_tools::leave(v);
+        else if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        playing_update();
+    });
+}
+
+void BrowserApp::playing_corner_action() {
+    if (app_window::active()) return;
+    if (BrowserTab* in_corner = playing_tab(gtk_playing::corner_view())) select_tab(in_corner);
+    else if (current_tab_ && current_tab_->web_view) playing_to_corner(current_tab_->web_view, true);
+}
+
+void BrowserApp::playing_left(WebKitWebView* view) {
+    if (!view || app_window::active()) return;
+    // After the switch: only then is it known which tab is in front.
+    defer_ui([this, view]() {
+        const auto still_left = [this, view]() {
+            const BrowserTab* t = playing_tab(view);
+            return t && t != current_tab_ && t != split_tab_ && playing_scripted(*t) && !held_view::is_held(view) &&
+                   gtk_playing::corner_view() != view && webkit_web_view_is_playing_audio(view);
+        };
+        if (!still_left() || (g_corner_offered && !corner_by_itself(config_))) return;
+        video_tools::evaluate(view, playing::info_script(), [this, still_left](WebKitWebView* v, const std::string& json) {
+            const playing::Info info = playing::parse_info(json);
+            if (!info.ok || !info.video || info.paused || info.ended || info.foreign || !still_left()) return;
+            if (corner_by_itself(config_)) { playing_to_corner(v, false); return; }
+            const playing::Size size = playing::box_size(gtk_widget_get_allocated_width(notebook_), gtk_widget_get_allocated_height(notebook_),
+                                                         gtk_widget_get_allocated_width(window_));
+            if (g_corner_offered || size.w <= 0 || size.h <= 0) return;
+            g_corner_offered = true;
+            show_status_toast_action("The video keeps playing.", "Show in the corner", [this, v]() { playing_to_corner(v, true); }, 7000);
+        });
+    });
 }
 
 // Shows the page's icon in the tab, or the globe when it has none. While a site loads its next page the old icon
@@ -5470,6 +5776,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     url_new_tab_ = nullptr;
     if (tab == split_tab_) { swap_split_tabs(); return; }
     held_view::put_back(tab->web_view);
+    if (current_tab_ && current_tab_ != tab) playing_left(current_tab_->web_view);  // its video may go to the corner
     if (current_tab_ && current_tab_ != tab) capture_tab_thumb(current_tab_);  // preview for the tab switcher
     // Memory saver: the tab being left starts its idle time now; an unloaded tab comes back when it is selected.
     if (current_tab_ && current_tab_ != tab && current_tab_->web_view) tab_extra(current_tab_->web_view).last_active = memory_saver_now();
@@ -8781,6 +9088,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "video_fill" || id == "video_repeat" || id == "video_frame")
         video_tools::run(id, wv, current_tab_ && !current_tab_->udp ? current_tab_->uri : std::string(),
                          config_.download_folder(platform::downloads_dir()), [this](const std::string& text) { show_status_toast(text); });
+    else if (id == "video_corner") playing_corner_action();
     else if (id == "read_later") save_current_to_reading_list();
     else if (id == "settings") open_settings("general");
     else if (id == "menu") open_three_dots_menu();
@@ -12362,6 +12670,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         gtk_find_list::page_changed(view);
         tab->reader_mode = false;  // a new document never has the simple reader
         video_tools::forget(view);  // the video that filled the tab belongs to the old document
+        app->playing_page_left(view);
         perm_drop_view(view);
         if (cur_uri && !tab->udp)
             apply_site_view_settings(view, cur_uri, tab->isolated, tab->tor_enabled || app->config_.tor_whole_browser,

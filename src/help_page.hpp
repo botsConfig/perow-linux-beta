@@ -66,6 +66,12 @@ inline const std::vector<Entry>& entries() {
          "Right-click a tab, Pin tab", "pinned"},
         {kTabs, "Mute site, mute tab", "Mute tab", "Turns the sound of one tab off.", "", "mute", "Menu, Tabs, Mute tab", ""},
 #if defined(__linux__)
+        {kTabs, "Media controls, which tab is playing sound", "What is playing",
+         "While a tab plays sound, a button in the toolbar pauses it, mutes it or takes you there.", "", "",
+         "Toolbar, What is playing", "music audio noise"},
+        {kTabs, "Picture-in-picture, pop out video, floating video", "Video in the corner",
+         "The video stays in a small box while you use other tabs.", "", "", "Quick find, Show the video in the corner",
+         "mini player pip"},
         {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "perow://tabs/",
          "tab_search", "Menu, Tabs, All open tabs", ""},
 #endif
