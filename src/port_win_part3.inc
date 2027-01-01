@@ -422,7 +422,7 @@
     }
 
     // ----- named sessions -----
-    void p3_session(WinTab*, const std::string& verb_colon, const std::string& payload) {
+    void p3_session(WinTab* page, const std::string& verb_colon, const std::string& payload) {
         std::map<std::string, std::string> f;
         if (payload.size() > 1024 || !p3win::json_string_members(payload, f) || !f.count("name")) return;
         const std::string name = sanitize_session_name(f["name"]);
@@ -438,6 +438,7 @@
             if (list.empty()) { set_toast("There are no web tabs to save yet."); return; }
             set_toast(save_named_session(dir, name, list) ? "Saved session \"" + name + "\" (" + std::to_string(list.size()) + " tabs)"
                                                           : std::string("The session could not be saved."));
+            if (page) navigate_tab(page, page->url);  // the list is drawn again (Linux: its act route does this)
             return;
         }
         const auto known = list_sessions(dir);
