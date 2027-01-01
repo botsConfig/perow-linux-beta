@@ -3298,8 +3298,8 @@ struct BrowserApp::Impl {
         else { for (auto& a : args) Vault::wipe(a); return; }
         for (auto& a : args) Vault::wipe(a);
         set_toast(err.empty() ? done : err);
-        reload_password_tabs();
         pw_ui.vault_changed();  // the dot, and a login that waits for the unlock
+        reload_password_tabs();  // after it, so that the page lists that login
     }
 
     // totp-refresh: / totp-set: / vault-export of perow://passwords. Two-factor secrets stay out of logs, page HTML and toasts;
