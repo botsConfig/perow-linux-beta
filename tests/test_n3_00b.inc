@@ -38,7 +38,9 @@ static int n3_00b_test_calls() {
     CHECK(has("unload_tab", "held_view::put_back(t->web_view);  // a held view is not emptied where it is shown\n"
                             "        memory_saver_put_to_sleep(t);"),
           "n3-00b: Unload tab takes the view back before emptying it");
-    CHECK(n3_00b_count(ui, "held_view::put_back(") == 6, "n3-00b: no other place puts a view back");  // 6th: another page ends the corner
+    // The preview card and the like put their own view back (gtk_*::view()); those calls are counted apart.
+    CHECK(n3_00b_count(ui, "held_view::put_back(") - n3_00b_count(ui, "held_view::put_back(gtk_") == 6,  // 6th: another page ends the corner
+          "n3-00b: no other place puts a view back");
     CHECK(has("playing_page_left", "if (gtk_playing::corner_view() == view) held_view::put_back(view);"),
           "n3-00b: only the corner's own view goes back when its page is left");
 
