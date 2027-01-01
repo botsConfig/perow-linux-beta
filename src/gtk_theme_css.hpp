@@ -437,8 +437,10 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#page-question-title { font-weight: bold; }\n"
         // The card of the link preview (gtk_peek.hpp): a piece of the browser, in a strong frame, over the dimmed page.
         << "#peek-dim { background-color: alpha(#000000, 0.5); }\n"
-        << "#peek-card { background-color: " << bar << "; border: 1px solid " << strong << "; border-radius: " << px(12) << "px " << px(12) << "px 0px 0px; }\n"
-        << "#peek-card.peek-full { border: none; border-radius: 0px; }\n"
+        // A second ring in the bar colour outside the strong border: one of the two is seen on any page.
+        << "#peek-card { background-color: " << bar << "; border: 1px solid " << strong << "; border-radius: " << px(12) << "px " << px(12)
+        << "px 0px 0px; box-shadow: 0px 0px 0px 1px " << bar << "; }\n"
+        << "#peek-card.peek-full { border: none; border-radius: 0px; box-shadow: none; }\n"
         << "#peek-line { background-color: " << bar << "; border-bottom: 1px solid " << border << "; border-radius: " << px(11) << "px " << px(11)
         << "px 0px 0px; padding: " << px(4) << "px " << px(4) << "px " << px(4) << "px " << px(12) << "px; min-height: " << px(36) << "px; }\n"
         << "#peek-title { font-weight: 600; }\n"

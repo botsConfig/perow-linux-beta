@@ -75,6 +75,11 @@ inline bool line_key(unsigned keyval, unsigned state) {
     return enter && (state & 0x0du) == 0x04u;
 }
 
+// Tab or Shift+Tab, without Ctrl or Alt: the key that takes the keyboard from one control to the next.
+inline bool tab_key(unsigned keyval, unsigned state) {
+    return (keyval == 0xff09 || keyval == 0xfe20) && (state & 0x0cu) == 0;
+}
+
 // ==================== THE CARD'S LINE ====================
 struct Line {
     std::string title;    // plain text, never markup; empty while `waiting`

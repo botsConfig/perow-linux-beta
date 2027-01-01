@@ -49,6 +49,28 @@ static int run_r211_03b_tests() {
           "r211-03b: Preview Link in the menu of a link");
     const std::string failed = r211_03b_part(ui, "gboolean BrowserApp::on_load_failed(", "load failed, code ");
     CHECK(r211_03b_order(failed, "is_download_handoff_failure(", "g_peek.close(view)"), "r211-03b: a download closes the card");
+    // ---- the fix round ----
+    CHECK(r211_03b_order(failed, "!gtk_peek::has_shown()", "g_peek.close(view)"),
+          "r211-03b: a download link on a page in the card leaves the card open");
+    const std::string card = r211_03b_source("gtk_peek.hpp");
+    CHECK(r211_03b_order(card, "g_card.shown = false;", "if (event == WEBKIT_LOAD_COMMITTED) detail::g_card.shown = true;"),
+          "r211-03b: every card starts without a page and notes its first one");
+    CHECK(r211_03b_order(card, "\"focus\", reinterpret_cast<GCallback>(detail::tabbed_into)", "gtk_widget_set_sensitive") &&
+              r211_03b_order(card, "gtk_widget_grab_focus(page);", "gtk_widget_event(page, event);"),
+          "r211-03b: Tab into the page of the card gives the page the key");
+    const std::string active = r211_03b_part(ui, "void BrowserApp::navigate_active(", "\n}\n");
+    CHECK(r211_03b_order(active, "peek_dismiss();", "load_uri_in_tab(current_tab_, raw_input);"),
+          "r211-03b: a bookmark or Home closes the card before the page behind loads");
+    const std::string typed = r211_03b_part(ui, "void BrowserApp::navigate_typed(", "\n}\n");
+    CHECK(r211_03b_order(typed, "peek_dismiss();", "site_modes::rules_apply("),
+          "r211-03b: a typed address closes the card before a website's mode rebuilds the tab");
+    CHECK(r211_03b_order(ui, "app->select_tab(sender);  // [peek]", "app->rebuild_tab_webview(sender,true,msg==\"tor_retry\");"),
+          "r211-03b: Try again in the card brings its tab in front before the rebuild");
+    const std::string corner = r211_03b_part(ui, "void BrowserApp::playing_to_corner(", "video_tools::fill_script()");
+    CHECK(r211_03b_order(corner, "if (view == gtk_peek::view()) g_peek.keep(view);", "video_tools::leave(view);"),
+          "r211-03b: Show in the corner makes a tab of the card first");
+    CHECK(r211_03b_source("gtk_theme_css.hpp").find("box-shadow: 0px 0px 0px 1px \" << bar") != std::string::npos,
+          "r211-03b: the card has a second ring in the bar colour");
     CHECK(r211_03b_order(ui, "gtk_peek::build(page_overlay, notebook_,", "page_question_gtk::set_tab_area(page_overlay);"),
           "r211-03b: the card lies under a page's question");
     CHECK(ui.find("gtk_peek::update(t.web_view, t.title == \"New Tab\" ? std::string() : t.title, committed_uri(t.web_view), loading)") !=

@@ -12,6 +12,10 @@
 #include <utility>
 #include <dlfcn.h>
 
+extern "C" {
+GdkEvent* gtk_get_current_event(void);
+}
+
 namespace horeyeus::gtk_peek {
 namespace detail {
 
@@ -21,8 +25,8 @@ struct Card {
     WebKitWebView* view = nullptr;
     Host host;
     std::string full_address, only_host, on_label;  // the second line: wanted, its host, and what stands there
-    gulong enter_full = 0, leave_full = 0;
-    bool full = false;
+    gulong enter_full = 0, leave_full = 0, committed = 0, tabbed_in = 0;
+    bool full = false, shown = false;  // shown: a page was committed in the card
     int side = -1, edge = -1;
 };
 
@@ -100,7 +104,9 @@ inline void taken_down() {
     g_card.view = nullptr;
     if (was && g_card.enter_full) g_signal_handler_disconnect(was, g_card.enter_full);
     if (was && g_card.leave_full) g_signal_handler_disconnect(was, g_card.leave_full);
-    g_card.enter_full = g_card.leave_full = 0;
+    if (was && g_card.committed) g_signal_handler_disconnect(was, g_card.committed);
+    if (was && g_card.tabbed_in) g_signal_handler_disconnect(was, g_card.tabbed_in);
+    g_card.enter_full = g_card.leave_full = g_card.committed = g_card.tabbed_in = 0;
     if (!g_card.dim) return;
     set_full(false);
     GtkWidget* window = gtk_widget_get_toplevel(g_card.overlay);
@@ -109,6 +115,25 @@ inline void taken_down() {
     gtk_widget_hide(g_card.dim);
     gtk_widget_set_sensitive(g_card.notebook, 1);
     if (ours) focus_page();
+}
+
+// Tab or Shift+Tab takes the keyboard into the page of the card. WebKit focuses nothing by itself then, so no ring
+// would show anywhere: the page gets the same key and focuses its first (or last) control.
+inline gboolean tabbed_into(GtkWidget* page, gint, gpointer) {
+    GtkWidget* window = gtk_widget_get_toplevel(page);
+    if (!window || gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window)) == page) return 0;  // on its way out
+    GdkEvent* event = gtk_get_current_event();
+    if (!event) return 0;
+    guint key = 0, state = 0;
+    gdk_event_get_keyval(event, &key);
+    gdk_event_get_state(event, &state);
+    const bool tab = gdk_event_get_event_type(event) == 8 /* GDK_KEY_PRESS */ && peek::tab_key(key, state);
+    if (tab) {
+        gtk_widget_grab_focus(page);
+        gtk_widget_event(page, event);
+    }
+    gdk_event_free(event);
+    return tab ? 1 : 0;
 }
 
 inline void ask(bool close) {
@@ -265,10 +290,17 @@ inline void update(WebKitWebView* of, const std::string& title, const std::strin
     page_question_gtk::set_accessible(g_card.card, ui_i18n::say("Preview: " + (named.empty() ? words : named)), false);
 }
 
+inline bool has_shown() { return detail::g_card.shown; }
+
 inline bool open(WebKitWebView* of) {
     using detail::g_card;
     if (!of || !g_card.dim || view() || !held_view::take(of, g_card.notebook, g_card.body, detail::taken_down)) return false;
     g_card.view = of;
+    g_card.shown = false;
+    g_card.committed = horeyeus_signal_connect(of, "load-changed", reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitLoadEvent event, gpointer) {
+        if (event == WEBKIT_LOAD_COMMITTED) detail::g_card.shown = true;
+    }), nullptr);
+    g_card.tabbed_in = horeyeus_signal_connect(of, "focus", reinterpret_cast<GCallback>(detail::tabbed_into), nullptr);
     gtk_widget_set_sensitive(g_card.notebook, 0);  // the page behind takes no keys while the card is open
     g_card.enter_full = horeyeus_signal_connect(of, "enter-fullscreen", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer) -> gboolean {
         detail::set_full(true);
