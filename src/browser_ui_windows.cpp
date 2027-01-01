@@ -3736,6 +3736,8 @@ struct BrowserApp::Impl {
                         engine_ok = true;
                         w09::log("controller");  // W09TMP
                         KillTimer(hwnd, kEngineTimer);
+                        // Only slow, past the time limit: the warning in the status line goes with the label.
+                        if (engine_lbl && IsWindowVisible(engine_lbl)) set_toast("PEROW // 100% Free Native Browser (Privacy Controls Opt-In)");
                         if (engine_lbl) ShowWindow(engine_lbl, SW_HIDE);
                     }
                     if (!*ta) { ctrl->Close(); return S_OK; }  // tab went away meanwhile
