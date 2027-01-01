@@ -1388,7 +1388,10 @@ def parse_messages(repo):
     text = (repo / "src/page_messages.hpp").read_text()
     m = re.search(r"all\(\)\s*\{(.*?)return list;", text, re.S)
     out = []
-    flags = {"kLinux": 1, "kMac": 2, "kWindows": 4, "kAll": 7}
+    flags = {"kLinux": 1, "kMac": 2, "kWindows": 4, "kAll": 7, "kPending": 0}
+    # Named port sets, e.g. kHighlightPorts = kLinux. Both sides of an #if are added.
+    for name, value in re.findall(r"constexpr unsigned (k\w+) = ([^;]+);", text):
+        flags[name] = flags.get(name, 0) | sum(flags[f] for f in re.findall(r"k\w+", value))
     for name, fl in re.findall(r'\{\s*"([^"]+)"\s*,\s*((?:k\w+\s*\|?\s*)+)\}', m.group(1) if m else ""):
         out.append((name, sum(flags[f] for f in re.findall(r"k\w+", fl))))
     return out
