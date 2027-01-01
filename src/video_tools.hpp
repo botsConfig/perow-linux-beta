@@ -97,13 +97,20 @@ var at = location.href.split('#')[0];
 var timer = 0, lifted = false;
 // WebKit refuses full screen for an open popover, which is how the video fills the view. In the corner box (box_script)
 // the popover is closed for the time of full screen, so the video's own button works.
-function refused() {
-  // A double click raises more than one error: one retry, and the others wait for its answer.
-  if (lifted || !W.__perowVideo || !W.__perowVideo.box) return;
+function lift() {
+  if (lifted || !W.__perowVideo || !W.__perowVideo.box) return false;
+  try { v.hidePopover(); } catch (e) { return false; }
   lifted = true;
-  // Refused again (another reason): the popover comes back, but only after the error event of the retry itself.
-  try { v.hidePopover(); v.requestFullscreen().catch(function () { setTimeout(lower, 200); }); } catch (e) { lower(); }
+  return true;
 }
+// The video's button: asked again at once. If that is refused too (another reason), the popover comes back, but only
+// after the error event of this request.
+function refused() {
+  if (!lift()) return;
+  try { v.requestFullscreen().catch(function () { setTimeout(lower, 200); }); } catch (e) { lower(); }
+}
+// A double click: a later retry no longer counts as the user's, so the popover goes before anyone asks.
+function twice() { if (lift()) setTimeout(lower, 500); }
 function lower() {
   if (!lifted || v.matches(':fullscreen')) return;
   lifted = false;
@@ -117,6 +124,7 @@ function undo() {
   W.removeEventListener('pagehide', undo);
   v.removeEventListener('fullscreenerror', refused);
   v.removeEventListener('fullscreenchange', lower);
+  v.removeEventListener('dblclick', twice, true);
   saved.forEach(function (s) {
     try { s.el.hidePopover(); } catch (e) {}
     put(s.el, 'popover', s.popover);
@@ -148,6 +156,7 @@ timer = setInterval(function () {
 W.addEventListener('pagehide', undo);
 v.addEventListener('fullscreenerror', refused);
 v.addEventListener('fullscreenchange', lower);
+v.addEventListener('dblclick', twice, true);
 return 'filled';
 )JS";
 
