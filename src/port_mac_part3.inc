@@ -120,14 +120,14 @@ bool owns(const std::string& msg) {
 static std::string choose_path(const std::string& title, bool save, const std::string& name) {
     if (save) {
         NSSavePanel* p = [NSSavePanel savePanel];
-        p.title = nss(title);
+        p.title = hy_mac_say(title);
         p.nameFieldStringValue = nss(name);
         p.canCreateDirectories = YES;
         if ([p runModal] == NSModalResponseOK && p.URL.path) return stdstr(p.URL.path);
         return std::string();
     }
     NSOpenPanel* p = [NSOpenPanel openPanel];
-    p.title = nss(title);
+    p.title = hy_mac_say(title);
     p.canChooseFiles = YES;
     p.canChooseDirectories = NO;
     p.allowsMultipleSelection = NO;

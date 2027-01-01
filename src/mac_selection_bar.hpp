@@ -97,15 +97,17 @@ static void sb_layout(HoreyeusBaseMacController* c) {
         sb.items.push_back(index);
     };
     if (sb.more) {
-        const CGFloat w = 220;
+        CGFloat w = 220;  // wider when the words of the language need it
         CGFloat y = kSbPad;
         for (size_t i = 0; i < sb.buttons.size(); ++i) {
             const Do what = sb.buttons[i].what;
             if (what != Do::Never && what != Do::Off) continue;
             NSButton* b = sb_button(c, ui_i18n::say(sb.buttons[i].label), "", what == Do::Never ? @"xmark" : @"trash", hy_ui_font(13));
+            w = std::max<CGFloat>(w, b.intrinsicContentSize.width + 16);
             add(b, static_cast<int>(i), kSbPad, y, w);
             y += h + 2;
         }
+        for (NSButton* b in sb.drawn) b.frame = NSMakeRect(kSbPad, b.frame.origin.y, w, h);
         width = w + 2 * kSbPad;
         height = y - 2 + kSbPad;
     } else {

@@ -10,6 +10,17 @@ NSButton* mac_key_btn = nil;
 NSView* mac_key_dot = nil;
 std::string mac_key_tip;  // the key button's own words, when the password manager gives some
 std::function<void(const std::string&)> mac_run_action;  // the controller's -runAction: (mac_panels_wire.hpp)
+std::string mac_shown_language;     // the language the menus and buttons were last built in
+std::function<void()> mac_relabel;  // builds them again (mac_panels_wire.hpp)
+
+// After the language setting may have changed. Rebuilds on the next turn of the main loop: the caller may be a menu's action.
+void mac_language_sync() {
+    if (!mac_relabel || config.ui_language == mac_shown_language) return;
+    mac_shown_language = config.ui_language;
+    auto guard = alive;
+    auto run = mac_relabel;
+    dispatch_async(dispatch_get_main_queue(), ^{ if (guard->load()) run(); });
+}
 
 // A button like the others of the bar; apply_layout() places it.
 NSButton* mac_tb_button(NSString* symbol, const char* name, NSString* fallback, std::function<void()> press) {
@@ -166,9 +177,15 @@ void mac_tb_tips() {
                                                   : std::string(t.name);
         if (t.button == B::Passwords && !mac_key_tip.empty()) name = mac_key_tip;
         const std::string keys = *t.action ? first_keys(keymap, t.action) : std::string();
-        std::string words = with_keys(name, keys.empty() ? keys : shortcut_text(keys));
-        if (t.button == B::Reload) words = with_keys("Reload", keys.empty() ? keys : shortcut_text(keys)) + ", Shift+click to bypass cache";
-        b.toolTip = hy_mac_say(words);
+        if (t.button == B::Reload) {
+            name = keys.empty() ? std::string("Reload, Shift+click to bypass cache")
+                                : "Reload (" + mac_texts::keys(keys) + "), Shift+click to bypass cache";
+            b.toolTip = hy_mac_say(name);
+            b.accessibilityLabel = hy_mac_say("Reload");
+            continue;
+        }
+        if (t.button != B::Bookmark) b.accessibilityLabel = hy_mac_say(name);  // the star's says what a click does
+        b.toolTip = hy_mac_ns(mac_texts::tip(name, keys));
     }
     if (p0_zoom_chip) p0_zoom_chip.toolTip = hy_mac_say("Zoom level: click to reset");
 }

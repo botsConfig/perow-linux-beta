@@ -423,19 +423,20 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
     return r;
 }
 
-// Saves a recorded shortcut and returns the text to show.
+// Saves a recorded shortcut and returns the text to show. `show` words a combo for the platform (macOS: its symbols).
 inline std::string save_recorded_shortcut(const std::string& action, const std::string& combo, keybinds::Keymap& keys,
-                                          const std::string& data_root) {
+                                          const std::string& data_root,
+                                          std::string (*show)(const std::string&) = &ui_i18n::say_keys) {
     const keybinds::Action* a = keybinds::find_action(action);
     if (!a) return "";
     const std::string canon = keybinds::canonical(combo);
     if (!keybinds::is_safe(canon))
-        return "Not saved: " + ui_i18n::say_keys(keybinds::display(canon.empty() ? combo : canon)) +
+        return "Not saved: " + show(keybinds::display(canon.empty() ? combo : canon)) +
                " would get in the way of typing. Add Ctrl, Alt or Super, or use an F-key.";
     const std::string previous = keys.action_for(canon);
     if (!keys.add(action, canon)) return "Not saved: that key can't be used as a shortcut.";
     keys.save(data_root);
-    std::string note = "Shortcut saved: " + ui_i18n::say_keys(keybinds::display(canon)) + " -> " + ui_i18n::say(a->label);
+    std::string note = "Shortcut saved: " + show(keybinds::display(canon)) + " -> " + ui_i18n::say(a->label);
     const keybinds::Action* p = previous != action ? keybinds::find_action(previous) : nullptr;
     if (p) note += std::string(" (removed from \"") + ui_i18n::say(p->label) + "\")";
     return note;

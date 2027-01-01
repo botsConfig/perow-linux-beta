@@ -42,6 +42,8 @@ WKWebView* mm_corner_view = nil;  // the tab whose video is in the box; nil: no 
 NSView* mm_box = nil;
 NSView* mm_holder = nil;  // where the web view stands inside the box
 NSButton* mm_other_btn = nil;
+NSButton* mm_close_btn = nil;  // the corner box's other two buttons, worded again after a language change
+NSButton* mm_back_btn = nil;
 NSLayoutConstraint* mm_box_lead = nil;
 NSLayoutConstraint* mm_box_trail = nil;
 NSLayoutConstraint* mm_box_bottom = nil;
@@ -812,9 +814,9 @@ bool mm_corner_open(WKWebView* wv) {
         });
     });
     back.font = hy_ui_font(11);
-    [back sizeToFit];
-    const CGFloat back_w = back.frame.size.width + 12;
-    back.frame = NSMakeRect(bw - 11 - 2 * side - back_w, by, back_w, side);
+    mm_close_btn = close;
+    mm_back_btn = back;
+    mm_corner_words();
     for (NSButton* b : {back, mm_other_btn, close}) {
         b.contentTintColor = hy_color(p.fg);
         [box addSubview:b];
@@ -842,6 +844,24 @@ bool mm_corner_open(WKWebView* wv) {
     return true;
 }
 
+// The words of the corner box's buttons; "back to the tab" is as wide as its words in the language.
+void mm_corner_words() {
+    if (!mm_close_btn || !mm_back_btn || !mm_other_btn) return;
+    const std::string close_name = ui_i18n::say("Close the video in the corner");
+    const std::string other_name = ui_i18n::say("Move to the other side");
+    const std::string back_name = ui_i18n::say(playing::corner_label(true));
+    mm_close_btn.toolTip = mm_ns(ui_i18n::say("Close"));
+    mm_close_btn.accessibilityLabel = mm_ns(close_name);
+    mm_other_btn.toolTip = mm_ns(other_name);
+    mm_other_btn.accessibilityLabel = mm_ns(other_name);
+    mm_back_btn.title = mm_ns(back_name);
+    mm_back_btn.accessibilityLabel = mm_ns(back_name);
+    [mm_back_btn sizeToFit];
+    const NSRect close = mm_close_btn.frame;
+    const CGFloat side = close.size.height, back_w = mm_back_btn.frame.size.width + 12;
+    mm_back_btn.frame = NSMakeRect(NSMinX(mm_other_btn.frame) - 4 - back_w, close.origin.y, back_w, side);
+}
+
 // At the lower right or left of the page area. At the left the address of a hovered link shows below.
 void mm_corner_place() {
     if (!mm_box) return;
@@ -857,6 +877,8 @@ void mm_corner_clear() {
     mm_box = nil;
     mm_holder = nil;
     mm_other_btn = nil;
+    mm_close_btn = nil;
+    mm_back_btn = nil;
     mm_box_lead = nil;
     mm_box_trail = nil;
     mm_box_bottom = nil;

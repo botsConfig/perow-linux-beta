@@ -179,6 +179,12 @@ public:
         if (on) close(false);
         show_bar_state();
     }
+    // The language changed: an open list closes (its words are old) and the save bar is worded again.
+    void language_changed() {
+        if (panel_) close(false);
+        show_bar_state();
+    }
+
 
 private:
     struct Tab {

@@ -295,7 +295,7 @@ std::string profile_name() {
 void retitle(NSWindow* window) {
     const std::string name = profile_name();
     if (!window || name.empty()) return;
-    window.title = p3::nss(profiles_gtk::titled("PEROW // by roman a. s. arco", profiles::active_id(), name));
+    window.title = p3::nss(profiles_gtk::titled(ui_i18n::say("PEROW // by roman a. s. arco"), profiles::active_id(), name));
     window.titleVisibility = NSWindowTitleVisible;
 }
 // Create, rename, delete and open of perow://profiles (profiles_gtk.hpp). The page loads itself again after each.

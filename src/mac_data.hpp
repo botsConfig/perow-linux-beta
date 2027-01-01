@@ -310,7 +310,7 @@
     void md_menu_row(WKWebView* wv, NSMenuItem* item) {
         const std::string host = md_host(wv);
         const mac_data::MenuRow row = mac_data::menu_row(md_tor_tab(wv), wv && !md_shared(wv), host);
-        item.title = [NSString stringWithUTF8String:ui_i18n::say(row.label).c_str()] ?: @"Stay signed in";
+        item.title = hy_mac_say(row.label);
         item.enabled = row.enabled ? YES : NO;
         item.state = row.enabled && md_site_on(host) ? NSControlStateValueOn : NSControlStateValueOff;
     }
