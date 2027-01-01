@@ -80,10 +80,10 @@ inline std::filesystem::path dir_of(const std::string& base_root, const std::str
 }
 inline std::filesystem::path names_file(const std::string& base_root) { return profiles_dir(base_root) / "names.tsv"; }
 
-// Main always is; another one when its folder is there. Creates nothing. Other profiles are Linux only.
+// Main always is; another one when its folder is there. Creates nothing. Other profiles are for Linux and Windows.
 inline bool exists(const std::string& base_root, const std::string& id) {
     if (id == kMainId) return true;
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     std::error_code ec;
     return valid_id(id) && std::filesystem::is_directory(dir_of(base_root, id), ec);
 #else
