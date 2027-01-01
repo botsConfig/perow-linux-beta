@@ -8,6 +8,7 @@
 #include "../src/start_url.hpp"
 #include "test_shared.hpp"
 
+#include "test_js_mac.hpp"
 #include "test_js_win.hpp"
 #if !defined(_WIN32)
 #include <dlfcn.h>
@@ -19,6 +20,8 @@ namespace test_fix2_13_detail {
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
 #if defined(_WIN32)
     return test_js_win::js(steps, ask);
+#elif defined(__APPLE__)
+    return test_js_mac::js(steps, ask);
 #else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
