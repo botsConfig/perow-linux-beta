@@ -2768,6 +2768,16 @@ R"HXI18N(
 R"HXI18N(
 "Scan it with a phone":"Scannez-le avec un téléphone",
 )HXI18N",
+R"HXI18N(
+"There is no address to show.":"Il n’y a aucune adresse à afficher.",
+"This address is too long for a QR code (up to 213 bytes).":"Cette adresse est trop longue pour un code QR (213 octets au maximum).",
+"Disk full or no permission to write":"Disque plein ou pas d’autorisation d’écriture",
+"Network problem":"Problème de réseau",
+"Failed: Disk full or no permission to write":"Échec : Disque plein ou pas d’autorisation d’écriture",
+"Failed: Network problem":"Échec : Problème de réseau",
+"Failed: Cancelled":"Échec : Annulé",
+"Failed: Download failed":"Échec : Échec du téléchargement",
+)HXI18N",
 nullptr};
 
 inline const char* const kNative_fr[] = {

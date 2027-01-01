@@ -2885,6 +2885,16 @@ R"HXI18N(
 R"HXI18N(
 "Scan it with a phone":"Отсканируйте телефоном",
 )HXI18N",
+R"HXI18N(
+"There is no address to show.":"Нет адреса для показа.",
+"This address is too long for a QR code (up to 213 bytes).":"Этот адрес слишком длинный для QR-кода (не более 213 байт).",
+"Disk full or no permission to write":"Диск заполнен или нет прав на запись",
+"Network problem":"Проблема с сетью",
+"Failed: Disk full or no permission to write":"Ошибка: Диск заполнен или нет прав на запись",
+"Failed: Network problem":"Ошибка: Проблема с сетью",
+"Failed: Cancelled":"Ошибка: Отменено",
+"Failed: Download failed":"Ошибка: Не удалось скачать",
+)HXI18N",
 nullptr};
 
 inline const char* const kNative_ru[] = {

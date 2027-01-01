@@ -3165,7 +3165,7 @@ struct BrowserApp::Impl {
 
     void open_file_dialog() {
         wchar_t file[MAX_PATH * 4] = {};
-        std::wstring filter = L"Files PEROW can show (";
+        std::wstring filter = say_w(L"Files PEROW can show") + L" (";
         const auto& endings = open_file::patterns();
         for (size_t i = 0; i < endings.size(); ++i) {
             if (i) filter += L";";
@@ -3180,7 +3180,7 @@ struct BrowserApp::Impl {
             filter += to_wide(endings[i]);
         }
         filter.push_back(L'\0');
-        filter += L"All files";
+        filter += say_w(L"All files");
         filter.push_back(L'\0');
         filter += L"*.*";
         filter.push_back(L'\0');

@@ -2854,6 +2854,16 @@ R"HXI18N(
 R"HXI18N(
 "Scan it with a phone":"用手机扫描",
 )HXI18N",
+R"HXI18N(
+"There is no address to show.":"没有可显示的地址。",
+"This address is too long for a QR code (up to 213 bytes).":"此地址太长，无法生成二维码（最多 213 字节）。",
+"Disk full or no permission to write":"磁盘已满或没有写入权限",
+"Network problem":"网络问题",
+"Failed: Disk full or no permission to write":"失败：磁盘已满或没有写入权限",
+"Failed: Network problem":"失败：网络问题",
+"Failed: Cancelled":"失败：已取消",
+"Failed: Download failed":"失败：下载失败",
+)HXI18N",
 nullptr};
 
 inline const char* const kNative_zh[] = {

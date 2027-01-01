@@ -1,6 +1,7 @@
 // The leftovers of the ports that have rules of their own. Included by tests/test_unit_6.cpp; kRunOrder in
 // tests/test_suite.cpp says when it runs.
 #include "../src/onion_rule.hpp"
+#include "../src/ui_i18n.hpp"
 
 static int run_m13_tests() {
     namespace on = horeyeus::onion;
@@ -22,5 +23,18 @@ static int run_m13_tests() {
     CHECK(json.front() == '[' && json.back() == ']' && json.find("\"type\":\"block\"") != std::string::npos &&
               json.find("\\\\.onion") != std::string::npos,
           "m13: the rule list is JSON with the backslashes escaped");
+
+    // Texts of the QR page, of failed downloads and of the file chooser in all five languages.
+    std::string untranslated;
+    for (const char* lang : {"de", "es", "fr", "ru", "zh"})
+        for (const char* text : {"There is no address to show.", "This address is too long for a QR code (up to 213 bytes).",
+                                 "Disk full or no permission to write", "Network problem", "Cancelled", "Download failed",
+                                 "Files PEROW can show", "All files"})
+            if (horeyeus::ui_i18n::plain(lang, text) == text) untranslated += std::string(" ") + lang + ":" + text;
+    CHECK(untranslated.empty(), "m13: translated:" + untranslated);
+    for (const char* lang : {"de", "es", "fr", "ru", "zh"})
+        for (const char* reason : {"Disk full or no permission to write", "Network problem", "Cancelled", "Download failed"})
+            CHECK(horeyeus::ui_i18n::plain(lang, std::string("Failed: ") + reason).find(reason) == std::string::npos,
+                  std::string("m13: the reason of a failed download is translated too: ") + lang + " " + reason);
     return 0;
 }
