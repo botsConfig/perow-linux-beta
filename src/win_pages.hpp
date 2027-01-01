@@ -5,6 +5,7 @@
 
 #include <string>
 
+#include "bookmarks_bulk.hpp"
 #include "builtin_pages.hpp"
 #include "content_scripts.hpp"
 #include "feed_fetch.hpp"

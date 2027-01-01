@@ -50,6 +50,7 @@
             return true;
         }
         if ((starts("feed-") || starts("feeds-")) && on("perow://feeds")) { wp_feeds_message(tab, msg); return true; }
+        if (starts("bookmarks-bulk:") && on("perow://bookmarks")) { wp_bookmarks_bulk(msg.substr(15)); return true; }
         return false;
     }
 
@@ -175,3 +176,15 @@
 
     std::map<std::string, int64_t> wp_feed_tried;  // both used on the window's thread only
     std::set<std::string> wp_feed_in_flight;
+
+    // ==================== BOOKMARKS: MANY AT ONCE ====================
+    // Many bookmarks or a whole folder at once (bookmarks_bulk.hpp): one message, one save, one reload.
+    void wp_bookmarks_bulk(const std::string& payload) {
+        const auto request = bookmarks_bulk::parse(payload);
+        if (!request) return;
+        const bookmarks_bulk::Outcome done = bookmarks_bulk::apply(bookmarks, *request);
+        for (const auto& url : done.removed) forget_bookmark_icon(url);
+        bookmarks_changed();
+        p3_refresh_pages("perow://bookmarks");
+        if (!done.message.empty()) set_toast(done.message);
+    }
