@@ -44,6 +44,7 @@ static int run_m04_tests() {
     odd[23] = 100;
     CHECK(ma::icns_from_png(odd).empty() && ma::icns_from_png("GIF89a").empty(), "m-04: a size without a place, or no PNG, gives no icon");
 
+#if !defined(_WIN32)  // folders, paths and rights of a Mac; the program never makes a bundle on Windows
     // ---- the folder ----
     CHECK(ma::apps_folder("/Users/x") == fs::path("/Users/x/Applications") && ma::apps_folder("rel").empty() && ma::apps_folder(nullptr).empty(),
           "m-04: only below an absolute home folder");
@@ -77,6 +78,7 @@ static int run_m04_tests() {
     CHECK(ma::remove_bundle(dir, "def456", "main") && !fs::exists(dir / "Other (2).app", ec) && fs::exists(dir / "Other.app", ec),
           "m-04: remove takes only the app's own folder");
     fs::remove_all(dir, ec);
+#endif
 
     CHECK(horeyeus::profiles_gtk::menu_label_for("main", "") == "Profiles", "m-04: Main has the plain menu entry");
     return 0;
