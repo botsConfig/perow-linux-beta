@@ -31,7 +31,7 @@ inline const std::vector<Group>& groups() {
                            "scroll_top", "scroll_bottom"}},
         {"On the page", {"find", "find_next", "find_prev", "find_list", "reader", "page_info", "question_bar", "zoom_in", "zoom_out", "zoom_reset", "print",
                          "print_selection", "save_page", "save_pdf", "pictures", "screenshot", "screenshot_full", "video_fill", "video_repeat", "video_frame",
-                         "copy_text_link", "highlight", "copy_address",
+                         "copy_text_link", "highlight", "selection_tools", "copy_address",
                          "copy_clean_address", "copy_markdown", "hide_element", "caret_browsing", "reading_line", "view_source", "save_password"}},
         {"Library", {"bookmark", "bookmarks_bar", "bookmarks_page", "read_later", "reading_list", "history", "downloads", "notes",
                      "clear_data"}},

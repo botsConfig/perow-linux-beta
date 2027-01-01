@@ -78,6 +78,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"smooth_media_playback", kMedia | kScripts}, {"auto_fullscreen_videos", kMedia | kScripts},
         {"default_zoom", kNone}, {"force_dark_web", kScripts | kDark}, {"vim_mode_enabled", kVim | kScripts | kViews},
         {"spell_check", kSpell}, {"spell_check_languages", kSpell}, {"allow_popups", kPopups},
+        {"selection_bar", kNone}, {"selection_bar_never_sites", kNone},
         {"password_manager_enabled", kPasswords | kScripts | kPages},
         // privacy
         {"strip_tracking_params", kNone}, {"https_only", kNone}, {"https_only_sites", kNone}, {"gpc_enabled", kMedia},

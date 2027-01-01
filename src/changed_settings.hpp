@@ -167,6 +167,7 @@ inline const std::vector<Known>& all_known() {
         add("email_links", "Open email links in", kTabs, "cfg_email_links:", "#el-choice", Kind::Choice,
             "program=My email program|gmail=Gmail|custom=Another web mail", kLinuxOnly);
         row("spell_check", "Check spelling while I type", kTabs, "cfg_spell");
+        row("selection_bar", "Show tools when I select text", kTabs, "cfg_selection_bar", Kind::Switch, "", kLinuxOnly);
         row("autofill_enabled", "Offer to fill address forms", kTabs, "cfg_autofill");
         add("spell_check_languages", "Spelling languages", kTabs, "cfg_spell_langs:", "#cfg-spell-langs", Kind::Languages);
         row("smooth_media_playback", "Smooth media playback", kTabs, "cfg_smooth_media");
@@ -210,6 +211,7 @@ inline const std::set<std::string>& not_listed() {
         "release_seen", "hidden_home_cards", "hidden_top_sites",
         "home_pins", "autofill_profile",  // data, not settings
         "password_never_sites",           // data, shown on the passwords page
+        "selection_bar_never_sites",      // data, listed under the switch "Show tools when I select text"
         "update_manifest_url"};           // has no row in Settings
     return keys;
 }
