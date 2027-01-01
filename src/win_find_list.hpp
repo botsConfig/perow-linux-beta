@@ -314,7 +314,7 @@ void fl_paint() {
             const int side = px(14), top = b.r.top + (b.r.bottom - b.r.top - side) / 2;
             const RECT box{b.r.left + px(6), top, b.r.left + px(6) + side, top + side};
             round_box(dc, box, px(3), on ? col.accent : col.bg, on ? col.accent : col.muted, 1, fill);
-            if (on) draw_text_rc(dc, std::wstring(L"\\x2713"), box, col.accent_fg, menu_key_font, DT_CENTER | DT_VCENTER);
+            if (on) draw_text_rc(dc, std::wstring(L"\x2713"), box, col.accent_fg, menu_key_font, DT_CENTER | DT_VCENTER);
             text.left = box.right + px(5);
         }
         draw_text_rc(dc, b.label, text, ink, menu_font, (b.tick ? DT_LEFT : DT_CENTER) | DT_VCENTER);
