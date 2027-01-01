@@ -401,7 +401,7 @@ void tab_group_new(WinTab* tab) {
     if (!p2_name_data.edit) { p2_name_finish(false); return; }
     SendMessageW(p2_name_data.edit, WM_SETFONT, reinterpret_cast<WPARAM>(menu_font), TRUE);
     SendMessageW(p2_name_data.edit, EM_LIMITTEXT, static_cast<WPARAM>(uitabs::kGroupNameChars), 0);
-    SendMessageW(p2_name_data.edit, 0x1501 /* EM_SETCUEBANNER */, FALSE, reinterpret_cast<LPARAM>(say_w(L"Group name").c_str()));
+    SendMessageW(p2_name_data.edit, 0x1501 /* EM_SETCUEBANNER */, TRUE /* also while focused, as on Linux */, reinterpret_cast<LPARAM>(say_w(L"Group name").c_str()));
     SetWindowLongPtrW(p2_name_data.edit, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&p2_name_data));
     p2_name_data.old_edit_proc = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(p2_name_data.edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Impl::p2_name_edit_proc)));
