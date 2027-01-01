@@ -8,9 +8,12 @@
 #include <cstdlib>
 #include <string>
 #include <vector>
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
+#if defined(__APPLE__)
+#include <crt_externs.h>  // _NSGetEnviron: unistd.h does not declare environ there
 #endif
 
 namespace horeyeus::start_url {
@@ -46,7 +49,7 @@ inline std::string first_address(const std::string& command_line, const std::str
     return command_line.empty() ? handed : command_line;
 }
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 // The environment of a program to start: `base` without the variable, and with `url` in it when there is one.
 inline std::vector<std::string> child_environment(const char* const* base, const std::string& url) {
     const std::string front = std::string(kVariable) + "=";
@@ -63,7 +66,12 @@ inline std::vector<std::string> child_environment(const char* const* base, const
 inline bool spawn_detached(const std::string& exe, std::vector<std::string> args, const std::string& url) {
     if (!url.empty() && !acceptable(url)) return false;
     if (::access(exe.c_str(), X_OK) != 0) return false;
-    std::vector<std::string> env = child_environment(environ, url);
+#if defined(__APPLE__)
+    const char* const* own = *_NSGetEnviron();
+#else
+    const char* const* own = environ;
+#endif
+    std::vector<std::string> env = child_environment(own, url);
     std::vector<char*> argv, envp;
     for (std::string& a : args) argv.push_back(a.data());
     argv.push_back(nullptr);

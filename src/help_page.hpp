@@ -225,7 +225,10 @@ inline const std::vector<Entry>& entries() {
 #endif
         // Nothing here replaces it, so there is no way to show.
         {kMissing, "Translate this page, Google Translate", "Not available", "PEROW does not translate websites.", "", "", "", ""},
-#if !defined(__linux__) && !defined(_WIN32)
+#if defined(__APPLE__)
+        {kTabs, "Profiles, people", "Profiles", "Each profile has its own bookmarks, history, passwords and sign-ins.",
+         "perow://profiles/", "", "Menu, New, Profiles", "users accounts"},
+#elif !defined(__linux__) && !defined(_WIN32)
         {kMissing, "Profiles, people, guest window, containers", "Isolated tabs",
          "There are no profiles. An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
          "Menu, New, New isolated tab", ""},

@@ -282,6 +282,7 @@ inline std::string user_data_dir(const std::string& app_name) {
     }
     return (temp_root_dir() / (app_name + "-data")).string();
 #elif defined(__APPLE__)
+    if (app_name == "perow" && !data_dir_override().empty()) return data_dir_override();
     const char* home = std::getenv("HOME");
     if (home && *home) {
         return (std::filesystem::path(home) / "Library" / "Application Support" / app_name).string();

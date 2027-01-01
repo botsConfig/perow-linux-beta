@@ -939,6 +939,7 @@ static NSColor* p1_group_color(int idx) {
 // ---- closing the window with several tabs (Settings: confirm closing many tabs) ----
 - (BOOL)windowShouldClose:(NSWindow*)sender {
     auto* impl = self.impl;
+    if (horeyeus::mp::app_close_popup(self)) return NO;  // a website app closes its pop-up first (mac_pages.inc)
     static BOOL asking = NO;
     if (asking || !impl->config.confirm_close_tabs || impl->config.restore_tabs || impl->tabs.size() < 2) return YES;
     asking = YES;
