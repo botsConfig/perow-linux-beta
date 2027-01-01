@@ -632,6 +632,7 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
         }
         if (!canceled) impl->show_toast("Downloading to " + chosen.parent_path().string() + "...");
         impl->downloads_changed();  // the row was built with the placeholder name: the page rebuilds it
+        if (!canceled) impl->mac_dl_started();  // the list under the download button opens by itself
     };
     if (!impl->config.ask_download_location) {
         settle(dest, false);
