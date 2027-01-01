@@ -129,6 +129,7 @@ namespace fs = std::filesystem;
 // ==================== PART 0 (Linux 2.7.0): OBJECTIVE-C CLASSES ====================
 #define HY_P0_SECTION 1
 #include "port_mac_part0.inc"
+#include "mac_page_tools_views.hpp"  // the AppKit classes of the page tools
 #undef HY_P0_SECTION
 @class HoreyeusBaseMacController;   // used by the port part 3 prototypes inside namespace horeyeus
 @class HoreyeusBaseSchemeHandler;
@@ -1123,6 +1124,29 @@ void blocked_resources(BrowserApp::Impl* impl, WKWebView* from, const std::vecto
 void delete_offline_copy(BrowserApp::Impl* impl, const std::string& path);
 bool view_shows_error_page(WKWebView* wv);  // for the address-bar "Not secure" badge
 }  // namespace p3
+// ==================== PAGE TOOLS: PROTOTYPES (bodies in mac_page_tools.hpp) ====================
+namespace pt {
+struct State;
+// Messages of perow://highlights/ (the test that scans this file for every mac message looks for these literals).
+static const char* const kPageToolMessages[] = {"highlight-note:", "highlight-color:", "highlight-delete:", "highlight-undo:",
+                                                "highlight-show:", "highlight-export", "highlight-delete-all"};
+void attach(HoreyeusBaseMacController* c, WKUserContentController* ucc);
+void committed(HoreyeusBaseMacController* c, WKWebView* wv);
+void loaded(HoreyeusBaseMacController* c, WKWebView* wv);
+void closing(HoreyeusBaseMacController* c, WKWebView* wv);
+void tab_selected(HoreyeusBaseMacController* c);
+void settings_changed(BrowserApp::Impl* impl);
+bool own_keys(HoreyeusBaseMacController* c, NSEvent* event);
+bool key(HoreyeusBaseMacController* c, NSEvent* event);
+bool shortcut(HoreyeusBaseMacController* c, const std::string& name);
+void action(HoreyeusBaseMacController* c, const std::string& name);
+void context_menu(HoreyeusBaseMacController* c, WKWebView* wv, NSMenu* menu, const std::string& link);
+bool handle_message(HoreyeusBaseMacController* c, WKScriptMessage* message, const std::string& msg, bool trusted, const std::string& source);
+bool serve_page(HoreyeusBaseSchemeHandler* h, id<WKURLSchemeTask> task, const std::string& host);
+void forget_site(HoreyeusBaseMacController* c, const std::string& site);
+std::string aid_row(HoreyeusBaseMacController* c);
+void toggle_aid_site(HoreyeusBaseMacController* c);
+}  // namespace pt
 #define PORT_MAC_P2_SECTION 1
 #include "port_mac_part2.inc"
 #undef PORT_MAC_P2_SECTION
@@ -1134,6 +1158,7 @@ struct BrowserApp::Impl {
     BookmarkManager& bookmarks;
     UserConfig& config;
     ExtensionsManager extensions;
+    std::shared_ptr<pt::State> page_tools;  // what the page tools keep (mac_page_tools.hpp)
     TorManager tor;
     AccountSession account;
     std::vector<DownloadItemInfo> downloads;
@@ -1614,6 +1639,7 @@ struct BrowserApp::Impl {
     // Toolbar and tab strip follow the active theme palette: one neutral icon colour (fg), the accent only on
     // the active-tab indicator. The window appearance follows the palette so system controls stay readable.
     void apply_toolbar_colors() {
+        pt::settings_changed(this);  // the reading aids follow the theme
         const ThemePalette p = config.palette();
         if (window) {
             if (@available(macOS 10.14, *))
@@ -2470,6 +2496,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     std::string body, mime = "text/html";
     if ([urlSchemeTask.request.URL.path hasPrefix:@"/__api/"]) { [self answerApiTask:urlSchemeTask]; return; }
     if (horeyeus::p3::serve_page(self, urlSchemeTask, host)) return;  // port part 3: cookies, sessions, tools pages, history, downloads, ...
+    if (horeyeus::pt::serve_page(self, urlSchemeTask, host)) return;  // page tools: perow://highlights/
     if (host == "settings" && urlSchemeTask.request.URL.absoluteString) {
         const std::string pick = horeyeus::ui_i18n::lang_from_uri(std::string([urlSchemeTask.request.URL.absoluteString UTF8String]));
         if (!pick.empty() && pick != self.impl->config.ui_language) { self.impl->config.ui_language = pick; self.impl->config.save(); }
@@ -3113,6 +3140,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
     }
     horeyeus::p3::add_user_scripts(ucc, self.impl);  // port part 3: scroll memory, password offer, filter list
+    horeyeus::pt::attach(self, ucc);                 // page tools: reading aids
     cfg.userContentController = ucc;
 
     HoreyeusP1WebView* wv = [[HoreyeusP1WebView alloc] initWithFrame:NSZeroRect configuration:cfg];
@@ -3982,6 +4010,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     impl->close_split();
     const size_t activeBefore = impl->active_index();
     WKWebView* old = impl->tabs[i];
+    horeyeus::pt::closing(self, old);  // page tools: a link preview gives the view back to its tab first
     impl->perm_drop_view(old);  // nothing may answer a prompt of a view that is going away
     [self p1RecordClosedTab:i];  // recently closed tabs (never private ones), kept across restarts when tabs are
     [self p1TabRemoved:old];
@@ -4047,6 +4076,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {
     auto* impl = self.impl;
     if ([item.view isKindOfClass:[WKWebView class]]) [self p1TabShown:(WKWebView*)item.view];  // last used time; an unloaded tab loads
+    horeyeus::pt::tab_selected(self);  // page tools: what floated over the other page goes
     if (!impl->split_view || !item) return;
     const NSInteger i = [tabView indexOfTabViewItem:item];
     if (i >= 0 && static_cast<size_t>(i) == impl->index_of(impl->split_view)) impl->close_split();
@@ -4303,6 +4333,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self.impl->reader_views removeObject:webView];  // reader mode covers one page
     self.impl->perm_drop_view(webView);  // a prompt of the old page is answered "deny" (port_mac_part0.inc)
     horeyeus::p3::on_commit(self, webView);  // port part 3: site zoom and settings, error-page mark, hidden elements
+    horeyeus::pt::committed(self, webView);  // page tools: what belonged to the old document goes
 }
 
 // ==================== CONTROLLER: TOOLBAR AND PAGE ACTIONS ====================
@@ -4963,6 +4994,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         extra("Bookmarks page", "page:perow://bookmarks/");
         extra("Notes", "page:perow://notes/");
         extra("Reader mode", "x:reader");
+        if (const std::string aid = horeyeus::pt::aid_row(self); !aid.empty()) extra(aid, "x:aid_site");  // reading aids, this site
         extra("Extensions", "page:perow://extensions/");
         extra("Clear browsing data", "page:perow://settings/?tab=privacy");
         for (const auto& a : horeyeus::keybinds::actions()) {
@@ -5132,6 +5164,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                 if (r.action.rfind("page:", 0) == 0) {
                     [self openPageTab:[NSString stringWithUTF8String:r.action.substr(5).c_str()] reusing:nil];
                 } else if (r.action == "x:reader") im->toggle_reader_mode();
+                else if (r.action == "x:aid_site") horeyeus::pt::toggle_aid_site(self);
                 else if (r.action == "x:duplicate") [self duplicateTabAtIndex:static_cast<NSInteger>(im->active_index())];
                 else if (r.action == "x:share") im->share_current_url();
                 else if (r.action == "x:updates") im->check_for_updates();
@@ -5536,6 +5569,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self rebuildTabStrip];  // page title -> tab pill
     self.impl->update_toolbar_state();
     horeyeus::p3::on_finish(self, webView);  // port part 3: history title, dark mode, scroll position, reader by site
+    horeyeus::pt::loaded(self, webView);     // page tools: highlights are painted again, the watcher is armed
     NSString* nsUrl = webView.URL.absoluteString;
     if (!nsUrl) return;
     std::string u([nsUrl UTF8String]);
@@ -5635,6 +5669,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         if(!target.empty()) [message.webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithUTF8String:target.c_str()]]]];
         return;
     }
+    if (horeyeus::pt::handle_message(self, message, msg, trusted, srcStr)) return;      // page tools: perow://highlights/
     if (horeyeus::p3::handle_page_message(self, message, msg, trusted, srcStr)) return;  // port part 3: 2.7.0 page messages
     // Split screen: the half that sent the message is not always the active view. Replies load where it came from.
     WKWebView* from=message.webView;
@@ -5650,6 +5685,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                                                                : horeyeus::port::SettingResult{}; set.handled) {
         if (msg.rfind("kb_", 0) == 0) [self buildMainMenu];
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) horeyeus::closed_tabs_save();  // port part 3: the closed list follows the setting
+        if (msg.rfind("cfg_aid", 0) == 0) horeyeus::pt::settings_changed(self.impl);  // the reading aids, also in open pages
         if (set.layout_changed) self.impl->apply_layout();  // Settings -> Layout
         if (set.pages_changed) self.impl->reload_reskin_pages();
         else if (msg.rfind("cfg_", 0) != 0) [message.webView reload];  // a settings switch is saved in place: the page keeps its section and scroll
@@ -6004,6 +6040,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto* impl = self.impl;
     WKWebView* wv = impl->active_view();
     const NSInteger n = static_cast<NSInteger>(impl->tabs.size()), cur = static_cast<NSInteger>(impl->active_index());
+    if (horeyeus::pt::shortcut(self, action)) return;  // a shortcut closes the link preview, or first makes a tab of it
     // the 2.7.0 actions, handled in port_mac_part2.inc (-p2RunAction:)
     if (action == "tab_search" || action == "new_window" || action == "reopen_window" || action == "close_window" || action == "quit_app" ||
         action == "move_tab_left" || action == "move_tab_right" || action == "hard_reload" || action == "clear_data" ||
@@ -6024,6 +6061,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "back") [self onBack:nil];
     else if (action == "forward") [self onFwd:nil];
     else if (action == "find") [self showFind:YES];
+    else if (action == "scroll_top" || action == "scroll_bottom" || action == "reading_line" || action == "pictures" || action == "find_list" || action == "highlight" || action == "selection_tools") horeyeus::pt::action(self, action);  // page tools
     else if (action == "find_next") [self findStep:NO];
     else if (action == "find_prev") [self findStep:YES];
     else if (action == "open_file") [self openFileDialog];
@@ -6093,6 +6131,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     if (event.window != impl->window || impl->window.attachedSheet) return event;
     if ([self p2HandleUrlKey:event]) return nil;  // Cmd+Enter / Option+Enter in the address field
+    if (event.type == NSEventTypeKeyDown && impl->kb_recording.empty()) {  // page tools (mac_page_tools.hpp)
+        if (horeyeus::pt::own_keys(self, event)) return event;
+        if (horeyeus::pt::key(self, event)) return nil;
+    }
     const NSEventModifierFlags f = event.modifierFlags;
     const bool cmd = f & NSEventModifierFlagCommand, ctl = f & NSEventModifierFlagControl;
     const bool opt = f & NSEventModifierFlagOption, shift = f & NSEventModifierFlagShift;
@@ -6398,6 +6440,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 #define PORT_MAC_P2_SECTION 4
 #include "port_mac_part2.inc"
 #undef PORT_MAC_P2_SECTION
+// ==================== PAGE TOOLS (scroll, reading aids, find list, highlights, selection bar, link preview, pictures) ====================
+#include "mac_page_tools.hpp"
 
 // ==================== BROWSERAPP: CONSTRUCTION AND WINDOW SETUP ====================
 namespace horeyeus {

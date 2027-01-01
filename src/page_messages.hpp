@@ -14,9 +14,9 @@ enum Ports : unsigned { kLinux = 1, kMac = 2, kWindows = 4, kAll = 7,
                         // it yet. The wiring change flips an entry to kLinux in the same commit as its handler.
                         kPending = 0 };
 
-// The messages of perow://highlights/ are handled where gtk_highlights.hpp is part of the build (Linux, Windows).
+// The messages of perow://highlights/ are handled where gtk_highlights.hpp is part of the build (all ports).
 #if __has_include("gtk_highlights.hpp")
-inline constexpr unsigned kHighlightPorts = kLinux | kWindows;
+inline constexpr unsigned kHighlightPorts = kAll;
 #else
 inline constexpr unsigned kHighlightPorts = kPending;
 #endif
@@ -112,7 +112,7 @@ inline const std::vector<Message>& all() {
         {"vault-export", kAll}, {"import-bookmarks-html", kAll},
         {"set-default-browser", kAll},  // all ports: the Windows and macOS handlers are added next to the Linux one
         {"cfg_startup_url:", kAll}, {"cfg_spell_langs:", kAll}, {"cfg_filter_list:", kAll},
-        {"cfg_selection_bar:", kLinux | kWindows}, {"cfg_selection_bar_again:", kLinux | kWindows},
+        {"cfg_selection_bar:", kAll}, {"cfg_selection_bar_again:", kAll},
         {"cfg_startup_pages:", kLinux | kWindows}, {"startup-from-tabs", kLinux | kWindows},
         {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kLinux | kWindows}, {"cfg_spell:", kAll},
         {"cfg_remember_downloads:", kLinux | kWindows},
@@ -125,7 +125,7 @@ inline const std::vector<Message>& all() {
         {"cfg_email_links:", kLinux | kWindows},
         {"cfg_reader:", kLinux | kWindows},
         {"cfg_video_corner:", kLinux | kWindows},
-        {"cfg_aid:", kLinux | kWindows}, {"cfg_aid_skip:", kLinux | kWindows}, {"cfg_aid_skip_remove:", kLinux | kWindows},
+        {"cfg_aid:", kAll}, {"cfg_aid_skip:", kAll}, {"cfg_aid_skip_remove:", kAll},
         {"cfg_clear_cookies_exit:", kAll}, {"cfg_cookie_keep:", kAll},
         {"cfg_perm_default:", kLinux | kWindows},
         {"cfg_https_only:", kLinux | kWindows}, {"cfg_https_only_remove:", kLinux | kWindows},
