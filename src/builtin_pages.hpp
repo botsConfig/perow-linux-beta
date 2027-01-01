@@ -902,21 +902,17 @@ function low(s){return s.replace(/[A-Z]/g,c=>c.toLowerCase());}
 function urlKey(s){s=low(s);if(s.startsWith('https://'))s=s.slice(8);else if(s.startsWith('http://'))s=s.slice(7);if(s.startsWith('www.'))s=s.slice(4);return s;}
 function isWord(c){return (c>=48&&c<=57)||(c>=65&&c<=90)||(c>=97&&c<=122)||c>=128;}
 function rank(h,n){if(!n)return 0;let p=h.indexOf(n);if(p<0)return 0;if(p===0)return 3;for(;p>=0;p=h.indexOf(n,p+1)){if(!isWord(h.charCodeAt(p-1)))return 2;}return 1;}
-function looksAddr(t){return t.indexOf(' ')<0&&(t.indexOf('://')>=0||t.indexOf('.')>=0||t.indexOf('/')>=0||t.indexOf(':')>=0);}
 function suggest(typed,max){
  const t=low(typed).replace(WSE,'').replace(WS,' ');
  if(!t||t.length>256)return [];
- const u=urlKey(t),all=[];let real=0,recHits=0;
+ const u=urlKey(t),all=[];let real=0;
  SUGGEST_DATA.forEach((e,i)=>{let r=0;
   if(e.t==='past')r=e.k===t?0:rank(e.k,t);
   else if(e.t==='page')r=rank(e.k,u);
   else if(e.t==='bookmark')r=Math.max(rank(e.k,t),rank(e.u||'',u));
   else r=rank(e.k,t);
-  if(r>0){all.push([r,KINDS.indexOf(e.t),i,e]);if(e.t==='rec')recHits++;else real++;}});
- if(!real){
-  if(recHits)return all.slice(0,Math.min(max,6)).map(x=>x[3]);
-  if(t.indexOf(' ')>=0||looksAddr(t))return [];
-  return SUGGEST_DATA.filter(e=>e.t==='rec').slice(0,Math.min(max,6));}
+  if(r>0){all.push([r,KINDS.indexOf(e.t),i,e]);if(e.t!=='rec')real++;}});
+ if(!real)return all.slice(0,Math.min(max,6)).map(x=>x[3]);
  all.sort((a,b)=>b[0]-a[0]||a[1]-b[1]||a[2]-b[2]);
  const taken=[0,0,0,0],pick=new Array(all.length).fill(false);let used=0;
  for(let i=0;i<all.length&&used<max;i++){const k=all[i][1];if(taken[k]>=CAP[k])continue;taken[k]++;pick[i]=true;used++;}

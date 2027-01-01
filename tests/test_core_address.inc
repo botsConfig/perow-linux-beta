@@ -384,7 +384,7 @@ static int run_core_address_tests() {
                   suggest_combined(h, bm, "WEATHER")[0].value == "weather today",
               "combined: recommended search shown when it is the only match");
         auto fallback = suggest_combined(h, bm, "qqzz");
-        CHECK(fallback.size() == 6 && kinds(fallback) == "RRRRRR", "combined: starter list when nothing matches at all");
+        CHECK(fallback.empty(), "combined: no starter list when nothing matches at all");
         CHECK(suggest_combined(h, bm, "qqzz.example").empty() && suggest_combined(h, bm, "  ").empty() &&
                   suggest_combined(h, bm, "qqzz wwxx").empty(),
               "combined: no starters for addresses, multi-word searches or empty input");
