@@ -154,7 +154,7 @@ static int run_r211_01a_tests() {
         b.import_config_text("side_panel_width=wide\n");
         CHECK(b.side_panel_width == 300, "side panel: no number, the usual width");
         const auto* action = horeyeus::keybinds::find_action("side_panel");
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         CHECK(action && std::string(horeyeus::shortcut_groups::group_of("side_panel")) == "PEROW", "side panel: its shortcut action");
 #else
         CHECK(!action, "side panel: no action where there is no panel");

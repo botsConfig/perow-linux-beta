@@ -264,7 +264,7 @@ static int run_b3_06_tests() {
 
     // ---- ways in ----
     {
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         CHECK(sp::is_request("perow://storage/") && sp::is_request("perow://storage") && sp::is_request("PEROW://STORAGE/#left-over") &&
                   sp::is_request("perow://storage?x=1") && !sp::is_request("perow://storagex/") && !sp::is_request("https://storage/") &&
                   !sp::is_request(""),

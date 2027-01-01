@@ -228,7 +228,7 @@ static int run_b3_02_tests() {
         horeyeus::ExtensionsManager em;
         em.init(test_tmp_path("b3-02-extensions").string());
         const std::string page = horeyeus::build_settings_page_html(UserConfig(), em, "browsing");
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         const size_t ask = page.find("data-post=\"cfg_confirm_close\""), links = page.find("id=\"links-open\""),
                      closing = page.find("data-post=\"cfg_tab_after_close\""), dark = page.find("data-post=\"cfg_force_dark\"");
         CHECK(ask != std::string::npos && links != std::string::npos && closing != std::string::npos && dark != std::string::npos &&
