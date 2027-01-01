@@ -34,6 +34,8 @@ inline const std::vector<Message>& all() {
         {"script-add:", kLinux}, {"script-on:", kLinux}, {"script-off:", kLinux}, {"script-remove:", kLinux},
         {"cfg_home_show:", kAll}, {"cfg_home_bg:", kAll}, {"cfg_home_bg_image:", kAll}, {"cfg_home_art:", kAll}, {"cfg_brand_logo:", kAll}, {"cfg_page_font:", kAll},
         {"cfg_home_pin:", kLinux},
+        {"todo-add:", kPending}, {"todo-done:", kPending}, {"todo-remove:", kPending}, {"todo-restore:", kPending},
+        {"todo-clear-done", kPending}, {"todo-list", kPending}, {"home-article-read:", kPending},
         {"cfg_home_sites:", kLinux}, {"cfg_home_sites_count:", kLinux},
         {"cfg_text_size:", kAll}, {"cfg_motion:", kAll}, {"cfg_restore_tabs:", kAll}, {"cfg_newtab:", kAll},
         {"cfg_search_custom:", kAll}, {"cfg_download_dir:", kAll},

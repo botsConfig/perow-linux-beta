@@ -104,7 +104,7 @@ static int run_b3_08_tests() {
         {"search_keywords", "w|Wiki|https://example.org/?q=%s"}, {"ask_download_location", "1"}, {"remember_downloads", "1"},
         {"history_keep", "30"}, {"auto_update_enabled", "0"}, {"theme", "light"}, {"brand_logo", "pirate"},
         {"corner_style", "square"}, {"home_show_greeting", "0"}, {"show_tips", "0"}, {"home_show_sites", "0"},
-        {"home_sites", "visited"}, {"home_sites_count", "12"}, {"home_show_tools", "0"}, {"home_show_driftline", "0"},
+        {"home_sites", "visited"}, {"home_sites_count", "12"}, {"home_show_tools", "0"}, {"home_show_driftline", "0"}, {"home_show_reading", "1"},
         {"home_background", "#102030"}, {"home_background_image", "1"}, {"home_art", "orbit"}, {"page_font", "serif"},
         {"page_text_size", "125"}, {"min_font_size", "12"}, {"page_animations", "0"}, {"ui_scale", "1.25"},
         {"suggestion_animation_enabled", "0"}, {"web_suggestions_enabled", "0"}, {"linux_window_buttons", "0"},

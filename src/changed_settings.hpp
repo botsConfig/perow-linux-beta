@@ -99,6 +99,7 @@ inline const std::vector<Known>& all_known() {
         add("home_sites", "Sites to show", kLooks, "", post("cfg_home_sites"), Kind::Choice,
             "bookmarks=My bookmarks, then sites I visit most|visited=Sites I visit most|own=Only sites I added", kLinuxOnly);
         add("home_sites_count", "Number of sites", kLooks, "", post("cfg_home_sites_count"), Kind::Choice, "", kLinuxOnly);
+        add("home_show_reading", "Reading list", kLooks, "cfg_home_show:reading:", post("cfg_home_show:reading"), Kind::Switch, "", kLinuxOnly);
         add("home_show_tools", "Workspace tools", kLooks, "cfg_home_show:tools:", post("cfg_home_show:tools"));
         add("home_show_driftline", "Driftline", kLooks, "cfg_home_show:driftline:", post("cfg_home_show:driftline"));
         add("home_background", "Background colour", kLooks, "cfg_home_bg:", "#cfg-home-bg", Kind::Text, "Theme colour");

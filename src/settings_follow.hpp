@@ -56,7 +56,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"page_font", kPages}, {"page_text_size", kPages}, {"page_animations", kPages}, {"brand_logo", kPages},
         {"home_show_greeting", kPages}, {"home_show_sites", kPages}, {"home_show_tools", kPages},
         {"home_show_driftline", kPages}, {"home_background", kPages}, {"home_background_image", kPages}, {"home_art", kPages},
-        {"home_pins", kPages}, {"home_sites", kPages}, {"home_sites_count", kPages}, {"show_tips", kPages},
+        {"home_pins", kPages}, {"home_sites", kPages}, {"home_sites_count", kPages}, {"home_show_reading", kPages}, {"show_tips", kPages},
         {"hidden_home_cards", kPages}, {"hidden_top_sites", kPages}, {"release_seen", kPages},
         {"engagement_badges_enabled", kPages}, {"search_engine", kPages}, {"custom_search_url", kPages},
         {"autofill_profile", kPages}, {"password_never_sites", kPages},
