@@ -83,7 +83,8 @@ inline int sweep(const std::filesystem::path& temp, const std::function<Owner(lo
     std::error_code ec;
     for (fs::directory_iterator it(temp, ec), end; !ec && it != end; it.increment(ec)) {
         std::string name;
-        for (const auto c : it->path().filename().native()) {
+        const fs::path last = it->path().filename();
+        for (const auto c : last.native()) {
             if (static_cast<unsigned>(c) > 127) { name.clear(); break; }  // not one of ours
             name += static_cast<char>(c);
         }
