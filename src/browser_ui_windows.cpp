@@ -95,7 +95,6 @@
 #include "external_links.hpp"
 #include "filter_hosts.hpp"
 #include "permission_defaults.hpp"
-#include "save_login.hpp"
 #include "startup_pages.hpp"
 #include "tab_order.hpp"
 #include "win_settings.hpp"     // ... up to here
@@ -3411,10 +3410,6 @@ struct BrowserApp::Impl {
         if(trusted && p3_trusted_message(tab,msg)) {ws_after_setting(msg);return;}  // 2.7.0 port, part 3
         if(trusted && msg=="startup-from-tabs" && tab->url.rfind("perow://settings",0)==0) {ws_startup_from_tabs(tab);return;}
         if(trusted && beta::dev_enabled() && msg.rfind("cfg_beta_preset:",0)==0) {ws_beta_preset(tab,msg.substr(16));return;}
-        if(trusted && msg.rfind("password-ask-again:",0)==0 && tab->url.rfind("perow://passwords",0)==0) {
-            if(msg.size()<=1024 && save_login::ask_again(config,page_actions::url_decode(msg.substr(19))))config.save();
-            navigate_tab(tab,"perow://passwords/");return;
-        }
         if(trusted) {
             const port::SettingResult set=port::apply_setting(msg,config,keymap,site_rules,UserConfig::data_root_dir());
             if(set.handled) {
