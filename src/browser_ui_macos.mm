@@ -60,6 +60,15 @@
 #include "ui_life.hpp"
 #include "ui_save.hpp"
 #include "ui_sugg.hpp"
+#include "about_page.hpp"        // settings that act in pages (mac_page_settings.hpp) ...
+#include "blocked_report.hpp"
+#include "external_links.hpp"
+#include "filter_hosts.hpp"
+#include "https_only.hpp"
+#include "mac_page_rules.hpp"
+#include "permission_defaults.hpp"
+#include "startup_pages.hpp"
+#include "tab_order.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -1122,6 +1131,7 @@ void notes_synced(HoreyeusBaseMacController* c, WKWebView* from);
 void blocked_resources(BrowserApp::Impl* impl, WKWebView* from, const std::vector<std::string>& hosts);
 void delete_offline_copy(BrowserApp::Impl* impl, const std::string& path);
 bool view_shows_error_page(WKWebView* wv);  // for the address-bar "Not secure" badge
+void mark_error_page(WKWebView* wv);         // the page about to load stands for one that did not open
 }  // namespace p3
 #define PORT_MAC_P2_SECTION 1
 #include "port_mac_part2.inc"
@@ -1484,6 +1494,7 @@ struct BrowserApp::Impl {
 #define HY_P0_SECTION 3
 #include "port_mac_part0.inc"
 #undef HY_P0_SECTION
+#include "mac_page_settings.hpp"
 
     // ==================== CONSTRUCTOR ====================
     Impl(PrivacyManager& p, BookmarkManager& b, UserConfig& c)
@@ -1918,13 +1929,13 @@ struct BrowserApp::Impl {
             g_reader_auto = false;
             auto guard = alive;
             Impl* me = this;
-            [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js("Back to page", {}, false).c_str()] completionHandler:^(id value, NSError* err) {
+            [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js("Back to page", reader_look::from_config(config), false).c_str()] completionHandler:^(id value, NSError* err) {
                 if (!guard->load()) return;
                 const bool opened = !err && [value isKindOfClass:[NSNumber class]] && [(NSNumber*)value boolValue];
                 if (opened) { me->show_toast("READER MODE ON (press Esc or the button to close)"); return; }
                 if (!allow_fallback) return;
                 [me->reader_views addObject:wv];
-                run_js(wv, port::reader_mode_script(me->config.palette(), true));
+                run_js(wv, port::reader_mode_script(me->config.palette(), true, reader_look::from_config(me->config)));
                 me->show_toast("READER MODE ON (click again to restore full layout)");
             }];
             return;
@@ -2175,7 +2186,7 @@ struct BrowserApp::Impl {
         }
         NSURL* url = [NSURL URLWithString:[NSString stringWithUTF8String:u.c_str()]];
         if (url) {
-            [wv loadRequest:[NSURLRequest requestWithURL:url]];
+            [wv loadRequest:ms_request(url)];
             if (url_field && wv == active_view()) [url_field setStringValue:[NSString stringWithUTF8String:u.c_str()]];
         }
     }
@@ -3045,6 +3056,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
 @implementation HoreyeusBaseMacController
 - (void)webView:(WKWebView*)wv didFailProvisionalNavigation:(WKNavigation*)nav withError:(NSError*)error {
+    if (self.impl) self.impl->ms_ended(wv);
     if (horeyeus::p3::load_failed_hook(self, wv, error)) return;  // port part 3: HTTP fallback, search offer, download hand-off
     horeyeus::debuglog::log("load", "load failed, code " + std::to_string((long)error.code));
     // A page that did not load gets the artwork page with the reason (as on Linux). Cancelled loads (a click that
@@ -3113,6 +3125,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
     }
     horeyeus::p3::add_user_scripts(ucc, self.impl);  // port part 3: scroll memory, password offer, filter list
+    self.impl->ms_sync(ucc);                         // scripts that a setting switches (mac_page_settings.hpp)
     cfg.userContentController = ucc;
 
     HoreyeusP1WebView* wv = [[HoreyeusP1WebView alloc] initWithFrame:NSZeroRect configuration:cfg];
@@ -3162,7 +3175,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSTabViewItem* item = [impl->tab_view tabViewItemAtIndex:static_cast<NSInteger>(i)];
     item.view = wv;
     impl->tabs[i] = wv;
-    [wv loadRequest:[NSURLRequest requestWithURL:url]];
+    [wv loadRequest:impl->ms_request(url)];
     if (impl->url_field && i == impl->active_index()) [impl->url_field setStringValue:url.absoluteString];
 }
 
@@ -3982,9 +3995,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     impl->close_split();
     const size_t activeBefore = impl->active_index();
     WKWebView* old = impl->tabs[i];
+    // Settings: the tab that follows (mac_page_settings.hpp), shown before the closed one leaves so that no other loads.
+    const size_t follows = i == activeBefore ? impl->ms_after_close(old) : 0;
+    if (i == activeBefore) [impl->tab_view selectTabViewItemAtIndex:static_cast<NSInteger>(follows >= i ? follows + 1 : follows)];
     impl->perm_drop_view(old);  // nothing may answer a prompt of a view that is going away
     [self p1RecordClosedTab:i];  // recently closed tabs (never private ones), kept across restarts when tabs are
     [self p1TabRemoved:old];
+    impl->ms_tab_removed(old);
     if (impl->tab_goudp[i]) { [impl->tab_goudp[i] stop]; }
     if (impl->passkey_bridge) impl->passkey_bridge->cancel_for_view(old);
     [old stopLoading];
@@ -3998,10 +4015,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     impl->tab_tor.erase(impl->tab_tor.begin() + static_cast<std::ptrdiff_t>(i));
     impl->tab_pinned.erase(impl->tab_pinned.begin() + static_cast<std::ptrdiff_t>(i));
     impl->pending_tor_urls.erase(impl->pending_tor_urls.begin() + static_cast<std::ptrdiff_t>(i));
-    if (i == activeBefore) {  // the closed tab was showing: land on its right neighbour (or the last tab)
-        const NSInteger next = std::min<NSInteger>(idx, static_cast<NSInteger>(impl->tabs.size()) - 1);
-        [impl->tab_view selectTabViewItemAtIndex:next];
-    }
+    if (i == activeBefore) [impl->tab_view selectTabViewItemAtIndex:static_cast<NSInteger>(follows)];  // chosen above
     WKWebView* cur = impl->active_view();
     if (impl->url_field && cur.URL.absoluteString) [impl->url_field setStringValue:cur.URL.absoluteString];
     [self rebuildTabStrip];
@@ -4017,7 +4031,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         return self.impl->tabs.back();
     }
     NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:first.c_str()] ?: @"perow://home/"];
-    if (u) [wv loadRequest:[NSURLRequest requestWithURL:u]];
+    if (u) [wv loadRequest:self.impl->ms_request(u)];
     return wv;
 }
 
@@ -4041,12 +4055,19 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         self.animateInStart = [NSDate timeIntervalSinceReferenceDate];
     }
     [self rebuildTabStrip];
+    // Settings: a link's tab goes where the choice says (mac_page_settings.hpp).
+    const bool linked = self.impl->ms_link_from != 0;
+    const size_t last = self.impl->tabs.size() - 1, wanted = self.impl->ms_place_new_tab(wv);
+    if (wanted < last) [self moveTabFrom:last to:wanted animate:NO];
+    else if (linked) [self rebuildTabStrip];  // it may have joined a group
+    self.impl->ms_tab_shown_soon();
 }
 
 // Showing the tab that sits in the right half ends split screen.
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {
     auto* impl = self.impl;
     if ([item.view isKindOfClass:[WKWebView class]]) [self p1TabShown:(WKWebView*)item.view];  // last used time; an unloaded tab loads
+    impl->ms_tab_shown_soon();
     if (!impl->split_view || !item) return;
     const NSInteger i = [tabView indexOfTabViewItem:item];
     if (i >= 0 && static_cast<size_t>(i) == impl->index_of(impl->split_view)) impl->close_split();
@@ -4115,6 +4136,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         if (hook == 1) { decisionHandler(WKNavigationActionPolicyCancel, preferences); return; }
         if (hook == 2) { decisionHandler(WKNavigationActionPolicyAllow, preferences); return; }
     }
+    // Links for other programs, secure connections only, the Global Privacy Control header (mac_page_settings.hpp).
+    if (self.impl->ms_navigation(webView, navigationAction)) { decisionHandler(WKNavigationActionPolicyCancel, preferences); return; }
     if (navigationAction.shouldPerformDownload && !isInternal) { decisionHandler(WKNavigationActionPolicyDownload, preferences); return; }
     // about: covers srcdoc frames and blank pop-ups; blob: and data: may only fill a frame, never the whole tab.
     const BOOL frameOnly = navigationAction.targetFrame && !navigationAction.targetFrame.mainFrame;
@@ -4213,6 +4236,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     const size_t i = impl->index_of(webView);
     if (i >= impl->tabs.size()) return nil;
+    if (impl->ms_popup_external(webView, action)) return nil;  // mail and program links open no tab
     {
         // [data] B50: "Open all in tabs" on the bookmarks page calls window.open once per bookmark. Those become background
         // tabs of this window (no pop-up windows, not subject to the pop-up setting); web and file addresses only, 50 per click.
@@ -4241,6 +4265,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     WKWebView* wv = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
     wv.customUserAgent = webView.customUserAgent;
     [self adoptWebView:wv];
+    impl->ms_link_from = impl->ms_id(webView);
     [self addTabWithView:wv isolated:iso tor:tor];
     return wv;
 }
@@ -4291,6 +4316,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
 // Passkeys: track committed origin + navigation generation; any start / redirect / commit closes an open prompt.
 - (void)webView:(WKWebView*)webView didStartProvisionalNavigation:(WKNavigation*)navigation {
+    self.impl->ms_started(webView);
     if (self.impl->passkey_bridge) self.impl->passkey_bridge->on_navigation(webView, horeyeus::passkeys::NavEvent::Started);
 }
 
@@ -5603,6 +5629,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         [self rebuildTabStrip];
         return;
     }
+    else if(msg.rfind("blocked-hosts:",0)==0) {  // any page: hosts of elements that failed to load (blocked_report.hpp)
+        if(msg.size()<=horeyeus::blocked_report::kMaxMessage) self.impl->ms_blocked_hosts(message.webView,msg);
+        return;
+    }
     else if(msg.rfind("resources:",0)==0) {
         const auto hosts=horeyeus::port::parse_resource_hosts(msg);
         if(!hosts.empty()) {self.impl->privacy.observe_third_party_hosts(hosts);self.impl->update_toolbar_state();horeyeus::p3::blocked_resources(self.impl,message.webView,hosts);}
@@ -5636,6 +5666,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         return;
     }
     if (horeyeus::p3::handle_page_message(self, message, msg, trusted, srcStr)) return;  // port part 3: 2.7.0 page messages
+    if (trusted && msg == "startup-from-tabs" && [source hasPrefix:@"perow://settings"]) { self.impl->ms_startup_from_tabs(message.webView); return; }
+    if (trusted && horeyeus::beta::dev_enabled() && msg.rfind("cfg_beta_preset:", 0) == 0) { self.impl->ms_beta_preset(msg.substr(16)); return; }
     // Split screen: the half that sent the message is not always the active view. Replies load where it came from.
     WKWebView* from=message.webView;
     auto reply=[&](const char* page) { self.impl->navigate_in(from, page); };
@@ -5650,6 +5682,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
                                                                : horeyeus::port::SettingResult{}; set.handled) {
         if (msg.rfind("kb_", 0) == 0) [self buildMainMenu];
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) horeyeus::closed_tabs_save();  // port part 3: the closed list follows the setting
+        self.impl->ms_after_setting(msg);  // open pages follow (mac_page_settings.hpp)
         if (set.layout_changed) self.impl->apply_layout();  // Settings -> Layout
         if (set.pages_changed) self.impl->reload_reskin_pages();
         else if (msg.rfind("cfg_", 0) != 0) [message.webView reload];  // a settings switch is saved in place: the page keeps its section and scroll

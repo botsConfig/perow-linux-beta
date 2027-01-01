@@ -106,7 +106,7 @@ static int n1_09b_message() {
               js.find("sent>=20") != std::string::npos,
           "09b: the script listens in the capture phase and limits what it sends");
     const auto* m = horeyeus::page_messages::find(br::kPrefix);
-    CHECK(m && m->ports == horeyeus::page_messages::kLinux, "09b: the message is listed for Linux");
+    CHECK(m && m->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kMac), "09b: the message is listed for Linux and macOS");
     return 0;
 }
 

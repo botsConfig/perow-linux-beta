@@ -318,6 +318,7 @@ void apply_spell_to_context(const UserConfig& cfg) {
 // Filter list (Settings -> Privacy): the user's own EasyList-format file, turned into WebKit content rules, compiled by
 // WKContentRuleListStore in <data_root>/filters. Nothing is downloaded. g_filter is added to every tab's content controller.
 WKContentRuleList* g_filter = nil;
+HostIndex g_filter_hosts;  // the hosts the rules of g_filter stop: changes with it (mac_page_settings.hpp counts with it)
 std::function<void(bool changed, const std::string& message)> g_filter_loaded;  // set by p0_init_stores
 uint64_t g_filter_generation = 0;
 
@@ -326,6 +327,7 @@ void filter_list_reload(const UserConfig& cfg, std::shared_ptr<std::atomic<bool>
     if (!cfg.adblock_enabled || !cfg.filter_list_file_exists()) {
         const bool had = g_filter != nil;
         g_filter = nil;
+        g_filter_hosts = HostIndex();
         if (g_filter_loaded && had) g_filter_loaded(true, cfg.adblock_enabled ? "Filter list: file not found, blocking is off." : "");
         else if (g_filter_loaded && cfg.adblock_enabled) g_filter_loaded(false, "Filter list: choose a file that exists in Settings -> Privacy.");
         return;
@@ -335,6 +337,7 @@ void filter_list_reload(const UserConfig& cfg, std::shared_ptr<std::atomic<bool>
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         std::string json, error;
         size_t rules = 0, skipped = 0;
+        auto hosts = std::make_shared<HostIndex>();
         std::error_code ec;
         const auto size = std::filesystem::file_size(path, ec);
         if (ec || size > 20u * 1024u * 1024u) {
@@ -342,7 +345,9 @@ void filter_list_reload(const UserConfig& cfg, std::shared_ptr<std::atomic<bool>
         } else {
             std::ifstream in(path, std::ios::binary);
             std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            json = abp_to_content_rules_json(text, 50000, &skipped);
+            size_t blocks_taken = 0;
+            json = abp_to_content_rules_json(text, 50000, &skipped, &blocks_taken);
+            *hosts = HostIndex::from_list(text, blocks_taken);  // no host of a rule WebKit did not get
             rules = count_rules(json);
             if (rules == 0) error = "The filter list holds no rules this browser can use.";
         }
@@ -363,6 +368,7 @@ void filter_list_reload(const UserConfig& cfg, std::shared_ptr<std::atomic<bool>
                     return;
                 }
                 g_filter = list;
+                g_filter_hosts = std::move(*hosts);
                 if (g_filter_loaded)
                     g_filter_loaded(true, "Filter list loaded: " + std::to_string(rules) + " rules" +
                                               (skipped ? ", " + std::to_string(skipped) + " not supported" : std::string()));
@@ -489,6 +495,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             [ucc removeAllContentRuleLists];
             if (g_filter) [ucc addContentRuleList:g_filter];
         }
+        ms_sync_all();  // the report of blocked elements comes and goes with the list
     }
 
     bool p0_tab_private(size_t i) const {
@@ -697,7 +704,7 @@ void notice_window_if_unfocused(NSWindow* window) {
         ex.pending_title = nil;
         NSURL* target = uri.length ? [NSURL URLWithString:uri] : nil;
         if (st) wv.interactionState = st;
-        else if (target) [wv loadRequest:[NSURLRequest requestWithURL:target]];
+        else if (target) [wv loadRequest:ms_request(target)];
         if (refresh_tabs) refresh_tabs();
     }
     // Once a minute: background web tabs idle for the chosen time (Settings -> unload_idle_tabs_minutes) are unloaded.
@@ -867,6 +874,7 @@ void notice_window_if_unfocused(NSWindow* window) {
         }
         if (any_block) { decide(0); return; }
         if (all_allow) { decide(1); return; }
+        if (ms_refused_by_default(host, kinds, what, store)) { decide(0); return; }  // Settings: "What sites may ask for"
         if (g_perm_queue.size() >= 6) { decide(0); return; }
         auto p = std::make_shared<PermPending>();
         p->view = view;

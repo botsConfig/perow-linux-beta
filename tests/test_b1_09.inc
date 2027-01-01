@@ -126,7 +126,7 @@ static int run_b1_09_tests() {
     // ---- message names ----
     {
         const auto* m = pmsg::find("cfg_perm_default:");
-        CHECK(m && m->ports == (pmsg::kLinux | pmsg::kWindows), "b1-09: cfg_perm_default: is on the whitelist for Linux and Windows");
+        CHECK(m && m->ports == pmsg::kAll, "b1-09: cfg_perm_default: is on the whitelist of every port");
         const auto& live = horeyeus::page_actions::live_page_messages();
         CHECK(std::find(live.begin(), live.end(), "cfg_perm_default:") != live.end(), "b1-09: the page is not redrawn before the choice is saved");
     }
@@ -140,7 +140,7 @@ static int run_b1_09_tests() {
         horeyeus::UserConfig c;
         c.permission_defaults = "notifications,location";
         const std::string html = horeyeus::build_settings_page_html(c, em, "privacy", &pm);
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         const size_t card = html.find("id=\"site-asks\"");
         const size_t next = html.find("Your data and tools");
         CHECK(card != std::string::npos && next != std::string::npos && card < next, "b1-09: the card is before Your data and tools");

@@ -129,3 +129,5 @@ TEST_FILE(run_w12_tests)
 TEST_FILE(run_m00b_tests)
 #include "test_w13.inc"
 TEST_FILE(run_w13_tests)
+#include "test_m01.inc"
+TEST_FILE(run_m01_tests)
