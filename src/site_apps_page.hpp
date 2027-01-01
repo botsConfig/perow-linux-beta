@@ -18,7 +18,7 @@
 namespace horeyeus::site_apps_page {
 
 inline bool is_request(const std::string& url) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     std::string low = url.substr(0, 13);
     for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return low.rfind("perow://apps", 0) == 0 && (low.size() == 12 || low[12] == '/' || low[12] == '?' || low[12] == '#');
@@ -162,9 +162,14 @@ inline std::string page_html(const UserConfig& cfg, const std::string& url, cons
         << detail::esc(add) << "\"><p class=\"ap-err\" id=\"ap-url-err\" role=\"alert\"></p>"
         << "<div role=\"status\"><span class=\"row-desc\" id=\"ap-again\" hidden>This website is already an app. "
            "Create updates its name and icon.</span></div>"
+#if defined(_WIN32)
+        // No list of websites to stay signed in on here: the choice is not offered.
+        << "<input type=\"checkbox\" id=\"ap-keep\" hidden>"
+#else
         << "<label class=\"ap-tick\"><input type=\"checkbox\" id=\"ap-keep\" aria-describedby=\"ap-keep-help\">"
         << "<span>Keep me signed in on this website</span></label>"
         << "<span class=\"row-desc\" id=\"ap-keep-help\">Without this you are signed out when you close the app.</span>"
+#endif
         << "<div class=\"actions\"><button type=\"submit\" class=\"btn btn-primary\" id=\"ap-go\">Create</button></div></form></section>"
         << "<section class=\"card\"><h2 id=\"ap-list\" tabindex=\"-1\">Your apps</h2>";
     if (apps.empty())

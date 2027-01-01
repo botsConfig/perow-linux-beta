@@ -1,6 +1,7 @@
 #pragma once
 // User scripts and bookmarklets in the Linux window (by roman a. s. arco): which tab may run them, what WebKit is
-// given, what the page perow://scripts posts, and "Add" on a .user.js page. Included by browser_ui.cpp only.
+// given, what the page perow://scripts posts, and "Add" on a .user.js page. The plain parts serve the
+// Windows port too (win_pages.hpp).
 //
 // Seen on WebKitGTK 2.48 before this was written:
 //  - a NULL or empty allow list means everywhere, perow:// pages and local files too;
@@ -8,9 +9,11 @@
 //  - a script with a syntax error does not stop the others;
 //  - a text page served without a charset shows its non-ASCII letters wrongly, its bytes are exact.
 
+#if defined(__linux__)
 #include "app_alive.hpp"
 #include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
+#endif
 #include "passkeys.hpp"  // passkeys::Json
 #include "platform.hpp"
 #include "user_scripts_api.hpp"
@@ -90,6 +93,7 @@ inline bool prepare(const user_scripts::Script& s, Ready& out) {
     return true;
 }
 
+#if defined(__linux__)
 // The scripts that are on as WebKit objects, one per script: made once, added to every manager that may run them.
 class Injector {
 public:
@@ -123,6 +127,7 @@ public:
 private:
     std::vector<WebKitUserScript*> made_;
 };
+#endif  // __linux__
 
 // ==================== OTHER WINDOWS ====================
 // Every window is a process and watches the data folder, not the folders in it (gtk_settings_follow.hpp). After a
@@ -194,6 +199,7 @@ inline const std::vector<user_scripts::Script>& bookmarklets(const std::string& 
     return kept;
 }
 
+#if defined(__linux__)
 // What is run for a bookmarklet. "": the page is loading (the one still shown is not the one the address bar names),
 // the shown page is not one for it, or the code is not a whole script. It asks the page again from inside: a PEROW
 // page holds the bridge token, and nothing of the bookmarklet may run there.
@@ -217,6 +223,7 @@ inline bool start(WebKitWebView* view, bool goudp, bool isolated, bool tor_tab, 
     }
     return false;
 }
+#endif  // __linux__
 
 // ==================== A .user.js PAGE ====================
 // The address without its query ends in ".user.js".
@@ -247,6 +254,7 @@ inline bool asks_to_add(const std::string& uri, const std::string& mime, bool go
     return may_run(goudp, isolated, tor_tab, tor_whole_browser) && user_js_address(uri) && text_type(mime);
 }
 
+#if defined(__linux__)
 inline std::string page_type(WebKitWebView* view) {
     WebKitWebResource* resource = webkit_web_view_get_main_resource(view);
     if (!resource) return std::string();
@@ -313,5 +321,6 @@ inline void hide_with_page(WebKitWebView* view, void (*hide)()) {
         if (app_alive_flag() && app_alive_flag()->load()) reinterpret_cast<void (*)()>(d)();
     }), reinterpret_cast<gpointer>(hide), nullptr, 0);
 }
+#endif  // __linux__
 
 }  // namespace horeyeus::gtk_user_scripts

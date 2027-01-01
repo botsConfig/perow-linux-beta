@@ -13,6 +13,9 @@
   #include "gtk_save_later.hpp"
   #include "gtk_webkit_abi.hpp"
   #include "passkeys_libsecret.hpp"
+#elif defined(_WIN32)
+  #include "app_window.hpp"
+  #include "win_shortcuts.hpp"
 #endif
 
 #include <cerrno>
@@ -205,6 +208,12 @@ int main(int argc, char** argv) {
     horeyeus::profiles::apps_erase() = [](const std::string& id, const std::filesystem::path& dir) {
         return horeyeus::site_apps::remove_profile(horeyeus::site_apps::applications_dir(), dir, id);
     };
+#elif defined(_WIN32)
+    horeyeus::profiles::apps_erase() = [](const std::string& id, const std::filesystem::path& dir) {
+        const std::filesystem::path apps = horeyeus::site_apps::applications_dir();
+        for (const auto& app : horeyeus::site_apps::list_in(apps, id)) horeyeus::win_shortcuts::remove(apps, app.id);
+        return horeyeus::site_apps::remove_profile(apps, dir, id);
+    };
 #endif
 #if !defined(_WIN32)
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)
@@ -232,6 +241,15 @@ int main(int argc, char** argv) {
 
 #if defined(__linux__)
     if (!horeyeus::app_window::start(argc, argv, initial_url)) return 2;  // "--app=<address>": a website in a window of its own
+#elif defined(_WIN32)
+    if (const auto app = horeyeus::app_window::argument(argc, argv, initial_url); app.given) {  // the same, for a Start menu shortcut
+        if (!app.valid) {
+            std::cerr << "PEROW: --app= needs an address that starts with https:// or http://\n";
+            return 2;
+        }
+        horeyeus::app_window::state().address = app.url;
+        initial_url = app.url;
+    }
 #endif
 
     horeyeus::PrivacyManager privacy;

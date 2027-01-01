@@ -120,6 +120,9 @@ struct State {
     std::string id = kMainId;
     std::string base;  // set by activate()
     int lock = -1;     // the shared lock on in-use.lock
+#if defined(_WIN32)
+    HANDLE hold = INVALID_HANDLE_VALUE;  // the open in-use.lock
+#endif
 };
 inline State& state() {
     static State s;
@@ -198,10 +201,20 @@ inline int open_lock(const std::filesystem::path& dir) {
 }
 #endif
 
+#if defined(_WIN32)
+// in-use.lock: every window of a profile keeps it open and lets others read it only, so whoever can open it without
+// sharing anything knows that no window has the profile. Windows closes it when the process ends, however it ends.
+inline HANDLE open_use(const std::filesystem::path& dir, DWORD share, DWORD how) {
+    return CreateFileW((dir / "in-use.lock").c_str(), GENERIC_READ, share, nullptr, how, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+#endif
+
 // True when some process holds the profile in `dir`.
 inline bool held(const std::filesystem::path& dir) {
 #if defined(_WIN32)
-    (void)dir;
+    const HANDLE h = open_use(dir, 0, OPEN_EXISTING);
+    if (h == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_SHARING_VIOLATION;
+    CloseHandle(h);
     return false;
 #else
     const int fd = ::open((dir / "in-use.lock").c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
@@ -305,6 +318,8 @@ inline void deactivate() {
     detail::State& s = detail::state();
 #if !defined(_WIN32)
     if (s.lock >= 0) ::close(s.lock);
+#else
+    if (s.hold != INVALID_HANDLE_VALUE) CloseHandle(s.hold);
 #endif
     platform::data_dir_override().clear();
     s = detail::State{};
@@ -335,12 +350,28 @@ inline std::string activate(const std::string& base_root, const std::string& id)
     } else if (id != kMainId) {
         return "This profile cannot be opened.";
     }
+#else
+    if (id == kMainId) platform::ensure_private_dir(dir);
+    HANDLE hold = INVALID_HANDLE_VALUE;
+    // A window that looks whether the profile is open has the file to itself for a moment.
+    for (int i = 0; i < 500; ++i) {
+        hold = detail::open_use(dir, FILE_SHARE_READ, OPEN_ALWAYS);
+        if (hold != INVALID_HANDLE_VALUE || GetLastError() != ERROR_SHARING_VIOLATION) break;
+        Sleep(2);
+    }
+    if (id != kMainId && (hold == INVALID_HANDLE_VALUE || !exists(base_root, id))) {
+        if (hold != INVALID_HANDLE_VALUE) CloseHandle(hold);
+        return hold == INVALID_HANDLE_VALUE ? "This profile cannot be opened." : detail::gone();
+    }
 #endif
     deactivate();
     detail::State& s = detail::state();
     s.id = id;
     s.base = base_root;
     s.lock = fd;
+#if defined(_WIN32)
+    s.hold = hold;
+#endif
     if (id != kMainId) platform::data_dir_override() = dir.string();
     return "";
 }
@@ -429,6 +460,8 @@ inline std::string remove(const std::string& base_root, const std::string& id) {
         ~Close() { ::close(fd); }
     } close_at_end{fd};
     if (::flock(fd, LOCK_EX | LOCK_NB) != 0) return errno == EWOULDBLOCK ? "This profile is open in another window." : kFailed;
+#else
+    if (detail::held(dir_of(base_root, id))) return "This profile is open in another window.";
 #endif
     // Out of the list in one step: a folder that is only half removed is never shown or opened again.
     std::filesystem::rename(root / id, root / (".deleted-" + id), ec);

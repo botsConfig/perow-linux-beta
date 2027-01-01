@@ -339,7 +339,7 @@ inline std::string load_error_page_css() {
            ".err details p{margin-top:8px;word-break:break-word}";
 }
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
 namespace profiles_page {  // profiles_page.hpp, included at the end of this file
 inline bool is_request(const std::string& url);
 inline std::string page_html(const UserConfig& cfg);
@@ -352,7 +352,7 @@ inline std::string page_html(const UserConfig& cfg);
 inline std::string build_load_error_page_html(const UserConfig& cfg, const std::string& url, const std::string& reason,
                                               const std::string& typed_text = "", const std::string& engine_name = "",
                                               const std::string& search_url = "", NetState net = NetState::Unknown) {
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     if (profiles_page::is_request(url)) return profiles_page::page_html(cfg);  // perow://profiles/
 #endif
     if (is_pages_request(url)) return pages_html(cfg);  // perow://pages/ reaches this builder like any unknown page
@@ -1995,6 +1995,6 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
 
 } // namespace horeyeus
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
 #include "profiles_page.hpp"  // after everything above: it brings tools_pages.hpp, which needs all of this file
 #endif

@@ -212,7 +212,8 @@ static int run_b1_10_tests() {
         seed(bm, dir);
         const std::string html = horeyeus::build_bookmarks_page_html(bm, cfg);
         const auto* message = horeyeus::page_messages::find("bookmarks-bulk:");
-        CHECK(message && message->ports == horeyeus::page_messages::kLinux, "b1-10: the message is listed for Linux");
+        CHECK(message && message->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kWindows),
+              "b1-10: the message is listed for Linux and Windows");
         const std::string none = horeyeus::build_bookmarks_page_html(std::vector<horeyeus::BookmarkPageRow>{}, cfg);
 #if defined(__linux__) && !defined(__APPLE__)
         CHECK(html.find("id=\"bm-pick\" aria-pressed=\"false\" onclick=\"bmPick(true)\">Select</button>") != std::string::npos &&
