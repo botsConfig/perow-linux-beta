@@ -1,5 +1,7 @@
 // Tests of item r211_06b. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 // The browser side of the one-click sign-in is read from the source; the behaviour is seen in the browser.
+#include "../src/help_page.hpp"
+#include "test_shared.hpp"
 
 // The text from `from` up to the next `to`; "" when either is missing, so every check on it fails.
 static std::string r211_06b_part(const std::string& text, const std::string& from, const std::string& to) {
