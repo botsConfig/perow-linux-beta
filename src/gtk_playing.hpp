@@ -326,7 +326,10 @@ inline void toggle_list(GtkWidget* button, const Host& host) {
     }), nullptr);
     gtk_popover_popup(reinterpret_cast<GtkPopover*>(g_list.pop));
     focus_at(0, 0);
+    if (host.opened) host.opened();  // the rows may be old: ask the pages
 }
+
+inline bool list_open() { return detail::g_list.pop != nullptr; }
 
 inline void refresh() {
     using namespace detail;
