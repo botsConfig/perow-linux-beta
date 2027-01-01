@@ -1,5 +1,6 @@
 // Tests of fix 21 of 2.9.0 (crash at start when the accessibility bridge failed). Included by tests/test_suite.cpp
 // after the CHECK macro. No bus is needed: the two hooks of the bridge are put into ATK by hand.
+#include "test_shared.hpp"
 #if defined(__linux__)
 #include "../src/gtk_a11y_guard.hpp"
 

@@ -1,4 +1,6 @@
 // Tests of fix 10 of 2.9.0 (small repairs after the reviews). Included by tests/test_suite.cpp after the CHECK macro.
+#include "../src/find_list.hpp"
+#include "test_shared.hpp"
 static int run_fix_10_tests() {
     namespace fl = horeyeus::find_list;
     fl::Options o;

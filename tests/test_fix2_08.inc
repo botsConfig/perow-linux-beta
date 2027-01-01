@@ -1,5 +1,6 @@
 // Tests of fix fix2_08: the storage page, "Where is it?", "What is new" and tags in Quick find. Included by
 // tests/test_suite.cpp after the CHECK macro. Every path lives under test_tmp_path().
+#include "../src/about_page.hpp"
 #include "../src/help_page.hpp"
 #include "../src/storage_page.hpp"
 #include "../src/whats_new.hpp"

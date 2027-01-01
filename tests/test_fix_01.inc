@@ -2,13 +2,9 @@
 #include "../src/https_only.hpp"
 #include "../src/page_finish.hpp"
 #include "../src/reading_aids.hpp"
+#include "test_shared.hpp"
 
 #include <cstdlib>
-
-static std::string fix_01_source(const char* name) {
-    std::ifstream in(fs::path(__FILE__).parent_path().parent_path() / "src" / name, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-}
 
 // Just enough of a DOM for the page runtime: argv[2] is kRuntimeJs, argv[3] what ui_i18n::page_script("de") gives.
 static const char* const kFix01Driver = R"JS(

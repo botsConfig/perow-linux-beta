@@ -1,7 +1,8 @@
 // Tests of fix fix2_11 (feeds: no way into the home network, Tor means Tor). Included by tests/test_suite.cpp after the
-// CHECK macro. The stand-ins for the look-up and for curl are those of test_fix2_02.inc.
+// CHECK macro. The stand-ins for the look-up and for curl are those of test_shared.hpp.
 #include "../src/feed_fetch.hpp"
 #include "../src/feeds_page.hpp"
+#include "test_shared.hpp"
 #if !defined(_WIN32)
 #include <arpa/inet.h>
 #include <netinet/in.h>

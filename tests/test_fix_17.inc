@@ -1,5 +1,6 @@
 // Tests of fix 17: the switch for strict blocking reaches the cookie store, and the reload note stands only where a reload
 // helps. Included by tests/test_suite.cpp.
+#include "test_shared.hpp"
 static int run_fix_17_tests() {
     using horeyeus::PrivacyManager;
     CHECK(!PrivacyManager::refuses_other_sites(false, false) && PrivacyManager::refuses_other_sites(true, false) &&

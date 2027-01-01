@@ -1,6 +1,7 @@
-// Tests of fix fix2_25. Included by tests/test_fix2_13.inc (it needs that file's helpers).
+// Tests of fix fix2_25. Its helpers body, count and source come from test_shared.hpp.
 // An app follows its website's rule "over Tor" or "isolated", and leaves out what an app window only refuses.
 #include "../src/site_modes.hpp"
+#include "test_shared.hpp"
 
 static int run_fix2_25_tests() {
     using test_fix2_13_detail::body;

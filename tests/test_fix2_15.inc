@@ -1,10 +1,11 @@
 // Tests of fix fix2_15 (new tab focus, the find bar's selection, a highlight refused late, the memory saver, the
-// suggestion list and Tab). Included by tests/test_suite.cpp after the CHECK macro. F14Held, F14Queue and f14_dir come
-// from test_fix_14.inc, f05_block and f05_unblock from test_fix2_05.inc.
-#include "../src/highlights.hpp"
+// suggestion list and Tab). Included by tests/test_suite.cpp after the CHECK macro. F14Held, F14Queue, f14_dir, f05_block and
+// f05_unblock come from test_shared.hpp.
+#include "../src/highlights_api.hpp"
 #include "../src/save_later.hpp"
 #include "../src/suggest_scope.hpp"
 #include "../src/tab_reload.hpp"
+#include "test_shared.hpp"
 #if defined(__linux__)
 #include "../src/gtk_save_later.hpp"
 #endif

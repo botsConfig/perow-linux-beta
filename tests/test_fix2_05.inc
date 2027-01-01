@@ -1,8 +1,9 @@
 // Tests of fix fix2_05 (a write that really fails is told once). Included by tests/test_suite.cpp after the CHECK macro.
-// F14Held, F14Queue and f14_dir come from test_fix_14.inc.
-#include "../src/highlights.hpp"
+// F14Held, F14Queue and f14_dir come from test_shared.hpp.
+#include "../src/highlights_api.hpp"
 #include "../src/save_later.hpp"
 #include "../src/site_prefs.hpp"
+#include "test_shared.hpp"
 #if defined(__linux__)
 #include "../src/gtk_save_later.hpp"
 #endif
@@ -27,10 +28,6 @@ struct F05Told {
         return yes;
     }
 };
-
-// A folder where the file is written first: the file can be read, but not replaced.
-static void f05_block(const fs::path& file) { fs::create_directories(fs::path(file.string() + ".tmp") / "full"); }
-static void f05_unblock(const fs::path& file) { fs::remove_all(fs::path(file.string() + ".tmp")); }
 
 static horeyeus::highlights::Mark f05_mark(const std::string& text) {
     horeyeus::highlights::Mark m;

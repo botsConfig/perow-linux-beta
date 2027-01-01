@@ -1,4 +1,6 @@
 // Tests of fix 15 of 2.9.0 (findings of tester D, two leftovers of fix 07). Included by tests/test_suite.cpp after the CHECK macro.
+#include "../src/highlights_api.hpp"
+#include "../src/tabs_page.hpp"
 
 #include <cstring>
 #include <memory>

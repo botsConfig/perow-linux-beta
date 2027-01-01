@@ -1,0 +1,107 @@
+// Unit 6 of the test program; test_suite.cpp says how they fit together.
+#include "test_common.hpp"
+
+#include "test_pkg1.inc"
+TEST_FILE(run_pkg1_tests)
+
+#include "test_pkg4.inc"
+TEST_FILE(run_pkg4_tests)
+
+#include "test_scripts.inc"
+TEST_FILE(run_scripts_tests)
+
+#include "test_logic_a.inc"
+TEST_FILE(run_logic_a_tests)
+
+#include "test_logic_b.inc"
+TEST_FILE(run_logic_b_tests)
+
+#include "test_logic_c.inc"
+TEST_FILE(run_logic_c_tests)
+
+#include "test_logic_d.inc"
+TEST_FILE(run_logic_d_tests)
+
+#include "test_r2_import.inc"
+TEST_FILE(r2_import_tests)
+
+#include "test_r2_vault.inc"
+TEST_FILE(r2_vault_tests)
+
+#include "test_b1_07.inc"
+TEST_FILE(run_b1_07_tests)
+
+#include "test_b1_13.inc"
+TEST_FILE(run_b1_13_tests)
+
+#include "test_b2_03.inc"
+TEST_FILE(run_b2_03_tests)
+
+#include "test_b2_04.inc"
+TEST_FILE(run_b2_04_tests)
+
+#include "test_b3_03.inc"
+TEST_FILE(run_b3_03_tests)
+
+#include "test_b3_10.inc"
+TEST_FILE(run_b3_10_tests)
+
+#include "test_f04.inc"
+TEST_FILE(run_f04_tests)
+
+#include "test_n1_03c.inc"
+TEST_FILE(run_n1_03c_tests)
+
+#include "test_n1_04.inc"
+TEST_FILE(run_n1_04_tests)
+
+#include "test_n1_07a.inc"
+TEST_FILE(run_n1_07a_tests)
+
+#include "test_n1_07b.inc"
+TEST_FILE(run_n1_07b_tests)
+
+#include "test_n1_08.inc"
+TEST_FILE(run_n1_08_tests)
+
+#include "test_n1_09b.inc"
+TEST_FILE(run_n1_09b_tests)
+
+#include "test_fix_03.inc"
+TEST_FILE(run_fix_03_tests)
+
+#include "test_fix_04.inc"
+TEST_FILE(run_fix_04_tests)
+
+#include "test_fix_10.inc"
+TEST_FILE(run_fix_10_tests)
+
+#include "test_fix_21.inc"
+TEST_FILE(run_fix_21_tests)
+
+#include "test_n2_04a.inc"
+TEST_FILE(run_n2_04a_tests)
+
+#include "test_n2_06.inc"
+TEST_FILE(run_n2_06_tests)
+
+#include "test_n2_07b.inc"
+TEST_FILE(run_n2_07b_tests)
+
+#include "test_n2_08b.inc"
+TEST_FILE(run_n2_08b_tests)
+
+#include "test_fix2_04.inc"
+TEST_FILE(run_fix2_04_tests)
+
+#include "test_fix2_14.inc"
+TEST_FILE(run_fix2_14_tests)
+
+#include "test_fix2_16.inc"
+TEST_FILE(run_fix2_16_tests)
+
+#include "test_fix_22.inc"
+TEST_FILE(run_fix_22_tests)
+
+#include "test_fix_23.inc"
+TEST_FILE(run_fix_23_tests)
