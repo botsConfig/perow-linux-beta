@@ -950,8 +950,9 @@ inline bool MacPromptUi::verify_user(const PromptRequest& request) {
     bool ok = false;
     NSError* err = nil;
     if ([la canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&err]) {
-        const std::string reason = (request.kind == CeremonyKind::Create ? "create a passkey for " : "sign in to ") +
-                                   request.rp_id + (request.kind == CeremonyKind::Create ? "" : " with a passkey");
+        const std::string reason = ui_i18n::say(request.kind == CeremonyKind::Create
+                                                    ? "create a passkey for " + request.rp_id
+                                                    : "sign in to " + request.rp_id + " with a passkey");
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
         __block BOOL success = NO;
         [la evaluatePolicy:LAPolicyDeviceOwnerAuthentication
@@ -2368,7 +2369,7 @@ struct BrowserApp::Impl {
         } else if (cmd == "isolate" || cmd == "iso") {
             config.isolate_tabs = !config.isolate_tabs;
             config.save();  // the switch is kept for the next start
-            show_toast(config.isolate_tabs ? "TAB ISOLATION ON: every new tab uses its own ephemeral isolated container (cookies/storage never shared). Click ISO again to turn OFF." : "TAB ISOLATION OFF: new tabs use the standard shared session (existing [ISO] tabs stay isolated until toggled/closed).");
+            show_toast(config.isolate_tabs ? "Every new tab is now isolated. Turn this off in the menu under Privacy." : "TAB ISOLATION OFF: new tabs use the standard shared session (existing [ISO] tabs stay isolated until toggled/closed).");
         } else if (cmd == "tor") {
             config.tor_whole_browser = !config.tor_whole_browser;
             config.save();  // the switch is kept for the next start
@@ -2380,7 +2381,7 @@ struct BrowserApp::Impl {
         } else if (cmd == "js" || cmd == "jsblock") {
             config.js_blocker_enabled = !config.js_blocker_enabled;
             config.save();  // the switch is kept for the next start
-            show_toast(config.js_blocker_enabled ? "JS BLOCKER ON: external site JavaScript disabled (click JS:BLK again to turn OFF)." : "JS BLOCKER OFF: JavaScript enabled normally.");
+            show_toast(config.js_blocker_enabled ? "JavaScript of websites is off. Turn it on again in the menu under Privacy." : "JS BLOCKER OFF: JavaScript enabled normally.");
             WKWebView* wv = active_view();
             if (wv) [wv reload];
         } else if (cmd.rfind("scale ", 0) == 0) {
