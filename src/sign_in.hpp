@@ -25,30 +25,34 @@ inline constexpr std::uint32_t kLostReleaseMs = 2000;  // longer than any wait b
 class PressKeys {
 public:
     static bool one_of(unsigned keyval) { return index(keyval) >= 0; }
+    // GTK gives every repeat of a held key the time of its first press.
     void press(unsigned keyval, std::uint32_t time) {
         const int i = index(keyval);
         if (i < 0) return;
         Key& k = keys_[i];
-        if (k.seen && time == k.last) return;  // the same event again (a page hands back the keys it did not use)
-        // Down with no repeat for so long: the release went to another window.
-        if (!k.down || time - k.last > kLostReleaseMs) k.first = time;
-        k.down = k.seen = true;
+        if (k.down) {  // a repeat; unless so much later that the release must have gone to another window
+            k.repeated = time - k.last <= kLostReleaseMs;
+        } else {
+            if (k.seen && time == k.last) return;  // a released press once more: a page hands back what it did not use
+            k.down = k.seen = true;
+            k.repeated = false;
+        }
         k.last = time;
     }
     void release(unsigned keyval) {
         const int i = index(keyval);
         if (i >= 0) keys_[i].down = false;
     }
-    // This very press began the holding of the key.
-    bool fresh(unsigned keyval, std::uint32_t time) const {
+    // The press now on the way is the one that put the key down.
+    bool fresh(unsigned keyval) const {
         const int i = index(keyval);
-        return i >= 0 && keys_[i].down && keys_[i].first == time;
+        return i >= 0 && keys_[i].down && !keys_[i].repeated;
     }
 
 private:
     struct Key {
-        bool down = false, seen = false;
-        std::uint32_t first = 0, last = 0;
+        bool down = false, seen = false, repeated = false;
+        std::uint32_t last = 0;
     };
     static int index(unsigned keyval) {
         for (int i = 0; i < 5; ++i)

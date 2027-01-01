@@ -464,7 +464,7 @@ inline gboolean on_list_key(GtkWidget*, GdkEvent* event, gpointer data) {
     // A button is pressed by the window's key bindings, which never come to this event: done here, on release, as a
     // click does it. The list is gone by then, so a held key does not go on to the page and send its form.
     if (is_action(focus) && sign_in::PressKeys::one_of(keyval)) {
-        if (press_keys().fresh(keyval, gdk_event_get_time(event))) {
+        if (press_keys().fresh(keyval)) {
             list->armed = focus;
             list->armed_key = keyval;
         }

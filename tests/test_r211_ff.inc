@@ -19,29 +19,28 @@ static int run_r211_ff_tests() {
           "r211-ff: Enter, keypad Enter and Space press a row");
     CHECK(!Keys::one_of(0xff09) && !Keys::one_of('a') && !Keys::one_of(0xff1b), "r211-ff: other keys do not");
     Keys keys;
+    CHECK(!keys.fresh(0xff0d), "r211-ff: a key that never went down presses nothing");
     keys.press(0xff0d, 100);
-    CHECK(keys.fresh(0xff0d, 100) && !keys.fresh(0x20, 100), "r211-ff: a key that goes down is a new press");
-    keys.press(0xff0d, 700);
-    keys.press(0xff0d, 740);
-    CHECK(!keys.fresh(0xff0d, 700) && !keys.fresh(0xff0d, 740),
-          "r211-ff: the repeats of a key held since before are none");
-    keys.release(0xff0d);
+    CHECK(keys.fresh(0xff0d) && !keys.fresh(0x20), "r211-ff: a key that goes down is a new press");
+    keys.press(0xff0d, 100);
+    keys.press(0xff0d, 100);
+    CHECK(!keys.fresh(0xff0d), "r211-ff: the repeats of a held key, all with the time of its press, are none");
     keys.press(0xff0d, 900);
-    CHECK(keys.fresh(0xff0d, 900), "r211-ff: after its release the key presses again");
+    CHECK(!keys.fresh(0xff0d), "r211-ff: nor are repeats with times of their own");
     keys.release(0xff0d);
+    CHECK(!keys.fresh(0xff0d), "r211-ff: a released key presses nothing");
     keys.press(0xff0d, 900);
-    CHECK(!keys.fresh(0xff0d, 900), "r211-ff: a press that comes a second time, after its release, is not taken again");
+    CHECK(!keys.fresh(0xff0d), "r211-ff: a released press handed back by a page is not taken again");
+    keys.press(0xff0d, 950);
+    CHECK(keys.fresh(0xff0d), "r211-ff: after its release the key presses again");
     keys.press(0x20, 1000);
-    keys.press(0x20, 1000);
-    CHECK(keys.fresh(0x20, 1000), "r211-ff: the same event seen twice stays one press");
-    keys.press(0x20, 1000 + horeyeus::sign_in::kLostReleaseMs + 1);
-    CHECK(keys.fresh(0x20, 1000 + horeyeus::sign_in::kLostReleaseMs + 1),
-          "r211-ff: a release that went to another window does not block the key");
+    keys.press(0x20, 1001 + horeyeus::sign_in::kLostReleaseMs);
+    CHECK(keys.fresh(0x20), "r211-ff: a release that went to another window does not block the key");
 
     // ---- the sign-in list itself ----
     const std::string widget = fix_01_source("gtk_sign_in.hpp");
     const std::string pressed = part(widget, "inline gboolean on_list_key(", "inline gboolean on_list_key_release(");
-    CHECK(has(pressed, "if (press_keys().fresh(keyval, gdk_event_get_time(event))) {"),
+    CHECK(has(pressed, "if (press_keys().fresh(keyval)) {"),
           "r211-ff: only a new press arms a row");
     const std::string released = part(widget, "inline gboolean on_list_key_release(", "inline void on_shadowed(");
     CHECK(has(released, "list->armed = nullptr;") && has(released, "gtk_button_clicked("),
