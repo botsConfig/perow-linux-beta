@@ -250,6 +250,14 @@ static ui_fix4::HistoryTitles g_history_titles;
 
 // [fix3] 4: true while a session is restored with a selected tab other than the first: no tab counts as the shown one yet.
 bool g_restore_defer_shown = false;
+// True in an app window whose web links are refused (open_tab): its menus leave out what would only say so.
+static bool app_links_stay(const UserConfig& config, const BrowserTab* tab) {
+    if (!app_window::active()) return false;
+    UserConfig stored;  // what the normal window will read
+    stored.load();
+    return app_window::would_lose_privacy(tab && tab->tor_enabled, tab && tab->isolated, config.tor_whole_browser,
+                                          stored.tor_whole_browser, stored.isolate_tabs);
+}
 // ==================== ALL OPEN TABS (perow://tabs/) ====================
 // "All open tabs": selects the tab that already shows the page and builds its list again, else opens one.
 void show_tabs_page(BrowserApp* app, const std::vector<std::unique_ptr<BrowserTab>>& tabs) {
@@ -1699,7 +1707,8 @@ void BrowserApp::share_current_url(BrowserTab* tab) {
         GtkWidget* menu = gtk_menu_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(menu), "tab-menu");
         const char* labels[3] = {"Copy link", "Copy as Markdown link", "QR code"};
-        for (int k = 0; k < 3; ++k) {
+        const int entries = app_window::active() ? 2 : 3;  // an app window has no QR code: its page is another window's
+        for (int k = 0; k < entries; ++k) {
             GtkWidget* mi = gtk_menu_item_new_with_label(ui_i18n::say(labels[k]).c_str());
             g_signal_connect_data(mi, "activate", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer p) {
                 auto* a = static_cast<ShareAct*>(p);
@@ -2315,6 +2324,7 @@ void BrowserApp::rebuild_three_dots_menu() {
         return list.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(list.front()));
     };
     const std::string cur_host = current_tab_ ? PrivacyManager::extract_site_host(current_tab_->uri) : "";
+    const bool stays = app_links_stay(config_, current_tab_);  // an app window whose web links are refused
 
     cat("New");
     add(menu_entry("New tab", key("new_tab"), "plus"), false, [this]() { open_new_tab(); });
@@ -2324,14 +2334,18 @@ void BrowserApp::rebuild_three_dots_menu() {
         add(menu_entry("New isolated tab", key("new_iso_tab"), "shield"), false, [this]() { open_tab("perow://home/", true, true, false); });
         add(menu_entry("New Tor tab", key("new_tor_tab"), "globe"), false, [this]() { open_tab("perow://home/", true, true, true); });
     }
-    add(menu_entry("Reopen closed tab", key("reopen_tab"), "rotate-cw"), false, [this]() { reopen_closed_tab(); });
-    add(menu_entry("Reopen closed window", key("reopen_window"), "rotate-cw"), false, [this]() { run_action("reopen_window"); });
+    if (!app_window::active()) {  // an app window has no closed tabs and reopens no window
+        add(menu_entry("Reopen closed tab", key("reopen_tab"), "rotate-cw"), false, [this]() { reopen_closed_tab(); });
+        add(menu_entry("Reopen closed window", key("reopen_window"), "rotate-cw"), false, [this]() { run_action("reopen_window"); });
+    }
     add(menu_entry("Recently closed", key("recently_closed"), "clock"), false, [this]() { open_tab("perow://recently-closed/", true); });
 
     cat("Tabs");
     add(menu_entry("Tab switcher", key("tab_switcher"), "layout-grid"), false, [this]() { open_tab_switcher(); });
-    add(menu_entry("All open tabs", key("tabs_page"), "layout-grid"), false, [this]() { show_tabs_page(this, tabs_); });
-    add(menu_entry("Duplicate tab", key("duplicate_tab"), "copy"), false, [this]() { duplicate_current_tab(); });
+    if (!app_window::active())  // the list would open empty in another window
+        add(menu_entry("All open tabs", key("tabs_page"), "layout-grid"), false, [this]() { show_tabs_page(this, tabs_); });
+    if (!stays)
+        add(menu_entry("Duplicate tab", key("duplicate_tab"), "copy"), false, [this]() { duplicate_current_tab(); });
     if (const std::string app_add = current_tab_ ? app_window::add_address(current_tab_->uri, current_tab_->title, current_tab_->isolated || current_tab_->tor_enabled || current_tab_->udp) : std::string(); !app_add.empty())
         add(menu_entry("Make this website an app", "", "globe"), false, [this, app_add]() { open_tab(app_add, true); });
     add(menu_entry("Split screen", key("split"), "layout-grid", "s"), split_tab_ != nullptr, [this]() { toggle_split_screen(); });
@@ -2362,8 +2376,10 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry(keep_label, "", "lock", "s"), !keep_site.empty() && gtk_kept::is_on(config_, privacy_, keep_site),
         [this]() { toggle_save_current_site(); });
     const bool is_reader = current_tab_ && current_tab_->reader_mode;
-    add(menu_entry("View page source", key("view_source"), "code"), false, [this]() { run_action("view_source"); });
-    add(menu_entry("Page info", key("page_info"), "shield"), false, [this]() { run_action("page_info"); });
+    if (!app_window::active()) {  // both are pages another window would show empty
+        add(menu_entry("View page source", key("view_source"), "code"), false, [this]() { run_action("view_source"); });
+        add(menu_entry("Page info", key("page_info"), "shield"), false, [this]() { run_action("page_info"); });
+    }
     add(menu_entry("Reader mode", key("reader"), "book-open", "s"), is_reader, [this]() { toggle_reader_mode(); });
     add(menu_entry("Save to reading list", key("read_later"), "list-plus"), false, [this]() { save_current_to_reading_list(); });
     add(menu_entry("Find in page", key("find"), "search"), false, [this]() { open_find_bar(); });
@@ -2476,7 +2492,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Check for updates", "", "rotate-cw"), false, [this]() { check_for_updates_now(); });
     add(menu_entry("Saved sessions"), false, [this]() { open_tab("perow://sessions/", true); });
     // [gaps] A59: "Restore previous session" opens the newest autosave (written only while "Reopen tabs from last time" is on).
-    if (last_autosave(sessions_dir())) {
+    if (!app_window::active() && last_autosave(sessions_dir())) {  // an app window has one page: it restores no session
         add(menu_entry("Restore previous session"), false, [this]() {
             const auto prev = last_autosave(sessions_dir());
             if (!prev) { show_status_toast("No previous session saved.", 3500); return; }
@@ -2495,8 +2511,10 @@ void BrowserApp::rebuild_three_dots_menu() {
         });
     }
     add(menu_entry("Keyboard shortcuts"), false, [this]() { open_tab("perow://shortcuts/", true); });
-    add(menu_entry("Documentation", "", "circle-help"), false, [this]() { open_tab("https://horeyeus.com/#docs", true); });
-    add(menu_entry("Contact and support"), false, [this]() { open_tab("https://horeyeus.com/contact.html", true); });
+    if (!stays) {
+        add(menu_entry("Documentation", "", "circle-help"), false, [this]() { open_tab("https://horeyeus.com/#docs", true); });
+        add(menu_entry("Contact and support"), false, [this]() { open_tab("https://horeyeus.com/contact.html", true); });
+    }
     add(menu_entry("Developer tools", key("devtools"), "terminal"), false, [this]() { execute_command("devtools"); });
     add(menu_entry(std::string("About PEROW ") + updater::kHorEyeUsVersion), false, [this]() {
         for (const auto& t : tabs_) {
@@ -4486,19 +4504,23 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
     // added whenever the hit test says "selection"; the text is read when the entry is used.
     const bool search = selection;
     const bool bare = !link && !editable && !search && !selection;
+    const bool stays = app_links_stay(app->config_, src);  // no entry that would open a web address
     if (const gchar* to = link ? webkit_hit_test_result_get_link_uri(hit) : nullptr; to && perow_access::is_page_link(to)) {
         // The engine's entries would copy or save an address that only works on this page of ours.
+        if (stays && is_web_uri(perow_access::linked_address(to))) { webkit_context_menu_remove_all(menu); return; }
         webkit_context_menu_remove_all(menu);
         life_menu_add("Open Link in New Tab", 0, perow_access::linked_address(to));
         return;
     }
-    if (link_uri.empty() && !search && !bare) return;
+    // In an app window a right click beside everything has an entry of ours only on a web page ("Pictures on this page").
+    const bool page_entries = bare && (!app_window::active() || is_web_uri(src->uri));
+    if ((link_uri.empty() || stays) && (!search || stays) && !page_entries) return;
     webkit_context_menu_append(menu, webkit_context_menu_item_new_separator());
     if (!link_uri.empty()) {
-        life_menu_add("Open Link in New Tab", 0, link_uri);
+        if (!stays) life_menu_add("Open Link in New Tab", 0, link_uri);
         if (!app_window::active()) life_menu_add("Open Link in Isolated Tab", 1, link_uri);
     }
-    if (search) {
+    if (search && !stays) {
         auto pre = std::make_shared<std::string>();
         life_menu_add(ui_fix4::search_selection_generic_label(app->config_.search_engine, app->config_.custom_search_url), 2, "", pre);
         // A copy of the selection, asked for without waiting, in case the page clears it before the entry is used.
@@ -4508,8 +4530,10 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
         gtk_highlights::refusal(src->isolated || src->tor_enabled || app->config_.tor_whole_browser, true).empty())
         life_menu_add("Highlight", 5, "");
     if (bare) {
-        life_menu_add("View Page Source", 3, "");
-        life_menu_add("Page Info", 4, "");
+        if (!app_window::active()) {  // both are pages another window would show empty
+            life_menu_add("View Page Source", 3, "");
+            life_menu_add("Page Info", 4, "");
+        }
         if (is_web_uri(src->uri)) life_menu_add("Pictures on this page", 70, "");
     }
 }
@@ -4889,9 +4913,15 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     if (app_window::active() && !tabs_.empty()) {  // a website app has one page: every other tab is a normal window
         UserConfig stored;  // what the normal window will read
         stored.load();
-        const bool lost = app_window::would_lose_privacy(force_tor || (current_tab_ && current_tab_->tor_enabled),
-                                                         force_isolated || (current_tab_ && current_tab_->isolated),
-                                                         config_.tor_whole_browser, stored.tor_whole_browser, stored.isolate_tabs);
+        const std::string target = url.empty() ? config_.new_tab_url() : url;
+        // The source, page info, QR code and tab list live in this process: a new one would show them empty.
+        if (app_window::only_here(target)) { show_status_toast(app_window::kNoSwitch); return nullptr; }
+        bool lost = app_window::would_lose_privacy(force_tor || (current_tab_ && current_tab_->tor_enabled),
+                                                   force_isolated || (current_tab_ && current_tab_->isolated),
+                                                   config_.tor_whole_browser, stored.tor_whole_browser, stored.isolate_tabs);
+        // A page of PEROW says nothing about the app's website, so it opens unless a private tab was asked for.
+        if (app_window::shared_page(target) && !force_tor && !force_isolated && !config_.tor_whole_browser) lost = false;
+        if (lost && app_window::web(target).ok) { show_status_toast(app_window::kLinkStays); return nullptr; }
         const std::string said = app_window::open_outside(url.empty() ? config_.new_tab_url() : url, lost, spawn_browser_window,
                                                           g_get_monotonic_time() / 1000);
         if (!said.empty()) show_status_toast(said);
@@ -8138,10 +8168,11 @@ void BrowserApp::toggle_privacy_panel() {
 
 void BrowserApp::open_privacy_panel() {
     gtk_style_context_add_class(gtk_widget_get_style_context(privacy_btn_), "panel-active");
-    gtk_widget_show_all(privacy_panel_);
-    gint pw = gtk_widget_get_allocated_width(paned_);
-    if (pw > 560) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(paned_), pw - 390);
     render_privacy_panel();
+    // Not set: the panel gets the width it asks for and the page the rest. A set position would move by all the window
+    // has grown since its halves were last laid out, and the panel would lose that much.
+    gtk_paned_set_position(reinterpret_cast<GtkPaned*>(paned_), -1);
+    gtk_widget_show_all(privacy_panel_);
 }
 
 void BrowserApp::close_privacy_panel() {
@@ -8172,7 +8203,10 @@ void BrowserApp::render_privacy_panel() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(info.str()), "panel-summary"), 0, 1, 2);
 
     auto add_btn = [&](const std::string& lbl, const char* cls, std::function<void()> fn) {
-        GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(lbl).c_str());
+        GtkWidget* b = gtk_button_new();
+        GtkWidget* text = make_wrapped_lbl(ui_i18n::say(lbl), "", 44);  // wraps: a long word must not widen the panel
+        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(text), 0.5f);
+        gtk_container_add(reinterpret_cast<GtkContainer*>(b), text);
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
         if (cls && *cls) gtk_style_context_add_class(gtk_widget_get_style_context(b), cls);
         auto* cb = new std::function<void()>(std::move(fn));
@@ -10086,7 +10120,12 @@ void BrowserApp::palette_refill() {
             const auto list = keymap_.combos(id);
             return list.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(list.front()));
         };
+        const bool stays = app_links_stay(config_, current_tab_);
         auto bound = [&](const std::string& id) {
+            // What an app window cannot do: these would only say no, say nothing, or open an empty page.
+            if (app_window::active() && (id == "reopen_tab" || id == "reopen_window" || id == "view_source" || id == "page_info" ||
+                                         id == "tabs_page")) return;
+            if (stays && id == "duplicate_tab") return;
             const keybinds::Action* a = keybinds::find_action(id);
             if (!a || (app_window::active() && (id == "new_iso_tab" || id == "new_tor_tab"))) return;
             PaletteRow r;
