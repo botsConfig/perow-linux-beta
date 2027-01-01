@@ -117,3 +117,5 @@ TEST_FILE(run_w_03_tests)
 TEST_FILE(run_w06_tests)
 #include "test_win_settings.inc"
 TEST_FILE(run_win_settings_tests)
+#include "test_w11.inc"
+TEST_FILE(run_w11_tests)

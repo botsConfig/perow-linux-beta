@@ -119,6 +119,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "startup_pages.hpp"
 #include "tab_order.hpp"
 #include "win_settings.hpp"     // ... up to here
+#include "win_session_engine.hpp"  // the temp folder of the run: deleted once the engine has ended
 
 #include <algorithm>
 #include <cctype>
@@ -6912,6 +6913,14 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             if (!impl->p1_close_ok()) return 0;
             impl->clear_cookies_at_exit();  // [2.7.0 port, part 0] Settings -> Privacy, while the tabs are still alive
             return DefWindowProcW(hwnd, msg, wp, lp);
+        case WM_ENDSESSION: {  // sign-out or shut-down: the process may be ended as soon as this returns
+            if (!wp) return 0;
+            const std::string session_dir = impl->privacy.session_dir();
+            DestroyWindow(hwnd);  // WM_DESTROY: the open tabs are saved and the engine is closed
+            win_session::engine().wait(3000);
+            win_session::remove_session(session_dir, 1000);
+            return 0;
+        }
         case WM_TIMER:
             if (impl->p1_timer(wp)) return 0;  // [2.7.0 port, part 1] crash recovery, autosave, memory saver
             if (wp == kIconFetchTimer) {
@@ -7128,6 +7137,8 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 else GetWindowPlacement(hwnd, &wpl);
                 if (wpl.length == sizeof(WINDOWPLACEMENT) && !impl->wp_app()) save_window_placement(wpl, impl->win_dpi);
             }
+            win_session::note_environment(impl->env.Get());  // the engine's processes, while it still answers
+            for (const auto& tb : impl->tabs) win_session::note_view(tb->webview.Get());
             impl->vc_drop();
             impl->notice_icon_remove();
             impl->wp_stop();
@@ -7157,6 +7168,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 tb->webview.Reset(); tb->controller.Reset();
             }
             impl->tabs.clear(); impl->cur = nullptr;
+            impl->env.Reset();
             if (impl->vault) impl->vault->lock();  // the key is wiped when the window closes
             impl->privacy.shutdown_and_delete_cache();
             PostQuitMessage(0);
@@ -7376,6 +7388,7 @@ void BrowserApp::run() {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    win_session::engine().wait(5000);  // the window is gone: its folder can be deleted once the engine has ended
     CoUninitialize();
 }
 
