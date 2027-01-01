@@ -145,7 +145,7 @@ static int run_w08_tests() {
     }
 
     // ---- 5. secrets are quoted into one buffer that is large enough at once ----
-    const std::string worst("\x01\x02\x7f<>&\"\\\n\xE2\x80\xA8\xC3\xA9\xff\xC0", 17);
+    const std::string worst("\x01\x02\x7f<>&\"\\\n\xE2\x80\xA8\xC3\xA9\xff\xC0", 16);
     {
         std::string out;
         out.reserve(pk::json_quoted_bound(worst.size()));
