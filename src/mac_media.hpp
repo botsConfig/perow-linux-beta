@@ -280,8 +280,10 @@ bool mm_audible(WKWebView* wv) {
 }
 
 // A frame that was removed from its page may never have said that it went silent: the engine knows whether anything plays.
+// Asked only when the page's own script does not see the sound.
 void mm_check_engine(WKWebView* wv) {
-    if (!mm_audible(wv)) return;
+    const MmPlayed* now = mm_played(wv);
+    if (!now || !now->sound.audible() || (now->info.ok && !now->info.paused)) return;
     auto guard = alive;
     Impl* me = this;
     WKWebView* __weak weak = wv;
