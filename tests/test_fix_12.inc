@@ -138,7 +138,12 @@ static int run_fix_12_tests() {
     // ---- the reload note ----
     hy::ExtensionsManager extensions;
     const std::string settings = hy::build_settings_page_html(cfg, extensions, "privacy");
-    CHECK(has(settings, "data-post=\"cfg_cookie_banners\"") && has(settings, "const RH_NEEDS=['cfg_https_only',") &&
+#if defined(__linux__)
+    const bool cookie_row = has(settings, "data-post=\"cfg_cookie_banners\"");
+#else  // the switch is drawn by the Linux port only
+    const bool cookie_row = true;
+#endif
+    CHECK(cookie_row && has(settings, "const RH_NEEDS=['cfg_https_only',") &&
               has(settings, "if(t&&t.closest&&t.closest('.row')&&RH_NEEDS.includes(t.dataset.post||t.dataset.msg))reloadHint(true);"),
           "fix 12: the cookie switch shows no reload note");
     return 0;

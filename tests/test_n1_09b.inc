@@ -7,7 +7,7 @@
 #include "../src/ui_gaps.hpp"
 
 static std::string n1_09b_file(const fs::path& p) {
-    std::ifstream in(p, std::ios::binary);
+    std::ifstream in(p);  // as the browser reads it: a text file, with the line ends of the system
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 

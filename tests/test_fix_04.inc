@@ -48,11 +48,13 @@ static int run_fix_04_tests() {
     CHECK(has(ui, "if (clear_data_form::clears_tracker_log(what)) app->privacy_.clear_trackers();"), "fix 04: the window asks that rule");
 
     // ---- 3: the page in the tab decides about the sheet ----
+#if defined(__linux__)  // the decision lives with the GTK code
     using horeyeus::gtk_blocking::wants_sheet;
     CHECK(wants_sheet(true, false, false), "fix 04: the sheet is on an ordinary page");
     CHECK(!wants_sheet(true, false, true), "fix 04: not on a page with blocking off, so not in its frames either");
     CHECK(wants_sheet(true, true, true), "fix 04: isolated and Tor tabs ignore stored choices");
     CHECK(!wants_sheet(false, false, false) && !wants_sheet(false, true, true), "fix 04: no sheet with the setting off");
+#endif
     const std::string blocking = fix_04_source("gtk_site_blocking.hpp");
     CHECK(has(blocking, "cookie_banners::apply(s.manager, wants_sheet(*s.hide_banners, s.private_tab, off));"),
           "fix 04: the view's state puts the sheet on or takes it off");

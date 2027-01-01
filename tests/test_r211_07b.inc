@@ -47,9 +47,11 @@ static int run_r211_07b_tests() {
     CHECK(has(ui, "gtk_label_set_width_chars(reinterpret_cast<GtkLabel*>(address), keep);"),
           "r211_07b: the address keeps at least its host");
 
+#if defined(__linux__)  // the help row is in the Linux build only
     bool help = false;
     for (const auto& e : horeyeus::help_page::entries())
         if (std::string(e.ours) == "Search with another engine") help = true;
     CHECK(help, "r211_07b: Where is it? knows the buttons");
+#endif
     return 0;
 }

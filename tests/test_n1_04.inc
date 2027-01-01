@@ -56,12 +56,19 @@ static int run_n1_04_tests() {
 
     // The new action: its key is free and it stands in a group.
     const horeyeus::keybinds::Keymap km;
+#if defined(__linux__)  // the question bar and its key are Linux only
     CHECK(km.match(true, true, false, false, "q") == "question_bar", "capture: Ctrl+Alt+Q goes to the bar");
+#endif
     int holders = 0;
     for (const auto& a : horeyeus::keybinds::actions())
         for (const auto& c : a.defaults)
             if (c == "ctrl+alt+q") ++holders;
-    CHECK(holders == 1, "capture: no other action has Ctrl+Alt+Q");
+#if defined(__linux__)
+    const int own = 1;  // question_bar
+#else
+    const int own = 0;
+#endif
+    CHECK(holders == own, "capture: no other action has Ctrl+Alt+Q");
     CHECK(std::string(horeyeus::shortcut_groups::group_of("question_bar")) == "On the page", "capture: the action has a group");
     return 0;
 }

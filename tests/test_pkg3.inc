@@ -62,7 +62,12 @@ static int run_pkg3_tests() {
     // ---- B37 honest heading, folder note ----
     {
         const std::string page = hy::build_downloads_page_html({}, cfg, "/home/u/My <Files>");
-        CHECK(has(page, "This list clears when PEROW closes. Paused downloads stay. Your files stay in /home/u/My &lt;Files&gt;."), "downloads note names the folder, escaped");
+#if defined(__linux__)
+        const char* note = "This list clears when PEROW closes. Paused downloads stay. Your files stay in /home/u/My &lt;Files&gt;.";
+#else  // paused downloads come back after a restart in the Linux port only
+        const char* note = "This list clears when PEROW closes. Your files stay in /home/u/My &lt;Files&gt;.";
+#endif
+        CHECK(has(page, note), "downloads note names the folder, escaped");
         CHECK(!has(page, "Session downloads") && has(page, "<h2>Downloads ("), "downloads heading no longer says Session");
         CHECK(has(hy::build_downloads_page_html({}, cfg), "Your files stay in your Downloads folder."), "downloads note without a folder");
     }

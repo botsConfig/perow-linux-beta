@@ -68,9 +68,11 @@ static int run_n2_02b_tests() {
         CHECK(dl_pause::part_name("/d/a.zip", "0a1b2c3d") == "/d/a.zip.0a1b2c3d.perow-part", "part names");
         CHECK(dl_pause::rest_name(part) == "/d/a.zip.perow-rest" && dl_pause::keep_name(part) == "/d/a.zip.perow-keep", "rest and second name");
         CHECK(dl_pause::rest_name("/d/a.zip").empty(), "only for part files");
-        const auto taken = [](const std::string& p) { return p == "/d/a.zip" || p == "/d/a (2).zip"; };
+        // generic_string: the same text on Linux; on Windows a joined path has a backslash.
+        const auto slashes = [](const std::string& p) { return sfs::path(p).generic_string(); };
+        const auto taken = [&slashes](const std::string& p) { return slashes(p) == "/d/a.zip" || slashes(p) == "/d/a (2).zip"; };
         CHECK(dl_pause::free_name("/d/b.zip", taken) == "/d/b.zip", "a free name stays");
-        CHECK(dl_pause::free_name("/d/a.zip", taken) == "/d/a (3).zip", "a taken name gets a number");
+        CHECK(slashes(dl_pause::free_name("/d/a.zip", taken)) == "/d/a (3).zip", "a taken name gets a number");
         const sfs::path dir = sfs::path(test_tmp_path("dl_pause_join"));
         sfs::remove_all(dir);
         sfs::create_directories(dir);
@@ -86,6 +88,11 @@ static int run_n2_02b_tests() {
     }
 
     {   // What is kept for a restart
+#if defined(_WIN32)
+        const std::string drive = "C:";  // without a drive a path is not absolute on Windows
+#else
+        const std::string drive;
+#endif
         dl_pause::Saved one;
         one.pid = 7;
         one.when = 1000;
@@ -94,8 +101,8 @@ static int run_n2_02b_tests() {
         one.total = 700;
         one.validator = "\"v1\"";
         one.url = "https://example.org/a.zip";
-        one.target = "/d/a.zip";
-        one.part = "/d/a.zip.perow-part";
+        one.target = drive + "/d/a.zip";
+        one.part = drive + "/d/a.zip.perow-part";
         CHECK(dl_pause::usable(one), "a normal entry is kept");
         const std::vector<dl_pause::Saved> back = dl_pause::parse(dl_pause::serialize({one}));
         CHECK(back.size() == 1 && back[0].pid == 7 && back[0].when == 1000 && back[0].status == "paused" && back[0].have == 120 &&
@@ -110,8 +117,8 @@ static int run_n2_02b_tests() {
             change(s);
             return !dl_pause::usable(s) && dl_pause::serialize({s}).empty();
         };
-        CHECK(bad([](dl_pause::Saved& s) { s.part = "/d/a.zip"; }), "only a part file of ours may be cut or removed");
-        CHECK(bad([](dl_pause::Saved& s) { s.part = "/etc/a.perow-part"; }), "the part stands beside the target");
+        CHECK(bad([&drive](dl_pause::Saved& s) { s.part = drive + "/d/a.zip"; }), "only a part file of ours may be cut or removed");
+        CHECK(bad([&drive](dl_pause::Saved& s) { s.part = drive + "/etc/a.perow-part"; }), "the part stands beside the target");
         CHECK(bad([](dl_pause::Saved& s) { s.target = "a.zip"; s.part = "a.zip.perow-part"; }), "paths are absolute");
         CHECK(bad([](dl_pause::Saved& s) { s.validator = "\"v\"\r\nCookie: x"; }), "a validator cannot add a header line");
         CHECK(bad([](dl_pause::Saved& s) { s.url = "file:///etc/passwd"; }), "only web addresses");
@@ -119,9 +126,9 @@ static int run_n2_02b_tests() {
         CHECK(bad([](dl_pause::Saved& s) { s.have = 701; }), "a part is not larger than the file");
         dl_pause::Saved theirs = one, old_mine = one;
         theirs.pid = 9;
-        theirs.part = "/d/b.perow-part";
-        theirs.target = "/d/b";
-        old_mine.part = "/d/c.perow-part";
+        theirs.part = drive + "/d/b.perow-part";
+        theirs.target = drive + "/d/b";
+        old_mine.part = drive + "/d/c.perow-part";
         const auto merged = dl_pause::merge({theirs, old_mine}, {one}, 7);
         CHECK(merged.size() == 2 && merged[0].part == one.part && merged[1].part == theirs.part,
               "another window's entry stays, a removed one of this window goes");

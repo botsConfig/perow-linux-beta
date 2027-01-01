@@ -37,8 +37,8 @@ static int run_n2_05a_tests() {
                                 "{\"urls\":[\"https://a.example/\"]}x"})
             CHECK(!hs::parse_urls(bad), std::string("n2-05a: refused: ") + bad);
         const std::string longer = "https://a.example/" + std::string(5000 - 18, 'x');
-        const auto far = hs::parse_urls("{\"urls\":[\"" + longer + "\"]}");
-        CHECK(far && (*far)[0] == longer && longer.size() == 5000, "n2-05a: what the history holds can be removed, however long");
+        const auto big = hs::parse_urls("{\"urls\":[\"" + longer + "\"]}");
+        CHECK(big && (*big)[0] == longer && longer.size() == 5000, "n2-05a: what the history holds can be removed, however long");
     }
 
     // ---- history-remove-site: ----

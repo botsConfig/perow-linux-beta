@@ -1,4 +1,6 @@
 // Tests of item n2_07b. Included by tests/test_suite.cpp after the CHECK macro.
+// All of it is the Linux (GTK) side of user scripts; Windows and macOS do not run user scripts.
+#if defined(__linux__)
 #include "../src/gtk_user_scripts.hpp"
 
 #include <sys/stat.h>
@@ -12,8 +14,10 @@ struct Tab {
     bool tor_enabled = false;
 };
 }  // namespace test_n2_07b_detail
+#endif
 
 static int run_n2_07b_tests() {
+#if defined(__linux__)
     namespace us = horeyeus::gtk_user_scripts;
     using horeyeus::user_scripts::Script;
     using test_n2_07b_detail::Manager;
@@ -157,5 +161,6 @@ static int run_n2_07b_tests() {
         CHECK(us::parse_message("cfg_engine:x").kind == us::Request::None, "n2_07b: messages of perow://scripts");
         CHECK(std::string(us::kAskText) == "This is a user script. Add it to your scripts?", "n2_07b: messages of perow://scripts");
     }
+#endif
     return 0;
 }

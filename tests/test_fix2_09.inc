@@ -113,8 +113,10 @@ static int run_fix2_09_tests() {
           "fix2-09: Enter adds no feed on a page filled by the address");
     CHECK(has(horeyeus::build_home_page_html(horeyeus::BookmarkManager(), cfg), "e.key==='Enter'&&input.value===asked"),
           "fix2-09: Enter on the start page does not use a text put there by the address");
+#if defined(__linux__)  // only the Linux port has profiles and their page
     CHECK(has(horeyeus::profiles_page::script(), "if(!own){made=null;at=null;}"),
           "fix2-09: the profiles page takes a focus only from its own note");
+#endif
 
     // ---- names ----
     const std::string rlo = "\xE2\x80\xAE", rlm = "\xE2\x80\x8F", alm = "\xD8\x9C", iso = "\xE2\x81\xA7";

@@ -171,12 +171,12 @@ static int check_failing_sends() {
     want("local", text::kUnreadable);
     CHECK(wrong.empty(), "fix2_07: a failing send in every mode says a text of the list:" + wrong);
 
-    ai::Hardware small;
-    small.ram_free_mb = 100;
-    const std::string no_ram = ai::pick_tier(small).reason;
-    small.ram_free_mb = 100000;
-    small.disk_free_mb = 10;
-    const std::string no_disk = ai::pick_tier(small).reason;
+    ai::Hardware weak;
+    weak.ram_free_mb = 100;
+    const std::string no_ram = ai::pick_tier(weak).reason;
+    weak.ram_free_mb = 100000;
+    weak.disk_free_mb = 10;
+    const std::string no_disk = ai::pick_tier(weak).reason;
     for (const std::string& why : {no_ram, no_disk})
         CHECK(listed(text::cannot_run(why)) && listed(text::reason_sentence(why)) && text::reason_sentence(why)[0] == 'N',
               "fix2_07: why the free AI cannot run is a whole sentence: " + text::reason_sentence(why));
@@ -396,7 +396,7 @@ static int check_page() {
     const std::string html = horeyeus::build_ai_page_html(cfg);
     CHECK(html.find(".indexOf(") == std::string::npos && html.find("S.cap") != std::string::npos,
           "fix2_07: the page decides by cap, not by English words");
-    if (std::system("node --version >/dev/null 2>&1") != 0) {
+    if (!test_has_node()) {
         std::cout << "[skip] fix2_07: no node here, the page scripts are not run\n";
         return 0;
     }
@@ -417,7 +417,7 @@ static int check_page() {
                             write("entries.json", entries + "}") + "' '" + write("lines.txt", lines) + "' '" +
                             write("page.js", html.substr(from, to - from)) + "'";
     const fs::path out = test_tmp_path("fix2_07-out.txt");
-    const int status = std::system((run + " >'" + out.string() + "' 2>&1").c_str());
+    const int status = test_run(run + " >'" + out.string() + "' 2>&1");
     std::ifstream in(out, std::ios::binary);
     const std::string said = "\n" + std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     CHECK(status == 0, "fix2_07: the page scripts run:" + said.substr(0, 2000));

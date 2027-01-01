@@ -1,12 +1,21 @@
 // Tests of item r211_01b. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
+#include "../src/side_panel.hpp"
+#if defined(__linux__)
 #include "../src/gtk_side_panel.hpp"
+#endif
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 // The panel's page script in a JavaScript engine, with just as much page around it as the script touches.
 namespace test_r211_01b_detail {
 
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
+#if defined(_WIN32)
+    return test_js_win::js(steps, ask);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -26,6 +35,7 @@ inline std::string js(const std::vector<std::string>& steps, const std::string& 
     }
     g_object_unref(context);
     return out;
+#endif
 }
 
 inline const char* kPage = R"JS(
@@ -68,6 +78,7 @@ inline std::string panel(const std::string& ask) {
 }  // namespace test_r211_01b_detail
 
 static int run_r211_01b_tests() {
+#if defined(__linux__)  // which messages the GTK panel takes
     using horeyeus::side_panel_gtk::accepts;
     const std::string prefix = "@internal:tok123:", page = "perow://side/";
     CHECK(accepts(prefix + "side-close", prefix, page), "r211 01b: the panel's own page is heard");
@@ -80,6 +91,7 @@ static int run_r211_01b_tests() {
     CHECK(!accepts(prefix + "side-close", prefix, ""), "r211 01b: a view that shows nothing yet is refused");
     CHECK(accepts(prefix + std::string(16 * 1024 - prefix.size(), 'a'), prefix, page), "r211 01b: 16 KB is taken");
     CHECK(!accepts(prefix + std::string(16 * 1024 - prefix.size() + 1, 'a'), prefix, page), "r211 01b: more than 16 KB is refused");
+#endif
     // ---- the page: names set by its script, and a redraw under the user's hand ----
     using test_r211_01b_detail::panel;
     CHECK(panel("ids.q.placeholder+'|'+ids.q.getAttribute('aria-label')") == "de:Search history|de:Search history",
@@ -100,6 +112,7 @@ static int run_r211_01b_tests() {
           "r211 01b: Save this page follows what the browser says");
 
     // ---- history rows, and what makes the list anew ----
+#if defined(__linux__)  // the GTK panel's rows and stamps
     {
         namespace side = horeyeus::side_panel_gtk;
         const fs::path dir = test_tmp_path("r211_01b");
@@ -163,6 +176,7 @@ static int run_r211_01b_tests() {
         side::g_ui = side::Ui();
         fs::remove_all(dir, ec);
     }
+#endif
 
     // ---- browser side: the hooks stand where they have to ----
     {

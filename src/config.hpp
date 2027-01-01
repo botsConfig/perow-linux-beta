@@ -1769,9 +1769,13 @@ private:
             text = merged_settings_text(own, setting_values(on_disk.settings_text()));
         }
         // A file that already says this, and that only the owner can read, is not written again.
+#if defined(_WIN32)  // every file answers every mode there; the profile folder's access list keeps it private
+        const bool same = have && stored == text;
+#else
         using std::filesystem::perms;
         const bool same = have && stored == text &&
                           (std::filesystem::status(p, ec).permissions() & (perms::group_all | perms::others_all)) == perms::none;
+#endif
         // The file holds a postal address, search keywords and start-up address: write it privately.
         if (!same && !platform::write_private_file(p, text, true)) {
             save_later::note_failure("config:" + p);

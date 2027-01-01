@@ -1,10 +1,20 @@
 // Tests of item r211_05a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/selection_bar_api.hpp"
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 // The script the bar runs, on a stand-in page whose selection is `length` letters: "<length answered>|<cut>".
 static std::string r211_05a_read(std::size_t length) {
+    const std::string run = "var window={getSelection:function(){return {anchorNode:null,focusNode:null,"
+                            "toString:function(){return new Array(" + std::to_string(length + 1) + ").join('x');}};}};"
+                            "var document={activeElement:null,designMode:'off'};"
+                            "var o=JSON.parse(" + horeyeus::selection_bar::read_script() + ");o.text.length+'|'+o.cut";
+#if defined(_WIN32)
+    return test_js_win::js({}, run);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -12,10 +22,6 @@ static std::string r211_05a_read(std::size_t length) {
     static const auto eval = reinterpret_cast<Eval>(dlsym(RTLD_DEFAULT, "jsc_context_evaluate"));
     static const auto text = reinterpret_cast<Text>(dlsym(RTLD_DEFAULT, "jsc_value_to_string"));
     if (!make || !eval || !text) return "(no engine)";
-    const std::string run = "var window={getSelection:function(){return {anchorNode:null,focusNode:null,"
-                            "toString:function(){return new Array(" + std::to_string(length + 1) + ").join('x');}};}};"
-                            "var document={activeElement:null,designMode:'off'};"
-                            "var o=JSON.parse(" + horeyeus::selection_bar::read_script() + ");o.text.length+'|'+o.cut";
     void* context = make();
     std::string out;
     if (void* value = eval(context, run.c_str(), -1)) {
@@ -26,6 +32,7 @@ static std::string r211_05a_read(std::size_t length) {
     }
     g_object_unref(context);
     return out;
+#endif
 }
 
 static int run_r211_05a_tests() {
@@ -120,8 +127,8 @@ static int run_r211_05a_tests() {
     CHECK(sb::result_of("3 kg") == "6.61 lb" && sb::result_of("2 cups") == "473 mL", "05a: weight and volume");
     for (const char* none : {"hello", "2026", "5G", "1st", "5m", "4K", "12pt", "9/11", "555-1234", "3 days", "miles"})
         CHECK(sb::result_of(none).empty(), std::string("05a: no result for ") + none);
-    const auto far = sb::buttons(cfg, page, read("12 miles"));
-    CHECK(!far.empty() && far[0].label == "19.3 km" && far[0].value == "19.3 km", "05a: the result is copied as shown");
+    const auto miles = sb::buttons(cfg, page, read("12 miles"));
+    CHECK(!miles.empty() && miles[0].label == "19.3 km" && miles[0].value == "19.3 km", "05a: the result is copied as shown");
     const std::string cut = sb::shown(std::string(60, 'x'));
     CHECK(cut == std::string(39, 'x') + "\xE2\x80\xA6" && sb::shown("short\n text") == "short text", "05a: at most 40 shown");
 
@@ -157,7 +164,9 @@ static int run_r211_05a_tests() {
     CHECK(plain_page.empty() && listed_page.find("data-host=\"a.example\"") != std::string::npos &&
               listed_page.find("aria-label=\"Show again: a.example\"") != std::string::npos,
           "05a: Settings lists the websites only when there are some");
+#if defined(__linux__)  // only the Linux port has the selection bar
     const horeyeus::keybinds::Action* action = horeyeus::keybinds::find_action("selection_tools");
     CHECK(action && action->defaults.empty(), "05a: the action has no key of its own");
+#endif
     return 0;
 }

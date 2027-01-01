@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <functional>
 #include <map>
+#include <optional>
 
 // ---- A source file of the program as text (fix 01 of 2.9.0 and later fixes) ----
 inline std::string fix_01_source(const char* name) {
@@ -132,8 +133,8 @@ inline fs::path f14_dir(const char* name) {
     return dir;
 }
 
-#if !defined(_WIN32)
 // Another window: it has the folder until release().
+#if !defined(_WIN32)
 struct F14Held {
     int fd;
     explicit F14Held(const fs::path& dir) : fd(::open(dir.c_str(), O_RDONLY | O_DIRECTORY)) { ::flock(fd, LOCK_EX); }
@@ -144,6 +145,13 @@ struct F14Held {
     ~F14Held() { release(); }
     F14Held(const F14Held&) = delete;
 };
+#else
+struct F14Held {
+    std::optional<horeyeus::platform::FolderLock> lock;
+    explicit F14Held(const fs::path& dir) { lock.emplace(dir); }
+    void release() { lock.reset(); }
+};
+#endif
 
 // A queue without a timer for one test. Every lock is tried once, so that a busy one costs no time. Declared after the
 // objects that write, so that it is stopped before they go.
@@ -157,7 +165,6 @@ struct F14Queue {
         horeyeus::platform::lock_deadline().reset();
     }
 };
-#endif
 
 // ---- A write that fails (fix2_05) ----
 // A folder where the file is written first: the file can be read, but not replaced.

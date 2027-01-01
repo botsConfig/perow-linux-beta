@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 
 #if defined(_WIN32)
@@ -64,15 +65,38 @@ inline bool ensure_private_dir(const std::filesystem::path& dir) {
 // 0600 (never a looser mode, even briefly), written through the descriptor, then renamed over `target`; an old 0644
 // file is replaced by a 0600 one and a crash mid-write leaves the previous file whole. durable: the temp file is also
 // on the disk before the rename, so that a power cut cannot leave an empty file. It can take a while: for small settings
-// files that are not written while the user types. Windows: a plain write.
+// files that are not written while the user types. Windows: a sibling temp file as well, then renamed over `target`; the
+// profile folder's access list keeps it from other users.
 inline bool write_private_file(const std::filesystem::path& target, const std::string& content, bool durable = false) {
 #if defined(_WIN32)
-    (void)durable;
-    std::ofstream out(target, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(content.data(), static_cast<std::streamsize>(content.size()));
-    out.close();
-    return static_cast<bool>(out);
+    std::error_code ec;
+    std::filesystem::path tmp = target;
+    tmp += L".tmp";
+    std::filesystem::remove(tmp, ec);
+    const HANDLE file = ::CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    bool ok = true;
+    const char* p = content.data();
+    size_t left = content.size();
+    while (ok && left > 0) {
+        DWORD n = 0;
+        ok = ::WriteFile(file, p, static_cast<DWORD>(left < (1u << 30) ? left : (1u << 30)), &n, nullptr) && n > 0;
+        p += n;
+        left -= n;
+    }
+    if (ok && durable) ok = ::FlushFileBuffers(file) != 0;
+    if (!::CloseHandle(file)) ok = false;
+    if (ok) {
+        // Another window or a virus scanner may have the old file open for a moment: the rename is tried for a while.
+        for (int i = 0;; ++i) {
+            atomic_replace_file(tmp, target, ec);
+            if (i == 100 || (ec.value() != ERROR_ACCESS_DENIED && ec.value() != ERROR_SHARING_VIOLATION)) break;
+            ::Sleep(2);
+        }
+        ok = !ec;
+    }
+    if (!ok) std::filesystem::remove(tmp, ec);
+    return ok;
 #else
     std::error_code ec;
     const std::filesystem::path tmp = target.string() + ".tmp";
@@ -140,7 +164,7 @@ inline std::optional<std::chrono::steady_clock::time_point>& lock_deadline() {
 }
 
 // Every browser window is its own process. Hold this between reading a shared file and writing it again: a lock on the
-// folder itself, no extra file. The wait is short, so a window never hangs. When busy() is true, another window has the
+// folder itself (Windows: a lock named after it), no extra file. The wait is short, so a window never hangs. When busy() is true, another window has the
 // folder: nothing may be written then (save_later.hpp keeps the change). Not re-entrant.
 struct FolderLock {
     // None: no lock is possible here (the folder cannot be opened, or a file system without flock).
@@ -164,7 +188,54 @@ struct FolderLock {
     }
     ~FolderLock() { if (fd >= 0) ::close(fd); }
 #else
-    explicit FolderLock(const std::filesystem::path&) {}
+    // Windows: a named mutex for the folder, so that the other windows (processes of their own) wait their turn. A
+    // window that dies gives it up. A thread may take its own mutex twice; taken() says no to that, as flock does.
+    HANDLE mutex = nullptr;
+    std::wstring name;
+    static std::set<std::wstring>& taken() {
+        static thread_local std::set<std::wstring> names;
+        return names;
+    }
+    // One name for one folder, however its path is written: FNV-1a of the full path in lower case.
+    static std::wstring name_of(const std::filesystem::path& dir) {
+        std::error_code ec;
+        std::wstring full = std::filesystem::weakly_canonical(dir, ec).wstring();
+        if (ec || full.empty()) full = dir.wstring();
+        while (!full.empty() && (full.back() == L'\\' || full.back() == L'/')) full.pop_back();
+        if (!full.empty()) ::CharLowerBuffW(full.data(), static_cast<DWORD>(full.size()));
+        unsigned long long hash = 14695981039346656037ull;
+        for (const wchar_t c : full) hash = (hash ^ static_cast<unsigned long long>(c)) * 1099511628211ull;
+        return L"Local\\perow-folder-" + std::to_wstring(hash);
+    }
+    explicit FolderLock(const std::filesystem::path& dir) {
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dir, ec)) return;
+        name = name_of(dir);
+        mutex = ::CreateMutexW(nullptr, FALSE, name.c_str());
+        if (!mutex) return;
+        const auto until = lock_deadline().value_or(std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
+        for (;;) {
+            if (!taken().count(name)) {
+                const DWORD got = ::WaitForSingleObject(mutex, 0);
+                if (got == WAIT_OBJECT_0 || got == WAIT_ABANDONED) break;
+                if (got != WAIT_TIMEOUT) return;
+            }
+            if (std::chrono::steady_clock::now() >= until) {
+                state = State::Busy;
+                return;
+            }
+            ::Sleep(2);
+        }
+        taken().insert(name);
+        state = State::Held;
+    }
+    ~FolderLock() {
+        if (state == State::Held) {
+            taken().erase(name);
+            ::ReleaseMutex(mutex);
+        }
+        if (mutex) ::CloseHandle(mutex);
+    }
 #endif
     FolderLock(const FolderLock&) = delete;
     FolderLock& operator=(const FolderLock&) = delete;

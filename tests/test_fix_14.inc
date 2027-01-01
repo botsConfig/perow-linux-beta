@@ -9,8 +9,10 @@
 #include "../src/site_modes.hpp"
 #include "test_shared.hpp"
 
+#if !defined(_WIN32)
 #include <sys/file.h>
 #include <sys/stat.h>
+#endif
 
 static int f14_config() {
     namespace later = horeyeus::save_later;
@@ -370,16 +372,24 @@ static int f14_no_lock_and_closed_tabs() {
     {
         const fs::path file = f14_dir("fix14-closed") / "closed_tabs.txt";
         f14_write(file, "old");
+#if !defined(_WIN32)
         struct stat before {}, after {};
         ::stat(file.c_str(), &before);
+#endif
         horeyeus::ClosedTabsStore store;
         store.push({"https://a.example/", "A", false, 0, 1});
+#if !defined(_WIN32)
         const int old = ::open(file.c_str(), O_RDONLY);  // keeps the old file's number from being used again
+#endif
         CHECK(horeyeus::write_closed_tabs(file, store), "fix14: closed tabs are written");
+#if !defined(_WIN32)
         ::stat(file.c_str(), &after);
         ::close(old);
         CHECK(before.st_ino != after.st_ino && (after.st_mode & 0777) == 0600 && f14_read(file) == store.serialize(),
               "fix14: closed_tabs.txt is replaced by a new owner-only file");
+#else  // file numbers and owner-only modes are Unix; Windows keeps the profile's own access list
+        CHECK(f14_read(file) == store.serialize(), "fix14: closed_tabs.txt holds the closed tabs");
+#endif
     }
     return 0;
 }

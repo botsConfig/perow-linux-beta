@@ -238,7 +238,8 @@ static int run_b1_10_tests() {
                   safe.find("aria-label=\"Select A &quot;q&quot; &lt;b&gt;\"") != std::string::npos,
               "b1-10: titles and folder names are escaped");
 #else
-        CHECK(html.find("bm-pick") == std::string::npos && html.find("data-pick") == std::string::npos,
+        // The controls themselves: the script of the tags page names them on every port and finds none here.
+        CHECK(html.find("id=\"bm-pick\"") == std::string::npos && html.find("type=\"checkbox\" data-pick") == std::string::npos,
               "b1-10: no selecting controls where the message is not handled");
 #endif
     }

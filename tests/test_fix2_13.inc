@@ -8,12 +8,18 @@
 #include "../src/start_url.hpp"
 #include "test_shared.hpp"
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 namespace test_fix2_13_detail {
 
 // Evaluates the steps in one fresh JavaScript engine and answers `ask` as text. "(no engine)" without JavaScriptCore.
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
+#if defined(_WIN32)
+    return test_js_win::js(steps, ask);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -33,6 +39,7 @@ inline std::string js(const std::vector<std::string>& steps, const std::string& 
     }
     g_object_unref(context);
     return out;
+#endif
 }
 inline std::string js_text(const std::string& s) {
     std::string out = "'";
@@ -157,8 +164,13 @@ static int run_fix2_13_tests() {
               "fix2-13: a too long address starts nothing");
     }
 #endif
+#if defined(__linux__)
+    const bool app_args = aw::spawn_args("/x/perow").back() == "--app";
+#else
+    const bool app_args = true;  // app windows are started by the Linux port only
+#endif
     CHECK(horeyeus::profiles_gtk::child_args("/x/perow", "work").size() == 2 && pf::window_args("/x/perow").size() == 1 &&
-              (aw::spawn_args("/x/perow").back() == "--app"),
+              app_args,
           "fix2-13: no command line names an address");
     {
         const std::string helpers = source("gtk_system_helpers.hpp"), profiles_gtk = source("profiles_gtk.hpp");

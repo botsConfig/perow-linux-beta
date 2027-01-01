@@ -1,6 +1,9 @@
 // Tests of fix 16: the address line of a pop-up window and the red "Not secure". Included by tests/test_suite.cpp.
-#include "../src/gtk_theme_css.hpp"
+#include "../src/page_style.hpp"
 #include "../src/popup_address.hpp"
+#if defined(__linux__)
+#include "../src/gtk_theme_css.hpp"
+#endif
 
 static int run_fix_16_tests() {
     namespace pa = horeyeus::popup_address;
@@ -31,11 +34,13 @@ static int run_fix_16_tests() {
     }
     for (const auto& cfg : looks) {
         const auto pal = cfg.palette();
-        const std::string css = horeyeus::build_theme_css(cfg);
         const std::string text = horeyeus::best_text_on(pal.danger);
+#if defined(__linux__)  // the style sheet of the GTK window
+        const std::string css = horeyeus::build_theme_css(cfg);
         CHECK(css.find("#sec-badge.sec-http { color: " + text + "; background-color: " + pal.danger + "; }") != std::string::npos,
               "fix 16: the rule of Not secure names the badge, so it wins over its grey");
         CHECK(css.find("\n.sec-http {") == std::string::npos, "fix 16: no weaker rule is left");
+#endif
         CHECK(horeyeus::outline_detail::contrast_ratio(text, pal.danger) >= 4.5, "fix 16: Not secure can be read, theme " + pal.danger);
     }
     for (const auto& p : horeyeus::beta::presets()) {
