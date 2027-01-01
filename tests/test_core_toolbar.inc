@@ -186,7 +186,8 @@ static int run_core_toolbar_tests() {
                                                {"profiles_gtk::handle(", "profiles_gtk.hpp"},
                                                {"home_day::handle(", "home_day.hpp"},
                                                {"side_panel_gtk::place_button(", "gtk_side_panel.hpp"},
-                                               {"sp_toggle(", "win_side_panel.hpp"}}) {
+                                               {"sp_toggle(", "win_side_panel.hpp"},
+                                               {"mac_panels_message(", "mac_panels.hpp"}}) {  // macOS side panel, downloads
                 if (code.find(call) == std::string::npos) continue;
                 std::ifstream part(src / header);
                 code.append(std::istreambuf_iterator<char>(part), std::istreambuf_iterator<char>());

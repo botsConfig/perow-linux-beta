@@ -85,6 +85,9 @@
 // port-check: hidden feeds-refresh:, home-article-read:, profile-create:, profile-delete:, profile-open:, profile-rename:
 // port-check: hidden script-add:, script-off:, script-on:, script-remove:, tabs-bookmark:, tabs-close:, tabs-select:
 // port-check: hidden todo-add:, todo-clear-done, todo-done:, todo-list, todo-remove:, todo-restore:
+#include "download_panel_rows.hpp"
+#include "mac_panels_logic.hpp"
+#include "toolbar_tips.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -162,6 +165,7 @@ namespace fs = std::filesystem;
 #include "port_mac_part0.inc"
 #include "mac_page_tools_views.hpp"  // the AppKit classes of the page tools
 #undef HY_P0_SECTION
+#include "mac_panels_views.hpp"  // toolbar, side panel, downloads list: Objective-C classes
 @class HoreyeusBaseMacController;   // used by the port part 3 prototypes inside namespace horeyeus
 @class HoreyeusBaseSchemeHandler;
 
@@ -1630,6 +1634,7 @@ struct BrowserApp::Impl {
         if (cmd_field) [cmd_field setHidden:((enter || !config.vim_mode_enabled) ? YES : NO)];
         if (bar_h) bar_h.constant = enter ? 0 : metrics_now().toolbar_h;
         apply_bookmarks_bar();
+        mac_sp_layout();
         if (toast_h) toast_h.constant = enter ? 0 : 18;
         if (cmd_h) cmd_h.constant = (enter || !config.vim_mode_enabled) ? 0 : 26;
         BOOL isWinFs = (([window styleMask] & NSWindowStyleMaskFullScreen) != 0);
@@ -1703,6 +1708,7 @@ struct BrowserApp::Impl {
         if (refresh_tabs) refresh_tabs();
         if (rebuild_bm_bar) rebuild_bm_bar();   // the bar's text and icons take the new colours
         if (refresh_ai_panel) refresh_ai_panel();
+        mac_tb_update();
     }
 
     // Bookmark star, privacy count and downloads button follow the active tab / download list. Main thread only.
@@ -1729,6 +1735,7 @@ struct BrowserApp::Impl {
         }
         if (downloads_btn) downloads_btn.hidden = downloads.empty();
         p2_sync_bookmarks_bar();  // bookmarks bar mode "new tab only" follows the shown page
+        mac_tb_update();          // security pill, added buttons and the words on the pointer
     }
 
     // ==================== TAB ACCESS, TOAST, LAYOUT ====================
@@ -1791,16 +1798,19 @@ struct BrowserApp::Impl {
                 case I::Ai: return at(9);         case I::Settings: return at(10); case I::Menu: return at(11);     case I::Address: return url_box ? url_box : url_field;
                 case I::InlineTabs: return strip; case I::SpacerLeft: return spacer_l;
                 case I::SpacerRight: return spacer_r;
-                default: return nil;  // security badge, share, passwords and the command button live elsewhere here
+                case I::Security: return mac_sec_pill;  case I::Passwords: return mac_key_btn;
+                default: return nil;  // share (menu and address field, as on Linux) and the command button (menu)
             }
         };
         if (place_constraints) [NSLayoutConstraint deactivateConstraints:place_constraints];
         for (NSView* v in [bar.arrangedSubviews copy]) { [bar removeArrangedSubview:v]; [v removeFromSuperview]; }
         if (strip.superview) [strip removeFromSuperview];
+        std::vector<NSView*> planned;
         for (const auto& sl : plan.order) {
             if (plan.is_hidden(sl.item)) continue;
-            if (NSView* v = view_of(sl.item)) [bar addArrangedSubview:v];
+            if (NSView* v = view_of(sl.item)) planned.push_back(v);
         }
+        mac_tb_place(bar, planned);  // with the side panel and "What is playing" buttons (mac_toolbar.hpp)
         for (size_t i = 0; i < bar_buttons.size() && i < bar_prio.size(); ++i)
             if (bar_buttons[i].superview == bar) [bar setVisibilityPriority:bar_prio[i] forView:bar_buttons[i]];
         if (place != chrome::Place::Inline) [root_view addSubview:strip];
@@ -2099,11 +2109,11 @@ struct BrowserApp::Impl {
     void downloads_changed() {
         md_downloads_saved();
         update_toolbar_state();
-        for (WKWebView* wv : tabs)
-            if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"downloads"]) [wv reload];
+        mac_dl_changed();  // the open downloads pages and the list take the new rows in place
     }
 
     void cancel_download(const std::string& id) {
+        if (mac_dl_cancel_held(id)) { downloads_changed(); return; }  // paused or stopped
         for (const auto& a : active_downloads) {
             if (std::to_string(a.first) != id) continue;
             if (DownloadItemInfo* d = find_download(a.first)) d->status = "canceled";
@@ -2432,6 +2442,10 @@ struct BrowserApp::Impl {
     // Tab groups (A55): the model of port_mac_part1.inc, saved next to the session by tab_groups_save (port_mac_part2.inc).
     TabGroups tab_groups_;
     void tab_groups_refresh() { if (refresh_tabs) refresh_tabs(); }
+
+    // ==================== TOOLBAR, SIDE PANEL, DOWNLOADS LIST ====================
+#include "mac_toolbar.hpp"
+#include "mac_panels.hpp"
 
 #define PORT_MAC_P2_SECTION 2
 #include "port_mac_part2.inc"
@@ -4289,6 +4303,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
 - (void)download:(WKDownload*)download decideDestinationUsingResponse:(NSURLResponse*)response suggestedFilename:(NSString*)name
     completionHandler:(void (^)(NSURL*))completionHandler {
+    if (self.impl->mac_dl_destination(download, response, completionHandler)) return;  // a continued download
     // Safe suggested name, optional "ask where to save" panel, then the toast with the folder (port_mac_part2.inc)
     [self p2DecideDestination:download name:name completion:completionHandler];
 }
@@ -4313,8 +4328,12 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         impl->show_toast((wasCanceled ? "Download cancelled: " : "DOWNLOAD FAILED: ") + name);
     }
 }
-- (void)downloadDidFinish:(WKDownload*)download { [self finishDownload:download status:"completed"]; }
+- (void)downloadDidFinish:(WKDownload*)download {
+    self.impl->mac_dl_completed(download);  // it may have finished while it was being paused
+    [self finishDownload:download status:"completed"];
+}
 - (void)download:(WKDownload*)download didFailWithError:(NSError*)error resumeData:(NSData*)resumeData {
+    if (self.impl->mac_dl_failed(download, resumeData)) return;  // held: "Resume" continues it
     const std::string reason = horeyeus::port::download_failure_reason(std::string(error.domain.UTF8String ?: ""), static_cast<int>(error.code),
                                                                        std::string(error.localizedDescription.UTF8String ?: ""));
     [self finishDownload:download status:std::string("failed: ") + reason];
@@ -4452,7 +4471,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else [self.impl->active_view() reload];
 }
 - (void)onHome:(id)sender { self.impl->navigate(self.impl->config.homepage); }
-- (void)onDownloads:(id)sender { self.impl->navigate("perow://downloads/"); }
+- (void)onDownloads:(id)sender { self.impl->mac_dl_toggle(); }
 - (void)onShare:(id)sender { self.impl->p0_share_menu(self, @selector(onShareCopyLink:), @selector(onShareCopyMarkdown:), @selector(onShareQr:)); }
 - (void)onHistory:(id)sender { self.impl->navigate("perow://history/"); }
 - (void)onBookmarks:(id)sender { self.impl->navigate("perow://bookmarks/"); }
@@ -5344,8 +5363,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         if (gone(1)) addItem(@"Forward", @"arrow.right", @selector(onFwd:), -1);
         if (gone(3)) addItem(@"Home", @"house", @selector(onHome:), -1);
     }
-    addItem(@"Bookmark this page", @"bookmark", @selector(onToggleBookmark:),
-            (!cur_url.empty() && impl->bookmarks.is_bookmarked(cur_url)) ? 1 : 0);
+    // Linux shows "Command bar" here when its button is not in the bar; on macOS it never is.
+    if (impl->config.vim_mode_enabled) addItem(hy_mac_say("Command bar"), @"terminal", @selector(onCommandBar:), -1);
+    addItem(hy_mac_say(!cur_url.empty() && impl->bookmarks.find_equivalent(cur_url) ? "Edit bookmark" : "Bookmark this page"),
+            @"bookmark", @selector(onToggleBookmark:), -1);
     impl->md_menu_row(wv, addItem(@"Stay signed in", @"lock", @selector(onSaveSite:), 0));
     addItem(@"Reader mode", @"doc.plaintext", @selector(onReader:), (wv && [impl->reader_views containsObject:wv]) ? 1 : 0);
     addAction(@"Save to reading list", @"text.badge.plus", @"read_later", -1);
@@ -5395,6 +5416,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     addPage(@"Forum", @"bubble.left.and.bubble.right", @"perow://forum/");
     addPage(@"Passkeys", @"key", @"perow://passkeys/");
     if (impl->config.password_manager_enabled && impl->vault_available()) addPage(@"Passwords", @"key", @"perow://passwords/");
+    addAction(hy_mac_say("Open file\xE2\x80\xA6"), @"doc", @"open_file", -1);
     addSettings(impl->account.is_signed_in()
                     ? [NSString stringWithFormat:@"Account (@%s)", impl->account.username.c_str()]
                     : @"Account (sign in)",
@@ -5409,6 +5431,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
     header(@"Appearance");
     addSettings(@"Themes and corners", @"circle.lefthalf.filled", @"appearance");
+    addAction(hy_mac_say("Side panel"), @"sidebar.left", @"side_panel", impl->mac_sp_shown() ? 1 : 0);
     {
         const auto& list = horeyeus::beta::presets();
         for (size_t i = 0; i < list.size(); ++i) {
@@ -5721,6 +5744,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         if(on==[self.impl->playing_views containsObject:page]) return;
         if(on) [self.impl->playing_views addObject:page]; else [self.impl->playing_views removeObject:page];
         [self rebuildTabStrip];
+        self.impl->update_toolbar_state();  // the "What is playing" button
         return;
     }
     else if(msg.rfind("blocked-hosts:",0)==0) {  // any page: hosts of elements that failed to load (blocked_report.hpp)
@@ -5761,6 +5785,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     if (horeyeus::pt::handle_message(self, message, msg, trusted, srcStr)) return;      // page tools: perow://highlights/
     if (trusted && horeyeus::mp::message(self, message.webView, msg, srcStr)) return;  // mac_pages.inc
+    if (self.impl->mac_panels_message(msg, trusted, srcStr)) return;  // pause and continue of downloads
     if (horeyeus::p3::handle_page_message(self, message, msg, trusted, srcStr)) return;  // port part 3: 2.7.0 page messages
     if (trusted && msg == "startup-from-tabs" && [source hasPrefix:@"perow://settings"]) { self.impl->ms_startup_from_tabs(message.webView); return; }
     if (trusted && horeyeus::beta::dev_enabled() && msg.rfind("cfg_beta_preset:", 0) == 0) { self.impl->ms_beta_preset(msg.substr(16)); return; }
@@ -6158,6 +6183,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (action == "find_next") [self findStep:NO];
     else if (action == "find_prev") [self findStep:YES];
     else if (action == "open_file") [self openFileDialog];
+    else if (action == "side_panel") impl->mac_sp_toggle();
     else if (action == "reader") [self onReader:nil];
     else if (action == "home") [self onHome:nil];
     else if (action == "bookmarks_page") [self openPageTab:@"perow://bookmarks/" reusing:@[@"perow://bookmarks"]];
@@ -6269,6 +6295,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         return nil;
     }
     if (key == "escape" && impl->find_h.constant > 0 && !cmd && !ctl && !opt) { [self showFind:NO]; return nil; }
+    if (impl->mac_panels_key(key, cmd || ctl, opt, shift)) return nil;  // Escape in the side panel, Paste and go
     if (horeyeus::port::mac_key_is_reserved(cmd, ctl, opt, key)) return event;
     const std::string action = impl->keymap.match(cmd || ctl, opt, shift, false, key);
     if (action.empty()) return event;
@@ -6476,6 +6503,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [NSApp setWindowsMenu:win];
 }
 - (void)onCheckUpdates:(id)sender { self.impl->check_for_updates(); }
+- (void)onCommandBar:(id)sender { self.impl->mac_command_bar(); }
 - (void)onFillPassword:(NSMenuItem*)sender {
     NSString* entry = [sender.representedObject isKindOfClass:[NSString class]] ? (NSString*)sender.representedObject : @"";
     self.impl->fill_password(std::string(entry.UTF8String ?: ""));
@@ -6544,8 +6572,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 #define PORT_MAC_P2_SECTION 4
 #include "port_mac_part2.inc"
 #undef PORT_MAC_P2_SECTION
-// ==================== PAGE TOOLS (scroll, reading aids, find list, highlights, selection bar, link preview, pictures) ====================
-#include "mac_page_tools.hpp"
+// ==================== PAGE TOOLS (scroll, reading aids, find list, highlights, selection bar, link preview, pictures) =============#include "mac_page_tools.hpp"
+=======
+#include "mac_panels_wire.hpp"  // "Paste and go" and what the toolbar and panels need from the controller
 
 // ==================== BROWSERAPP: CONSTRUCTION AND WINDOW SETUP ====================
 namespace horeyeus {
@@ -6707,6 +6736,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
                                                forOrientation:NSLayoutConstraintOrientationHorizontal];
             [urlBox.widthAnchor constraintGreaterThanOrEqualToConstant:120].active = YES;
         }
+        impl_->mac_tb_install();  // security pill, side panel, What is playing and key buttons (mac_toolbar.hpp)
         impl_->apply_corner_style();
 
         NSTabView* tv = [[NSTabView alloc] initWithFrame:NSZeroRect];
@@ -6851,6 +6881,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->p0_zoom_chip_set(impl_->config.default_zoom, impl_->config.default_zoom);
         impl_->p0_start_timers();  // memory saver
         if (!horeyeus::mp::app()) [ctrl p1MaybeAiOnboarding:reopen];  // the AI choice opens by itself once per options revision
+        mac_panels_wire(impl_.get(), ctrl);  // side panel, zoom click and what the panels ask of the controller
         impl_->apply_layout();          // tab placement and toolbar order; also palette tint + tab strip (needs the first tab)
         impl_->apply_bookmarks_bar();
         impl_->update_toolbar_state();

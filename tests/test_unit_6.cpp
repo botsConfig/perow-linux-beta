@@ -142,3 +142,5 @@ TEST_FILE(run_m02_tests)
 TEST_FILE(run_m07_tests)
 #include "test_m04.inc"
 TEST_FILE(run_m04_tests)
+#include "test_m06.inc"
+TEST_FILE(run_m06_tests)
