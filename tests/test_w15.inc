@@ -10,7 +10,7 @@ static int run_w15_tests() {
     // waited for there.
     {
         const auto base = test_tmp_path("w15-" + horeyeus::UserConfig::new_bridge_token().substr(0, 8));
-        PlatformCryptoBackend crypto;
+        test_crypto::PlatformCryptoBackend crypto;
         ai::SecretStore secrets{crypto, nullptr, base / "sec"};
         std::atomic<int> asked{0};
         horeyeus::UserConfig cfg;
