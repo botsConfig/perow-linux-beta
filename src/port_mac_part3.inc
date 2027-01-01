@@ -848,6 +848,7 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
             if (tabs.empty()) { toast("There are no web tabs to save yet."); return true; }
             toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + std::to_string(tabs.size()) + " tabs)"
                                                       : std::string("The session could not be saved."));
+            [message.webView reload];  // the list is drawn again
         } else {
             const auto known = list_sessions(dir);
             if (std::find(known.begin(), known.end(), name) == known.end()) return true;

@@ -122,6 +122,11 @@
     bool tor_gate(WinTab* t, std::string& u) {
         const bool tor = wants_tor(t);
         int port = 0;
+        if (!tor && u != "perow://tor-blocked/") t->pending_tor_url.clear();  // nothing is held back any more
+        if (onion::blocked(u, tor)) {  // a link, a typed address, a restored tab, Tor just turned off
+            t->pending_tor_url = u;
+            u = "perow://tor-blocked/";
+        }
         if (tor && u.rfind("perow://", 0) != 0) {
             const TorStatus st = tor_check();
             if (st.running) port = st.port;
@@ -151,7 +156,7 @@
     // SOCKS greeting is asked for here: the full check at every click would fill Tor's log with warnings.
     bool tor_may_navigate(WinTab* t, const std::string& u) {
         const bool tor = wants_tor(t);
-        if (tor == t->tor_view && (!tor || win_tor::answers_socks(t->tor_port))) {
+        if (tor == t->tor_view && (tor ? win_tor::answers_socks(t->tor_port) : !onion::is_onion_url(u))) {
             if (tor) tor_hosts.insert(favicon_cache::host_of(u));
             return true;
         }
@@ -207,7 +212,10 @@
                 }
             }
             x->pending_tor_url.clear();
-            navigate_tab(x, target);
+            if (onion::blocked(target, wants_tor(x))) {  // a .onion address: "Retry Tor" makes this a Tor tab
+                x->url = target;
+                tor_toggle_tab(x);
+            } else navigate_tab(x, target);
         });
     }
 

@@ -338,8 +338,9 @@ static NSColor* p1_group_color(int idx) {
     impl->show_toast("Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.");
     __weak WKWebView* weak_tab = tab;
     p1_delete_site_data(impl, site, [weak_tab]() {
+        // Not loaded again: that would put the forgotten site back into the history and the stores.
         WKWebView* t = weak_tab;
-        if (t) [t reload];
+        if (t) [t loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"perow://home/"]]];
     });
 }
 

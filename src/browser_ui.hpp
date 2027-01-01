@@ -524,7 +524,7 @@ private:
     void show_tab_menu(BrowserTab* tab, GdkEvent* event);
     void rename_tab(BrowserTab* tab);
     // shared_too: for a tab with its own store (isolated, Tor) the normal store is cleaned as well.
-    void delete_site_data_for_tab(BrowserTab* tab, bool shared_too = false, bool history_kept = false);
+    void delete_site_data_for_tab(BrowserTab* tab, bool shared_too = false, bool history_kept = false, bool forget = false);
     bool tab_alive(BrowserTab* tab) const;
     void attach_mouse_gestures(BrowserTab* tab);                    // [fix] item 1: host-side right-button drag gestures
     void run_mouse_gesture(BrowserTab* tab, const std::string& name);  // [fix] item 1: back|forward|reload|close

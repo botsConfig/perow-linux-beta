@@ -64,6 +64,7 @@
 #include "external_links.hpp"
 #include "filter_hosts.hpp"
 #include "https_only.hpp"
+#include "onion_rule.hpp"
 #include "mac_page_rules.hpp"
 #include "permission_defaults.hpp"
 #include "startup_pages.hpp"
@@ -2486,7 +2487,9 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
 }
 - (void)webView:(WKWebView*)wv decidePolicyForNavigationAction:(WKNavigationAction*)action decisionHandler:(void (^)(WKNavigationActionPolicy))handler {
     NSString* scheme = action.request.URL.scheme.lowercaseString;
-    handler(([scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"]) ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    const bool web = [scheme isEqualToString:@"http"] || [scheme isEqualToString:@"https"];
+    handler(web && !horeyeus::onion::is_onion_url(action.request.URL.absoluteString.UTF8String ?: "") ? WKNavigationActionPolicyAllow
+                                                                                                    : WKNavigationActionPolicyCancel);
 }
 - (void)webView:(WKWebView*)wv didFinishNavigation:(WKNavigation*)nav {
     if (self.loaded || self.finished) return;
@@ -2590,7 +2593,11 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
         body = horeyeus::build_import_page_html(horeyeus::data_import::detect_profiles(), self.impl->config, /*vault_available=*/self.impl->vault_available(), /*vault_unlocked=*/self.impl->vault_unlocked(), import_status);
     }
     else if (host == "account") { body = horeyeus::build_account_page_html(self.impl->account, self.impl->config); }
-    else if(host=="tor-blocked") {body=horeyeus::build_tor_blocked_page_html(self.impl->config);}
+    else if(host=="tor-blocked") {
+        auto it=std::find(self.impl->tabs.begin(),self.impl->tabs.end(),webView);  // a .onion address is never offered directly
+        const size_t at=static_cast<size_t>(it-self.impl->tabs.begin());
+        const bool onion=it!=self.impl->tabs.end() && at<self.impl->pending_tor_urls.size() && horeyeus::onion::is_onion_url(self.impl->pending_tor_urls[at]);
+        body=horeyeus::build_tor_blocked_page_html(self.impl->config,!onion);}
     else if (host == "notes") { horeyeus::ai::notes_page_opened(); body = horeyeus::build_notes_page_html(self.impl->config); }
     else if (host == "passwords") {
         if (!self.impl->vault_available()) {
@@ -4229,6 +4236,21 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
         return;
     }
+    if (!isInternal && horeyeus::onion::is_onion_url(asked)) {  // never past Tor, and this build has no Tor route
+        decisionHandler(WKNavigationActionPolicyCancel, preferences);
+        if (found == self.impl->tabs.end() || (navigationAction.targetFrame && !navigationAction.targetFrame.mainFrame)) return;
+        const size_t index = static_cast<size_t>(found - self.impl->tabs.begin());
+        if (!navigationAction.targetFrame) {  // a new window: the page that asked stays
+            const bool iso = self.impl->tab_isolated[index];
+            const bool tor = self.impl->tab_tor[index];
+            NSString* target = navigationAction.request.URL.absoluteString;
+            dispatch_async(dispatch_get_main_queue(), ^{ [self createTabWithUrl:target isolated:iso tor:tor]; });
+            return;
+        }
+        self.impl->pending_tor_urls[index] = asked;
+        [webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"perow://tor-blocked/"]]];
+        return;
+    }
     bool tabTor=found!=self.impl->tabs.end() && self.impl->tab_tor[static_cast<size_t>(found-self.impl->tabs.begin())];
     if(!isInternal && (tabTor || self.impl->config.tor_whole_browser)) {
         self.impl->show_toast("Tor blocked (fail-closed): no verified WKWebView SOCKS routing; disable Tor explicitly for clearnet.");
@@ -4309,6 +4331,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     const bool wasCanceled = d->status == "canceled";  // the save panel was cancelled: the failure that follows keeps that
     if (!wasCanceled) d->status = status;
     if (status == "completed") d->progress = 1.0;
+    if (status == "completed") d->bytes = horeyeus::port::finished_download_bytes(d->dest_path, d->bytes);
     const uint64_t did = d->id;
     const std::string name = d->filename, dest = d->dest_path;
     auto& running = impl->active_downloads;

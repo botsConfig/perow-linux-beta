@@ -128,7 +128,21 @@
     // ==================== FORGET THIS SITE (A49) ====================
     // Cookies and stored data of one site in this tab's profile: the cookies whose domain is the site or a subdomain, and
     // the page's own storage and caches (WebView2 has no per-site "remove website data" call). The tab reloads when done.
-    void p1_delete_site_data(WinTab* tab) {
+    // "Forget this site" does not load the site again (that would put it back into the history and the stores): the
+    // tab shows the start page, and the engine's own record of visits and its disk cache go too.
+    void p1_leave_forgotten(WinTab* t) {
+        ComPtr<ICoreWebView2_13> w13;
+        ComPtr<ICoreWebView2Profile> profile;
+        ComPtr<ICoreWebView2Profile2> p2;
+        if (t->webview && SUCCEEDED(t->webview.As(&w13)) && w13 && SUCCEEDED(w13->get_Profile(&profile)) && profile &&
+            SUCCEEDED(profile.As(&p2)) && p2)
+            p2->ClearBrowsingData(
+                static_cast<COREWEBVIEW2_BROWSING_DATA_KINDS>(COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY |
+                    COREWEBVIEW2_BROWSING_DATA_KINDS_DOWNLOAD_HISTORY | COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE),
+                Callback<ICoreWebView2ClearBrowsingDataCompletedHandler>([](HRESULT) -> HRESULT { return S_OK; }).Get());
+        navigate_tab(t, "perow://home/");
+    }
+    void p1_delete_site_data(WinTab* tab, bool forget = false) {
         if (!p1_alive(tab) || !tab->webview) return;
         const std::string host = PrivacyManager::extract_site_host(tab->url);
         if (host.empty()) { set_toast("Open a website first: this tab has no site data."); return; }
@@ -163,10 +177,13 @@
             L"try{localStorage.clear();sessionStorage.clear();}catch(_){}"
             L"try{if(window.caches)caches.keys().then(function(k){k.forEach(function(n){caches.delete(n)})})}catch(_){}"
             L"try{if(indexedDB&&indexedDB.databases)indexedDB.databases().then(function(l){l.forEach(function(d){indexedDB.deleteDatabase(d.name)})})}catch(_){}",
-            Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, id, ta, ia, domain](HRESULT, LPCWSTR) -> HRESULT {
+            Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, id, ta, ia, domain, forget](HRESULT, LPCWSTR) -> HRESULT {
                 if (!*ia || !*ta) return S_OK;
                 set_toast("Deleted cookies, storage and cache for " + domain + " and its subdomains.");
-                if (WinTab* x = find_tab_id(id)) reload_tab(x);
+                if (WinTab* x = find_tab_id(id)) {
+                    if (forget) p1_leave_forgotten(x);
+                    else reload_tab(x);
+                }
                 return S_OK;
             }).Get());
     }
@@ -196,7 +213,7 @@
         for (const auto& t : tabs)
             if (t->webview && t->url.rfind("perow://history", 0) == 0) navigate_tab(t.get(), "perow://history/");
         set_toast("Forgot " + site + ": " + std::to_string(history_removed) + (history_removed == 1 ? " history entry" : " history entries") + " removed.");
-        p1_delete_site_data(tab);  // cookies, storage and cache; reloads the tab when done
+        p1_delete_site_data(tab, true);  // cookies, storage and cache; then the tab shows the start page
     }
 
     // ==================== TAB MENU ROWS ====================

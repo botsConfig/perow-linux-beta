@@ -3,6 +3,7 @@
 // path guard; web tools use the browser's own networking rules (Tor proxy when on, no private addresses, caps).
 #include "ai_core.hpp"
 #include "ai_http.hpp"
+#include "onion_rule.hpp"
 #include "ai_providers.hpp"
 #include "ai_vision.hpp"
 
@@ -73,6 +74,7 @@ inline bool address_is_public(const std::string& address) {
 // The system's look-up of a name: every address as a number. False: nothing was found.
 inline bool system_lookup(const std::string& host, std::vector<std::string>& addresses) {
     addresses.clear();
+    if (onion::is_onion_host(host)) return false;  // only Tor knows it, and asking would tell who wants it
     if (!net_ready()) return false; // cannot check the address, so refuse
     addrinfo hints{}, *res = nullptr;
     hints.ai_socktype = SOCK_STREAM;

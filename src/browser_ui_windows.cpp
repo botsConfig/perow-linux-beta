@@ -110,6 +110,8 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 #include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
 #include "save_login_waiting.hpp"
+#include "page_store.hpp"  // what a built-in page remembers when it is drawn again
+#include "onion_rule.hpp"  // a .onion address goes over Tor or not at all
 #include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
 #include "gtk_icons.hpp"  // its portable part: the icon outlines
 #include "side_panel_data.hpp"
@@ -505,6 +507,8 @@ struct WinTab {
     bool string_nav = false;     // the browser itself is loading a built-in page into the view
     bool native_step = false;    // the engine is running a back / forward step between two websites
     port::TabTrail trail;        // back / forward list including the built-in pages
+    UINT64 navigation = 0, download_navigation = 0;  // the latest one; one that became a download (win_download_page.hpp)
+    std::map<std::string, std::string> page_store;  // what its built-in pages remember (page_store.hpp), memory only
     ComPtr<ICoreWebView2NewWindowRequestedEventArgs> opener_args;  // pop-up: the page that asked for it is waiting
     ComPtr<ICoreWebView2Deferral> opener_deferral;
     HICON favicon = nullptr;     // website icon (ICoreWebView2_15); not drawn on built-in pages
@@ -1156,7 +1160,7 @@ struct BrowserApp::Impl {
             if (hidden_env) { hidden_open(job, url, ia); return; }
             const std::wstring dir = to_wide(config.data_root_dir() + "\\ai-hidden-profile");
             const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
-                nullptr, dir.c_str(), nullptr,
+                nullptr, dir.c_str(), win_tor::direct_options().Get(),
                 Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                     [this, job, url, ia](HRESULT hr, ICoreWebView2Environment* e) -> HRESULT {
                         if (!*ia) { hidden_finish(job, false, "", "the browser is closing"); return S_OK; }
@@ -2365,7 +2369,7 @@ struct BrowserApp::Impl {
                     if (hwnd) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);  // new corners
                 }
             }
-            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app());
+            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app() && !onion::is_onion_url(t->pending_tor_url));
             else if (ws_page(u, html)) {}  // about, logo, creator, favicon
             else if (p3_serves_page(u) && p3_page(t, u, html)) {}  // 2.7.0 pages: cookies, sessions, page info, site settings, history (dated), ...
             else if (u.find("perow://bookmarks") == 0) { const std::set<std::string> icon_hosts = bookmark_icon_hosts(); html = build_bookmarks_page_html(bookmarks, config, &icon_hosts); }
@@ -2440,6 +2444,7 @@ struct BrowserApp::Impl {
             html = finish_builtin_page(html, config, lang_page);
             inline_bookmark_icons(html);  // perow://favicon/?host= has no scheme handler here: inline the cached PNGs
             html.insert(0,"<script>window.webkit={messageHandlers:{horeyeus:{postMessage:function(m){window.chrome.webview.postMessage(String(m))}}}};</script>");
+            html.insert(0, page_store::script(t->page_store, u, "@internal:" + config.bridge_token + ":"));  // its place
             html.insert(0, port::page_fragment_script(u));  // "#card" of a link: the page scrolls to it
             // NavigateToString pages have no location.search: hand the (sanitized) query over for the pages that read it.
             if (const std::string pq = safe_page_query(u); !pq.empty())
@@ -3011,6 +3016,7 @@ struct BrowserApp::Impl {
                     d->status = ok ? "completed" : "failed: " + p2_download_failure(o);  // [save] the reason, not just "interrupted"
                     if (ok) d->progress = 1.0;
                 }
+                if (ok) d->bytes = port::finished_download_bytes(d->dest_path, d->bytes);  // a small file reports no bytes
                 const bool canceled = d->status == "canceled";
                 active_downloads.erase(std::remove_if(active_downloads.begin(), active_downloads.end(),
                                                       [&](const auto& a) { return a.first == id; }), active_downloads.end());
@@ -3564,6 +3570,10 @@ struct BrowserApp::Impl {
         if(msg.size()>24*1024*1024)return;
         const std::string prefix="@internal:"+config.bridge_token+":";
         std::string allowedProj=origin_of_win(account.api_origin.empty()?"https://horeyeus.com":account.api_origin);
+        // A built-in page that is still loading may already write down its place (page_store.hpp).
+        if((tab->internal_doc || tab->pending_internal_doc) && source=="about:blank" && msg.rfind(prefix+page_store::kMessage,0)==0) {
+            page_store::keep(tab->page_store,msg.substr(prefix.size()));return;
+        }
         bool trusted=tab->internal_doc && source=="about:blank" && msg.rfind(prefix,0)==0;
         if(trusted)msg.erase(0,prefix.size());
         else if(msg=="open_cmd") {if(config.vim_mode_enabled)SetFocus(cmd_edit);return;}
@@ -5127,6 +5137,7 @@ struct BrowserApp::Impl {
                 t->pending_internal_doc=false;
                 if(u.rfind("perow://",0)==0) {args->put_Cancel(TRUE);navigate_tab(t,u);return S_OK;}
                 if(!parse_web_address(u).valid || !tor_may_navigate(t,u)) {args->put_Cancel(TRUE);return S_OK;}
+                args->get_NavigationId(&t->navigation);
                 t->url=u;apply_js_policy(t);tab_navigation_starting_part0(t,u);
                 p3_on_nav_start(t,u);  // 2.7.0: back/forward flag, error-page mark, reader off
                 if(t==cur){set_address(u);update_badges();}
@@ -5241,6 +5252,7 @@ struct BrowserApp::Impl {
         wvp->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                 if (!*ta || !t->webview) return S_OK;
+                if(dl_ended_navigation(t,args))return S_OK;
                 if(ws_was_stopped(t,args))return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
                 if(!ok && !t->goudp_view && tor_failed(t))return S_OK;
@@ -5280,6 +5292,7 @@ struct BrowserApp::Impl {
                         if (t->isolated || t->tor_view) private_downloads.insert(id);
                         if (t->tor_view) tor_downloads.insert(id);
                     }
+                    if (*ta) dl_page_stays(t);  // no page came of it: the address stays the shown page's
                     return S_OK;
                 }).Get(), &token);
         if (t->opener_deferral) {
@@ -5338,6 +5351,7 @@ struct BrowserApp::Impl {
 #include "win_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 // The messages of the side page arrive from its own view, in win_side_panel.hpp:
 #include "win_downloads_panel.hpp"  // the list under the download button
+#include "win_download_page.hpp"  // a navigation that became a download leaves the address
 #include "win_toolbar_tips.hpp"  // the words on the pointer over the toolbar
 #include "win_settings_impl.hpp"  // settings that act on pages and tabs
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
@@ -5572,7 +5586,7 @@ struct BrowserApp::Impl {
         std::wstring user_data = to_wide(privacy.data_dir());
         std::shared_ptr<bool> ia = alive;
         const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
-            nullptr, user_data.c_str(), nullptr,
+            nullptr, user_data.c_str(), win_tor::direct_options().Get(),
             Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>(
                 [this, ia](HRESULT hr, ICoreWebView2Environment* created_env) -> HRESULT {
                     if (!*ia) return S_OK;

@@ -5,6 +5,7 @@
 // means no view, never the ordinary engine. The tabs' side is win_tor_tabs.hpp.
 #if defined(_WIN32)
 
+#include "onion_rule.hpp"
 #include "tor_check.hpp"
 
 #include <winsock2.h>
@@ -119,13 +120,13 @@ inline bool engine_overridden() {
 }
 
 // ==================== THE ENGINE ====================
-// The options of an engine: its command line, no reports sent, and no other process joins it. (The SDK's own class
-// needs more of the template library than this file does.)
+// The options of an engine: its command line; for a Tor engine (`alone`) also no reports sent, and no other process
+// joins it. (The SDK's own class needs more of the template library than this file does.)
 class Options final : public ICoreWebView2EnvironmentOptions,
                       public ICoreWebView2EnvironmentOptions2,
                       public ICoreWebView2EnvironmentOptions3 {
 public:
-    explicit Options(std::wstring arguments) : arguments_(std::move(arguments)) {}
+    explicit Options(std::wstring arguments, bool alone = true) : arguments_(std::move(arguments)), alone_(alone) {}
 
     STDMETHODIMP QueryInterface(REFIID id, void** out) override {
         if (!out) return E_POINTER;
@@ -152,10 +153,10 @@ public:
     STDMETHODIMP put_TargetCompatibleBrowserVersion(LPCWSTR value) override { version_ = value ? value : L""; return S_OK; }
     STDMETHODIMP get_AllowSingleSignOnUsingOSPrimaryAccount(BOOL* value) override { return flag(FALSE, value); }
     STDMETHODIMP put_AllowSingleSignOnUsingOSPrimaryAccount(BOOL) override { return S_OK; }  // never
-    STDMETHODIMP get_ExclusiveUserDataFolderAccess(BOOL* value) override { return flag(TRUE, value); }
-    STDMETHODIMP put_ExclusiveUserDataFolderAccess(BOOL) override { return S_OK; }  // always
-    STDMETHODIMP get_IsCustomCrashReportingEnabled(BOOL* value) override { return flag(TRUE, value); }
-    STDMETHODIMP put_IsCustomCrashReportingEnabled(BOOL) override { return S_OK; }  // always: no crash data is sent
+    STDMETHODIMP get_ExclusiveUserDataFolderAccess(BOOL* value) override { return flag(alone_, value); }
+    STDMETHODIMP put_ExclusiveUserDataFolderAccess(BOOL) override { return S_OK; }  // always as made
+    STDMETHODIMP get_IsCustomCrashReportingEnabled(BOOL* value) override { return flag(alone_, value); }
+    STDMETHODIMP put_IsCustomCrashReportingEnabled(BOOL) override { return S_OK; }  // Tor: no crash data is sent
 
 private:
     virtual ~Options() = default;
@@ -174,7 +175,14 @@ private:
     }
     volatile LONG held_ = 0;
     std::wstring arguments_, language_, version_ = L"120.0.2210.55";  // the oldest engine with what is used here
+    const bool alone_;
 };
+
+// The engine of the pages that do not go through Tor: as the runtime makes it, but no .onion name is looked up.
+inline Microsoft::WRL::ComPtr<ICoreWebView2EnvironmentOptions> direct_options() {
+    const std::string args = onion::kResolverRules;
+    return Microsoft::WRL::ComPtr<ICoreWebView2EnvironmentOptions>(new Options(std::wstring(args.begin(), args.end()), false));
+}
 
 // One per SOCKS port (the port is part of the command line).
 class Engines {
