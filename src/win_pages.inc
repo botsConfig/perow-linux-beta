@@ -4,8 +4,8 @@
     bool wp_home_private = true;  // the start page being built stands in a private tab: no saved titles for it
 
     void wp_start() {
-        // Tabs are handed over only between windows of one profile (tab_drop_outside).
-        SetPropW(hwnd, L"PerowProfile", wp_window_mark());
+        // Tabs are handed over only between windows of one profile (tab_drop_outside); an app window takes none.
+        if (!wp_app()) SetPropW(hwnd, L"PerowProfile", wp_window_mark());
         wp_retitle();
         // The start page's date, to-do list, new articles and reading list. Saved titles are not read for a private tab.
         home_day::source() = [this]() {
@@ -75,6 +75,10 @@
         }
         if ((starts("tabs-select:") || starts("tabs-close:") || starts("tabs-bookmark:")) && on("perow://tabs")) {
             wp_tabs_message(tab, msg);
+            return true;
+        }
+        if ((starts("app-create:") || starts("app-open:") || starts("app-remove:")) && on("perow://apps")) {
+            wp_apps_message(tab, msg);
             return true;
         }
         return false;
@@ -386,4 +390,213 @@
             if (saved) bookmarks_changed();
             set_toast(tabs_page::saved_message(saved, already));
         }
+    }
+
+    // ==================== WEBSITE APPS: THE PAGE perow://apps/ ====================
+    // Another window of an app, in this profile. The address goes through the environment (start_url.hpp), as on Linux.
+    bool wp_open_app(const std::string& url) {
+        wchar_t exe[MAX_PATH] = {};
+        const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        if (n == 0 || n >= MAX_PATH || !app_window::valid_address(url)) return false;
+        const std::string profile = profiles::profile_option(profiles::active_id());
+        std::wstring cmd = L"\"" + std::wstring(exe) + L"\" " + (profile.empty() ? std::wstring() : to_wide(profile) + L" ") + L"--app";
+        STARTUPINFOW si{};
+        si.cb = sizeof(si);
+        PROCESS_INFORMATION pi{};
+        start_url::set_env(url);
+        const BOOL ok = CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+        start_url::set_env("");
+        if (!ok) return false;
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        return true;
+    }
+    void wp_open_app_or_say(const std::string& url) {
+        if (!wp_open_app(url)) set_toast("Could not open a new window.");
+    }
+    void wp_apps_message(WinTab* sender, const std::string& msg) {
+        std::map<std::string, std::string> fields;
+        const int sender_id = sender->id;
+        if (msg.rfind("app-create:", 0) != 0) { wp_app_step(sender_id, msg, fields, std::string()); return; }
+        if (msg.size() > 8192 || !p3win::json_string_members(msg.substr(11), fields)) return;
+        // The icon the website shows in an open tab goes into the shortcut.
+        const std::string host = favicon_cache::host_of(fields["url"]);
+        for (auto& t : tabs) {
+            if (host.empty() || t->isolated || t->tor || t->goudp_view || t->internal_doc || !t->webview ||
+                favicon_cache::host_of(t->url) != host)
+                continue;
+            ComPtr<ICoreWebView2_15> w15;
+            if (FAILED(t->webview.As(&w15)) || !w15) continue;
+            const std::shared_ptr<bool> ia = alive;
+            const HRESULT asked = w15->GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+                Callback<ICoreWebView2GetFaviconCompletedHandler>([this, ia, sender_id, msg, fields](HRESULT hr, IStream* stream) -> HRESULT {
+                    if (*ia) wp_app_step(sender_id, msg, fields, SUCCEEDED(hr) && stream ? stream_bytes(stream, 256 * 1024) : std::string());
+                    return S_OK;
+                }).Get());
+            if (SUCCEEDED(asked)) return;
+        }
+        wp_app_step(sender_id, msg, fields, std::string());
+    }
+    // One message of the page (app_window::page_message), then what Windows adds: the Start menu shortcut.
+    void wp_app_step(int sender_id, const std::string& msg, const std::map<std::string, std::string>& fields, const std::string& icon) {
+        app_window::PageStep step = app_window::page_message(msg, fields, icon);
+        const std::filesystem::path apps = site_apps::applications_dir();
+        if (step.created) {
+            const std::string url = step.open_url;
+            bool linked = false;
+            for (const site_apps::App& a : site_apps::list())
+                if (a.url == url) linked = win_shortcuts::write(apps, a, icon);
+            if (!linked) set_toast(site_apps::kNotWritten);
+            else show_status_toast_action(step.toast, "Open", [this, url]() { wp_open_app_or_say(url); }, 8000);
+        } else if (!step.open_url.empty()) {
+            wp_open_app_or_say(step.open_url);
+        } else {
+            if (msg.rfind("app-remove:", 0) == 0 && step.reload) win_shortcuts::remove(apps, msg.substr(11));
+            if (!step.toast.empty()) set_toast(step.toast);
+        }
+        if (WinTab* t = find_tab_id(sender_id); step.reload && wp_shows(t, "perow://apps"))
+            navigate_tab(t, "perow://apps/");  // an empty form, the list as it is now
+    }
+    // "Make this website an app": where it leads, or "" when it is not offered for the shown tab.
+    std::string wp_app_add_address() {
+        if (!cur || !is_web(cur)) return std::string();
+        return app_window::add_address(cur->url, cur->title, cur->isolated || cur->tor || cur->goudp_view || config.tor_whole_browser);
+    }
+
+    // ==================== WEBSITE APPS: THE WINDOW ("--app=") ====================
+    // One website, no tab strip and no toolbar: the caption row holds the title, and the address line (app_window.hpp)
+    // appears under it while the page is not the app's website. A pop-up of the website (a sign-in) is a tab of this
+    // window that covers the app until it closes; every other new tab is a normal window.
+    std::string wp_app_name_;
+    app_window::Facts wp_facts_;
+    std::wstring wp_title_;
+    std::string wp_link_;      // the link the user just clicked on the app's page
+    ULONGLONG wp_link_at_ = 0;
+    bool wp_refreshing_ = false, wp_icon_set_ = false;
+
+    static bool wp_app() { return app_window::active(); }
+    void wp_app_open() {
+        const std::string app = app_window::state().address;
+        site_apps::App entry;
+        wp_app_name_ = site_apps::find_in(site_apps::applications_dir(), app, profiles::active_id(), entry)
+                           ? entry.name : app_window::bare_host(app_window::web(app).host);
+        layout();
+        open_tab(app, true);
+        prune_bookmark_icons();
+    }
+    int wp_app_line_h() const { return wp_app() && wp_facts_.show && !is_fullscreen ? px(28) : 0; }
+    void wp_app_layout(int w, int h) {
+        for (int id : {kIdTabBar, kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
+                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdNewTabBtn, kIdRunCmd})
+            if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, SW_HIDE);
+        if (bmbar) ShowWindow(bmbar, SW_HIDE);
+        ShowWindow(cmd_edit, SW_HIDE);
+        ShowWindow(toast_lbl, SW_SHOW);
+        tool_y = cap_row_h();
+        const int bottom = h - px(24);
+        RECT wrc{0, cap_row_h() + wp_app_line_h(), w, bottom};
+        place_pages(wrc);
+        MoveWindow(toast_lbl, px(6), bottom + px(2), w - px(12), px(18), TRUE);
+        p1_layout_chrome(0, bottom, w);
+        InvalidateRect(hwnd, nullptr, TRUE);
+    }
+    // The address really shown: what the view committed to, never one that was only asked for.
+    std::string wp_app_shown(WinTab* t) {
+        if (!t) return std::string();
+        if (t->internal_doc) return t->url;
+        const std::string u = life_session_address(t);
+        return u == "about:blank" ? std::string() : u;
+    }
+    void wp_app_refresh() {
+        if (!wp_app() || wp_refreshing_ || !cur) return;
+        wp_refreshing_ = true;
+        const std::string app = app_window::state().address, shown = wp_app_shown(cur);
+        const app_window::Facts f = app_window::facts(app, shown, p3_on_error_page(cur), cur != tabs.front().get());
+        const std::wstring title = to_wide(app_window::title(app, wp_app_name_, shown, cur->title == "New Tab" ? std::string() : cur->title,
+                                                             ui_i18n::say("Unknown address")));
+        const bool moved = f.show != wp_facts_.show;
+        const bool changed = moved || title != wp_title_ || f.host != wp_facts_.host || f.address != wp_facts_.address ||
+                             f.words != wp_facts_.words || f.not_secure != wp_facts_.not_secure;
+        wp_facts_ = f;
+        if (title != wp_title_) { wp_title_ = title; SetWindowTextW(hwnd, title.c_str()); }
+        if (!wp_icon_set_ && cur->favicon && app_window::own_site(app, shown)) {  // the window's icon is its website's
+            SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(CopyIcon(cur->favicon)));
+            wp_icon_set_ = true;
+        }
+        if (moved) layout();
+        else if (changed) InvalidateRect(hwnd, nullptr, TRUE);
+        wp_refreshing_ = false;
+    }
+    void wp_paint_app(HDC dc, const RECT& client) {
+        const int cap = cap_row_h();
+        fill_rc(dc, RECT{0, 0, client.right, cap}, col.bar);
+        for (int k = 1; k <= 3; ++k) draw_caption(dc, caption_rect(k, client.right), k);
+        const RECT title{px(12), 0, caption_rect(1, client.right).left - px(8), cap};
+        draw_text_rc(dc, wp_title_, title, window_active ? col.fg : col.muted, menu_font, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
+        if (!wp_app_line_h()) return;
+        const int bottom = cap + wp_app_line_h();
+        fill_rc(dc, RECT{0, cap, client.right, bottom}, col.bar);
+        fill_rc(dc, RECT{0, bottom - 1, client.right, bottom}, col.border);
+        int x = px(12);
+        // The end of the host is never cut away: a host too long for the line loses its front.
+        auto part = [&](const std::string& text, COLORREF color, bool host) {
+            const std::wstring wide = to_wide(text);
+            const int room = std::max(0, static_cast<int>(client.right) - x - px(12));
+            if (wide.empty() || room == 0) return;
+            SIZE size{};
+            const HGDIOBJ old = SelectObject(dc, menu_font);
+            GetTextExtentPoint32W(dc, wide.c_str(), static_cast<int>(wide.size()), &size);
+            SelectObject(dc, old);
+            const RECT r{x, cap, x + std::min<int>(size.cx, room), bottom};
+            draw_text_rc(dc, wide, r, color, menu_font, DT_VCENTER | (host ? DT_RIGHT : DT_LEFT | DT_END_ELLIPSIS));
+            x = r.right + px(10);
+        };
+        if (wp_facts_.not_secure) part(ui_i18n::say("Not secure"), col.danger, false);
+        if (!wp_facts_.words.empty()) part(ui_i18n::say(wp_facts_.words), col.muted, false);
+        part(wp_facts_.host.empty() ? ui_i18n::say("Unknown address") : wp_facts_.host, col.fg, true);
+        part(wp_facts_.address, col.muted, false);
+    }
+
+    // Says which link the user clicked: the engine does not tell a followed link from a sent form or a script.
+    static const wchar_t* wp_link_script() {
+        return L"(function(){if(window!==window.top)return;function note(e){if(!e.isTrusted)return;var p=e.composedPath?e.composedPath():[];"
+               L"for(var i=0;i<p.length;i++){var a=p[i];if(a&&(a.tagName==='A'||a.tagName==='AREA')&&typeof a.href==='string'&&a.href){"
+               L"if(window.chrome&&chrome.webview)chrome.webview.postMessage('app-link:'+a.href);return;}}}"
+               L"addEventListener('click',note,true);addEventListener('auxclick',note,true);})();";
+    }
+    bool wp_app_link_message(const std::string& msg) {
+        if (!wp_app() || msg.rfind("app-link:", 0) != 0 || msg.size() > 4096) return false;
+        wp_link_ = msg.substr(9);
+        wp_link_at_ = GetTickCount64();
+        return true;
+    }
+    void wp_open_outside(const std::string& url, bool wants_private) {
+        const std::string said = app_window::open_outside(url.empty() ? config.new_tab_url() : url, wants_private,
+            [this](const std::string& u) { return spawn_window(u); }, static_cast<long long>(GetTickCount64()));
+        if (!said.empty()) set_toast(said);
+    }
+    // True: `u` is a link the user followed out of the app; it was opened in a normal window.
+    bool wp_app_leaves(WinTab* t, const std::string& u, bool new_window) {
+        if (!wp_app() || wp_link_.empty() || u != wp_link_ || GetTickCount64() - wp_link_at_ > 1500) return false;
+        wp_link_.clear();
+        if (!app_window::leaves(app_window::state().address, wp_app_shown(t), u, app_window::Nav::Link, new_window)) return false;
+        wp_open_outside(u, false);
+        return true;
+    }
+    // Actions that need the tab strip or the toolbar an app window does not have.
+    bool wp_app_blocks(const std::string& id) {
+        if (!wp_app()) return false;
+        static const char* const kNone[] = {"tab_switcher", "tab_search", "palette", "focus_url", "split", "tabs_page", "reopen_tab",
+                                            "reopen_window", "recently_closed", "pin_tab", "bookmarks_bar", "menu", "move_tab_left",
+                                            "move_tab_right", "ai_panel", "close_other_tabs", "close_tabs_right", "duplicate_tab",
+                                            "reading_list", "notes", "new_iso_tab", "new_tor_tab"};
+        for (const char* none : kNone)
+            if (id == none) { set_toast(app_window::kNoSwitch); return true; }
+        return false;
+    }
+    // The window's close button closes a pop-up first, as its own window would.
+    bool wp_app_close_popup() {
+        if (!wp_app() || tabs.size() < 2 || !cur || cur == tabs.front().get()) return false;
+        close_tab(cur);
+        return true;
     }

@@ -17,6 +17,7 @@
 #include "text_util.hpp"
 
 #include <functional>
+#include <map>
 #include <string>
 
 namespace horeyeus::app_window {
@@ -333,6 +334,39 @@ inline std::string open_outside(const std::string& url, bool wants_private, cons
     if (now_ms - state().last_opened_ms < 500) return "";  // a page must not start one window after the other
     state().last_opened_ms = now_ms;
     return spawn(url) ? "Opened in a PEROW window." : "Could not open a new window.";
+}
+
+// ==================== THE PAGE perow://apps/ ====================
+struct PageStep {
+    std::string toast;     // for the user ("" = nothing)
+    std::string open_url;  // app-open: start it now; app-create: offered with "Open"
+    std::string keep_url;  // the website to stay signed in on
+    bool created = false;
+    bool reload = false;   // the list changed: perow://apps/ is loaded again, without the query
+};
+
+// "app-create:" (fields name, url, keep), "app-open:<id>" and "app-remove:<id>".
+inline PageStep page_message(const std::string& msg, std::map<std::string, std::string> fields, const std::string& icon) {
+    PageStep step;
+    std::string id;
+    if (msg.rfind("app-create:", 0) == 0) {
+        bool updated = false;
+        step.toast = site_apps::create(fields["name"], fields["url"], icon, id, &updated);
+        if (!step.toast.empty()) return step;
+        step.created = step.reload = true;
+        std::string name = fields["name"];
+        for (const site_apps::App& a : site_apps::list())
+            if (a.id == id) { name = a.name; step.open_url = a.url; }
+        step.toast = updated ? "Updated " + name : name + " is now in your program menu.";
+        if (fields["keep"] == "1") step.keep_url = step.open_url;
+    } else if (msg.rfind("app-open:", 0) == 0) {
+        for (const site_apps::App& a : site_apps::list())
+            if (a.id == msg.substr(9)) step.open_url = a.url;
+    } else if (msg.rfind("app-remove:", 0) == 0) {
+        step.toast = site_apps::remove(msg.substr(11));
+        step.reload = step.toast.empty();
+    }
+    return step;
 }
 
 }  // namespace horeyeus::app_window
@@ -846,38 +880,6 @@ inline std::string icon_png(WebKitWebView* view, const std::string& temp_dir) {
     }
     std::remove(file.c_str());
     return bytes;
-}
-
-struct PageStep {
-    std::string toast;     // for the user ("" = nothing)
-    std::string open_url;  // app-open: start it now; app-create: offered with "Open"
-    std::string keep_url;  // the website to stay signed in on
-    bool created = false;
-    bool reload = false;   // the list changed: perow://apps/ is loaded again, without the query
-};
-
-// "app-create:" (fields name, url, keep), "app-open:<id>" and "app-remove:<id>".
-inline PageStep page_message(const std::string& msg, std::map<std::string, std::string> fields, const std::string& icon) {
-    PageStep step;
-    std::string id;
-    if (msg.rfind("app-create:", 0) == 0) {
-        bool updated = false;
-        step.toast = site_apps::create(fields["name"], fields["url"], icon, id, &updated);
-        if (!step.toast.empty()) return step;
-        step.created = step.reload = true;
-        std::string name = fields["name"];
-        for (const site_apps::App& a : site_apps::list())
-            if (a.id == id) { name = a.name; step.open_url = a.url; }
-        step.toast = updated ? "Updated " + name : name + " is now in your program menu.";
-        if (fields["keep"] == "1") step.keep_url = step.open_url;
-    } else if (msg.rfind("app-open:", 0) == 0) {
-        for (const site_apps::App& a : site_apps::list())
-            if (a.id == msg.substr(9)) step.open_url = a.url;
-    } else if (msg.rfind("app-remove:", 0) == 0) {
-        step.toast = site_apps::remove(msg.substr(11));
-        step.reload = step.toast.empty();
-    }
-    return step;
 }
 
 }  // namespace horeyeus::app_window

@@ -307,7 +307,16 @@ inline std::filesystem::path applications_dir(const char* xdg_data_home, const c
         return std::filesystem::path(home) / ".local" / "share" / "applications";
     return {};
 }
+#if defined(_WIN32)
+// Windows has no program menu entries to read back: the list is kept beside the profiles, and the Start menu gets a
+// shortcut of each (win_shortcuts.hpp).
+inline std::filesystem::path applications_dir() {
+    const std::string base = profiles::base_root();
+    return base.empty() ? std::filesystem::path() : UserConfig::path_from_utf8(base) / "applications";
+}
+#else
 inline std::filesystem::path applications_dir() { return applications_dir(std::getenv("XDG_DATA_HOME"), std::getenv("HOME")); }
+#endif
 
 // The entry `id` in `apps`, when it is there and PEROW wrote it. A link is never ours.
 inline bool read_entry(const std::filesystem::path& apps, const std::string& id, App& out) {

@@ -10,9 +10,11 @@
 #include "content_scripts.hpp"
 #include "feed_fetch.hpp"
 #include "history_select.hpp"
+#include "app_window.hpp"  // the parts of it that both systems share
 #include "home_day_api.hpp"
 #include "profiles_gtk.hpp"  // the parts of it that both systems share
 #include "tabs_page.hpp"
+#include "win_shortcuts.hpp"
 
 namespace horeyeus::winpages {
 

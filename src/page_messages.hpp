@@ -67,7 +67,7 @@ inline const std::vector<Message>& all() {
         {"driftline_local_start", kAll}, {"driftline_local_stop", kAll},
         // Passkeys (no store on Windows yet) and the password vault (all ports)
         {"passkey_delete:", kLinux | kMac}, {"pwm_toggle", kAll},
-        {"app-create:", kLinux}, {"app-open:", kLinux}, {"app-remove:", kLinux},  // perow://apps/
+        {"app-create:", kLinux | kWindows}, {"app-open:", kLinux | kWindows}, {"app-remove:", kLinux | kWindows},  // perow://apps/
         {"vault_create:", kAll}, {"vault_unlock:", kAll}, {"vault_lock:", kAll},
         {"vault_add:", kAll}, {"vault_update:", kAll}, {"vault_delete:", kAll},
         {"password-ask-again:", kLinux},  // passwords page

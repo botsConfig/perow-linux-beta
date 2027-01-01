@@ -1344,7 +1344,7 @@ struct BrowserApp::Impl {
         }
     }
 
-    void invalidate_tabbar() { if (tabbar) InvalidateRect(tabbar, nullptr, FALSE); }
+    void invalidate_tabbar() { if (tabbar) InvalidateRect(tabbar, nullptr, FALSE); wp_app_refresh(); }
     // Tabs opened or closed: tabs in the toolbar row change its width, the other strips only repaint.
     void tabs_changed() { if (tab_place() == chrome::Place::Inline) layout(); else invalidate_tabbar(); }
     void invalidate_url() { if (hwnd) InvalidateRect(hwnd, &url_outer, FALSE); }
@@ -1639,6 +1639,8 @@ struct BrowserApp::Impl {
         group(L"Tabs", 0);
         add(L"Tab switcher", false, kIdMenuSwitcher, L"\xE7C4", keys("tab_switcher"));
         p1_menu_row(column, L"All open tabs", [this]() { wp_show_tabs_page(); }, L"\xE80A", keys("tabs_page"));
+        if (const std::string app_add = wp_app_add_address(); !app_add.empty())
+            p1_menu_row(column, L"Make this website an app", [this, app_add]() { open_tab(app_add, true); }, L"\xE774");
         add(L"Split screen", split != nullptr, kIdMenuSplit, L"\xE745", keys("split"));
         add(L"Mute tab", is_muted(cur), kIdMenuMute, L"\xE74F", keys("mute"));
         add(L"Pin tab", cur && cur->pinned, kIdMenuPinTab, L"\xE718", keys("pin_tab"));
@@ -1963,6 +1965,7 @@ struct BrowserApp::Impl {
         RECT rc{};
         GetClientRect(hwnd, &rc);
         int w = rc.right - rc.left, h = rc.bottom - rc.top;
+        if (wp_app() && !is_fullscreen) { wp_app_layout(w, h); return; }  // win_pages.inc: a website in a window of its own
         int show_chrome = is_fullscreen ? SW_HIDE : SW_SHOW;
         for (int id : {kIdTabBar, kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
                        kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdNewTabBtn}) {
@@ -2137,6 +2140,7 @@ struct BrowserApp::Impl {
         for (int id : {kIdSec, kIdBookmark, kIdPrivacy}) InvalidateRect(GetDlgItem(hwnd, id), nullptr, TRUE);
         p1_link_set(std::string());  // [2.7.0 port, part 1] the hovered-link bar belongs to the page that was shown
         p1_zoom_update();
+        wp_app_refresh();
     }
 
     void toggle_bookmark() {
@@ -3001,6 +3005,7 @@ struct BrowserApp::Impl {
     }
 
     void run_action(const std::string& id) {
+        if (wp_app_blocks(id)) return;  // an app window has no tab strip and no toolbar
         if (id != "ai_panel" && ai_panel_visible()) close_ai_panel();  // any other action takes over from the drop-down
         // actions added in 2.7.0, implemented in port_win_part2.inc (p2_run_action)
         if (id == "tab_search" || id == "new_window" || id == "reopen_window" || id == "move_tab_right" || id == "move_tab_left" ||
@@ -3390,6 +3395,7 @@ struct BrowserApp::Impl {
         else if(msg.rfind("ext_install:",0)==0 && msg.size()<=1024*1024 && source.rfind("https://",0)==0) {}
         else if(msg.rfind("theme_install:",0)==0 && msg.size()<=65536 && source.rfind("https://",0)==0) {}
         else if((msg.rfind("account_sync:",0)==0 || msg=="account_signout:") && msg.size()<=8192 && !allowedProj.empty() && origin_of_win(source)==allowedProj) {}
+        else if(wp_app_link_message(msg))return;  // win_pages.inc: a link clicked on a website app's page
         else if(p3_web_message(tab,msg,source))return;  // 2.7.0: scroll-pos:, hide-element:, password-generate: from a web page
         else return;
         if(trusted && msg=="ai_open_tab" && tab->url.rfind("perow://ai",0)==0) {close_ai_panel();open_page("perow://ai/");return;}
@@ -3656,6 +3662,7 @@ struct BrowserApp::Impl {
     WinTab* open_tab(const std::string& url, bool switch_to = true, bool isolated = false, bool tor = false, WinTab* opener = nullptr,
                      ICoreWebView2NewWindowRequestedEventArgs* opener_args = nullptr) {
         if (!env || !hwnd) return nullptr;
+        if (wp_app() && !opener_args && !tabs.empty()) { wp_open_outside(url, isolated || tor); return nullptr; }
         auto owned = std::make_unique<WinTab>();
         owned->id = next_tab_id++;
         owned->url = migrate_legacy_scheme(url);
@@ -3699,9 +3706,10 @@ struct BrowserApp::Impl {
     void close_tab(WinTab* t) {
         int idx = tab_index(t);
         if (idx < 0) return;
+        if (wp_app() && tabs.size() == 1) { PostMessageW(hwnd, WM_CLOSE, 0, 0); return; }  // the app's page: the window closes
         if (t == split) split = nullptr;
         t->finish_opener(nullptr);
-        p1_closing(t, idx);  // [2.7.0 port, part 1] "recently closed" entry (place, pin, time) and group membership
+        if (!wp_app()) p1_closing(t, idx);  // [2.7.0 port, part 1] "recently closed" entry (place, pin, time) and group membership
         const bool was_cur = (t == cur);
         if (was_cur && is_auto_media_fs) set_fullscreen(false, false);
         *t->alive = false;  // late callbacks must not touch this tab
@@ -4544,6 +4552,8 @@ struct BrowserApp::Impl {
             extra("Bookmarks page", [this]() { open_tab("perow://bookmarks/", true); });
             extra("Reading list", [this]() { open_reading_list(); });
             if (is_web(cur) && !p3_private(cur)) extra("Add this page's feed", [this]() { wp_add_page_feed(); });
+            if (const std::string app_add = wp_app_add_address(); !app_add.empty())
+                extra("Make this website an app", [this, app_add]() { open_tab(app_add, true); });
             extra("Notes", [this]() { open_tab("perow://notes/", true); });
             extra("Reader mode", [this]() { toggle_reader_mode(); });
             extra("Extensions", [this]() { open_tab("perow://extensions/", true); });
@@ -4813,6 +4823,7 @@ struct BrowserApp::Impl {
             wvp->AddScriptToExecuteOnDocumentCreated(to_wide(build_boot_flags_js()).c_str(),nullptr);
             wvp->ExecuteScript(to_wide(build_boot_flags_js()).c_str(), nullptr);
             p3_install_scripts(wvp);  // 2.7.0: scroll position reporter, strong password button
+            if (wp_app()) wvp->AddScriptToExecuteOnDocumentCreated(wp_link_script(), nullptr);
         }
         tab_attach_part0(t);  // Linux 2.7.0 part 0: scripts, permission prompts, notifications, certificate events
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
@@ -4848,6 +4859,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
                 if (!*ta) return S_OK;
                 LPWSTR raw=nullptr;args->get_Uri(&raw);std::string u=raw?to_utf8(raw):"";CoTaskMemFree(raw);
+                if(!t->goudp_view && wp_app_leaves(t, u, false)) { args->put_Cancel(TRUE); return S_OK; }
                 if(t==cur && is_auto_media_fs)set_fullscreen(false,false);
                 if(t->goudp_view) {  // the app may not navigate: only the browser loads its shell, once
                     if(t->pending_goudp && (u=="about:blank" || u.rfind("data:text/html",0)==0)) {t->pending_goudp=false;return S_OK;}
@@ -4887,6 +4899,7 @@ struct BrowserApp::Impl {
                 if(!*ta || t->goudp_view)return S_OK;
                 LPWSTR raw=nullptr;args->get_Uri(&raw);const std::string u=migrate_legacy_scheme(raw?to_utf8(raw):"");CoTaskMemFree(raw);
                 BOOL user=FALSE;args->get_IsUserInitiated(&user);
+                if(wp_app_leaves(t, u, true)) return S_OK;  // a link out of a website app: a normal window
                 if(p2_open_all_popup(t, u)) return S_OK;  // [data] B50: "Open all in tabs" on the bookmarks page
                 if(!site_allows_popups(t) && !user) {set_toast("POP-UP BLOCKED (change it for this site in Site settings, or in Settings)");return S_OK;}  // [untagged] per-site pop-up choice
                 if(is_goudp_url(u) || u.rfind("perow://",0)==0) {  // apps only on a click, built-in pages only from built-in pages
@@ -5279,6 +5292,7 @@ struct BrowserApp::Impl {
                     if (!*ia) return S_OK;
                     if (FAILED(hr) || !created_env) { engine_failed(FAILED(hr) ? hr : E_FAIL); return S_OK; }
                     env = created_env;
+                    if (wp_app()) { wp_app_open(); return S_OK; }  // "--app=": no session, no timers, no first-run pages
                     p1_open_startup_tabs();  // [2.7.0 port, part 1] restore (lazily), start-up page, first run, AI choice
                     prune_bookmark_icons();
                     SetTimer(hwnd, kIconFetchTimer, 6000, nullptr);  // not while the first page is loading
@@ -5961,6 +5975,7 @@ struct BrowserApp::Impl {
 
     void paint_main(HDC dc, const RECT& client) {
         if (is_fullscreen) return;
+        if (wp_app()) { wp_paint_app(dc, client); return; }
         const int home_h = home_bar_h();
         fill_rc(dc, RECT{0, 0, client.right, cap_row_h()}, col.bar);
         for (int k = 1; k <= 3; ++k) draw_caption(dc, caption_rect(k, client.right), k);
@@ -6583,6 +6598,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             return 0;
         }
         case WM_CLOSE:  // [2.7.0 port, part 1] several tabs and no "reopen my tabs": ask first
+            if (impl->wp_app_close_popup()) return 0;
             if (!impl->p1_close_ok()) return 0;
             impl->clear_cookies_at_exit();  // [2.7.0 port, part 0] Settings -> Privacy, while the tabs are still alive
             return DefWindowProcW(hwnd, msg, wp, lp);
@@ -6795,14 +6811,14 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 WINDOWPLACEMENT wpl{sizeof(WINDOWPLACEMENT)};
                 if (impl->is_fullscreen) wpl = impl->saved_placement;  // the window before full screen, not the monitor-sized one
                 else GetWindowPlacement(hwnd, &wpl);
-                if (wpl.length == sizeof(WINDOWPLACEMENT)) save_window_placement(wpl, impl->win_dpi);
+                if (wpl.length == sizeof(WINDOWPLACEMENT) && !impl->wp_app()) save_window_placement(wpl, impl->win_dpi);
             }
             impl->notice_icon_remove();
             impl->wp_stop();
             std::vector<port::SavedTab> saved;  // never Tor, isolated or goudp:// app tabs; pinned ones are marked
             for (const auto& tb : impl->tabs) if (!tb->isolated && !tb->tor && !tb->goudp_view) saved.push_back({tb->url, tb->pinned});
-            port::save_open_session(impl->config, saved, UserConfig::data_root_dir());
-            impl->p2_on_destroy();  // [life] [tabs] [fix] closed window list, selected tab, tab groups, recovery lock (port_win_part2.inc)
+            if (!impl->wp_app()) port::save_open_session(impl->config, saved, UserConfig::data_root_dir());  // an app window is no session
+            if (!impl->wp_app()) impl->p2_on_destroy();  // [life] [tabs] [fix] closed window list, selected tab, tab groups, recovery lock (port_win_part2.inc)
         }
             impl->p1_on_destroy();  // [2.7.0 port, part 1] timers, drop target, crash-recovery lock
             *impl->alive = false;

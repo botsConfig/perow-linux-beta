@@ -105,3 +105,6 @@ TEST_FILE(run_fix_22_tests)
 
 #include "test_fix_23.inc"
 TEST_FILE(run_fix_23_tests)
+
+#include "test_w_03.inc"
+TEST_FILE(run_w_03_tests)
