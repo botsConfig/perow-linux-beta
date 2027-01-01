@@ -51,8 +51,8 @@ static int run_r211_05b_tests() {
                                   "switch (button.what)"}),
           "r211-05b: look up, compare, act");
     const size_t compared = act.find(compare);
-    for (const char* deed : {"copy_text_to_clipboard(", "open_link_tab(", "select_tab(", "run_action(", "config_."
-                             "selection_bar", "config_.save()"})
+    for (const char* deed : {"copy_text_to_clipboard(", "open_link_tab(", "select_tab(", "run_action(", "config_.selection_bar",
+                             "config_.save()"})
         CHECK(compared != std::string::npos && act.find(deed) != std::string::npos && act.find(deed) > compared,
               std::string("r211-05b: nothing happens before the comparison: ") + deed);
     CHECK(r211_05b_in_order(act, {"Do::Search:", "ui_life::clean_selection(text)", "inherited_tab_mode(src->isolated, src->tor_enabled",

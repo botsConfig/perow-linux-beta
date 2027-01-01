@@ -4849,6 +4849,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                 if (src != current_tab_) select_tab(src);
                 run_action(button.what == selection_bar::Do::Highlight ? "highlight" : "copy_text_link");
                 break;
+#if __has_include("selection_bar.hpp")  // the two settings come with the rules of the bar
             case selection_bar::Do::Never: {  // "Not on this website"
                 if (src->isolated || src->tor_enabled || config_.tor_whole_browser) break;  // it would store the address
                 std::string& list = config_.selection_bar_never_sites;
@@ -4869,6 +4870,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
                 config_.selection_bar = false;
                 config_.save();
                 break;
+#endif
             }
         }});
     // [keys] B61: Ctrl+mouse wheel zooms in 10% steps through adjust_zoom (per-site memory; isolated and Tor tabs never write it)
