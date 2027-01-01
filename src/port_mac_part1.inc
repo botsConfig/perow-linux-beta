@@ -105,10 +105,11 @@ inline std::string url_encode(const std::string& s) {
 }
 @end
 
-static NSMenuItem* p1_add(NSMenu* m, NSString* title, void (^blk)(void)) {
+// `as_is`: the title is a name (a page, a group), which is never looked up in the translated list.
+static NSMenuItem* p1_add(NSMenu* m, NSString* title, void (^blk)(void), bool as_is = false) {
     HoreyeusP1Act* a = [[HoreyeusP1Act alloc] init];
     a.block = blk;
-    NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:@selector(fire:) keyEquivalent:@""];
+    NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:(as_is ? title : hy_say(title)) action:@selector(fire:) keyEquivalent:@""];
     it.target = a;
     it.representedObject = a;
     [m addItem:it];
@@ -121,10 +122,10 @@ static BOOL p1_confirm(NSString* title, NSString* text, NSString* action) {
     if (asking) return NO;
     asking = YES;
     NSAlert* a = [[NSAlert alloc] init];
-    a.messageText = title;
-    a.informativeText = text;
-    [a addButtonWithTitle:@"Cancel"];
-    [a addButtonWithTitle:action];
+    a.messageText = hy_say(title);
+    a.informativeText = hy_say(text);
+    [a addButtonWithTitle:hy_mac_say("Cancel")];
+    [a addButtonWithTitle:hy_say(action)];
     const NSModalResponse r = [a runModal];
     asking = NO;
     return r == NSAlertSecondButtonReturn;
@@ -317,7 +318,7 @@ static NSColor* p1_group_color(int idx) {
     const std::string site = horeyeus::SitePrefs::host_of(horeyeus::hyp1::str_of(tab.URL.absoluteString));
     if (site.empty()) { impl->show_toast("Open a website first: this tab has no site to forget."); return; }
     if (!p1_confirm(@"Forget this site",
-                    horeyeus::hyp1::ns_of(horeyeus::ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay.")),
+                    horeyeus::hyp1::ns_of("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay."),
                     @"Forget this site"))
         return;
     using namespace horeyeus::hyp1;
@@ -361,7 +362,7 @@ static NSColor* p1_group_color(int idx) {
         for (const auto& up_ref : horeyeus::ua_presets()) {
             const horeyeus::UaPreset up = up_ref;  // the block keeps its own copy
             const bool on = up.ua == cur_ua;
-            p1_add(sub, horeyeus::hyp1::ns_of(std::string(on ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + up.label), ^{
+            p1_add(sub, horeyeus::hyp1::ns_of(std::string(on ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + horeyeus::ui_i18n::say(up.label)), ^{
                 horeyeus::hyp1::g_site_prefs.set_user_agent(site, up.ua);
                 horeyeus::hyp1::site_prefs_save();
                 WKWebView* t = weak;
@@ -371,7 +372,7 @@ static NSColor* p1_group_color(int idx) {
                 [t reload];
             });
         }
-        NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:@"User agent" action:nil keyEquivalent:@""];
+        NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:hy_mac_say("User agent") action:nil keyEquivalent:@""];
         head.submenu = sub;
         [m addItem:head];
     }
@@ -399,7 +400,7 @@ static NSColor* p1_group_color(int idx) {
                     [t reload];  // an applied script is gone only after a reload
                 });
             }
-            NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:@"Extensions on this site" action:nil keyEquivalent:@""];
+            NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Extensions on this site") action:nil keyEquivalent:@""];
             head.submenu = sub;
             [m addItem:head];
         }
@@ -414,12 +415,13 @@ static NSColor* p1_group_color(int idx) {
             size_t shown = 0;
             for (int g : group_ids) {
                 if (++shown > 20) break;
-                p1_add(sub, horeyeus::hyp1::ns_of(horeyeus::uitabs::group_chip_label(self.impl->tab_groups_.name(g))), ^{
+                const std::string group_name = self.impl->tab_groups_.name(g);
+                p1_add(sub, horeyeus::hyp1::ns_of(horeyeus::uitabs::group_chip_label(group_name)), ^{
                     WKWebView* t = weak;
                     if (t) [self p1GroupAssign:t group:g];
-                });
+                }, !group_name.empty());
             }
-            NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:@"Add to group" action:nil keyEquivalent:@""];
+            NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Add to group") action:nil keyEquivalent:@""];
             head.submenu = sub;
             [m addItem:head];
         }
@@ -570,16 +572,16 @@ static NSColor* p1_group_color(int idx) {
     const size_t n = std::min(items.size(), horeyeus::uitabs::kRecentMenuEntries);
     for (size_t i = 0; i < n; ++i) {
         const horeyeus::ClosedTab c = items[i];
-        NSMenuItem* mi = p1_add(sub, ns_of(horeyeus::uitabs::recent_label(c.title, c.url)), ^{ [self p1RestoreClosedEntry:c]; });
+        NSMenuItem* mi = p1_add(sub, ns_of(horeyeus::uitabs::recent_label(c.title, c.url)), ^{ [self p1RestoreClosedEntry:c]; }, true);
         mi.toolTip = ns_of(horeyeus::uitabs::tab_tooltip(c.title, c.url));
     }
     if (n == 0) {
-        NSMenuItem* none = [[NSMenuItem alloc] initWithTitle:@"No recently closed tabs" action:nil keyEquivalent:@""];
+        NSMenuItem* none = [[NSMenuItem alloc] initWithTitle:hy_mac_say("No recently closed tabs") action:nil keyEquivalent:@""];
         none.enabled = NO;
         [sub addItem:none];
     }
     sub.autoenablesItems = NO;
-    NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:@"Recently closed" action:nil keyEquivalent:@""];
+    NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Recently closed") action:nil keyEquivalent:@""];
     head.submenu = sub;
     [menu addItem:head];
     if (event) [NSMenu popUpContextMenu:menu withEvent:event forView:impl->tab_strip];
@@ -701,7 +703,7 @@ static NSColor* p1_group_color(int idx) {
         chip.attributedTitle = [[NSAttributedString alloc] initWithString:ns_of(label) attributes:@{
             NSForegroundColorAttributeName: p1_group_color(self.impl->tab_groups_.color_index(gid)),
             NSFontAttributeName: [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold]}];
-        chip.toolTip = @"Collapse or expand this group";
+        chip.toolTip = hy_mac_say("Collapse or expand this group");
         chip.translatesAutoresizingMaskIntoConstraints = NO;
         HoreyeusP1Act* act = [[HoreyeusP1Act alloc] init];
         act.block = ^{
@@ -736,13 +738,13 @@ static NSColor* p1_group_color(int idx) {
 - (void)p1GroupNewForView:(WKWebView*)wv {
     using namespace horeyeus::hyp1;
     NSAlert* a = [[NSAlert alloc] init];
-    a.messageText = @"New group";
-    a.informativeText = @"Group name";
+    a.messageText = hy_mac_say("New group");
+    a.informativeText = hy_mac_say("Group name");
     NSTextField* f = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 240, 24)];
-    f.placeholderString = @"Group name";
+    f.placeholderString = hy_mac_say("Group name");
     a.accessoryView = f;
-    [a addButtonWithTitle:@"Create"];
-    [a addButtonWithTitle:@"Cancel"];
+    [a addButtonWithTitle:hy_mac_say("Create")];
+    [a addButtonWithTitle:hy_mac_say("Cancel")];
     a.window.initialFirstResponder = f;
     if ([a runModal] != NSAlertFirstButtonReturn) return;
     const std::string name = horeyeus::uitabs::clean_group_name(str_of(f.stringValue));
@@ -920,9 +922,9 @@ static NSColor* p1_group_color(int idx) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!alive || !alive->load()) return;
         NSAlert* a = [[NSAlert alloc] init];
-        a.messageText = hyp1::ns_of(ui_life::recovery_offer_text(offer.size()));
-        [a addButtonWithTitle:@"Restore"];
-        [a addButtonWithTitle:@"Not now"];
+        a.messageText = hy_mac_say(ui_life::recovery_offer_text(offer.size()));
+        [a addButtonWithTitle:hy_mac_say("Restore")];
+        [a addButtonWithTitle:hy_mac_say("Not now")];
         [a beginSheetModalForWindow:impl->window completionHandler:^(NSModalResponse r) {
             if (r != NSAlertFirstButtonReturn || !alive->load()) return;
             bool first = true;
@@ -977,11 +979,11 @@ static NSColor* p1_group_color(int idx) {
     if (asking || !impl->config.confirm_close_tabs || impl->config.restore_tabs || impl->tabs.size() < 2) return YES;
     asking = YES;
     NSAlert* a = [[NSAlert alloc] init];
-    a.messageText = horeyeus::hyp1::ns_of("Close " + std::to_string(impl->tabs.size()) + " tabs?");
+    a.messageText = hy_mac_say("Close " + std::to_string(impl->tabs.size()) + " tabs?");
     a.showsSuppressionButton = YES;
-    a.suppressionButton.title = @"Don't ask again";
-    [a addButtonWithTitle:@"Cancel"];
-    [a addButtonWithTitle:@"Close tabs"];
+    a.suppressionButton.title = hy_mac_say("Don't ask again");
+    [a addButtonWithTitle:hy_mac_say("Cancel")];
+    [a addButtonWithTitle:hy_mac_say("Close tabs")];
     const NSModalResponse r = [a runModal];
     const BOOL never = a.suppressionButton.state == NSControlStateValueOn;
     asking = NO;

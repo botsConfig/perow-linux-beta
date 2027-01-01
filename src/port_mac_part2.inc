@@ -111,7 +111,7 @@ inline void toast_action_show(NSTextField* label, const std::string& action_labe
         ]];
     }
     NSString* title = [NSString stringWithUTF8String:action_label.c_str()];
-    g_toast_btn.title = title ?: @"OK";
+    g_toast_btn.title = title.length ? hy_say(title) : hy_mac_say("OK");
     std::function<void()> run = std::move(fn);
     g_toast_target.block = ^{
         toast_action_hide();
@@ -418,7 +418,7 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
     gP2TabSearch = YES;
     [self togglePalette];
     if (!self.palettePanel) { gP2TabSearch = NO; return; }
-    self.paletteField.placeholderString = @"Search open tabs";
+    self.paletteField.placeholderString = hy_mac_say("Search open tabs");
     [self paletteRefill];
 }
 
@@ -448,7 +448,7 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
         rows.push_back(std::move(r));
     }
     impl->palette_rows = std::move(rows);
-    self.paletteHint.stringValue = impl->palette_rows.empty() ? @"No matching tabs" : @"";
+    self.paletteHint.stringValue = impl->palette_rows.empty() ? hy_mac_say("No matching tabs") : @"";
     [self.paletteTable reloadData];
     if (!impl->palette_rows.empty()) {
         [self.paletteTable selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
@@ -497,7 +497,7 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
     NSString* shownTitle = (unloaded && ex.pending_title.length) ? ex.pending_title : wv.title;
     const std::string title = shownTitle.length ? std::string(shownTitle.UTF8String ?: "") : uri;
     // [gaps] B51: the second line is the address (middle-ellipsised; a built-in page only by its name), else the host as before
-    std::string host = uri.rfind("file://", 0) == 0 ? std::string("Local file") : horeyeus::uitabs::hover_host(uri);
+    std::string host = uri.rfind("file://", 0) == 0 ? horeyeus::ui_i18n::say("Local file") : horeyeus::uitabs::hover_host(uri);
     if (uri.rfind("file://", 0) != 0) {
         const std::string addr = horeyeus::ui_gaps::tab_address_line(uri);
         if (!addr.empty()) host = addr;
@@ -641,7 +641,7 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
         return;
     }
     NSSavePanel* panel = [NSSavePanel savePanel];
-    panel.title = @"Save download";
+    panel.title = hy_mac_say("Save download");
     panel.canCreateDirectories = YES;
     NSString* dir = [NSString stringWithUTF8String:dest.parent_path().string().c_str()];
     NSString* fname = [NSString stringWithUTF8String:dest.filename().string().c_str()];

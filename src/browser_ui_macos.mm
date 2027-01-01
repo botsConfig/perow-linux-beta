@@ -46,6 +46,8 @@
 #include "mac_sign_in_logic.hpp"
 // Members of Impl that are defined in mac_sign_in_impl.hpp, which the checker does not read:
 // port-check: hidden passwords, pw_ui
+// Members of Impl that are defined in mac_toolbar.hpp, which the checker does not read:
+// port-check: hidden mac_language_sync
 // The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below). The members and selectors below are
 // defined in those files, which the checker does not read:
 // port-check: hidden p0_closed_window_push, p0LinkHover:, p0RunAction:, p0LinkHover, p0RunAction, tab_groups_save, perm_drop_view, p0_share_menu, p0_reading_after_add, p0_fullscreen_hint, p0_find_show, p0_find_run
@@ -88,6 +90,8 @@
 #include "download_panel_rows.hpp"
 #include "mac_panels_logic.hpp"
 #include "toolbar_tips.hpp"
+#include "mac_texts.hpp"      // the words the program draws, in the language of the settings
+#include "passkey_texts.hpp"  // the sentences of the passkey question, as on Linux
 
 #include <algorithm>
 #include <atomic>
@@ -888,38 +892,31 @@ inline void show_consent_sheet(const std::shared_ptr<MacCeremony>& c, const std:
     }
     const bool create = (req.kind == CeremonyKind::Create);
     // Trusted lines first (committed origin + validated rpId); page-claimed names are one-line sanitized.
-    std::string info = "Site: " + req.origin + "\nPasskey for: " + req.rp_id + "\n";
-    if (create && !notice) {
-        if (!req.rp_name.empty()) info += "\nThe page calls itself: \u201c" + req.rp_name + "\u201d\n";
-        std::string acct = account_label(req.user_name, req.user_display_name);
-        info += "Account (named by the page): " + acct + "\n";
-    } else if (!notice && req.accounts.size() == 1) {
-        info += "Account: " + req.accounts[0] + "\n";
-    } else if (!notice && req.accounts.size() > 1) {
-        info += "Choose the account to sign in with:\n";
-    }
-    if (!req.notice.empty()) info += "\n" + req.notice;
-    if (!notice && !consent) info += "\nYou will confirm with Touch ID or your Mac login password.";
-    if (req.private_mode && !notice)
-        info += "\n\nThis tab is in Isolation/Tor mode. PEROW Passkeys still works here, and the site will "
-                "recognise the passkey's account.";
-    if (!req.error.empty()) info += "\n\n" + req.error;
+    // The sentences are Linux's (passkey_texts.hpp), so they are translated; there is no PIN on macOS.
+    const PromptTexts words = prompt_texts(req, [](const std::string& text) { return ui_i18n::say(text); });
+    std::string info = words.site + "\n" + words.requested_by + "\n";
+    for (const std::string* line : {&words.page_name, &words.account_claim, &words.account, &words.choose, &words.saved_note})
+        if (!line->empty()) info += *line + "\n";
+    if (!words.notice.empty()) info += "\n" + words.notice;
+    if (!notice && !consent) info += "\n" + ui_i18n::say("You will confirm with Touch ID or your Mac login password.");
+    if (!words.private_note.empty()) info += "\n\n" + words.private_note;
+    if (!words.error.empty()) info += "\n\n" + words.error;
 
     NSAlert* alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleInformational;
-    alert.messageText = create ? @"PEROW Passkeys: create a passkey?" : @"PEROW Passkeys: sign in with a passkey?";
+    alert.messageText = hy_mac_ns(words.window_title);
     alert.informativeText = ns_utf8(info);
     if (notice) {
-        [alert addButtonWithTitle:@"Close"];
+        [alert addButtonWithTitle:hy_mac_say("Close")];
     } else {
-        [alert addButtonWithTitle:(consent ? @"Continue" : create ? @"Create Passkey" : @"Continue")];
-        [alert addButtonWithTitle:@"Cancel"];
+        [alert addButtonWithTitle:hy_mac_say(consent || !create ? "Continue" : "Create")];
+        [alert addButtonWithTitle:hy_mac_say("Cancel")];
     }
     NSPopUpButton* chooser = nil;
     if (!create && !notice && req.accounts.size() > 1) {
         chooser = [[NSPopUpButton alloc] initWithFrame:NSMakeRect(0, 0, 320, 26) pullsDown:NO];
         // NSMenu keeps duplicate titles (NSPopUpButton -addItemWithTitle: would drop them).
-        for (const std::string& label : req.accounts)
+        for (const std::string& label : words.choices)
             [[chooser menu] addItemWithTitle:ns_utf8(label) action:nil keyEquivalent:@""];
         [chooser selectItemAtIndex:0];
         alert.accessoryView = chooser;
@@ -1465,7 +1462,7 @@ struct BrowserApp::Impl {
         auto csv = std::make_shared<std::string>(export_vault_csv(all));
         Vault::wipe(all);
         NSSavePanel* panel = [NSSavePanel savePanel];
-        panel.message = @"Export passwords (plain text, keep the file safe)";
+        panel.message = hy_mac_say("Export passwords (plain text, keep the file safe)");
         panel.nameFieldStringValue = @"perow-passwords.csv";
         panel.canCreateDirectories = YES;
 #pragma clang diagnostic push
@@ -1563,6 +1560,8 @@ struct BrowserApp::Impl {
         // Installer hand-off (reskins picked in the installer): consumed once, then deleted.
         if (reskin::consume_seed_file(config, UserConfig::data_root_dir())) config.save();
         if (ui_i18n::consume_language_seed(config, UserConfig::data_root_dir())) config.save();
+        ui_i18n::ui_language_source() = &config.ui_language;  // say() follows the language setting
+        mac_shown_language = config.ui_language;
         account = load_account_session(UserConfig::data_root_dir());
         shared_store = [WKWebsiteDataStore nonPersistentDataStore];
         extensions.init(config.extensions_dir());
@@ -1668,7 +1667,7 @@ struct BrowserApp::Impl {
         if (u.empty() && url_field) u = std::string([[url_field stringValue] UTF8String]);
         if (!u.empty()) {
             copy_to_clipboard(u);
-            show_toast("Link copied: " + u);
+            show_toast("SHARE LINK COPIED -> " + u);
         }
     }
 
@@ -1681,6 +1680,7 @@ struct BrowserApp::Impl {
             [wv evaluateJavaScript:njs completionHandler:nil];
         }
         apply_toolbar_colors();
+        mac_language_sync();  // an imported or reset config may bring another language
     }
 
     // Toolbar and tab strip follow the active theme palette: one neutral icon colour (fg), the accent only on
@@ -1719,11 +1719,11 @@ struct BrowserApp::Impl {
         const std::string u = (wv && wv.URL.absoluteString) ? std::string(wv.URL.absoluteString.UTF8String ?: "") : std::string();
         if (bookmark_btn) {
             const bool on = !u.empty() && bookmarks.find_equivalent(u) != nullptr;
-            NSString* desc = on ? @"Remove bookmark" : @"Add bookmark";
+            NSString* desc = hy_mac_say(on ? "Remove bookmark" : "Bookmark this page");
             NSImage* img = hy_symbol(on ? @"star.fill" : @"star", desc, 18);
             if (img) bookmark_btn.image = img;
             else bookmark_btn.title = on ? @"\xE2\x98\x85" : @"\xE2\x98\x86";
-            bookmark_btn.toolTip = desc;
+            bookmark_btn.accessibilityLabel = desc;  // the words on the pointer: mac_tb_tips()
         }
         if (privacy_btn) {
             const auto& st = privacy.stats();
@@ -1732,8 +1732,6 @@ struct BrowserApp::Impl {
             privacy_btn.attributedTitle = [[NSAttributedString alloc] initWithString:label attributes:@{
                 NSFontAttributeName: [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold],
                 NSForegroundColorAttributeName: hy_color(config.palette().muted)}];
-            privacy_btn.toolTip = [NSString stringWithUTF8String:("Privacy: " + std::to_string(n) + " trackers seen, " +
-                                                                   std::to_string(st.cookie_count) + " cookies").c_str()];
         }
         if (downloads_btn) downloads_btn.hidden = downloads.empty();
         p2_sync_bookmarks_bar();  // bookmarks bar mode "new tab only" follows the shown page
@@ -1753,7 +1751,7 @@ struct BrowserApp::Impl {
 
     void show_toast(const std::string& msg) {
         if (!toast_label) return;
-        NSString* ns = [NSString stringWithUTF8String:msg.c_str()];
+        NSString* ns = hy_mac_say(msg);  // every toast of the program is worded here
         dispatch_async(dispatch_get_main_queue(), ^{ [toast_label setStringValue:ns ?: @""]; p2::toast_action_hide(); });  // a plain toast has no action button
     }
 
@@ -1994,7 +1992,7 @@ struct BrowserApp::Impl {
 
     void toggle_reader_mode() {
         WKWebView* wv = active_view();
-        if (!is_web_view(wv)) { show_toast("Reader mode works on websites."); return; }
+        if (!is_web_view(wv)) { show_toast("Reader mode works on websites, not on the pages of PEROW."); return; }
         if (![reader_views containsObject:wv]) {
             // The article reader first; when the page has no article it falls back to the plain CSS reader below.
             const bool allow_fallback = !g_reader_auto;
@@ -2004,17 +2002,17 @@ struct BrowserApp::Impl {
             [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js("Back to page", reader_look::from_config(config), false).c_str()] completionHandler:^(id value, NSError* err) {
                 if (!guard->load()) return;
                 const bool opened = !err && [value isKindOfClass:[NSNumber class]] && [(NSNumber*)value boolValue];
-                if (opened) { me->show_toast("READER MODE ON (press Esc or the button to close)"); return; }
+                if (opened) { me->show_toast("Reader mode. Esc closes it. Set text and colours in Settings > Tabs and browsing."); return; }
                 if (!allow_fallback) return;
                 [me->reader_views addObject:wv];
                 run_js(wv, port::reader_mode_script(me->config.palette(), true, reader_look::from_config(me->config)));
-                me->show_toast("READER MODE ON (click again to restore full layout)");
+                me->show_toast("Reader mode. Choose it again to close it. Set text and colours in Settings > Tabs and browsing.");
             }];
             return;
         }
         [reader_views removeObject:wv];
         run_js(wv, port::reader_mode_script(config.palette(), false));
-        show_toast("READER MODE OFF");
+        show_toast("Reader mode closed");
     }
 
     // WKWebView has no public mute switch: this sets every player on the page, including ones added later.
@@ -2032,7 +2030,7 @@ struct BrowserApp::Impl {
         if (on) [muted_views addObject:wv];
         else [muted_views removeObject:wv];
         run_js(wv, mute_script(on));
-        show_toast(on ? "Tab muted" : "Tab sound on");
+        show_toast(on ? "TAB MUTED" : "TAB UNMUTED");
         if (refresh_tabs) refresh_tabs();  // the tab's speaker button follows
     }
 
@@ -2129,7 +2127,7 @@ struct BrowserApp::Impl {
 
     // ==================== UPDATE CHECK ====================
     void check_for_updates() {
-        show_toast("Checking for PEROW updates...");
+        show_toast("Checking & downloading PEROW updates...");
         const std::string manifest = config.update_manifest_url;
         auto guard = alive;
         Impl* owner = this;
@@ -2166,14 +2164,14 @@ struct BrowserApp::Impl {
         if (!mode.empty()) { apply_site_mode(mode, url); return; }
         if (!site_rules.ask || port::host_in_history(host, privacy.history())) { navigate(raw); return; }
         NSAlert* ask = [[NSAlert alloc] init];
-        ask.messageText = [NSString stringWithUTF8String:("How should " + host + " open?").c_str()] ?: @"How should this site open?";
-        ask.informativeText = @"Your choice is saved for this site. Change it any time in Settings, Privacy.";
-        [ask addButtonWithTitle:@"Standard"];
-        [ask addButtonWithTitle:@"Isolated"];
-        [ask addButtonWithTitle:@"Tor"];
-        [ask addButtonWithTitle:@"Cancel"];
+        ask.messageText = hy_mac_ns(mac_texts::open_question(host));
+        ask.informativeText = hy_mac_say("Your choice is saved for this site. Change it any time in Settings, Privacy.");
+        [ask addButtonWithTitle:hy_mac_say("Standard")];
+        [ask addButtonWithTitle:hy_mac_say("Isolated")];
+        [ask addButtonWithTitle:hy_mac_say("Tor")];
+        [ask addButtonWithTitle:hy_mac_say("Cancel")];
         ask.showsSuppressionButton = YES;
-        ask.suppressionButton.title = @"Do not ask about new sites again";
+        ask.suppressionButton.title = hy_mac_say("Don't ask again");
         auto guard = alive;
         Impl* owner = this;
         [ask beginSheetModalForWindow:window completionHandler:^(NSModalResponse r) {
@@ -2217,7 +2215,7 @@ struct BrowserApp::Impl {
                     if (live->load()) local_chatd_line(serial, *held, eof);
                 });
             }, err);
-        show_toast(local_chatd ? std::string("Starting your Driftline server...") : "Driftline server: " + err);
+        show_toast(local_chatd ? std::string("Starting your Driftline server\xE2\x80\xA6") : "Driftline server: " + err);
     }
 
     void local_chatd_line(uint64_t serial, const std::string& line, bool eof) {
@@ -2370,7 +2368,7 @@ struct BrowserApp::Impl {
         } else if (cmd == "isolate" || cmd == "iso") {
             config.isolate_tabs = !config.isolate_tabs;
             config.save();  // the switch is kept for the next start
-            show_toast(config.isolate_tabs ? "TAB ISOLATION ON (new tabs get dedicated ephemeral data stores)" : "TAB ISOLATION OFF");
+            show_toast(config.isolate_tabs ? "TAB ISOLATION ON: every new tab uses its own ephemeral isolated container (cookies/storage never shared). Click ISO again to turn OFF." : "TAB ISOLATION OFF: new tabs use the standard shared session (existing [ISO] tabs stay isolated until toggled/closed).");
         } else if (cmd == "tor") {
             config.tor_whole_browser = !config.tor_whole_browser;
             config.save();  // the switch is kept for the next start
@@ -2378,11 +2376,11 @@ struct BrowserApp::Impl {
                 [view stopLoading];NSURL* target=view.URL;
                 if(target && ![target.scheme isEqualToString:@"perow"]) [view loadRequest:[NSURLRequest requestWithURL:target]];
             }
-            show_toast(config.tor_whole_browser ? "TOR BLOCKED (FAIL-CLOSED): this WKWebView build has no verified SOCKS routing" : "TOR MODE OFF");
+            show_toast(config.tor_whole_browser ? "TOR BLOCKED (FAIL-CLOSED): this WKWebView build has no verified SOCKS routing" : "WHOLE-BROWSER TOR MODE OFF \xE2\x80\x94 direct connections restored.");
         } else if (cmd == "js" || cmd == "jsblock") {
             config.js_blocker_enabled = !config.js_blocker_enabled;
             config.save();  // the switch is kept for the next start
-            show_toast(config.js_blocker_enabled ? "JS BLOCKER ON (external JS disabled)" : "JS BLOCKER OFF");
+            show_toast(config.js_blocker_enabled ? "JS BLOCKER ON: external site JavaScript disabled (click JS:BLK again to turn OFF)." : "JS BLOCKER OFF: JavaScript enabled normally.");
             WKWebView* wv = active_view();
             if (wv) [wv reload];
         } else if (cmd.rfind("scale ", 0) == 0) {
@@ -2398,7 +2396,7 @@ struct BrowserApp::Impl {
             config.cycle_theme();
             config.save();
             apply_toolbar_colors();
-            show_toast("Theme: " + config.theme_name());
+            show_toast("THEME SWITCHED -> " + (config.theme_name() == "custom" ? config.theme_name() : ui_i18n::say(config.theme_name())));
             navigate("perow://home/");
         } else if (cmd == "b") {
             WKWebView* wv = active_view();
@@ -2406,7 +2404,7 @@ struct BrowserApp::Impl {
                 std::string u([wv.URL.absoluteString UTF8String]);
                 std::string t = wv.title ? std::string([wv.title UTF8String]) : u;
                 bookmarks.add_or_update_page(u, t);
-                show_toast("BOOKMARKED: " + t);
+                show_toast("Bookmarked: " + t);
                 bookmarks_changed();
             }
         } else if (cmd == "bms") navigate("perow://bookmarks/");
@@ -2426,7 +2424,7 @@ struct BrowserApp::Impl {
             config.allow_popups = !config.allow_popups;
             config.save();
             apply_popup_setting();
-            show_toast(config.allow_popups ? "Pop-up windows allowed" : "Pop-up windows blocked");
+            show_toast(config.allow_popups ? "POP-UP WINDOWS -> ALLOWED" : "POP-UP WINDOWS -> BLOCKED");
         }
         else if (cmd == "split") toggle_split();
         else if (cmd == "reader") toggle_reader_mode();
@@ -2566,7 +2564,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     if (horeyeus::pt::serve_page(self, urlSchemeTask, host)) return;  // page tools: perow://highlights/
     if (host == "settings" && urlSchemeTask.request.URL.absoluteString) {
         const std::string pick = horeyeus::ui_i18n::lang_from_uri(std::string([urlSchemeTask.request.URL.absoluteString UTF8String]));
-        if (!pick.empty() && pick != self.impl->config.ui_language) { self.impl->config.ui_language = pick; self.impl->config.save(); }
+        if (!pick.empty() && pick != self.impl->config.ui_language) { self.impl->config.ui_language = pick; self.impl->config.save(); self.impl->mac_language_sync(); }
         const std::string corner = horeyeus::corners::style_from_uri(std::string([urlSchemeTask.request.URL.absoluteString UTF8String]));
         if (!corner.empty() && corner != self.impl->config.corner_style) {
             self.impl->config.corner_style = corner; self.impl->config.save();
@@ -3411,7 +3409,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         dot.wantsLayer = YES;
         dot.layer.cornerRadius = 3;
         dot.layer.backgroundColor = horeyeus::hy_color(tor ? tc.dot_tor : tc.dot_iso).CGColor;
-        dot.toolTip = tor ? @"Tor tab" : @"Isolated tab";
+        dot.toolTip = hy_mac_say(tor ? "Tor tab" : "Isolated tab");
         [dot.widthAnchor constraintEqualToConstant:6].active = YES;
         [dot.heightAnchor constraintEqualToConstant:6].active = YES;
         [row addArrangedSubview:dot];
@@ -3421,7 +3419,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSString* title = wv.title.length ? wv.title : nil;
     if (!title) {
         const BOOL internal = [wv.URL.scheme isEqualToString:@"perow"];
-        title = (!internal && wv.URL.host.length) ? wv.URL.host : @"New tab";
+        title = (!internal && wv.URL.host.length) ? wv.URL.host : hy_mac_say("New tab");
     }
     if (NSString* pending = [self p1TitleForView:wv]) title = pending;  // restored or unloaded tab: its saved title
     NSFont* font = active  // main's tab weights: semibold for the active tab
@@ -3467,7 +3465,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     const BOOL muted = [impl->muted_views containsObject:wv];
     if (!pinned && (muted || [impl->playing_views containsObject:wv])) {
         NSString* sym = muted ? @"speaker.slash.fill" : @"speaker.wave.2.fill";
-        NSString* tip = muted ? @"Unmute tab" : @"Mute tab";
+        NSString* tip = hy_mac_say(muted ? "Unmute tab" : "Mute tab");
         NSImage* si = horeyeus::hy_symbol(sym, tip, 11);
         NSButton* sb = si ? [NSButton buttonWithImage:si target:self action:@selector(onTabSpeaker:)]
                           : [NSButton buttonWithTitle:(muted ? @"\xF0\x9F\x94\x87" : @"\xF0\x9F\x94\x8A") target:self action:@selector(onTabSpeaker:)];
@@ -3481,13 +3479,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         [row addArrangedSubview:sb];
         pill.speakerButton = sb;
     }
-    NSImage* xi = horeyeus::hy_symbol(@"xmark", @"Close tab", 12);
+    NSImage* xi = horeyeus::hy_symbol(@"xmark", hy_mac_say("Close tab"), 12);
     NSButton* cb = xi ? [NSButton buttonWithImage:xi target:self action:@selector(onCloseTab:)]
                       : [NSButton buttonWithTitle:@"\xC3\x97" target:self action:@selector(onCloseTab:)];
     cb.bordered = NO;
     if (xi) cb.imagePosition = NSImageOnly;
     cb.tag = static_cast<NSInteger>(i);
-    cb.toolTip = @"Close tab";
+    cb.toolTip = hy_mac_say("Close tab");
     cb.contentTintColor = fg;
     cb.alphaValue = active ? 1.0 : 0.55;  // full strength on the active tab; dimmed on the others (-fitTabs refines)
     cb.hidden = pinned;                   // a pinned tab has no close button (unpin it first)
@@ -3562,14 +3560,14 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 // The + of the tab strip (before or after the tabs; none when the reskin keeps it in the toolbar).
 - (NSView*)makeStripPlusVertical:(BOOL)vertical palette:(const horeyeus::ThemePalette&)p {
     const horeyeus::chrome::Metrics m = self.impl->metrics_now();
-    NSImage* img = horeyeus::hy_symbol(@"plus", @"New tab", 14);
+    NSImage* img = horeyeus::hy_symbol(@"plus", hy_mac_say("New tab"), 14);
     NSButton* b = img ? [NSButton buttonWithImage:img target:self action:@selector(onNewTab:)]
                       : [NSButton buttonWithTitle:@"+" target:self action:@selector(onNewTab:)];
     b.bordered = NO;
-    b.toolTip = @"New tab";
+    b.toolTip = hy_mac_say("New tab");
     b.contentTintColor = horeyeus::hy_color(p.muted);
     if (vertical) {  // the side strip names the button, like Linux
-        b.title = @"New tab";
+        b.title = hy_mac_say("New tab");
         if (img) b.imagePosition = NSImageLeft;
         b.alignment = NSTextAlignmentLeft;
     } else if (img) {
@@ -4037,7 +4035,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (idx < 0 || static_cast<size_t>(idx) >= impl->tabs.size()) return;
     NSMenu* m = [[NSMenu alloc] initWithTitle:@"Tab"];
     auto add = [&](NSString* title, SEL sel) {
-        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:sel keyEquivalent:@""];
+        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:hy_say(title) action:sel keyEquivalent:@""];
         it.target = self;
         it.tag = idx;
         [m addItem:it];
@@ -4405,9 +4403,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (NSAlert*)pageDialog:(NSString*)message frame:(WKFrameInfo*)frame {
     NSAlert* a = [[NSAlert alloc] init];
     NSString* host = frame.securityOrigin.host;
-    a.messageText = host.length ? [host stringByAppendingString:@" says"] : @"This page says";
+    a.messageText = host.length ? hy_mac_say(std::string(host.UTF8String ?: "") + " says") : hy_mac_say("This page says");
     a.informativeText = message.length > 4000 ? [message substringToIndex:4000] : (message ?: @"");
-    [a addButtonWithTitle:@"OK"];
+    [a addButtonWithTitle:hy_mac_say("OK")];
     return a;
 }
 - (void)webView:(WKWebView*)webView runJavaScriptAlertPanelWithMessage:(NSString*)message initiatedByFrame:(WKFrameInfo*)frame
@@ -4417,13 +4415,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)webView:(WKWebView*)webView runJavaScriptConfirmPanelWithMessage:(NSString*)message initiatedByFrame:(WKFrameInfo*)frame
     completionHandler:(void (^)(BOOL))completionHandler {
     NSAlert* a = [self pageDialog:message frame:frame];
-    [a addButtonWithTitle:@"Cancel"];
+    [a addButtonWithTitle:hy_mac_say("Cancel")];
     [a beginSheetModalForWindow:self.impl->window completionHandler:^(NSModalResponse r) { completionHandler(r == NSAlertFirstButtonReturn); }];
 }
 - (void)webView:(WKWebView*)webView runJavaScriptTextInputPanelWithPrompt:(NSString*)prompt defaultText:(NSString*)defaultText
     initiatedByFrame:(WKFrameInfo*)frame completionHandler:(void (^)(NSString*))completionHandler {
     NSAlert* a = [self pageDialog:prompt frame:frame];
-    [a addButtonWithTitle:@"Cancel"];
+    [a addButtonWithTitle:hy_mac_say("Cancel")];
     NSTextField* input = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
     input.stringValue = defaultText ?: @"";
     a.accessoryView = input;
@@ -4507,7 +4505,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         [self forgetBookmarkIconForUrl:gone];
         auto* im = self.impl;
         auto guard = im->alive;
-        im->show_toast_action("REMOVED BOOKMARK: " + gone, "Undo", [im, guard]() { if (guard && guard->load()) im->undo_bookmark_removal(); });  // [data] B94
+        im->show_toast_action("Removed bookmark: " + gone, "Undo", [im, guard]() { if (guard && guard->load()) im->undo_bookmark_removal(); });  // [data] B94
     } else {
         const std::string t = wv.title ? std::string(wv.title.UTF8String ?: "") : std::string();
         self.impl->bookmarks.add_or_update_page(u, t.empty() ? u : t);
@@ -4531,7 +4529,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     self.impl->execute_command("scale " + std::to_string(next));
 }
 - (void)onAbout:(id)sender {
-    self.impl->show_toast(std::string("PEROW ") + horeyeus::updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
+    self.impl->show_toast(std::string("PEROW ") + horeyeus::updater::kHorEyeUsVersion + " - " + horeyeus::ui_i18n::say("Free native browser by roman a. s. arco") + " - horeyeus.com");
 }
 // Opens a page in a new tab; settings / extensions / reskins reuse a tab that already shows one (like Linux).
 - (void)openPageTab:(NSString*)url reusing:(NSArray<NSString*>*)prefixes {
@@ -4784,7 +4782,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSFont* font = [NSFont fontWithName:@"Inter" size:12 * sc] ?: [NSFont systemFontOfSize:12 * sc];
     const auto& all = impl->bookmarks.page_bookmarks();
     if (all.empty()) {
-        NSTextField* empty = [NSTextField labelWithString:@"Bookmark a page with Ctrl+D and it shows up here"];
+        const auto keys = impl->keymap.combos("bookmark");
+        NSTextField* empty = [NSTextField labelWithString:hy_mac_say(keys.empty() ? std::string("Bookmark a page and it shows up here")
+            : "Bookmark a page with " + horeyeus::mac_texts::keys(horeyeus::keybinds::display(keys.front())) + " and it shows up here")];
         empty.font = font;
         empty.textColor = horeyeus::hy_color(p.muted);
         [st addArrangedSubview:empty];
@@ -4812,7 +4812,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             const std::string path = horeyeus::favicon_cache::path_for(root, host).string();
             icon = [[NSImage alloc] initWithContentsOfFile:[NSString stringWithUTF8String:path.c_str()]];
         }
-        if (!icon) icon = horeyeus::hy_symbol(@"globe", @"Bookmark", 13);
+        if (!icon) icon = horeyeus::hy_symbol(@"globe", hy_mac_say("Bookmark"), 13);
         if (icon) {
             icon.size = NSMakeSize(16 * sc, 16 * sc);
             b.image = icon;
@@ -4827,7 +4827,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSButton* more = [NSButton buttonWithTitle:@"\xC2\xBB" target:self action:@selector(onBookmarkBarMore:)];
     more.bordered = NO;
     more.tag = -1;
-    more.toolTip = @"More bookmarks";
+    more.toolTip = hy_mac_say("More bookmarks");
     more.font = font;
     [st addArrangedSubview:more];
     [st setVisibilityPriority:NSStackViewVisibilityPriorityMustHold forView:more];
@@ -4982,12 +4982,12 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
     NSTextField* field = [[NSTextField alloc] initWithFrame:NSZeroRect];
     field.translatesAutoresizingMaskIntoConstraints = NO;
-    field.placeholderString = @"Find tabs, actions, bookmarks and history";
+    field.placeholderString = hy_mac_say("Find tabs, actions, bookmarks and history");
     field.font = [NSFont systemFontOfSize:16];
     field.textColor = horeyeus::hy_color(p.fg);
     field.focusRingType = NSFocusRingTypeNone;
     field.delegate = self;
-    NSTextField* hint = [NSTextField labelWithString:@"Prefix:  > actions    @ tabs    * bookmarks    # history"];
+    NSTextField* hint = [NSTextField labelWithString:hy_mac_say("Prefix:  > actions    @ tabs    * bookmarks    # history")];
     hint.translatesAutoresizingMaskIntoConstraints = NO;
     hint.textColor = horeyeus::hy_color(p.muted);
     hint.font = [NSFont systemFontOfSize:12];
@@ -5087,16 +5087,16 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             if (!a) return;
             Row r;
             r.kind = 1;
-            r.label = a->label;
+            r.label = horeyeus::ui_i18n::say(a->label);
             const auto list = impl->keymap.combos(id);
-            r.shortcut = list.empty() ? std::string() : horeyeus::keybinds::display(list.front());
+            r.shortcut = list.empty() ? std::string() : horeyeus::mac_texts::keys(horeyeus::keybinds::display(list.front()));
             r.action = id;
             add(std::move(r));
         };
         auto extra = [&](const std::string& label, const std::string& action) {
             Row r;
             r.kind = 1;
-            r.label = label;
+            r.label = horeyeus::ui_i18n::say(label);
             r.action = action;
             add(std::move(r));
         };
@@ -5177,13 +5177,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (all && !q.text.empty()) {
         Row r;
         r.kind = 4;
-        r.label = "Search the web for \"" + q.text + "\"";
+        r.label = horeyeus::ui_i18n::say("Search the web for \"" + q.text + "\"");
         r.detail = q.text;
         rows.push_back(std::move(r));
     }
     impl->palette_rows = std::move(rows);
-    self.paletteHint.stringValue = raw.empty() ? @"Prefix:  > actions    @ tabs    * bookmarks    # history"
-                                               : (impl->palette_rows.empty() ? @"No matches" : @"");
+    self.paletteHint.stringValue = raw.empty() ? hy_mac_say("Prefix:  > actions    @ tabs    * bookmarks    # history")
+                                               : (impl->palette_rows.empty() ? hy_mac_say("No matches") : @"");
     [self.paletteTable reloadData];
     if (!impl->palette_rows.empty()) {
         [self.paletteTable selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
@@ -5226,7 +5226,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         [url.widthAnchor constraintLessThanOrEqualToConstant:230].active = YES;
         [rowView addArrangedSubview:url];
     }
-    [rowView addArrangedSubview:label(kKinds[std::clamp(r.kind, 0, 4)], horeyeus::hy_color(p.muted), 12)];
+    [rowView addArrangedSubview:label(horeyeus::ui_i18n::say(kKinds[std::clamp(r.kind, 0, 4)]), horeyeus::hy_color(p.muted), 12)];
     return rowView;
 }
 - (void)onPaletteClick:(id)sender { [self paletteRun:self.paletteTable.clickedRow newTab:NO]; }
@@ -5308,17 +5308,18 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto header = [&](NSString* title) {
         NSMenuItem* h = nil;
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140000
-        if (@available(macOS 14.0, *)) h = [NSMenuItem sectionHeaderWithTitle:title];
+        if (@available(macOS 14.0, *)) h = [NSMenuItem sectionHeaderWithTitle:hy_say(title)];
 #endif
         if (!h) {
             if (m.numberOfItems > 0) [m addItem:[NSMenuItem separatorItem]];
-            h = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
+            h = [[NSMenuItem alloc] initWithTitle:hy_say(title) action:nil keyEquivalent:@""];
             h.enabled = NO;
         }
         [m addItem:h];
     };
     // state: -1 = plain item, 0 = switch off, 1 = switch on. symbol may be nil (Linux leaves those rows without an icon).
     auto addItem = [&](NSString* title, NSString* symbol, SEL act, int state) -> NSMenuItem* {
+        title = hy_say(title);  // a title that holds a name is put together first: only a listed pattern carries it
         NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:act keyEquivalent:@""];
         it.target = self;
         NSImage* img = horeyeus::hy_symbol(symbol, title, 14);
@@ -5399,7 +5400,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             for (const auto& e : fills) {
                 const std::string who = e.username.empty() ? std::string("(no username)") : horeyeus::passkeys::sanitize_display_text(e.username, 40);
                 NSString* shownName = [NSString stringWithUTF8String:who.c_str()];  // UTF-8; "%s" would read it as MacRoman
-                NSString* title = shownName ? [NSString stringWithFormat:@"Fill password: %@", shownName] : @"Fill password";
+                NSString* title = shownName ? [NSString stringWithFormat:@"Fill password: %@", shownName] : @"Fill password";  // addItem words it
                 addItem(title, @"key", @selector(onFillPassword:), -1).representedObject = [NSString stringWithUTF8String:e.id.c_str()] ?: @"";
             }
         }
@@ -5415,7 +5416,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     addPage(@"Reading list", @"book", @"perow://reading/");
     addAction(horeyeus::mp::menu_text("Feeds"), @"dot.radiowaves.up.forward", @"feeds", -1);
     addPage(@"Import data", @"square.and.arrow.down", @"perow://import/");
-    addPage(@"Set up PEROW\xE2\x80\xA6", @"checklist", @"perow://onboarding/");
+    addPage([hy_mac_say("Set up PEROW") stringByAppendingString:@"\u2026"], @"checklist", @"perow://onboarding/");
     addPage(@"Notes", @"doc.text", @"perow://notes/");
     addAction(@"PEROW AI", @"sparkles", @"ai_panel", -1);
     addPage(@"Extensions", @"square.grid.2x2", @"perow://extensions/");
@@ -5445,7 +5446,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             const std::string id = list[i].id;
             if (!impl->config.beta.is_installed(id)) continue;
             const bool on = impl->config.beta.preset == id || (id == "classic" && !impl->config.beta.active());
-            NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:[NSString stringWithUTF8String:horeyeus::reskin::display_name(id).c_str()]
+            NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:hy_mac_say(horeyeus::reskin::display_name(id))
                                                         action:@selector(onReskin:) keyEquivalent:@""];
             it.target = self;
             it.tag = static_cast<NSInteger>(i);
@@ -5454,7 +5455,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
     }
     addPage(@"Choose reskins\xE2\x80\xA6", nil, @"perow://reskins/");
-    addItem([NSString stringWithFormat:@"Interface size (%d%%)", static_cast<int>(std::round(impl->config.ui_scale * 100.0))],
+    addItem(hy_mac_ns(horeyeus::ui_i18n::say("Interface size") + " (" + std::to_string(static_cast<int>(std::round(impl->config.ui_scale * 100.0))) + "%)"),
             nil, @selector(onScale:), -1);
     addSettings(@"Language", nil, @"general");
     if (horeyeus::beta::dev_enabled()) addItem(@"Developer beta layouts", nil, @selector(onOpenBeta:), impl->config.beta.active() ? 1 : 0);
@@ -5477,28 +5478,28 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSMenu* m = [[NSMenu alloc] initWithTitle:@"Extensions"];
     m.autoenablesItems = NO;
     m.font = [NSFont fontWithName:@"Inter" size:13] ?: [NSFont systemFontOfSize:13];
-    NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:@"Extensions" action:nil keyEquivalent:@""];
+    NSMenuItem* head = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Extensions") action:nil keyEquivalent:@""];
     head.enabled = NO;
     [m addItem:head];
     const auto& exts = impl->extensions.all();
     for (const auto& ex : exts) {
         NSString* title = horeyeus::passkeys::mac::ns_utf8(ex.name.empty() ? ex.id : ex.name);
-        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:(title.length ? title : @"Extension") action:@selector(onToggleExtension:) keyEquivalent:@""];
+        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:(title.length ? title : hy_mac_say("Extension")) action:@selector(onToggleExtension:) keyEquivalent:@""];
         it.target = self;
         it.representedObject = horeyeus::passkeys::mac::ns_utf8(ex.id);
         it.state = ex.enabled ? NSControlStateValueOn : NSControlStateValueOff;
         [m addItem:it];
     }
     if (exts.empty()) {
-        NSMenuItem* none = [[NSMenuItem alloc] initWithTitle:@"No extensions installed" action:nil keyEquivalent:@""];
+        NSMenuItem* none = [[NSMenuItem alloc] initWithTitle:hy_mac_say("No extensions installed") action:nil keyEquivalent:@""];
         none.enabled = NO;
         [m addItem:none];
     }
     [m addItem:[NSMenuItem separatorItem]];
-    NSMenuItem* manage = [[NSMenuItem alloc] initWithTitle:@"Manage extensions" action:@selector(onOpenPage:) keyEquivalent:@""];
+    NSMenuItem* manage = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Manage extensions") action:@selector(onOpenPage:) keyEquivalent:@""];
     manage.target = self;
     manage.representedObject = @"perow://extensions/";
-    NSImage* img = horeyeus::hy_symbol(@"slider.horizontal.3", @"Manage extensions", 14);
+    NSImage* img = horeyeus::hy_symbol(@"slider.horizontal.3", hy_mac_say("Manage extensions"), 14);
     if (img) manage.image = img;
     [m addItem:manage];
     [m popUpMenuPositioningItem:nil atLocation:NSMakePoint(0, sender.bounds.size.height + 2) inView:sender];
@@ -5822,7 +5823,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (msg.rfind("kb_record:", 0) == 0) {
         if (const auto* a = horeyeus::keybinds::find_action(msg.substr(10))) {
             self.impl->kb_recording = a->id;
-            self.impl->show_toast(std::string("Press the new shortcut for \"") + a->label + "\" (Esc cancels). Cmd counts as Ctrl.");
+            self.impl->show_toast(std::string("Press the new shortcut for \"") + horeyeus::ui_i18n::say(a->label) + "\" (Esc cancels). A quick tap on a single modifier such as Right Shift also works.");
         }
     }
     else if (msg.rfind("cfg_popups:", 0) == 0) {
@@ -5835,7 +5836,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     else if (msg == "devtools") [self runAction:"devtools"];
     else if (msg == "bm_export") {
         const std::string path = horeyeus::port::export_bookmarks_file(self.impl->bookmarks);
-        self.impl->show_toast(path.empty() ? std::string("Bookmark export failed") : "Bookmarks exported: " + path);
+        self.impl->show_toast(path.empty() ? std::string("Bookmark export failed") : "EXPORTED BOOKMARKS -> " + path);
     }
     else if (trusted && msg.rfind("ext_action:", 0) == 0) self.impl->run_extension_action(msg.substr(11));
     else if (trusted && msg.rfind("dl_cancel:", 0) == 0) self.impl->cancel_download(msg.substr(10));
@@ -5862,7 +5863,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             self.impl->config.save();
             self.impl->sync_theme_to_tabs();
             if (off == 13) reply("perow://settings/?tab=themes");
-            self.impl->show_toast("Shared theme applied -> " + self.impl->config.custom_theme_label);
+            self.impl->show_toast("SHARED THEME APPLIED LIVE -> " + self.impl->config.custom_theme_label);
         }
     } else if(msg.rfind("cfg_hardware:",0)==0) {
         self.impl->config.hardware_acceleration=msg.substr(13)=="1";self.impl->config.save();
@@ -5936,7 +5937,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     } else if(msg.rfind("cfg_zoom:",0)==0) {
         try{double z=std::stod(msg.substr(9))/100;if(std::isfinite(z))self.impl->config.default_zoom=std::clamp(z,0.5,2.5);self.impl->config.save();self.impl->apply_scale();}catch(...) {}
     } else if (msg == "cfg_export") {
-        self.impl->show_toast("Exported config -> " + self.impl->config.export_config_to_file());
+        self.impl->show_toast("EXPORTED CONFIG -> " + self.impl->config.export_config_to_file());
     } else if (msg.rfind("notes_sync:", 0) == 0) {
         if (!horeyeus::ai::save_notes_store_keep_ai(msg.substr(11))) self.impl->show_toast("Notes save failed");
         else horeyeus::p3::notes_synced(self, from);  // port part 3: the page learns the stored revision
@@ -5955,11 +5956,11 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             if (!pext_why.empty()) self.impl->show_toast("Extension: " + pext_why);
         }
         NSAlert* alert = [[NSAlert alloc] init];
-        alert.messageText = [NSString stringWithUTF8String:("Install extension: " + ext.name).c_str()];
-        alert.informativeText = @"Use this extension on all websites, or only on its target website? It is applied automatically next session.";
-        [alert addButtonWithTitle:@"Apply to all sites"];
-        [alert addButtonWithTitle:@"Only this site"];
-        [alert addButtonWithTitle:@"Cancel"];
+        alert.messageText = hy_mac_say("INSTALL EXTENSION: " + ext.name + " (v" + (ext.version.empty() ? std::string("1.0.0") : ext.version) + ")");
+        alert.informativeText = hy_mac_say("Use GLOBALLY across all websites, or only on specific website(s)? (Auto-imported next session.)");
+        [alert addButtonWithTitle:hy_mac_say("YES \xE2\x80\x94 USE GLOBALLY (ALL SITES)")];
+        [alert addButtonWithTitle:hy_mac_say("NO \xE2\x80\x94 SPECIFIC SITE ONLY")];
+        [alert addButtonWithTitle:hy_mac_say("Cancel")];
         NSModalResponse resp = [alert runModal];
         if (resp != NSAlertThirdButtonReturn) {
             ext.global = (resp == NSAlertFirstButtonReturn);
@@ -6089,14 +6090,14 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             horeyeus::save_account_session(self.impl->account, horeyeus::UserConfig::data_root_dir());
             if (self.impl->ai_bridge) self.impl->ai_bridge->apply();
             if ([source hasPrefix:@"perow://"]) reply("perow://account/");
-            self.impl->show_toast("Signed in unified account -> @" + u);
+            self.impl->show_toast("SIGNED IN UNIFIED ACCOUNT -> @" + u);
         }
     } else if (msg == "account_signout:") {
         self.impl->account = horeyeus::AccountSession{};
         if (self.impl->ai_bridge) self.impl->ai_bridge->apply();
         horeyeus::clear_account_session(horeyeus::UserConfig::data_root_dir());
         if ([source hasPrefix:@"perow://"]) reply("perow://account/");
-        self.impl->show_toast("Signed out of unified account");
+        self.impl->show_toast("SIGNED OUT OF UNIFIED ACCOUNT");
     } else if (msg.rfind("cfg_auto_update:", 0) == 0) {
         self.impl->config.auto_update_enabled = (msg.substr(16) == "1");
         self.impl->config.save();
@@ -6140,7 +6141,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         {  // [data] B94: removing from the bookmarks page offers the same Undo as the star button
             auto* im = self.impl;
             auto guard = im->alive;
-            im->show_toast_action("REMOVED BOOKMARK: " + gone, "Undo", [im, guard]() { if (guard && guard->load()) im->undo_bookmark_removal(); });
+            im->show_toast_action("Removed bookmark: " + gone, "Undo", [im, guard]() { if (guard && guard->load()) im->undo_bookmark_removal(); });
         }
         reply("perow://bookmarks/");
     } else if (trusted && msg.rfind("reading_", 0) == 0 && [source hasPrefix:@"perow://reading"]) {
@@ -6316,7 +6317,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto* impl = self.impl;
     const std::string action = impl->kb_recording;
     impl->kb_recording.clear();
-    const std::string note = horeyeus::port::save_recorded_shortcut(action, combo, impl->keymap, horeyeus::UserConfig::data_root_dir());
+    const std::string note = horeyeus::port::save_recorded_shortcut(action, combo, impl->keymap, horeyeus::UserConfig::data_root_dir(), &horeyeus::mac_texts::keys);
     if (!note.empty()) impl->show_toast(note);
     [self buildMainMenu];
     for (WKWebView* wv : impl->tabs)
@@ -6329,7 +6330,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     NSMenu* m = [[NSMenu alloc] initWithTitle:@"Tabs"];
     NSMenuItem* current = nil;
     for (size_t i = 0; i < impl->tabs.size(); ++i) {
-        NSString* title = impl->tabs[i].title.length ? impl->tabs[i].title : (impl->tabs[i].URL.absoluteString ?: @"Tab");
+        NSString* title = impl->tabs[i].title.length ? impl->tabs[i].title : (impl->tabs[i].URL.absoluteString ?: hy_mac_say("Tab"));
         if (title.length > 70) title = [[title substringToIndex:70] stringByAppendingString:@"\u2026"];
         NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:@selector(onPickTab:) keyEquivalent:@""];
         it.target = self;
@@ -6406,19 +6407,19 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     auto* impl = self.impl;
     NSMenu* bar = [[NSMenu alloc] initWithTitle:@"Main"];
     auto menu = [&](NSString* title) -> NSMenu* {
-        NSMenuItem* holder = [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""];
-        NSMenu* m = [[NSMenu alloc] initWithTitle:title];
+        NSMenuItem* holder = [[NSMenuItem alloc] initWithTitle:hy_say(title) action:nil keyEquivalent:@""];
+        NSMenu* m = [[NSMenu alloc] initWithTitle:hy_say(title)];  // the menu bar shows this one
         holder.submenu = m;
         [bar addItem:holder];
         return m;
     };
     auto fixed = [&](NSMenu* m, NSString* title, SEL sel, NSString* key, NSEventModifierFlags mods = NSEventModifierFlagCommand) {
-        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:sel keyEquivalent:key];
+        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:hy_say(title) action:sel keyEquivalent:key];
         it.keyEquivalentModifierMask = mods;
         [m addItem:it];
     };
     auto action = [&](NSMenu* m, NSString* title, const char* id) {
-        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:@selector(onAction:) keyEquivalent:@""];
+        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:hy_say(title) action:@selector(onAction:) keyEquivalent:@""];
         it.target = self;
         it.representedObject = [NSString stringWithUTF8String:id];
         for (const std::string& combo : impl->keymap.combos(id)) {
@@ -6432,7 +6433,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         [m addItem:it];
     };
     auto page = [&](NSMenu* m, NSString* title, NSString* url) {
-        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:title action:@selector(onOpenPage:) keyEquivalent:@""];
+        NSMenuItem* it = [[NSMenuItem alloc] initWithTitle:hy_say(title) action:@selector(onOpenPage:) keyEquivalent:@""];
         it.target = self;
         it.representedObject = url;
         [m addItem:it];
@@ -6443,7 +6444,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     fixed(app, @"About PEROW", @selector(onAbout:), @"");
     fixed(app, @"Check for updates", @selector(onCheckUpdates:), @"");
     line(app);
-    fixed(app, @"Settings\u2026", @selector(onSettingsTab:), @",");
+    fixed(app, [hy_mac_say("Settings") stringByAppendingString:@"\u2026"], @selector(onSettingsTab:), @",");
     line(app);
     fixed(app, @"Hide PEROW", @selector(hide:), @"h");
     fixed(app, @"Hide others", @selector(hideOtherApplications:), @"h", NSEventModifierFlagCommand | NSEventModifierFlagOption);
@@ -6497,12 +6498,12 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     fixed(history, @"Forward", @selector(onFwd:), @"]");
     fixed(history, @"Home", @selector(onHome:), @"h", NSEventModifierFlagCommand | NSEventModifierFlagShift);
     line(history);
-    fixed(history, @"Show history", @selector(onHistoryTab:), @"y");
+    fixed(history, @"History", @selector(onHistoryTab:), @"y");
     page(history, @"Bookmarks", @"perow://bookmarks/");
     action(history, @"Downloads", "downloads");
 
     NSMenu* win = menu(@"Window");
-    fixed(win, @"Minimise", @selector(performMiniaturize:), @"m");
+    fixed(win, @"Minimize", @selector(performMiniaturize:), @"m");
     fixed(win, @"Zoom", @selector(performZoom:), @"");
     line(win);
     action(win, @"Next tab", "next_tab");
@@ -6619,7 +6620,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
                                  NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable)
                         backing:NSBackingStoreBuffered
                           defer:NO];
-        win.title = @"PEROW // by roman a. s. arco";
+        win.title = hy_mac_say("PEROW // by roman a. s. arco");
         win.titlebarAppearsTransparent = YES; win.titleVisibility = NSWindowTitleHidden;
         win.collectionBehavior |= NSWindowCollectionBehaviorFullScreenPrimary;
         // Reopen at the last size and place (set before the window is shown). A window of a second browser process
@@ -6656,6 +6657,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         // Toolbar buttons: borderless SF Symbol (macOS 11+, 18pt medium) with the old glyph as the text fallback,
         // 44pt hit area, one neutral tint (apply_toolbar_colors). Symbol / description / fallback glyph / action.
         auto addBtn = [&](NSString* symbol, NSString* desc, NSString* fallback, SEL sel) -> NSButton* {
+            desc = hy_say(desc);  // screen reader name; mac_tb_tips() words it again after a language change
             NSImage* img = horeyeus::hy_symbol(symbol, desc, 18);
             NSButton* b = img ? [NSButton buttonWithImage:img target:ctrl action:sel]
                               : [NSButton buttonWithTitle:fallback target:ctrl action:sel];
@@ -6677,7 +6679,6 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         addBtn(@"arrow.left", @"Back", @"\xE2\x86\x90", @selector(onBack:));
         addBtn(@"arrow.right", @"Forward", @"\xE2\x86\x92", @selector(onFwd:));
         addBtn(@"arrow.clockwise", @"Reload", @"\xE2\x86\xBB", @selector(onReload:));
-        impl_->bar_buttons.back().toolTip = @"Reload (Cmd+R), Shift+click to bypass cache";
         addBtn(@"house", @"Home", @"\xE2\x8C\x82", @selector(onHome:));
         HoreyeusUrlCombo* urlField = [[HoreyeusUrlCombo alloc] initWithFrame:NSZeroRect];
         urlField.onFocus = ^(BOOL focused) {  // ctrl is a static local: referenced, not captured
@@ -6714,7 +6715,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->url_box = urlBox;
         [bar addArrangedSubview:urlBox];
         bar.alignment = NSLayoutAttributeCenterY;
-        impl_->bookmark_btn = addBtn(@"star", @"Add bookmark", @"\xE2\x98\x86", @selector(onToggleBookmark:));
+        impl_->bookmark_btn = addBtn(@"star", @"Bookmark this page", @"\xE2\x98\x86", @selector(onToggleBookmark:));
         impl_->privacy_btn = addBtn(@"shield", @"Privacy", @"\xE2\x98\xA5", @selector(onPrivacy:));
         impl_->privacy_btn.imagePosition = NSImageLeft;  // shield + tracker count
         impl_->downloads_btn = addBtn(@"arrow.down.circle", @"Downloads", @"\xE2\x86\x93", @selector(onDownloads:));
@@ -6764,7 +6765,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         [pages addArrangedSubview:tv];
         [pages addArrangedSubview:pane];
         NSSearchField* find = [[NSSearchField alloc] initWithFrame:NSZeroRect];
-        find.placeholderString = @"Find in page (Return = next, Shift+Return = previous, Esc = close)";
+        find.placeholderString = hy_mac_say("Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...");
         find.sendsWholeSearchString = YES;
         find.target = ctrl; find.action = @selector(onFind:);
         find.translatesAutoresizingMaskIntoConstraints = NO;
@@ -6781,7 +6782,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         strip.translatesAutoresizingMaskIntoConstraints = NO;
         [strip setClippingResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
         impl_->tab_strip = strip;
-        NSTextField* toast = [NSTextField labelWithString:@"PEROW // 100% Free Native Browser (All Privacy Controls Opt-In)"];
+        NSTextField* toast = [NSTextField labelWithString:hy_mac_say("PEROW // 100% Free Native Browser (All Privacy Controls Opt-In)")];
         toast.translatesAutoresizingMaskIntoConstraints = NO;
         impl_->toast_label = toast;
         NSTextField* cmd = [[NSTextField alloc] initWithFrame:NSZeroRect];
@@ -6852,7 +6853,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             [bar_sep.heightAnchor constraintEqualToConstant:1],
             [pages.trailingAnchor constraintEqualToAnchor:root.trailingAnchor],
             [find.leadingAnchor constraintEqualToAnchor:root.leadingAnchor constant:6],
-            [find.trailingAnchor constraintEqualToAnchor:root.trailingAnchor constant:-140],  // room for the count and "Aa" (port_mac_part0.inc)
+            [find.trailingAnchor constraintEqualToAnchor:root.trailingAnchor constant:-176],  // room for the count and "Aa" (port_mac_part0.inc)
             [find.bottomAnchor constraintEqualToAnchor:toast.topAnchor],
             impl_->find_h,
             [toast.leadingAnchor constraintEqualToAnchor:root.leadingAnchor constant:6],

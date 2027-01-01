@@ -33,9 +33,32 @@
 }
 @end
 
+// The language changed: what was built once is built again. The rest is worded when it is shown.
+static void mac_panels_relabel(horeyeus::BrowserApp::Impl* impl, HoreyeusBaseMacController* ctrl) {
+    [ctrl buildMainMenu];
+    [ctrl rebuildTabStrip];
+    [ctrl rebuildBookmarksBar];
+    impl->update_toolbar_state();  // the pill, the star and the words on the pointer
+    if (impl->window) {
+        if (!horeyeus::mp::app()) impl->window.title = hy_mac_say("PEROW // by roman a. s. arco");
+        horeyeus::mp::retitle(impl->window);
+    }
+    if (ctrl.palettePanel) [ctrl closePalette];
+    horeyeus::pt::fl_close(ctrl, false);  // the list of finds
+    impl->mac_dl_close();
+    impl->mm_list_close();
+    impl->mm_corner_words();
+    if (impl->pw_ui) impl->pw_ui->language_changed();
+    for (NSView* v in impl->p0_zoom_chip.subviews) v.toolTip = hy_mac_say("Zoom level: click to reset");
+    if (impl->find_field) impl->find_field.placeholderString = hy_mac_say("Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...");
+    if (impl->p0_find_case) impl->p0_find_case.toolTip = hy_mac_say("Match case");
+    impl->p0_find_refresh();
+}
+
 // Once, before the first apply_layout(). The controller lives as long as the app.
 static void mac_panels_wire(horeyeus::BrowserApp::Impl* impl, HoreyeusBaseMacController* ctrl) {
     impl->mac_run_action = [ctrl](const std::string& action) { [ctrl runAction:action]; };
+    impl->mac_relabel = [impl, ctrl]() { mac_panels_relabel(impl, ctrl); };
     impl->mac_history_title = [](const std::string& url) { return horeyeus::p3::history_titles().get(url); };
     impl->mac_open_background = [ctrl](const std::string& url) { horeyeus::p3::open_tab(ctrl, url, false, false, false); };
     impl->mac_save_reading = [ctrl]() { [ctrl saveCurrentToReadingList]; };

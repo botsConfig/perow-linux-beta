@@ -430,16 +430,16 @@ void desktop_notify(const NoticeText& text, std::function<void()> on_click, std:
     static unsigned long long seq = 0;
     NSString* ident = [NSString stringWithFormat:@"horeyeus-%llu", ++seq];
     n.identifier = ident;
-    n.title = [NSString stringWithUTF8String:text.summary.c_str()] ?: @"";
+    n.title = hy_mac_say(text.summary);
     n.informativeText = [NSString stringWithUTF8String:text.body.c_str()] ?: @"";
     std::vector<NoticeAction> acts = actions;
     if (!acts.empty()) {
         n.hasActionButton = YES;
-        n.actionButtonTitle = [NSString stringWithUTF8String:acts[0].label.c_str()] ?: @"Open";
+        n.actionButtonTitle = hy_mac_say(acts[0].label);
         NSMutableArray* more = [NSMutableArray array];
         for (size_t i = 1; i < acts.size(); ++i) {
             NSString* k = [NSString stringWithUTF8String:acts[i].key.c_str()];
-            NSString* l = [NSString stringWithUTF8String:acts[i].label.c_str()];
+            NSString* l = hy_mac_say(acts[i].label);
             if (k && l) [more addObject:[NSUserNotificationAction actionWithIdentifier:k title:l]];
         }
         if (more.count) n.additionalActions = more;
@@ -581,7 +581,7 @@ void notice_window_if_unfocused(NSWindow* window) {
         aa.translatesAutoresizingMaskIntoConstraints = NO;
         aa.bezelStyle = NSBezelStyleRecessed;
         [aa setButtonType:NSButtonTypePushOnPushOff];
-        aa.toolTip = @"Match case";
+        aa.toolTip = hy_mac_say("Match case");
         aa.hidden = YES;
         NSTextField* cnt = [NSTextField labelWithString:@""];
         cnt.translatesAutoresizingMaskIntoConstraints = NO;
@@ -597,7 +597,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             [aa.widthAnchor constraintEqualToConstant:36],
             [cnt.trailingAnchor constraintEqualToAnchor:aa.leadingAnchor constant:-6],
             [cnt.centerYAnchor constraintEqualToAnchor:find.centerYAnchor],
-            [cnt.widthAnchor constraintEqualToConstant:84],
+            [cnt.widthAnchor constraintEqualToConstant:120],  // room for the longest words of a language
         ]];
         p0_find_case = aa;
         p0_find_count = cnt;
@@ -610,7 +610,7 @@ void notice_window_if_unfocused(NSWindow* window) {
     void p0_find_refresh() {
         if (!p0_find_count) return;
         const std::string s = g_find.last_text.empty() ? std::string() : find_label_text(g_find.counted, g_find.current, g_find.total);
-        p0_find_count.stringValue = [NSString stringWithUTF8String:s.c_str()] ?: @"";
+        p0_find_count.stringValue = hy_mac_say(s);
     }
     void p0_find_toggle_case() {
         g_find.opts.match_case = !g_find.opts.match_case;
@@ -641,7 +641,7 @@ void notice_window_if_unfocused(NSWindow* window) {
             if (!result.matchFound) {
                 g_find.total = 0; g_find.current = 0; g_find.counted = true;
                 me->p0_find_refresh();
-                me->show_toast("No match on this page");
+                me->show_toast("No matches");
                 return;
             }
             if (!fresh && g_find.counted) {
@@ -784,9 +784,9 @@ void notice_window_if_unfocused(NSWindow* window) {
         if (!window) return;
         ask_bar_hide();
         NSAlert* a = [[NSAlert alloc] init];
-        a.messageText = [NSString stringWithUTF8String:text.c_str()] ?: @"";
-        [a addButtonWithTitle:[NSString stringWithUTF8String:yes_label] ?: @"OK"];
-        [a addButtonWithTitle:@"Cancel"];
+        a.messageText = hy_mac_say(text);
+        [a addButtonWithTitle:hy_mac_say(yes_label)];
+        [a addButtonWithTitle:hy_mac_say("Cancel")];
         p0_ask_alert = a;
         auto guard = alive;
         Impl* me = this;
@@ -803,14 +803,14 @@ void notice_window_if_unfocused(NSWindow* window) {
         std::shared_ptr<PermPending> p = g_perm_queue.front();
         if (p->alert) return;  // already showing
         NSAlert* a = [[NSAlert alloc] init];
-        a.messageText = [NSString stringWithUTF8String:(p->host + " wants to " + p->what).c_str()] ?: @"";
-        NSButton* allow_btn = [a addButtonWithTitle:@"Allow"];
-        NSButton* block_btn = [a addButtonWithTitle:@"Block"];
+        a.messageText = hy_mac_say(p->host + " wants to " + p->what);
+        NSButton* allow_btn = [a addButtonWithTitle:hy_mac_say("Allow")];
+        NSButton* block_btn = [a addButtonWithTitle:hy_mac_say("Block")];
         allow_btn.keyEquivalent = @"\r";
         block_btn.keyEquivalent = @"\033";  // Esc dismisses = blocks this time
         NSButton* remember = nil;
         if (p->can_remember) {
-            remember = [NSButton checkboxWithTitle:@"Remember for this site" target:nil action:nil];
+            remember = [NSButton checkboxWithTitle:hy_mac_say("Remember for this site") target:nil action:nil];
             [remember sizeToFit];
             a.accessoryView = remember;
         }
@@ -924,7 +924,7 @@ void notice_window_if_unfocused(NSWindow* window) {
     // NSSavePanel as a sheet; `done(path)` gets "" when cancelled.
     void p0_save_dialog(const char* title, const std::string& name, std::function<void(const std::string&)> done) {
         NSSavePanel* panel = [NSSavePanel savePanel];
-        panel.message = [NSString stringWithUTF8String:title];
+        panel.message = hy_mac_say(title);
         panel.nameFieldStringValue = [NSString stringWithUTF8String:name.c_str()] ?: @"page";
         panel.canCreateDirectories = YES;
         const fs::path dir = config.download_folder(platform::downloads_dir());
@@ -999,9 +999,9 @@ void notice_window_if_unfocused(NSWindow* window) {
     void p0_share_menu(NSObject* target, SEL copy_sel, SEL md_sel, SEL qr_sel) {
         NSMenu* m = [[NSMenu alloc] initWithTitle:@"Share"];
         m.autoenablesItems = NO;
-        NSMenuItem* a = [[NSMenuItem alloc] initWithTitle:@"Copy link" action:copy_sel keyEquivalent:@""];
-        NSMenuItem* b = [[NSMenuItem alloc] initWithTitle:@"Copy as Markdown link" action:md_sel keyEquivalent:@""];
-        NSMenuItem* c = [[NSMenuItem alloc] initWithTitle:@"QR code" action:qr_sel keyEquivalent:@""];
+        NSMenuItem* a = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Copy link") action:copy_sel keyEquivalent:@""];
+        NSMenuItem* b = [[NSMenuItem alloc] initWithTitle:hy_mac_say("Copy as Markdown link") action:md_sel keyEquivalent:@""];
+        NSMenuItem* c = [[NSMenuItem alloc] initWithTitle:hy_mac_say("QR code") action:qr_sel keyEquivalent:@""];
         for (NSMenuItem* it in @[a, b, c]) { it.target = target; [m addItem:it]; }
         NSView* anchor = url_box ?: root_view;
         dispatch_async(dispatch_get_main_queue(), ^{

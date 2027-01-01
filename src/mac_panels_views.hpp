@@ -5,16 +5,9 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 
-#include "ui_i18n.hpp"
+#include "mac_texts.hpp"  // hy_mac_ns, hy_mac_say
 
 #include <string>
-
-static NSString* hy_mac_ns(const std::string& s) {
-    NSString* r = [NSString stringWithUTF8String:s.c_str()];
-    return r ? r : @"";
-}
-// A text of the translated list (ui_i18n.hpp) in the window's language.
-static NSString* hy_mac_say(const std::string& text) { return hy_mac_ns(horeyeus::ui_i18n::say(text)); }
 
 // A button that runs a block.
 @interface HyMacButton : NSButton
