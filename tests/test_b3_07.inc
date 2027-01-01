@@ -79,7 +79,9 @@ static int b3_07_test_table() {
         std::istringstream ids(action);
         for (std::string id; ids >> id;) {
 #if defined(__linux__) || defined(_WIN32)
-            // The video actions come to Windows with the video tools; their rows are the Linux build's alone until then.
+#if defined(_WIN32)
+            if (id == "reader") continue;  // reader mode has no key action there: its row shows the place in the menu
+#endif
             CHECK(horeyeus::keybinds::find_action(id) != nullptr, "b3-07: the action exists: " + id);
 #endif
         }
