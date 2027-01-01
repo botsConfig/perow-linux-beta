@@ -143,7 +143,7 @@ static int run_n2_08a_tests() {
     const std::string taken = sa::id_for_url("https://taken.example/");
     const fs::path foreign = apps / ("perow-app-" + taken + ".desktop");
     const std::string theirs = "[Desktop Entry]\nType=Application\nName=Theirs\nExec=theirs\nX-Perow-App-URL=https://taken.example/\n";
-    std::ofstream(foreign) << theirs;
+    std::ofstream(foreign, std::ios::binary) << theirs;  // compared byte for byte below
     std::ofstream(apps / "theirs.desktop") << sa::desktop_entry("theirs", "Theirs", "https://t.example/", "perow");
     CHECK(sa::list_in(apps).size() == 2, "n2-08a: foreign files are not listed");
     CHECK(sa::create_in(apps, data, "Taken", "https://taken.example/", "", none) == "The entry could not be written to the program menu." &&

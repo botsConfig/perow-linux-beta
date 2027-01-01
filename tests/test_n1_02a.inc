@@ -123,11 +123,13 @@ static int run_n1_02a_tests() {
     CHECK(has(page, "never send a form"), "n1-02a: the known limit is stated");
 #endif
     CHECK(horeyeus::changed_settings::not_listed().count("password_never_sites") == 1, "n1-02a: not a row among changed settings");
+#if defined(__linux__)  // the action is Linux only, as noticing sign-ins is
     const horeyeus::keybinds::Action* save = nullptr;
     for (const auto& a : horeyeus::keybinds::actions())
         if (std::string(a.id) == "save_password") save = &a;
     CHECK(save && save->defaults.empty() && std::string(horeyeus::shortcut_groups::group_of("save_password")) == "On the page",
           "n1-02a: the action is listed without keys");
+#endif
     CHECK(horeyeus::page_messages::find("password-ask-again:") != nullptr, "n1-02a: the message is on the list");
     return 0;
 }
