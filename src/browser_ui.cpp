@@ -117,6 +117,7 @@
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
+#include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
 
 #include <algorithm>
@@ -957,12 +958,13 @@ void BrowserApp::apply_beta_layout() {
 }
 
 // Buttons the current window width has no room for, least used first. Settings, ⋮, back, reload and
-// the address bar always stay. The rank is the fit tier from which a button is hidden (0 = never).
+// the address bar always stay. The rank is the fit tier from which a button is hidden (0 = never). No button has
+// rank 1 yet: it is for one that gives way before all others.
 int BrowserApp::homebar_fit_rank(GtkWidget* w) const {
     if (!w) return 0;
-    if (w == share_btn_ || w == sec_w(sec_badge_)) return 1;
-    if (w == forward_btn_ || w == downloads_btn_ || w == cmd_toggle_btn_ || w == passwords_btn_ || w == ai_btn_) return 2;
-    if (w == home_btn_ || w == bookmark_btn_ || w == privacy_btn_ || w == extensions_btn_) return 3;
+    if (w == share_btn_ || w == sec_w(sec_badge_)) return 2;
+    if (w == forward_btn_ || w == downloads_btn_ || w == cmd_toggle_btn_ || w == passwords_btn_ || w == ai_btn_) return 3;
+    if (w == home_btn_ || w == bookmark_btn_ || w == privacy_btn_ || w == extensions_btn_) return 4;
     return 0;
 }
 
@@ -1024,7 +1026,7 @@ void BrowserApp::fit_homebar_to_window() {
     auto px = [sc](int base) { return static_cast<int>(std::lround(base * sc)); };
     const int gap = 6;       // box spacing between two children
     int fixed = px(20);      // the bar's own side padding
-    int extra[4] = {0, 0, 0, 0};  // extra[r]: width of the rank-r buttons that are shown or would come back
+    int extra[5] = {0, 0, 0, 0, 0};  // extra[r]: width of the rank-r buttons that are shown or would come back
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(home_bar_));
     for (GList* k = kids; k; k = k->next) {
         auto* w = static_cast<GtkWidget*>(k->data);
@@ -1046,11 +1048,11 @@ void BrowserApp::fit_homebar_to_window() {
     g_list_free(kids);
     auto need = [&](int tier) {
         int n = fixed;
-        for (int r = tier + 1; r <= 3; ++r) n += extra[r];
+        for (int r = tier + 1; r <= 4; ++r) n += extra[r];
         return n;
     };
-    int tier = 3;
-    for (int t = 0; t <= 3; ++t) {
+    int tier = 4;
+    for (int t = 0; t <= 4; ++t) {
         // Buttons come back only with a little room to spare, so a width right on an edge does not flicker.
         const int spare = t < homebar_fit_tier_ ? px(16) : 0;
         if (need(t) + spare <= avail) { tier = t; break; }
@@ -2088,7 +2090,7 @@ void BrowserApp::update_downloads_button() {
     }
     gtk_widget_set_tooltip_text(downloads_btn_, ui_i18n::say(tip).c_str());
     // Hidden until the first download exists; the narrow-window and minimal-toolbar rules still win.
-    const bool room = homebar_fit_tier_ < 2 && config_.beta.get(beta::kToolbar) != "minimal";
+    const bool room = homebar_fit_tier_ < 3 && config_.beta.get(beta::kToolbar) != "minimal";
     if (!downloads_.empty() && room) {
         // [fix2] 3: the button is no_show_all, so the window's show_all skipped its children (icon box): show them with it.
         if (GtkWidget* ic = static_cast<GtkWidget*>(g_object_get_data(downloads_btn_, "icon"))) {
@@ -2337,7 +2339,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Close tab", key("close_tab"), "x"), false, [this]() { close_current_tab_guarded(); });
 
     cat("Page");
-    if (config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ > 0) {
+    if (config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ > 1) {
         // Minimal toolbar or a narrow window: every button hidden from the bar stays one click away here.
         add(menu_entry("Forward", key("forward"), "arrow-right"), false, [this]() { on_forward_clicked(nullptr, this); });
         add(menu_entry("Home", key("home"), "house"), false, [this]() { navigate_active("perow://home/"); });
@@ -2992,6 +2994,7 @@ void BrowserApp::toggle_split_screen(const std::string& second_url) {
 void BrowserApp::split_with_tab(BrowserTab* tab) {
     if (!tab || !tab->web_view || tab == current_tab_) return;
     if (split_tab_ == tab) return;
+    held_view::put_back(tab->web_view);
     if (split_tab_) close_split_screen();
     {   // [life] A76/A77: a tab shown in the split pane must have its page: an unloaded or never loaded tab loads now
         TabExtra& lx = tab_extra(tab->web_view);
@@ -3270,7 +3273,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     gtk_save_later::start([this](const std::string& text) { show_status_toast(text, 7000); });  // a write that failed
     gtk_tab_reload::host() = {
         [this]() { std::vector<BrowserTab*> out; for (const auto& t : tabs_) out.push_back(t.get()); return out; },
-        [this](const BrowserTab* t) { return t == current_tab_ || t == split_tab_; },
+        [this](const BrowserTab* t) { return t == current_tab_ || t == split_tab_ || held_view::is_held(t->web_view); },
         [this](const BrowserTab* t) { return t->web_view == fullscreen_view_; },
         [this](const BrowserTab* t) { return t == current_tab_ && find_bar_ && gtk_widget_get_visible(find_bar_); },
         [this](BrowserTab* t) { update_tab_label(t); },
@@ -4334,7 +4337,7 @@ void BrowserApp::build_window() {
             if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
             // Never: goudp:// tabs, isolated and Tor tabs (their session lives only in the view), built-in pages, a page that is
             // loading, the split-screen pane or a view in full screen.
-            if (t->udp || t->isolated || t->tor_enabled || !is_web_uri(t->uri) || t.get() == app->split_tab_ ||
+            if (t->udp || t->isolated || t->tor_enabled || !is_web_uri(t->uri) || t.get() == app->split_tab_ || held_view::is_held(t->web_view) ||
                 t->web_view == app->fullscreen_view_ || webkit_web_view_is_loading(t->web_view)) continue;
             port::TabActivity a;
             a.id = by_id.size() + 1;
@@ -4354,7 +4357,7 @@ void BrowserApp::build_window() {
                 if (unsaved) return;
                 BrowserTab* tab = nullptr;
                 for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
-                if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
+                if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
                     !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return;
                 if (tab_extra(view).reload.seconds > 0) return;  // turned on while the page was asked
                 memory_saver_put_to_sleep(tab);
@@ -4512,6 +4515,7 @@ void BrowserApp::life_extend_context_menu(WebKitWebView* view, WebKitContextMenu
 void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool want_tor) {
     if (!tab) return;
     if (is_html_fullscreen_ && tab->web_view == fullscreen_view_) leave_media_fullscreen(false);
+    held_view::put_back(tab->web_view);
     bool was_split = (tab == split_tab_);
     if (was_split) close_split_screen();
     std::string target_url = tab->uri.empty() ? "perow://home/" : tab->uri;
@@ -5170,6 +5174,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     if (hover_tab_ == tab) hover_card_hide();  // [tabs] A75
     tab_slide_clear(tab);  // drops the slide offset (provider + reference) before the tab box goes away
     if (is_html_fullscreen_ && tab->web_view == fullscreen_view_) leave_media_fullscreen(false);
+    held_view::put_back(tab->web_view);
     if (split_tab_ && (tab == split_tab_ || tab == current_tab_)) close_split_screen();
     auto it = std::find_if(tabs_.begin(), tabs_.end(),
                            [tab](const std::unique_ptr<BrowserTab>& p) { return p.get() == tab; });
@@ -5283,6 +5288,7 @@ void BrowserApp::unload_tab(BrowserTab* tab) {
             select_tab(tabs_[static_cast<size_t>(next)].get());
             if (t == current_tab_) return;  // the other tab could not be shown: keep this one
         }
+        held_view::put_back(t->web_view);  // a held view is not emptied where it is shown
         memory_saver_put_to_sleep(t);
         update_tab_styles();
         show_status_toast("Tab unloaded. It loads again when you select it.", 3000);
@@ -5460,6 +5466,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     gtk_tab_reload::seen(tab);
     url_new_tab_ = nullptr;
     if (tab == split_tab_) { swap_split_tabs(); return; }
+    held_view::put_back(tab->web_view);
     if (current_tab_ && current_tab_ != tab) capture_tab_thumb(current_tab_);  // preview for the tab switcher
     // Memory saver: the tab being left starts its idle time now; an unloaded tab comes back when it is selected.
     if (current_tab_ && current_tab_ != tab && current_tab_->web_view) tab_extra(current_tab_->web_view).last_active = memory_saver_now();

@@ -35,3 +35,6 @@ TEST_FILE(run_fix_18_tests)
 TEST_FILE(run_fix2_08_tests)
 
 #include "test_core_emit.inc"
+
+#include "test_n3_00b.inc"
+TEST_FILE(run_n3_00b_tests)
