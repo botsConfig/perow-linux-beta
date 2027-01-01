@@ -6572,8 +6572,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 #define PORT_MAC_P2_SECTION 4
 #include "port_mac_part2.inc"
 #undef PORT_MAC_P2_SECTION
-// ==================== PAGE TOOLS (scroll, reading aids, find list, highlights, selection bar, link preview, pictures) =============#include "mac_page_tools.hpp"
-=======
+// ==================== PAGE TOOLS (scroll, reading aids, find list, highlights, selection bar, link preview, pictures) ====================
+#include "mac_page_tools.hpp"
 #include "mac_panels_wire.hpp"  // "Paste and go" and what the toolbar and panels need from the controller
 
 // ==================== BROWSERAPP: CONSTRUCTION AND WINDOW SETUP ====================
