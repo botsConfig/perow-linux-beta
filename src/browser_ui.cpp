@@ -122,6 +122,7 @@
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
+#include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
@@ -982,13 +983,14 @@ int BrowserApp::homebar_fit_rank(GtkWidget* w) const {
     if (w == share_btn_ || w == sec_w(sec_badge_)) return 2;
     if (w == forward_btn_ || w == downloads_btn_ || w == cmd_toggle_btn_ || w == passwords_btn_ || w == ai_btn_) return 3;
     if (w == home_btn_ || w == bookmark_btn_ || w == privacy_btn_ || w == extensions_btn_) return 4;
+    if (w == side_btn_) return 3;
     return 0;
 }
 
 std::vector<GtkWidget*> BrowserApp::homebar_fit_hidden() const {
     std::vector<GtkWidget*> out;
     for (GtkWidget* w : {share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
-                         home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_}) {
+                         home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_, side_btn_}) {
         const int rank = homebar_fit_rank(w);
         if (rank > 0 && rank <= homebar_fit_tier_) out.push_back(w);
     }
@@ -1013,7 +1015,7 @@ int BrowserApp::homebar_fit_width(GtkWidget* w) {
 // this function hid itself come back, so a button that is off for another reason (setting, toolbar style) stays off.
 void BrowserApp::apply_homebar_fit() {
     for (GtkWidget* w : {share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
-                         home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_}) {
+                         home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_, side_btn_}) {
         const int rank = homebar_fit_rank(w);
         if (rank == 0) continue;
         const auto took = std::find(homebar_fit_took_.begin(), homebar_fit_took_.end(), w);
@@ -1119,6 +1121,8 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
         }
     }
 
+    side_panel_gtk::place_button(home_bar_, bookmark_btn_, side_btn_);  // not part of the plan either
+
     // Address width: centred caps at ~760px between the spacers; inline keeps a usable minimum.
     auto* entry = reinterpret_cast<GtkEntry*>(url_entry_);
     // A small minimum (instead of GTK's 150px default) lets the bar fit narrow tiled windows; it still expands.
@@ -1134,6 +1138,10 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
         else gtk_widget_hide(cmd_toggle_btn_);
     }
     for (GtkWidget* w : hidden) if (w) gtk_widget_hide(w);
+    if (side_btn_) {  // there where Bookmark is: not in the minimal toolbar, not in a website-app window
+        if (gtk_widget_get_visible(bookmark_btn_) && !app_window::active()) gtk_widget_show(side_btn_);
+        else gtk_widget_hide(side_btn_);
+    }
     if (!config_.password_manager_enabled && passwords_btn_) gtk_widget_hide(passwords_btn_);
     if (share_btn_) gtk_widget_hide(share_btn_);  // moved into the menu and the address-bar context menu
     update_downloads_button();                     // shown only once a download exists
@@ -2469,6 +2477,8 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("JavaScript blocker", "", "terminal", "s"), config_.js_blocker_enabled, [this]() { toggle_js_blocker(); });
     const bool panel_on = privacy_panel_ && gtk_widget_is_visible(privacy_panel_);
     add(menu_entry("Privacy panel", "", "shield", "s"), panel_on, [this]() { toggle_privacy_panel(); });
+    if (!app_window::active())
+        add(menu_entry("Side panel", "", "panel", "s"), side_panel_gtk::visible(), []() { side_panel_gtk::toggle(); });
     add(menu_entry("Site modes (isolated, Tor, standard)\xE2\x80\xA6"), false, [this]() { open_settings("privacy"); });
     add(menu_entry("Site settings (zoom, permissions, user agent)", "", "sliders"), false, [this]() { open_tab("perow://site-settings/", true); });
     add(menu_entry("Cookie manager"), false, [this]() { open_tab("perow://cookies/", true); });
@@ -4006,6 +4016,8 @@ void BrowserApp::build_window() {
 
     bookmark_btn_ = make_plain("bookmark", "Bookmark this page",
                                reinterpret_cast<GCallback>(on_bookmark_clicked), this);
+    side_btn_ = make_plain("panel", "Side panel", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { side_panel_gtk::toggle(); }), nullptr);
+    page_question_gtk::set_accessible(side_btn_, ui_i18n::say("Side panel"), false);
 
     // Hidden until the first download exists (update_downloads_button shows it).
     downloads_btn_ = make_icon_badge_btn("download", "downloads-btn", "Downloads",
@@ -4073,6 +4085,7 @@ void BrowserApp::build_window() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), g_zoom_box, 0, 0, 0);
     apply_shortcut_tips();
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), bookmark_btn_, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), side_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), downloads_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), share_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), passwords_btn_, 0, 0, 0);
@@ -4163,7 +4176,40 @@ void BrowserApp::build_window() {
     paned_ = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_widget_set_hexpand(paned_, 1);
     gtk_widget_set_vexpand(paned_, 1);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(content_row_), paned_, 1, 1, 0);
+    {  // The side panel stands left of paned_, between the tabs at the side and the page.
+        side_panel_gtk::Host host;
+        host.row = content_row_;
+        host.bar = home_bar_scroll_;
+        host.cfg = &config_;
+        host.bookmarks = &bookmarks_;
+        host.privacy = &privacy_;
+        host.reading = &reading_;
+        host.allowed = !app_window::active();
+        host.context = [this]() { return web_ctx_; };
+        host.prepare = [this](WebKitWebView* view) {
+            if (WebKitSettings* settings = webkit_web_view_get_settings(view)) {
+                apply_media_settings(settings);
+                webkit_settings_set_user_agent(settings, build_user_agent().c_str());
+                webkit_settings_set_javascript_can_open_windows_automatically(settings, 0);
+            }
+            refuse_tab_drops(reinterpret_cast<GtkWidget*>(view));
+        };
+        host.history_title = [](const std::string& url) { return std::string(g_history_titles.get(url)); };
+        host.open = [this](const std::string& url, bool behind) {
+            if (behind) open_bookmark_background(url);
+            else open_bookmark(url, false);
+        };
+        host.save_page = [this]() { save_current_to_reading_list(); };
+        host.focus_page = [this]() {
+            if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        };
+        host.drop_offline = [this](const std::string& path) {
+            delete_offline_copy((fs::path(bookmarks_.storage_dir()) / "reading_offline").string(), path);
+        };
+        host.toast = [this](const std::string& text) { show_status_toast(text, 4000); };
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(content_row_), side_panel_gtk::build(std::move(host), paned_), 1, 1, 0);
+        side_panel_gtk::set_button(side_btn_);
+    }
 
     workspace_paned_ = gtk_paned_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_widget_set_hexpand(workspace_paned_, 1);
@@ -7866,6 +7912,7 @@ void BrowserApp::update_bookmark_button() {
         gtk_icons::set(static_cast<GtkWidget*>(g_object_get_data(bookmark_btn_, "icon")), "bookmark", false);
         gtk_style_context_remove_class(sc, "bm-on");
     }
+    side_panel_gtk::changed();
 }
 
 void BrowserApp::export_bookmarks() {
@@ -8964,6 +9011,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "menu") open_three_dots_menu();
     else if (id == "split") toggle_split_screen();
     else if (id == "ai_panel") toggle_ai_panel();
+    else if (id == "side_panel") side_panel_gtk::toggle();
     else if (id == "zoom_in") adjust_zoom(0.1, false);
     else if (id == "zoom_out") adjust_zoom(-0.1, false);
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
@@ -9076,6 +9124,7 @@ void BrowserApp::apply_shortcut_tips() {
     if (current_tab_) gtk_widget_set_tooltip_text(reload_btn_, ui_i18n::say(reload_tip()).c_str());
     else tip(reload_btn_, "Reload / stop", "reload");
     tip(bookmark_btn_, "Bookmark this page", "bookmark");
+    tip(side_btn_, "Side panel", "side_panel");
     tip(settings_btn_, "Settings", "settings");
     tip(g_zoom_box, "Zoom level: click to reset", "zoom_reset");
     update_downloads_button();
@@ -12762,6 +12811,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                 }
                 const bool own = gtk_tab_reload::own_load(view);  // a reload by itself is no new visit
                 if (should_record_history(tab->uri, false) && !offline_copy && !own) app->privacy_.record_history(tab->uri);
+                side_panel_gtk::changed();
                 if (!own) engagement_note_page(app->config_, tab->uri);
             }
             if (app->privacy_.is_site_saved(tab->uri)) {
@@ -13266,6 +13316,12 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 return 0;
             }, done);
         }).detach();
+        return;
+    }
+    // The side panel's page is for the panel's view alone; every other view gets the page for unknown addresses.
+    if (host == "side" && side_panel_gtk::is_view(webkit_uri_scheme_request_get_web_view(request))) {
+        // Without the act route: the panel posts over its own message bridge.
+        finish_scheme_with_string(request, finish_builtin_page(side_panel::page_html(app->config_), app->config_, false), html_mime);
         return;
     }
     if (host == "cookies") {

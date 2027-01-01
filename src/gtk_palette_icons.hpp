@@ -83,7 +83,7 @@ inline const char* palette_action_icon(const std::string& id) {
         {"focus_url", "search"}, {"reload", "rotate-cw"}, {"back", "arrow-left"}, {"forward", "arrow-right"},
         {"find", "search"}, {"find_next", "search"}, {"find_prev", "search"}, {"bookmark", "bookmark"}, {"downloads", "download"}, {"clear_data", "trash"}, {"view_source", "code"}, {"history", "clock"}, {"sign_in", "key"},
         {"mute", "volume-x"}, {"print", "printer"}, {"settings", "sliders"}, {"menu", "ellipsis-vertical"},
-        {"split", "layout-grid"}, {"ai_panel", "sparkles"}, {"zoom_in", "zoom-in"}, {"zoom_out", "zoom-in"}, {"zoom_reset", "zoom-in"},
+        {"split", "layout-grid"}, {"ai_panel", "sparkles"}, {"side_panel", "panel"}, {"zoom_in", "zoom-in"}, {"zoom_out", "zoom-in"}, {"zoom_reset", "zoom-in"},
         {"fullscreen", "layout-grid"}, {"devtools", "terminal"}, {"home", "house"}, {"open_file", "file-text"},
         {"duplicate_tab", "copy"}, {"close_other_tabs", "x"}, {"close_tabs_right", "x"}, {"tabs_page", "layout-grid"},
         {"recently_closed", "clock"}, {"reader", "book-open"}, {"page_info", "shield"}, {"copy_address", "copy"},
