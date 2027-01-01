@@ -102,6 +102,7 @@ static int run_b3_08_tests() {
         {"search_engine", "brave"}, {"homepage", "https://example.org/"}, {"custom_search_url", "https://example.com/?q=%s"},
         {"new_tab_page", "blank"}, {"ui_language", "de"}, {"restore_tabs", "1"}, {"startup_pages", "https://example.org/"},
         {"search_keywords", "w|Wiki|https://example.org/?q=%s"}, {"ask_download_location", "1"}, {"remember_downloads", "1"},
+        {"downloads_popup", "0"},
         {"history_keep", "30"}, {"auto_update_enabled", "0"}, {"theme", "light"}, {"brand_logo", "pirate"},
         {"corner_style", "square"}, {"home_show_greeting", "0"}, {"show_tips", "0"}, {"home_show_sites", "0"},
         {"home_sites", "visited"}, {"home_sites_count", "12"}, {"home_show_tools", "0"}, {"home_show_driftline", "0"},
