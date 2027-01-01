@@ -115,6 +115,7 @@ inline const std::vector<Message>& all() {
         {"cfg_tab_links:", kLinux}, {"cfg_tab_after_close:", kLinux},
         {"cfg_email_links:", kLinux},
         {"cfg_reader:", kLinux},
+        {"cfg_video_corner:", kLinux},
         {"cfg_aid:", kLinux}, {"cfg_aid_skip:", kLinux}, {"cfg_aid_skip_remove:", kLinux},
         {"cfg_clear_cookies_exit:", kAll}, {"cfg_cookie_keep:", kAll},
         {"cfg_perm_default:", kLinux},

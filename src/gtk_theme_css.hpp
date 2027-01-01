@@ -364,6 +364,20 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#site-bar-lbl { color: " << fg << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
         << "#site-bar-noask { color: " << muted << "; font-size: " << px(12) << "px; }\n"
         << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
+        // What is playing (gtk_playing.hpp): the list under its button and the video in the corner.
+        << "#playing-box { min-width: " << px(360) << "px; }\n"
+        << "#playing-pop .plain-btn { border-color: " << border << "; }\n"
+        << "#playing-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
+        << "#playing-pop .menu-row { padding: " << px(4) << "px " << px(10) << "px; }\n"
+        << "#playing-pop .menu-row .icon-sm { margin-right: " << px(10) << "px; }\n"
+        << "#playing-pop .menu-row .menu-key { font-size: " << px(12) << "px; }\n"
+        << "#playing-pop .playing-below { margin-left: " << px(38) << "px; }\n"
+        << "#corner-box { background-color: " << bar << "; border: 1px solid " << strong << "; }\n"
+        << "#corner-box.full { border-style: none; }\n"
+        << "#corner-line { background-color: " << bar << "; border-bottom: 1px solid " << border << "; padding: " << px(2) << "px " << px(2) << "px "
+        << px(2) << "px " << px(12) << "px; }\n"
+        << "#corner-line .icon-btn { min-width: " << px(28) << "px; min-height: " << px(28) << "px; padding: 0px; }\n"
+        << "#corner-title { font-size: " << px(12) << "px; font-weight: 600; }\n"
         // Where the keyboard is on a bar or on the toast's button (question_bar): a ring in the accent colour.
         << "#site-bar .plain-btn:focus, #site-bar-noask:focus, #toast-bar button:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         // The question of a page (gtk_page_question.hpp): a card in the panel colour; the main button has the accent outline.

@@ -2793,6 +2793,8 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         settings_switch("cfg_autofs", cfg.auto_fullscreen_videos, "Full-screen videos automatically"))
 #if defined(__linux__) && !defined(__APPLE__)
         // The reader card comes without its closing tag, like the one for email links.
+        << settings_row("Show a playing video in the corner when I change tabs", "", "video corner picture in picture tabs",
+                        settings_switch("cfg_video_corner", cfg.video_corner, "Show a playing video in the corner when I change tabs"))
         << "</div>" << reader_look::card_html(cfg, card_title("eye", "Reader mode"), settings_row, [](const std::string& msg, const std::string& current, const std::vector<std::pair<std::string, std::string>>& options, const std::string& label) { return settings_choice(msg, current, options, label); })
         << "</div>" << reading_aids::card_html(cfg, card_title("eye", "Reading aids for websites"), settings_row, settings_switch)
 #endif

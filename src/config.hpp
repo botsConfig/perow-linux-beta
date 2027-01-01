@@ -184,6 +184,7 @@ struct UserConfig {
     bool https_only = false;              // every website over https; asks before a site without it opens (off by default)
     std::string https_only_sites;         // hosts that may open without it (exact): lower-case, comma separated, "" = none
     bool auto_fullscreen_videos = false;
+    bool video_corner = false;            // leaving a tab with a playing video puts it in the corner (off by default)
     bool smooth_media_playback = true;
     bool auto_update_enabled = true;
     bool gpc_enabled = true; // Global Privacy Control: asks sites not to sell or share data (Linux)
@@ -1283,6 +1284,8 @@ struct UserConfig {
                 https_only_sites = sanitize_https_only_sites(v);
             } else if (k == "auto_fullscreen_videos") {
                 auto_fullscreen_videos = (v == "1" || v == "true" || v == "on");
+            } else if (k == "video_corner") {
+                video_corner = (v == "1" || v == "true" || v == "on");
             } else if (k == "smooth_media_playback") {
                 smooth_media_playback = (v == "1" || v == "true" || v == "on");
             } else if (k == "password_manager_enabled") {
@@ -1494,6 +1497,7 @@ private:
             << "https_only=" << (https_only ? "1" : "0") << "\n"
             << "https_only_sites=" << https_only_sites << "\n"
             << "auto_fullscreen_videos=" << (auto_fullscreen_videos ? "1" : "0") << "\n"
+            << "video_corner=" << (video_corner ? "1" : "0") << "\n"
             << "smooth_media_playback=" << (smooth_media_playback ? "1" : "0") << "\n"
             << "auto_update_enabled=" << (auto_update_enabled ? "1" : "0") << "\n"
             << "gpc_enabled=" << (gpc_enabled ? "1" : "0") << "\n"

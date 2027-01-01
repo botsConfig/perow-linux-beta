@@ -88,7 +88,7 @@ inline const char* palette_action_icon(const std::string& id) {
         {"duplicate_tab", "copy"}, {"close_other_tabs", "x"}, {"close_tabs_right", "x"}, {"tabs_page", "layout-grid"},
         {"recently_closed", "clock"}, {"reader", "book-open"}, {"page_info", "shield"}, {"copy_address", "copy"},
         {"copy_clean_address", "copy"}, {"bookmarks_page", "bookmark"}, {"reading_list", "book-open"}, {"notes", "file-text"},
-        {"scroll_top", "file-text"}, {"scroll_bottom", "file-text"}};
+        {"video_corner", "play"}, {"scroll_top", "file-text"}, {"scroll_bottom", "file-text"}};
     auto it = icons.find(id);
     return it == icons.end() ? "terminal" : it->second;
 }

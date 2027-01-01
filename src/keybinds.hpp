@@ -100,6 +100,7 @@ inline const std::vector<Action>& actions() {
         {"screenshot_full", "Screenshot of the whole page", {"ctrl+alt+s"}},
 #if defined(__linux__)  // video tools, only the Linux port runs them
         {"video_fill", "Fill the tab with the video", {"ctrl+alt+v"}},
+        {"video_corner", "Show the video in the corner", {}},
         {"video_repeat", "Repeat the video", {}},
         {"video_frame", "Save the picture shown in the video", {}},
 #endif
