@@ -1050,7 +1050,12 @@ public:
     explicit Passwords(App& app) : app_(app) {}
 
     int bar_height() const { return app_.is_fullscreen ? 0 : bar_.height(); }
-    void place_bar(int y, int width) { bar_.place(y, width); }
+    void place_bar(int y, int width) {
+        bar_.place(y, width);
+        if (!list_.dot()) return;
+        const RECT toolbar{0, 0, width, y};  // buttons that moved carry copied pixels, a piece of the dot among them
+        RedrawWindow(app_.hwnd, &toolbar, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
     void hide_bar() { bar_.hide_window(); }
     bool translate(MSG& msg) { return list_.translate(msg); }
     void close_list() { list_.close(false); }
