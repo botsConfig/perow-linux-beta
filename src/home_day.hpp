@@ -187,8 +187,11 @@ inline std::string link_row(const std::string& url, const std::string& title, co
 }  // namespace detail
 
 inline std::string cards_html(const UserConfig& cfg, std::int64_t now) {
-    if (!source()) return std::string();
-    const Day day = source()();
+    return source() ? cards_html(cfg, now, source()()) : std::string();
+}
+
+// The same for a day the caller has already asked for.
+inline std::string cards_html(const UserConfig& cfg, std::int64_t now, const Day& day) {
     const char* open = cfg.beta.get(beta::kHome) == "stage" ? "" : " open";  // as the cards beside them
     std::ostringstream o;
     if (!cfg.is_home_card_hidden("todo")) {

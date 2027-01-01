@@ -672,14 +672,21 @@
     }
 
     // ==================== WINDOW CLOSE (confirm) ====================
-    // Several tabs and no "reopen my tabs": ask first. true = go on closing. The Windows message box has three buttons:
-    // Yes closes, No closes and never asks again, Cancel keeps the window.
+    // Several tabs and no "reopen my tabs": ask first, with Linux's words and buttons. true = go on closing.
     bool p1_close_ok() {
         if (!config.confirm_close_tabs || config.restore_tabs || tabs.size() < 2) return true;
-        const std::wstring text = L"Close " + std::to_wstring(tabs.size()) + L" tabs?\n\nYes: close the window\nNo: close it and don't ask again\nCancel: keep it open";
-        const int answer = MessageBoxW(hwnd, say_w(text).c_str(), say_w(L"Close tabs").c_str(), MB_YESNOCANCEL | MB_DEFBUTTON3 | MB_ICONQUESTION | MB_APPLMODAL);
-        if (answer == IDCANCEL) return false;
-        if (answer == IDNO) { config.confirm_close_tabs = false; config.save(); }
+        static bool asking = false;
+        if (asking) return false;  // a question is already open: a second close request must not close the window
+        asking = true;
+        WinAsk ask;
+        ask.title = say_w("Close tabs");
+        ask.head = say_w("Close " + std::to_string(tabs.size()) + " tabs?");
+        ask.buttons = {say_w("Cancel"), say_w("Close tabs")};
+        ask.check = say_w("Don't ask again");
+        const int answer = win_ask(hwnd, ask);
+        asking = false;
+        if (answer != 1) return false;
+        if (ask.checked) { config.confirm_close_tabs = false; config.save(); }
         return true;
     }
 
@@ -847,6 +854,8 @@
         if (bare) {
             add_item(L"View Page Source", [this](WinTab* x) { select_tab(x); run_action("view_source"); });
             add_item(L"Page Info", [this](WinTab* x) { select_tab(x); run_action("page_info"); });
+            if (is_web_uri(src->url) && !wp_app())  // as on Linux, in the page's own menu
+                add_item(L"Pictures on this page", [this](WinTab* x) { select_tab(x); run_action("pictures"); });
         }
     }
 

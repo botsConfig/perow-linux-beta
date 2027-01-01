@@ -30,17 +30,19 @@ inline long long p1_proc_start(long long pid) {
     return out;
 }
 
-// [gaps] A77 / [data] A49: one modal question with Cancel as the default and one action. Linux shows its own two-button dialog; the
-// Windows message box has fixed button names, so the action is named in the text and the buttons are OK / Cancel.
+// [gaps] A77 / [data] A49: one modal question with Cancel as the default and one action, as on Linux (win_ask.hpp).
 // true = the user confirmed. One question at a time.
 inline bool p1_confirm(HWND owner, const std::string& title, const std::string& text, const std::string& action) {
     static bool asking = false;
     if (asking) return false;
     asking = true;
-    const std::wstring body = say_w(text) + L"\n\nOK: " + say_w(action) + L"\n" + say_w(L"Cancel: keep things as they are");
-    const int answer = MessageBoxW(owner, body.c_str(), say_w(title).c_str(), MB_OKCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_APPLMODAL);
+    WinAsk ask;
+    ask.title = say_w(title);
+    ask.text = say_w(text);
+    ask.buttons = {say_w("Cancel"), say_w(action)};
+    const int answer = win_ask(owner, ask);
     asking = false;
-    return answer == IDOK;
+    return answer == 1;
 }
 
 // Decodes the JSON string ExecuteScript answers with (a script that returns a string): "\"abc\\n\"" -> abc<newline>.

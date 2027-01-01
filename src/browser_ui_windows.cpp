@@ -59,6 +59,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "platform.hpp"
 #include "reskin_runtime.hpp"
 #include "ui_i18n.hpp"
+#include "settings_follow.hpp"  // which built-in pages are drawn again (win_language.hpp)
 #include "corner_style.hpp"
 #include "chrome_layout.hpp"
 #include "page_finish.hpp"
@@ -91,6 +92,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "ui_fix4.hpp"  // [fix4]
 #include "ui_tabs.hpp"
 #include "sessions_store.hpp"
+#include "bookmark_edit.hpp"  // the small bookmark window (win_bookmark_pop.hpp)
 #include "tab_groups.hpp"
 #include <ole2.h>
 #include "reading_list.hpp"
@@ -912,6 +914,7 @@ SavedPlacement load_window_placement() {
     return sp;
 }
 #include "win_texts.hpp"  // drawn texts in the language of the settings
+#include "win_ask.hpp"  // questions with the browser's own buttons
 #include "port_win_part1_ns.inc"  // [2.7.0 port, part 1] helpers of the Linux 2.7.0 features (anonymous namespace)
 #include "win_icons.hpp"  // the line icons of the toolbar and the tabs
 #include "win_page_kit.hpp"  // page tools: isolated script worlds, short waits
@@ -1726,7 +1729,8 @@ struct BrowserApp::Impl {
             if (std::find(gone.begin(), gone.end(), kIdHome) != gone.end()) add(L"Home", false, kIdHome, L"\xE80F");
         }
         const std::string host = PrivacyManager::extract_site_host(cur_url());
-        add(L"Bookmark this page", bookmarks.find_equivalent(cur_url()) != nullptr, kIdBookmark, L"\xE734", keys("bookmark"));
+        const bool marked = bookmarks.find_equivalent(cur_url()) != nullptr;
+        add(marked ? L"Edit bookmark" : L"Bookmark this page", marked, kIdBookmark, L"\xE734", keys("bookmark"));
         const auto keep = ks_menu_row();
         add(to_wide(keep.first), keep.second, kIdMenuSaveSite, L"\xE72E");
         add(L"Save to reading list", false, kIdMenuSaveReading, L"\xE8F1", keys("read_later"));
@@ -1734,6 +1738,9 @@ struct BrowserApp::Impl {
         add(L"Page info", false, kIdMenuP0PageInfo, L"\xE946");
         add(L"Reader mode", cur && cur->reader, kIdMenuReader, L"\xE736");
         add(L"Find in page", false, kIdMenuFind, L"\xE721", keys("find"));
+        // Linux opens the list from a button on its find bar; the engine's find bar takes none.
+        if (cur && is_web(cur))
+            p1_menu_row(column, L"List all matches", [this]() { run_action("find_list"); }, L"\xE721", p1_keys("find_list"));
         add(L"Quick find", false, kIdMenuQuickFind, L"\xE721", keys("palette"));
         add(L"Zoom in", false, kIdMenuZoomIn, L"\xE8A3");
         add(L"Zoom out", false, kIdMenuZoomOut);
@@ -2265,7 +2272,8 @@ struct BrowserApp::Impl {
     }
 
     // Menus, palette and tooltips are built when they open; what stays on screen is drawn again here.
-    void language_changed() {
+    void language_changed(const WinTab* shown) {
+        post_ui([this, ia = alive, id = shown ? shown->id : 0]() { if (*ia) { lang_redraw(id); refresh_ai_panel_if_stale(); } });
         update_badges();
         layout();
         if (bmbar) InvalidateRect(bmbar, nullptr, TRUE);
@@ -2302,24 +2310,26 @@ struct BrowserApp::Impl {
         wp_app_refresh();
     }
 
+    // The star, Ctrl+D and the menu: saves the page if it is not saved, then opens the small window to name it, move it
+    // or remove it (win_bookmark_pop.hpp). A second press closes that window.
     void toggle_bookmark() {
+        if (bp_wnd) { bp_close(true); SetForegroundWindow(hwnd); return; }
+        if (GetTickCount64() - bp_closed_at < 250) return;  // the click on the star that just closed it
         const std::string u = cur_url();
         if (!cur || u.empty() || u.rfind("perow://bookmarks", 0) == 0) return;
-        if (const PageBookmark* equiv = bookmarks.find_equivalent(u)) {  // [data] B94: removal can be undone
-            const std::string gone = equiv->url;  // a copy: the removal changes the list `equiv` points into
-            bookmarks.remove_page(gone);
-            forget_bookmark_icon(gone);
-            bookmarks_changed();
-            show_status_toast_action("REMOVED BOOKMARK: " + gone, "Undo", [this]() { undo_bookmark_removal(); });
-            return;
-        } else {
+        const PageBookmark* equiv = bookmarks.find_equivalent(u);
+        const bool added = !equiv;
+        if (added) {
             bookmarks.add_or_update_page(u, cur->title.empty() ? u : cur->title);
-            set_toast("BOOKMARKED: " + u);
             tor_bookmarked(cur, u);
             fetch_favicon(cur);  // the page's own icon is stored once it arrives (save_bookmark_icon)
             fetch_missing_bookmark_icons();
+            bookmarks_changed();
+            equiv = bookmarks.find_equivalent(u);
+            if (!equiv) return;
         }
-        bookmarks_changed();
+        const PageBookmark saved = *equiv;  // a copy: the edits change the list `equiv` points into
+        bp_open(saved, added);
     }
 
     void navigate(std::string raw) { navigate_tab(cur, raw); }
@@ -2362,7 +2372,7 @@ struct BrowserApp::Impl {
             const bool lang_page = u.find("perow://settings") == 0 || u.find("perow://extensions") == 0;
             if (u.find("perow://settings") == 0) {
                 const std::string pick = ui_i18n::lang_from_uri(u);
-                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); language_changed(); }
+                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); language_changed(t); }
                 const std::string corner = corners::style_from_uri(u);
                 if (!corner.empty() && corner != config.corner_style) {
                     config.corner_style = corner; config.save();
@@ -3789,12 +3799,21 @@ struct BrowserApp::Impl {
             if(install) {
                 const std::string pext_why=validate_pext(ext);  // advice only: shows why a package is refused
                 if(!pext_why.empty())set_toast("Extension: "+pext_why);
-                // Yes = apply to all sites, No = only this site, Cancel = do not install (a MessageBox cannot relabel its
-                // buttons, so the choice is spelled out in the text).
-                const int answer=MessageBoxW(hwnd,say_w("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
-                                             say_w(L"PEROW extension").c_str(),MB_YESNOCANCEL|MB_ICONQUESTION);
-                if(answer!=IDYES && answer!=IDNO)return;
-                ext.global=(answer==IDYES);
+                // The choices of Linux's question: all sites, only one site, or not at all.
+                WinAsk ask;
+                ask.title=say_w("INSTALL PEROW EXTENSION");
+                ask.head=say_w("INSTALL EXTENSION: "+(ext.name.empty()?ext.id:ext.name)+" (v"+(ext.version.empty()?std::string("1.0.0"):ext.version)+")");
+                ask.text=ext.description.empty()
+                    ? say_w("Use this extension GLOBALLY across all websites, or only on specific website(s)?\n(Auto-imported into PEROW next session.)")
+                    : to_wide(ext.description)+L"\n\n"+say_w("Use GLOBALLY across all websites, or only on specific website(s)? (Auto-imported next session.)");
+                ask.buttons={say_w("CANCEL"),say_w("NO \xE2\x80\x94 SPECIFIC SITE ONLY"),say_w("YES \xE2\x80\x94 USE GLOBALLY (ALL SITES)")};
+                const int answer=win_ask(hwnd,ask);
+                if(answer<1)return;
+                ext.global=(answer==2);
+                if(!ext.global && (ext.site_pattern.empty() || ext.site_pattern=="*")) {
+                    const std::string here=ExtensionsManager::extract_host(tab->url);
+                    ext.site_pattern=here.empty()?std::string("example.com"):here;
+                }
                 if(ext.global)ext.site_pattern="*";
             }
             auto saved=extensions.install_or_update(ext);
@@ -5267,6 +5286,7 @@ struct BrowserApp::Impl {
                 }
                 t->internal_doc=t->pending_internal_doc && ok;
                 t->native_step=false;
+                lang_restore(t);  // win_language.hpp
                 if(is_web(t))last_web_tab=t->id;
                 if(ok && !t->internal_doc && !t->goudp_view)t->webview->ExecuteScript(to_wide(extensions.build_all_active_script()).c_str(),nullptr);
                 if(ok && !t->goudp_view)t->webview->ExecuteScript(to_wide(reskin::build_skin_broadcast_js(config)).c_str(),nullptr);
@@ -5357,6 +5377,9 @@ struct BrowserApp::Impl {
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 #include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
+#include "win_permissions.hpp"  // refused kinds read "denied" to the website
+#include "win_bookmark_pop.hpp"  // "Bookmark added" / "Edit bookmark" at the star
+#include "win_language.hpp"  // open built-in pages follow a change of language
 #include "win_kept.hpp"  // "Stay signed in": what is kept of the chosen sites
 #include "win_tor_tabs.hpp"  // Tor tabs and Tor for the whole browser
 
@@ -7151,7 +7174,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuConfig) impl->open_page("perow://settings/?tab=advanced");
             else if (id == kIdMenuExtSettings) impl->open_page("perow://settings/?tab=extensions");
             else if (id == kIdMenuShortcuts) impl->open_page("perow://settings/?tab=shortcuts");
-            else if (id == kIdMenuLanguage) impl->open_page("perow://settings/?tab=general");
+            else if (id == kIdMenuLanguage) impl->open_page("perow://settings/?tab=general#language");
             else if (id == kIdMenuSiteModes) impl->open_page("perow://settings/?tab=privacy");
             else if (id == kIdMenuBeta) impl->open_page("perow://settings/?tab=beta");
             else if (id == kIdMenuDocs) impl->open_page("https://horeyeus.com/#docs");

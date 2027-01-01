@@ -55,6 +55,7 @@ public:
         cancel_.store(true);
         cancel_pull_.store(true);
         cancel_aux_.store(true);
+        cancel_probe_.store(true);
         {
             std::lock_guard<std::mutex> g(m_);
             stop_ = true;
@@ -64,6 +65,7 @@ public:
         if (worker_.joinable()) worker_.join();
         if (puller_.joinable()) puller_.join();
         if (aux_.joinable()) aux_.join();
+        if (probe_.joinable()) probe_.join();
     }
 
     // Called (outside any lock, on a worker thread) when a task, download or link fails. Used for debug-log triggers.
@@ -358,7 +360,7 @@ public:
             const Tier& shown = c.ok ? c.tier : tiers().front();
             h.set("need_free_mb", static_cast<long long>(free_ram_needed_mb(shown))).set("need_text", gb_text_up(free_ram_needed_mb(shown)));
             h.set("size_text", gb_text_up(shown.disk_mb)).set("free_text", gb_text_down(hw.ram_free_mb)).set("total_text", gb_text_near(hw.ram_total_mb));
-            const OllamaStatus os = ollama_status(http_);
+            const OllamaStatus os = seen_ollama();
             h.set("ollama", os.running).set("ollama_installed", os.running || !find_ollama_binary().empty());
             h.set("downloaded", c.ok && ollama_has_model(os, c.tier.model));
             j.set("hw", h);
@@ -367,6 +369,31 @@ public:
     }
 
 private:
+    // The page's picture of Ollama. status_json() runs on the window's thread and the page asks every second, while a
+    // request to a port nobody listens on takes up to two seconds on Windows: a worker asks, the page gets the last
+    // answer. Only the first call waits a moment, which is enough where a closed port refuses at once.
+    OllamaStatus seen_ollama() {
+        std::unique_lock<std::mutex> g(m_);
+        if (!probing_ && std::chrono::steady_clock::now() - probed_at_ >= std::chrono::milliseconds(800)) {
+            if (probe_.joinable()) probe_.join();  // done: probing_ is already false
+            probing_ = true;
+            probe_ = std::thread([this] {
+                tl_cancel = &cancel_probe_;
+                const OllamaStatus s = ollama_status(http_);
+                {
+                    std::lock_guard<std::mutex> l(m_);
+                    ollama_seen_ = s;
+                    probed_ = true;
+                    probing_ = false;
+                    probed_at_ = std::chrono::steady_clock::now();
+                }
+                probe_cv_.notify_all();
+            });
+        }
+        if (!probed_) probe_cv_.wait_for(g, std::chrono::milliseconds(100), [this] { return probed_; });
+        return ollama_seen_;
+    }
+
     SecretStore& secrets_;
     fs::path data_dir_;
     Sandbox sandbox_;
@@ -376,7 +403,12 @@ private:
     AiSettings settings_;
     mutable std::mutex m_;
     std::condition_variable cv_;
-    std::thread worker_, puller_, reaper_, aux_;
+    std::thread worker_, puller_, reaper_, aux_, probe_;
+    std::condition_variable probe_cv_;
+    std::atomic<bool> cancel_probe_{false};
+    OllamaStatus ollama_seen_;
+    bool probing_ = false, probed_ = false;
+    std::chrono::steady_clock::time_point probed_at_{};
     std::atomic<bool> aux_busy_{false};
     std::atomic<bool> cancel_aux_{false};
     std::atomic<bool> cancel_{false};
