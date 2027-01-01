@@ -10,6 +10,7 @@
 #include "text_util.hpp"
 #include "ui_tabs.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -130,6 +131,17 @@ inline Text text(const Suggestion& row, const std::string& known_title) {
     const std::string title = detail::clean(untitled ? known_title : row.label, detail::kTitleChars);
     if (title != out.tooltip && title != out.address) out.title = title;
     return out;
+}
+
+// A long title in a narrow row is cut, not dropped: it goes only when not even this many of its characters fit.
+inline constexpr int kLeastTitleChars = 6;
+
+// How many characters wide a title stands that asks for `full` pixels and gets `left` beside the address's host;
+// `char_width` is that of its font. 0: the row shows the address alone.
+inline int title_chars(int full, int left, double char_width) {
+    if (full <= left) return static_cast<int>(std::ceil(full / char_width));
+    const int fit = left > 0 ? static_cast<int>(left / char_width) : 0;
+    return fit >= kLeastTitleChars ? fit : 0;
 }
 
 // Pango markup of `plain`: everything escaped, every typed word in <b>, in any case. Words that overlap or

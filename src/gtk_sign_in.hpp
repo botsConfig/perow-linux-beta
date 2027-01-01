@@ -48,6 +48,8 @@ struct List {
     Host host;
     std::string site;
     bool by_hand = false, on_key = false, busy = false, had_focus = false, closed = false;
+    GtkWidget* armed = nullptr;  // the button a press key went down on, until the key comes up
+    guint armed_key = 0;
 };
 
 inline List*& open_list() {
@@ -322,7 +324,7 @@ inline void contents(List& list, const sign_in::State& state) {
     GList* parts = gtk_container_get_children(reinterpret_cast<GtkContainer*>(list.box));
     for (GList* it = parts; it; it = it->next) gtk_widget_destroy(static_cast<GtkWidget*>(it->data));
     g_list_free(parts);
-    list.entry = list.unlock = list.error = nullptr;
+    list.entry = list.unlock = list.error = list.armed = nullptr;
     list.stops.clear();
     std::string heading;
     if (!state.vault) {
@@ -413,6 +415,31 @@ inline void move_focus(List& list, bool back) {
     gtk_widget_grab_focus(usable[to]);
 }
 
+inline sign_in::PressKeys& press_keys() {
+    static sign_in::PressKeys keys;
+    return keys;
+}
+
+// Told of every key before the window or a popover gets it: also of the press that opens the list.
+inline void watch_press_keys() {
+    using Snooper = gint (*)(GtkWidget*, GdkEvent*, gpointer);
+    using Install = guint (*)(Snooper, gpointer);
+    static const auto install = reinterpret_cast<Install>(dlsym(RTLD_DEFAULT, "gtk_key_snooper_install"));
+    static bool done = false;
+    if (done || !install) return;
+    done = true;
+    install(+[](GtkWidget*, GdkEvent* event, gpointer) -> gint {
+        guint keyval = 0;
+        gdk_event_get_keyval(event, &keyval);
+        if (gdk_event_get_event_type(event) == 8 /* GDK_KEY_PRESS */) press_keys().press(keyval, gdk_event_get_time(event));
+        else press_keys().release(keyval);
+        return 0;  // only looks
+    }, nullptr);
+}
+
+// A button of the list (a row, "Open passwords", "Lock", "Unlock", "Set up"): every one made by on_clicked.
+inline bool is_action(GtkWidget* w) { return w && g_object_get_data(w, "pw-sign-in-do"); }
+
 // While the list holds the keyboard it sees the keys before the window: no shortcut fires while a password is typed.
 inline gboolean on_list_key(GtkWidget*, GdkEvent* event, gpointer data) {
     auto* list = static_cast<List*>(data);
@@ -434,8 +461,33 @@ inline gboolean on_list_key(GtkWidget*, GdkEvent* event, gpointer data) {
     GtkWidget* window = gtk_widget_get_toplevel(list->pop);
     GtkWidget* focus = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window));
     if (!focus || !gtk_widget_is_ancestor(focus, list->pop)) return 0;
+    // A button is pressed by the window's key bindings, which never come to this event: done here, on release, as a
+    // click does it. The list is gone by then, so a held key does not go on to the page and send its form.
+    if (is_action(focus) && sign_in::PressKeys::one_of(keyval)) {
+        if (press_keys().fresh(keyval)) {
+            list->armed = focus;
+            list->armed_key = keyval;
+        }
+        return 1;
+    }
     gtk_widget_event(focus, event);
     return 1;
+}
+
+inline gboolean on_list_key_release(GtkWidget*, GdkEvent* event, gpointer data) {
+    auto* list = static_cast<List*>(data);
+    guint keyval = 0;
+    gdk_event_get_keyval(event, &keyval);
+    if (app_is_alive() && !list->closed && list->armed && keyval == list->armed_key) {
+        GtkWidget* button = list->armed;
+        list->armed = nullptr;
+        GtkWidget* window = gtk_widget_get_toplevel(list->pop);
+        if (gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window)) == button)
+            gtk_button_clicked(reinterpret_cast<GtkButton*>(button));
+        return 1;
+    }
+    // A released Shift or Ctrl stays here: the browser never saw the keys in between.
+    return (keyval >= 0xffe1 && keyval <= 0xffee) || keyval == 0xfe03;  // Shift .. Hyper, AltGr
 }
 
 // A popover or menu inside this window takes over: the list goes. A menu of its own field is in a window of its own.
@@ -477,13 +529,7 @@ inline void show(Tab& tab, const sign_in::State& state, const std::string& site,
     open_list() = list;
     contents(*list, state);
     horeyeus_signal_connect(list->pop, "key-press-event", reinterpret_cast<GCallback>(on_list_key), list);
-    // A released Shift or Ctrl stays here: the browser never saw the keys in between.
-    horeyeus_signal_connect(list->pop, "key-release-event", reinterpret_cast<GCallback>(
-        +[](GtkWidget*, GdkEvent* event, gpointer) -> gboolean {
-            guint keyval = 0;
-            gdk_event_get_keyval(event, &keyval);
-            return (keyval >= 0xffe1 && keyval <= 0xffee) || keyval == 0xfe03;  // Shift .. Hyper, AltGr
-        }), nullptr);
+    horeyeus_signal_connect(list->pop, "key-release-event", reinterpret_cast<GCallback>(on_list_key_release), list);
     horeyeus_signal_connect(list->pop, "grab-notify", reinterpret_cast<GCallback>(on_shadowed), list);
     // A click elsewhere, or the button or view it belongs to goes away.
     for (const char* signal : {"closed", "unmap"}) {
@@ -605,6 +651,7 @@ inline void watch(WebKitUserContentManager* manager) {
 
 inline void attach(WebKitWebView* view, GtkWidget* key_button, Host host) {
     if (!view) return;
+    detail::watch_press_keys();
     detail::Tab* tab = detail::tab_of(view);
     if (!tab) {
         tab = new detail::Tab;
