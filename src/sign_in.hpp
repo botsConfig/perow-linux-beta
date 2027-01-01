@@ -5,6 +5,7 @@
 #include "passkeys.hpp"
 #include "sign_in_api.hpp"
 
+#include <cstdint>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,48 @@ inline constexpr const char* kWorld = "horeyeus_sign_in";  // the script world o
 inline constexpr const char* kHandler = "perowSignIn";     // its only way out
 inline constexpr size_t kRowsShown = 6;                    // more logins than this scroll
 inline constexpr size_t kNameChars = 512;
+
+// Enter, ISO_Enter, KP_Enter, Space and KP_Space: the keys that press a button.
+inline constexpr unsigned kPressKeys[] = {0xff0d, 0xfe34, 0xff8d, 0x20, 0xff80};
+inline constexpr std::uint32_t kLostReleaseMs = 2000;  // longer than any wait between the repeats of a held key
+
+// These keys as the keyboard has them, fed with every press and release of the program. A row is chosen only by a key
+// that went down in front of it: one held since before the list opened only repeats, and a repeat is no new press.
+class PressKeys {
+public:
+    static bool one_of(unsigned keyval) { return index(keyval) >= 0; }
+    void press(unsigned keyval, std::uint32_t time) {
+        const int i = index(keyval);
+        if (i < 0) return;
+        Key& k = keys_[i];
+        if (k.seen && time == k.last) return;  // the same event again (a page hands back the keys it did not use)
+        // Down with no repeat for so long: the release went to another window.
+        if (!k.down || time - k.last > kLostReleaseMs) k.first = time;
+        k.down = k.seen = true;
+        k.last = time;
+    }
+    void release(unsigned keyval) {
+        const int i = index(keyval);
+        if (i >= 0) keys_[i].down = false;
+    }
+    // This very press began the holding of the key.
+    bool fresh(unsigned keyval, std::uint32_t time) const {
+        const int i = index(keyval);
+        return i >= 0 && keys_[i].down && keys_[i].first == time;
+    }
+
+private:
+    struct Key {
+        bool down = false, seen = false;
+        std::uint32_t first = 0, last = 0;
+    };
+    static int index(unsigned keyval) {
+        for (int i = 0; i < 5; ++i)
+            if (kPressKeys[i] == keyval) return i;
+        return -1;
+    }
+    Key keys_[5];
+};
 
 // The only things a page may say. Anything else is not listened to.
 inline bool page_word(const std::string& word) { return word == "field" || word == "seen"; }
