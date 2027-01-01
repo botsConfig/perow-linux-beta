@@ -306,6 +306,7 @@ struct UserConfig {
     std::string startup_pages;        // pages opened at start-up, one address per line (startup_pages.hpp); "" = startup_url
     bool ask_download_location = false; // ask where to save each download (Settings -> General)
     bool remember_downloads = false;    // keep the downloads list after closing (download_log.hpp)
+    bool downloads_popup = true;        // show the list under the button when a download starts
     std::string history_keep = "session";  // how long visited addresses stay on disk (history_keep.hpp)
     // key -> value as this window last read or wrote it in config.ini (see save); nothing before the first load or save
     mutable std::map<std::string, std::string> synced_;
@@ -1411,6 +1412,8 @@ struct UserConfig {
                 ask_download_location = (v == "1" || v == "true" || v == "on");
             } else if (k == "remember_downloads") {
                 remember_downloads = (v == "1" || v == "true" || v == "on");
+            } else if (k == "downloads_popup") {
+                downloads_popup = (v == "1" || v == "true" || v == "on");
             } else if (k == "history_keep") {
                 history_keep = history_keep::valid(v) ? v : "session";
             } else if (k == "startup_url") {
@@ -1580,6 +1583,7 @@ private:
             << "search_keywords=" << escape_config_line(search_keywords) << "\n"
             << "ask_download_location=" << (ask_download_location ? "1" : "0") << "\n"
             << "remember_downloads=" << (remember_downloads ? "1" : "0") << "\n"
+            << "downloads_popup=" << (downloads_popup ? "1" : "0") << "\n"
             << "history_keep=" << history_keep << "\n"
             << "startup_url=" << startup_url << "\n"
             << "startup_pages=" << escape_config_line(startup_pages) << "\n"

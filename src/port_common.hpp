@@ -385,6 +385,10 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         if (download_log::on_switched()) download_log::on_switched()(cfg.remember_downloads);
         if (!cfg.remember_downloads) download_log::forget(data_root);
         r.toast = cfg.remember_downloads ? "Downloads will be remembered" : "Downloads will not be remembered";
+    } else if (is("cfg_downloads_popup:")) {
+        cfg.downloads_popup = msg.substr(20) == "1";
+        cfg.chosen("downloads_popup");  // so save() writes it
+        cfg.save();
     } else if (is("cfg_history_keep:")) {
         const std::string v = msg.substr(17);
         if (!history_keep::valid(v)) return r;
