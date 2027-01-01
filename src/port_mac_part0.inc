@@ -732,9 +732,10 @@ void notice_window_if_unfocused(NSWindow* window) {
             if (i == cur) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(wv); }
             if (ex.last_active == 0) ex.last_active = now;
             if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
-            // Never: goudp:// tabs, isolated and Tor tabs, built-in pages, a page that is loading, the split-screen pane.
+            // Never: goudp:// tabs, isolated and Tor tabs, built-in pages, a page that is loading, the split-screen pane, a page shown in the corner or the link preview.
             const std::string u = wv.URL.absoluteString ? std::string(wv.URL.absoluteString.UTF8String ?: "") : std::string();
-            if (p0_tab_private(i) || (!is_web_uri(u) && !ex.sleeping) || wv == split_view || wv == mm_corner_view || wv.loading) continue;
+            if (p0_tab_private(i) || (!is_web_uri(u) && !ex.sleeping) || wv == split_view || wv == mm_corner_view ||
+                pt::in_card(this, wv) || wv.loading) continue;
             port::TabActivity a;
             a.id = by_id.size() + 1;
             a.last_active = ex.last_active;
@@ -757,7 +758,8 @@ void notice_window_if_unfocused(NSWindow* window) {
                 if (unsaved) return;
                 const size_t i = me->index_of(wv);
                 if (i >= me->tabs.size() || i == me->active_index() || me->p0_tab_private(i) || wv.loading ||
-                    (i < me->tab_pinned.size() && me->tab_pinned[i]) || [me->playing_views containsObject:wv] || wv == me->split_view) return;
+                    (i < me->tab_pinned.size() && me->tab_pinned[i]) || [me->playing_views containsObject:wv] || wv == me->split_view ||
+                    wv == me->mm_corner_view || pt::in_card(me, wv)) return;
                 me->memory_saver_put_to_sleep(wv);
             }];
         }
@@ -943,8 +945,9 @@ void notice_window_if_unfocused(NSWindow* window) {
         const std::string suggested = page_save_name(title, url, ".webarchive");
         auto guard = alive;
         Impl* me = this;
-        p0_save_dialog("Save page as", suggested, [guard, me, wv](const std::string& picked) {
-            if (picked.empty() || !guard->load()) return;
+        p0_save_dialog("Save page as", suggested, [guard, me, wv](const std::string& chosen) {
+            if (chosen.empty() || !guard->load()) return;
+            const std::string picked = chosen;  // the block's own copy
             me->show_toast("Saving the page...");
             [wv createWebArchiveDataWithCompletionHandler:^(NSData* data, NSError* err) {
                 if (!guard->load()) return;
@@ -964,8 +967,9 @@ void notice_window_if_unfocused(NSWindow* window) {
         const std::string suggested = page_save_name(title, url, ".pdf");
         auto guard = alive;
         Impl* me = this;
-        p0_save_dialog("Save as PDF", suggested, [guard, me, wv](const std::string& picked) {
-            if (picked.empty() || !guard->load()) return;
+        p0_save_dialog("Save as PDF", suggested, [guard, me, wv](const std::string& chosen) {
+            if (chosen.empty() || !guard->load()) return;
+            const std::string picked = chosen;  // the block's own copy
             me->show_toast("Saving the PDF...");
             [wv createPDFWithConfiguration:[[WKPDFConfiguration alloc] init] completionHandler:^(NSData* data, NSError* err) {
                 if (!guard->load()) return;
@@ -982,10 +986,11 @@ void notice_window_if_unfocused(NSWindow* window) {
     void p0_reading_after_add(WKWebView* wv, const std::string& url) {
         auto guard = alive;
         Impl* me = this;
+        const std::string page = url;  // the block's own copy
         [wv evaluateJavaScript:[NSString stringWithUTF8String:ui_data::word_count_js().c_str()] completionHandler:^(id value, NSError* err) {
             if (!guard->load() || err || ![value isKindOfClass:[NSNumber class]]) return;
             const int words = ui_data::reading_words_clamped([(NSNumber*)value doubleValue]);
-            if (words > 0) me->reading.set_words(url, words);
+            if (words > 0) me->reading.set_words(page, words);
         }];
         for (const std::string& gone : reading.take_evicted_offline_paths()) p3::delete_offline_copy(this, gone);
     }

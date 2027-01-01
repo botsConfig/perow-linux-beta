@@ -131,7 +131,8 @@ static BOOL p1_confirm(NSString* title, NSString* text, NSString* action) {
 }
 
 // Website data (cookies, storage, caches) of one site and its subdomains, then `done` on the main queue.
-static void p1_delete_site_data(horeyeus::BrowserApp::Impl* impl, const std::string& site, std::function<void()> done) {
+// `site` by value: the blocks run later and would keep a reference only as a reference.
+static void p1_delete_site_data(horeyeus::BrowserApp::Impl* impl, const std::string site, std::function<void()> done) {
     NSSet<NSString*>* kinds = [WKWebsiteDataStore allWebsiteDataTypes];
     NSArray<WKWebsiteDataStore*>* stores = impl->data_stores().allObjects;
     __block NSUInteger pending = stores.count;
@@ -511,6 +512,7 @@ static NSColor* p1_group_color(int idx) {
             [self selectTabAtIndex:next];
             if (impl->active_view() == t) return;
         }
+        horeyeus::pt::closing(self, t);  // a link preview would show the empty page
         [self p1PutToSleep:t];
         impl->show_toast("Tab unloaded. It loads again when you select it.");
     }];

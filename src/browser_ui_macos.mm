@@ -1172,6 +1172,7 @@ void committed(HoreyeusBaseMacController* c, WKWebView* wv);
 void loaded(HoreyeusBaseMacController* c, WKWebView* wv);
 void closing(HoreyeusBaseMacController* c, WKWebView* wv);
 void tab_selected(HoreyeusBaseMacController* c);
+bool in_card(BrowserApp::Impl* impl, WKWebView* wv);  // its page is shown in the link preview
 void settings_changed(BrowserApp::Impl* impl);
 bool own_keys(HoreyeusBaseMacController* c, NSEvent* event);
 bool key(HoreyeusBaseMacController* c, NSEvent* event);
@@ -1335,6 +1336,7 @@ struct BrowserApp::Impl {
             struct State { std::mutex m; std::condition_variable cv; bool done = false, ok = false; std::string text, err; };
             auto st = std::make_shared<State>();
             const std::string ua = build_user_agent();
+            const std::string page = url, picture = shot;  // the block's own copies: this call may give up waiting first
             dispatch_async(dispatch_get_main_queue(), ^{
                 HoreyeusHiddenLoader* loader = [[HoreyeusHiddenLoader alloc] init];
                 loader.done = ^(BOOL ok, NSString* t, NSString* e) {
@@ -1344,8 +1346,8 @@ struct BrowserApp::Impl {
                       st->err = e ? std::string(e.UTF8String ?: "") : std::string(); }
                     st->cv.notify_all();
                 };
-                [loader startWithURL:[NSString stringWithUTF8String:url.c_str()] userAgent:[NSString stringWithUTF8String:ua.c_str()]
-                                shot:shot.empty() ? nil : [NSString stringWithUTF8String:shot.c_str()]];
+                [loader startWithURL:[NSString stringWithUTF8String:page.c_str()] userAgent:[NSString stringWithUTF8String:ua.c_str()]
+                                shot:picture.empty() ? nil : [NSString stringWithUTF8String:picture.c_str()]];
             });
             std::unique_lock<std::mutex> lk(st->m);
             if (!st->cv.wait_for(lk, std::chrono::seconds(35), [&] { return st->done; })) { err = "the page took too long"; return false; }
@@ -3257,6 +3259,11 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     } else {
         wv = [self makeWebViewIsolated:impl->tab_isolated[i] tor:impl->tab_tor[i]];
     }
+    if (old) {  // as when a tab closes: what floats over the old page or waits for it goes first
+        horeyeus::pt::closing(self, old);
+        impl->perm_drop_view(old);
+        horeyeus::tab_extra(wv).tab_id = horeyeus::tab_extra(old).tab_id;  // it stays the same tab (group, opener)
+    }
     if (old && impl->passkey_bridge) impl->passkey_bridge->cancel_for_view(old);
     impl->mm_tab_closing(old);
     [old stopLoading];
@@ -4124,8 +4131,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self addTabWithView:wv isolated:iso tor:useTor];
     const std::string first = horeyeus::migrate_legacy_scheme(urlStr ? std::string(urlStr.UTF8String ?: "") : std::string("perow://home/"));
     if (horeyeus::is_goudp_url(first)) {
-        [self replaceViewAt:self.impl->tabs.size() - 1 withUrl:first];
-        return self.impl->tabs.back();
+        const size_t at = self.impl->index_of(wv);  // not always the last one: a link's tab may stand beside its opener
+        [self replaceViewAt:at withUrl:first];
+        return at < self.impl->tabs.size() ? self.impl->tabs[at] : nil;
     }
     NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:first.c_str()] ?: @"perow://home/"];
     if (u) [wv loadRequest:self.impl->ms_request(u)];
@@ -4213,9 +4221,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         // A link to a goudp:// app opens it in this tab, and only when the user clicked it.
         decisionHandler(WKNavigationActionPolicyCancel, preferences);
         if (navigationAction.navigationType == WKNavigationTypeLinkActivated && found != self.impl->tabs.end()) {
-            const size_t index = static_cast<size_t>(found - self.impl->tabs.begin());
             const std::string target = navigationAction.request.URL.absoluteString.UTF8String ?: "";
-            dispatch_async(dispatch_get_main_queue(), ^{ [self replaceViewAt:index withUrl:target]; });
+            dispatch_async(dispatch_get_main_queue(), ^{ [self replaceViewAt:self.impl->index_of(webView) withUrl:target]; });
         }
         return;
     }

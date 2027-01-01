@@ -430,6 +430,8 @@ void closing(HoreyeusBaseMacController* c, WKWebView* wv) {
     [st.show_later removeObjectForKey:wv];
 }
 
+bool in_card(Impl* impl, WKWebView* wv) { return wv && impl->page_tools && state_of(impl).peek.view == wv; }
+
 // Another tab is shown.
 void tab_selected(HoreyeusBaseMacController* c) {
     Impl* impl = c.impl;

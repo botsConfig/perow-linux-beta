@@ -712,8 +712,9 @@ HyMacButton* mac_dl_button(const std::string& label, MacDlKind kind, const std::
     b.enabled = enabled;
     b.translatesAutoresizingMaskIntoConstraints = NO;
     auto guard = alive;
+    const std::string row = id, text = message;  // a block keeps a reference as a reference: it needs its own copies
     b.press = ^{  // later: the press may build the list again, this button with it
-        dispatch_async(dispatch_get_main_queue(), ^{ if (guard->load()) mac_dl_press(kind, id, message); });
+        dispatch_async(dispatch_get_main_queue(), ^{ if (guard->load()) mac_dl_press(kind, row, text); });
     };
     b.target = b;
     b.action = @selector(fire:);
