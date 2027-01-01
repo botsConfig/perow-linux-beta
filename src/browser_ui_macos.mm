@@ -5780,6 +5780,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
         return;
     }
+    // Only the page that says a site was blocked may ask to go on without Tor.
+    if((msg=="tor_retry" || msg=="tor_direct") && !(trusted && srcStr.rfind("perow://tor-blocked",0)==0)) return;
     if(msg=="tor_retry") {self.impl->show_toast("Tor still blocked: no verified WKWebView SOCKS routing in this build");return;}
     if(msg=="tor_direct") {
         auto it=std::find(self.impl->tabs.begin(),self.impl->tabs.end(),message.webView);
