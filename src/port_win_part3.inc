@@ -486,6 +486,7 @@
                                       : (exact ? key == site : cookie_domain_under(key, site)) && name == c.row.name;
                 if (hit && c.ref) { jar->DeleteCookie(c.ref.Get()); ++removed; }
             }
+            if (removed) ks_store(false);  // a deleted sign-in leaves the disk too
             update_badges();
             p3_refresh_pages("perow://cookies");
             set_toast(removed ? "Deleted " + std::to_string(removed) + (removed == 1 ? " cookie" : " cookies") + " of " + site
@@ -499,6 +500,7 @@
         const std::string host = SitePrefs::host_of(hit->url);
         std::shared_ptr<bool> ia = alive, ta = hit->alive;
         const std::string url = hit->url;
+        if (ks_shared(hit) && !host.empty()) ks_forget_site(site_modes::base_domain(host));
         p3_list_cookies(hit->webview.Get(), to_wide(url), [this, hit, host, ia, ta](ComPtr<ICoreWebView2CookieManager> jar, std::vector<P3Cookie>& cookies) {
             if (!*ia || !*ta) return;
             int removed = 0;
@@ -544,6 +546,7 @@
         else if (range->string == "week") span_s = 7 * 86400;
         const int64_t now_s = static_cast<int64_t>(std::time(nullptr));
         const int64_t since = span_s > 0 ? now_s - span_s : 0;
+        if (what.count("cookies")) ks_forget_all(true);  // what is stored on disk, at once
         if (what.count("history")) { privacy.clear_history_since(since); p3win::g_history_titles.keep_only(privacy.history()); }
         if (what.count("history") && span_s == 0) {  // the saved tab groups go with the history of everything
             std::error_code gec;

@@ -158,11 +158,7 @@ inline const std::vector<Entry>& entries() {
          "Removes history, cookies and more for a time you choose.", "perow://clear-data/", "clear_data",
          "Menu, Privacy, Delete browsing data", ""},
         {kPrivacy, "Stay signed in, exceptions for cookies", "Privacy and security", "Choose there which sites remember you.",
-#if defined(_WIN32)
-         "perow://settings/?tab=privacy#cfg-cookie-keep",  // the list of sites that keep their cookies
-#else
          "perow://settings/?tab=privacy#stay-signed-in",
-#endif
          "", "", "staying"},
         {kPrivacy, "Ad blocker, uBlock, enhanced tracking protection", "Block ads and trackers with a filter list",
          "Works with a list file that you download yourself.", "perow://settings/?tab=privacy#cfg-filter-list", "", "",

@@ -2697,7 +2697,7 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
                         "<a class=\"btn\" href=\"perow://site-settings\">Site settings&hellip;</a>")
         << settings_row("Delete browsing data", "Remove history, cookies and the cache for a time range", "clear browsing data history cookies cache delete erase",
                         "<a class=\"btn\" href=\"perow://clear-data\">Delete browsing data&hellip;</a>")
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         << settings_row("Delete the cookies of a saved session when I close PEROW",
                         "PEROW always forgets cookies when it closes, except on the websites under Stay signed in. Only Save all session data keeps the others too. Switched on, those are deleted as well.",
                         "cookies delete exit close clear sign out session",

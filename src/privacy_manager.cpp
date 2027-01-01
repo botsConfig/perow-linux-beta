@@ -5,6 +5,7 @@
 #include "history_keep.hpp"
 #include "js_payloads.hpp"
 #include "kept_cookies.hpp"
+#include "kept_storage.hpp"
 #include "platform.hpp"
 #include "profiles.hpp"
 #include "save_later.hpp"
@@ -114,10 +115,21 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     // If the user previously ran `:s`, restore saved browsing data (cookies, storage, trackers, tabs).
     // Note: cache is NEVER saved or restored.
     fs::path saved_webkit_data = fs::path(saved_dir_) / "webkit_data";
+#if defined(_WIN32)
+    // Only a session saved with "Save all session data" comes back whole. Of an older "Always save data" copy only
+    // the cookies are looked at: the chosen sites' are taken over and the copy is deleted (win_kept.hpp).
+    if (kept_storage::copy_kind(saved_dir_) == kept_storage::Copy::Session) {
+        kept_storage::copy_profile(saved_webkit_data, data_dir_);
+        stats_.session_saved = true;
+    } else {
+        kept_storage::seed_cookies(saved_dir_, data_dir_);
+    }
+#else
     if (fs::exists(saved_webkit_data, ec)) {
         copy_dir_recursive_safe(saved_webkit_data, data_dir_);
         stats_.session_saved = true;
     }
+#endif
 
     // Restore saved trackers log if present
     {
@@ -826,7 +838,7 @@ bool PrivacyManager::save_site_domain(const std::string& domain_in) {
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
     if (!change_saved_sites([this, domain]() { saved_sites_.insert("*." + domain); }, {}, false)) return false;
-#if !defined(__linux__)  // Linux keeps the cookies of the chosen sites only (kept_cookies.hpp)
+#if defined(__APPLE__)  // Linux and Windows keep the cookies of the chosen sites only (kept_cookies.hpp)
     if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
         copy_dir_recursive_safe(data_dir_, fs::path(saved_dir_) / "webkit_data");
     }
@@ -857,9 +869,13 @@ bool PrivacyManager::save_site_storage_snapshot(const std::string& host_or_url,
     fs::create_directories(site_dir, ec);
     if (ec) return false;
     if (!local_storage_json.empty()) {
+#if defined(_WIN32)  // written whole or not at all
+        if (!platform::write_private_file(site_dir / "local_storage.json", local_storage_json)) return false;
+#else
         std::ofstream ls_out(site_dir / "local_storage.json", std::ios::trunc);
         if (!ls_out) return false;
         ls_out << local_storage_json;
+#endif
     }
     return true;
 }
@@ -917,7 +933,7 @@ bool PrivacyManager::save_site_data(const std::string& host_or_url, const std::s
         if (!local_storage_json.empty()) save_site_storage_snapshot(host, local_storage_json);
     };
     if (!change_saved_sites([this, host]() { saved_sites_.insert(host); }, snapshot, false)) return false;
-#if !defined(__linux__)  // Linux keeps the cookies of the chosen sites only (kept_cookies.hpp)
+#if defined(__APPLE__)  // Linux and Windows keep the cookies of the chosen sites only (kept_cookies.hpp)
     if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
         fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
         copy_dir_recursive_safe(data_dir_, dst_webkit);
@@ -981,7 +997,11 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
     //    NEVER copies cache_dir_ — cache is always auto-deleted on close!
     fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
     fs::remove_all(dst_webkit, ec);
+#if defined(_WIN32)
+    kept_storage::copy_profile(data_dir_, dst_webkit, false);  // the window adds the cookies (win_kept.hpp)
+#else
     copy_dir_recursive_safe(data_dir_, dst_webkit);
+#endif
 #if !defined(_WIN32)
     fs::permissions(dst_webkit, fs::perms::owner_all, fs::perm_options::replace, ec);
 #endif

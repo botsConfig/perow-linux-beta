@@ -68,7 +68,7 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
     add("popups", "Block pop-up windows",
         "Stops sites from opening extra windows. A site that needs one can be allowed on its own.",
         on_off(cfg.block_popups()), "Open setting", "", "#cfg-block-popups");
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     // Cookies are forgotten at closing anyway; only a saved session with cookies keeps them while the setting is off.
     const bool forgets = cfg.clear_cookies_on_exit ||
                          !kept_cookies::saved_session_has_cookies(std::filesystem::path(UserConfig::data_root_dir()) / "saved_data");
