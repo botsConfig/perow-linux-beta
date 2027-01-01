@@ -289,6 +289,12 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".menu-row label { font-size: " << px(13) << "px; font-weight: 400; }\n"
         << ".menu-row .icon { color: " << muted << "; }\n"
         << ".menu-key { color: " << muted << "; font-size: " << px(12) << "px; }\n"
+        // The bar at the selected text (gtk_selection_bar.hpp): as light as its buttons.
+        << "popover.selection-bar { padding: " << px(4) << "px; }\n"
+        << "#selection-pop .plain-btn { min-width: " << px(28) << "px; }\n"
+        << "#selection-pop .selection-result label { font-weight: 600; }\n"
+        << "#selection-pop separator { background-color: " << border << "; min-width: 1px; margin: " << px(4) << "px; }\n"
+        << "#selection-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         // Address-bar suggestions: the menu popover look, a tighter frame, selected row in card colour with an accent icon.
         << "popover.suggest-popover { padding: " << px(4) << "px; margin: 0px; }\n"
         << ".suggest-row .icon-sm { color: " << muted << "; }\n"

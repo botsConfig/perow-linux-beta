@@ -105,6 +105,7 @@ inline const std::vector<Message>& all() {
         {"vault-export", kAll}, {"import-bookmarks-html", kAll},
         {"set-default-browser", kAll},  // all ports: the Windows and macOS handlers are added next to the Linux one
         {"cfg_startup_url:", kAll}, {"cfg_spell_langs:", kAll}, {"cfg_filter_list:", kAll},
+        {"cfg_selection_bar:", kLinux}, {"cfg_selection_bar_again:", kLinux},
         {"cfg_startup_pages:", kLinux}, {"startup-from-tabs", kLinux},
         {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kLinux}, {"cfg_spell:", kAll},
         {"cfg_remember_downloads:", kLinux},

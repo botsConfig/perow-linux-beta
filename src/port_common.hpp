@@ -27,6 +27,7 @@
 #include "updater.hpp"
 
 #include <algorithm>
+#include <sstream>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -263,6 +264,18 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         try { cfg.page_text_size = std::clamp(std::stoi(msg.substr(14)), 80, 150); } catch (...) { return r; }
         cfg.save();
         r.pages_changed = true;
+    } else if (is("cfg_selection_bar:")) {
+        cfg.selection_bar = msg.substr(18) == "1";
+        cfg.save();
+    } else if (is("cfg_selection_bar_again:")) {
+        // "Show again" in the list under the switch: that website gets the bar again.
+        const std::string host = msg.substr(24);
+        std::string left, h;
+        std::istringstream in(cfg.selection_bar_never_sites);
+        while (std::getline(in, h, ','))
+            if (h != host) left += (left.empty() ? "" : ",") + h;
+        cfg.selection_bar_never_sites = left;
+        cfg.save();
     } else if (is("cfg_cookie_banners:")) {
         cfg.hide_cookie_banners = msg.substr(19) == "1";
         cfg.chosen("hide_cookie_banners");  // so save() writes it

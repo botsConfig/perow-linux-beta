@@ -1829,6 +1829,31 @@ inline std::string settings_row(const std::string& title, const std::string& des
            (desc.empty() ? std::string() : "<span class=\"row-desc\">" + desc + "</span>") + "</div><div class=\"row-ctl\">" + ctl + "</div></div>";
 }
 
+// Under "Show tools when I select text": the websites where the bar stays away, each with "Show again"; nothing while
+// there are none. A press takes the row away and moves the focus on, also when the page is loaded again for it.
+inline std::string selection_bar_sites_html(const std::string& sites) {
+    std::string rows, host;
+    std::istringstream in(UserConfig::sanitize_selection_bar_never_sites(sites));
+    while (std::getline(in, host, ',')) {
+        const std::string h = html_escape(host);
+        rows += "<div class=\"row\" data-keywords=\"selection text tools website " + h + "\"><div><span class=\"row-title\" translate=\"no\" "
+                "style=\"overflow-wrap:anywhere\">" + h + "</span></div><div class=\"row-ctl\"><button type=\"button\" class=\"btn btn-sm\" "
+                "data-host=\"" + h + "\" aria-label=\"Show again: " + h + "\" onclick=\"selectionAgain(this)\">Show again</button></div></div>";
+    }
+    if (rows.empty()) return rows;
+    return "<div id=\"cfg-selection-sites\"><span class=\"row-desc\">The bar stays away on these websites.</span>"
+           "<div style=\"max-height:288px;overflow:auto\">" + rows + "</div></div>"
+           "<script>function selectionFocus(i){const b=document.querySelectorAll('#cfg-selection-sites button')[i]||"
+           "document.querySelector('[data-post=cfg_selection_bar]');if(b)b.focus();}"
+           "function selectionAgain(b){const box=document.getElementById('cfg-selection-sites'),"
+           "i=Array.from(box.querySelectorAll('button')).indexOf(b);"
+           "try{sessionStorage.setItem('pw_selection_again',i);}catch(_){}"
+           "post('cfg_selection_bar_again:'+b.dataset.host);b.closest('.row').remove();selectionFocus(i);"
+           "if(!box.querySelector('button'))box.remove();flashSaved();}"
+           "window.addEventListener('load',()=>{let i=null;try{i=sessionStorage.getItem('pw_selection_again');"
+           "sessionStorage.removeItem('pw_selection_again');}catch(_){}if(i!==null)setTimeout(()=>selectionFocus(+i),200);});</script>";
+}
+
 // settings_row with an element of its own under the description (settings_row itself is handed to cards as it is).
 inline std::string settings_row_noted(const std::string& title, const std::string& desc, const std::string& keywords,
                                       const std::string& ctl, const std::string& note = "") {
@@ -2764,6 +2789,11 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Check spelling while I type", "Uses dictionaries installed on this computer. Nothing is sent anywhere.",
                         "spell check spelling dictionary typo language writing",
                         settings_switch("cfg_spell", cfg.spell_check, "Check spelling while I type"))
+#if defined(__linux__) && !defined(__APPLE__)
+        << settings_row("Show tools when I select text", "", "selection selected text tools bar copy search highlight popup",
+                        settings_switch("cfg_selection_bar", cfg.selection_bar, "Show tools when I select text"))
+        << selection_bar_sites_html(cfg.selection_bar_never_sites)
+#endif
         // The saved address lives in the password manager: when that is turned off there is nothing to edit or fill,
         // so the row shows a disabled switch and no link (the passwords page itself would only say "turned off").
         << settings_row("Offer to fill address forms",

@@ -296,6 +296,8 @@ struct UserConfig {
     std::string filter_list_path;     // "" or the absolute path of an EasyList-format file the user downloaded
     bool spell_check = true;                  // check spelling in text fields with dictionaries installed on this computer
     std::string spell_check_languages;        // "" = the interface language; else a comma list like "en_US,de_DE" (see sanitize_spell_languages)
+    bool selection_bar = true;                // show tools when text is selected on a website (selection_bar.hpp)
+    std::string selection_bar_never_sites;    // hosts where that bar stays away: lower-case, comma separated
     std::string startup_url;          // "" = the usual start; else an http, https or perow:// address opened at start-up
     std::string startup_pages;        // pages opened at start-up, one address per line (startup_pages.hpp); "" = startup_url
     bool ask_download_location = false; // ask where to save each download (Settings -> General)
@@ -477,6 +479,23 @@ struct UserConfig {
         }
         std::string out;
         for (const auto& x : hosts) out += (out.empty() ? "" : ",") + x;
+        return out;
+    }
+    static constexpr size_t kMaxSelectionBarSites = 200;
+    // Like the list above, and without a port or a closing dot: at most kMaxSelectionBarSites host names.
+    static std::string sanitize_selection_bar_never_sites(const std::string& raw) {
+        std::string hosts, h;
+        std::istringstream in(raw);
+        while (std::getline(in, h, ',')) {
+            const size_t colon = h.rfind(':');
+            if (colon != std::string::npos && (h[0] == '[' ? colon > 0 && h[colon - 1] == ']' : h.find(':') == colon)) h.erase(colon);
+            while (!h.empty() && h.back() == '.') h.pop_back();
+            hosts += h + ",";
+        }
+        std::string out = sanitize_password_never_sites(hosts);
+        size_t count = 0;
+        for (size_t i = 0; i < out.size(); ++i)
+            if (out[i] == ',' && ++count == kMaxSelectionBarSites) return out.substr(0, i);
         return out;
     }
     // True when the cookies of this host (or its parent domain) should survive the clean-up at exit.
@@ -1398,6 +1417,10 @@ struct UserConfig {
                 spell_check = !(v == "0" || v == "false" || v == "off");
             } else if (k == "spell_check_languages") {
                 spell_check_languages = sanitize_spell_languages(v);
+            } else if (k == "selection_bar") {
+                selection_bar = !(v == "0" || v == "false" || v == "off");
+            } else if (k == "selection_bar_never_sites") {
+                selection_bar_never_sites = sanitize_selection_bar_never_sites(v);
             } else if (k == "adblock_enabled") {
                 adblock_enabled = (v == "1" || v == "true" || v == "on");
             } else if (k == "filter_list_path") {
@@ -1549,6 +1572,8 @@ private:
             << "startup_pages=" << escape_config_line(startup_pages) << "\n"
             << "spell_check=" << (spell_check ? "1" : "0") << "\n"
             << "spell_check_languages=" << spell_check_languages << "\n"
+            << "selection_bar=" << (selection_bar ? "1" : "0") << "\n"
+            << "selection_bar_never_sites=" << selection_bar_never_sites << "\n"
             << "adblock_enabled=" << (adblock_enabled ? "1" : "0") << "\n"
             << "filter_list_path=" << filter_list_path << "\n"
             << "autofill_enabled=" << (autofill_enabled ? "1" : "0") << "\n"
@@ -1630,7 +1655,7 @@ private:
                 return escape_config_line(combine_lists(unescape_config_line(was->second), unescape_config_line(theirs->second),
                                                         unescape_config_line(mine), '\n'));
             if (key == "cookie_keep_sites" || key == "https_only_sites" || key == "password_never_sites") return combine_lists(was->second, theirs->second, mine, ',');
-            if (key == "aid_skip_sites") return combine_lists(was->second, theirs->second, mine, ',');
+            if (key == "aid_skip_sites" || key == "selection_bar_never_sites") return combine_lists(was->second, theirs->second, mine, ',');
             return mine;
         };
         std::string out;
