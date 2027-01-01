@@ -3115,7 +3115,7 @@ R"HXI18N(
 "Link copied.":"Lien copié.",
 "Installed <1/> for all websites.":"<1/> installée pour tous les sites web.",
 "Installed <1/> for <2/>.":"<1/> installée pour <2/>.",
-"SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)":"ÉCRAN PARTAGÉ ACTIVÉ (cliquez sur PARTAGER ou [FUSIONNER] pour revenir à un seul volet)",
+"SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)":"ÉCRAN PARTAGÉ ACTIVÉ (cliquez sur PARTAGER ou [RÉUNIR] pour revenir à un seul volet)",
 "THEME SWITCHED -> <1/>":"THÈME CHANGÉ -> <1/>",
 "WINDOW SCALE -> <1/>%":"ÉCHELLE DE LA FENÊTRE -> <1/>%",
 )HXI18N",

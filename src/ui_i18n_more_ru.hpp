@@ -3236,7 +3236,7 @@ R"HXI18N(
 "Link copied.":"Ссылка скопирована.",
 "Installed <1/> for all websites.":"Расширение «<1/>» установлено для всех сайтов.",
 "Installed <1/> for <2/>.":"Расширение «<1/>» установлено для <2/>.",
-"SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)":"РАЗДЕЛЁННЫЙ ЭКРАН ВКЛЮЧЁН (нажмите SPLIT или [UNSPLIT], чтобы вернуть одну панель)",
+"SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)":"РАЗДЕЛЁННЫЙ ЭКРАН ВКЛЮЧЁН (нажмите SPLIT или [ОДИН ЭКРАН], чтобы вернуть одну панель)",
 "THEME SWITCHED -> <1/>":"ТЕМА ПЕРЕКЛЮЧЕНА -> <1/>",
 "WINDOW SCALE -> <1/>%":"МАСШТАБ ОКНА -> <1/>%",
 "TAB ISOLATION ON: every new tab uses its own ephemeral isolated container (cookies/storage never shared). Click ISO again to turn OFF.":"ИЗОЛЯЦИЯ ВКЛАДОК ВКЛЮЧЕНА: каждая новая вкладка использует свой временный изолированный контейнер (файлы cookie и хранилище никогда не пересекаются). Нажмите ISO ещё раз, чтобы выключить.",

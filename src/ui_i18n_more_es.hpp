@@ -3218,7 +3218,7 @@ R"HXI18N(
 "Link copied.":"Enlace copiado.",
 "Installed <1/> for all websites.":"<1/> instalada para todos los sitios web.",
 "Installed <1/> for <2/>.":"<1/> instalada para <2/>.",
-"SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)":"PANTALLA DIVIDIDA ACTIVADA (haga clic en DIVIDIR o [UNSPLIT] para volver a un solo panel)",
+"SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)":"PANTALLA DIVIDIDA ACTIVADA (haga clic en DIVIDIR o [UNIR] para volver a un solo panel)",
 "THEME SWITCHED -> <1/>":"TEMA CAMBIADO -> <1/>",
 "WINDOW SCALE -> <1/>%":"ESCALA DE LA VENTANA -> <1/>%",
 "TAB ISOLATION ON: every new tab uses its own ephemeral isolated container (cookies/storage never shared). Click ISO again to turn OFF.":"AISLAMIENTO DE PESTAÑAS ACTIVADO: cada pestaña nueva usa su propio contenedor aislado y efímero (nunca se comparten cookies ni almacenamiento). Haga clic en ISO otra vez para desactivarlo.",
