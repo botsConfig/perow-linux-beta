@@ -794,6 +794,7 @@
             add_item(L"Open Link in New Tab", [this, link_uri](WinTab* x) {
                 const ui_life::TabMode m = ui_life::inherited_tab_mode(x->isolated, x->tor, config.tor_whole_browser);
                 if (!is_web_uri(link_uri)) return;
+                ws_link_from = x->id;
                 open_tab(link_uri, false, m.isolated, m.tor);
                 set_toast("Link opened in a new tab.");
             });
@@ -802,6 +803,7 @@
             add_item(L"Open Link in Isolated Tab", [this, link_uri](WinTab* x) {
                 const ui_life::TabMode m = ui_life::inherited_tab_mode(x->isolated, x->tor, config.tor_whole_browser);
                 if (!is_web_uri(link_uri)) return;
+                ws_link_from = x->id;
                 open_tab(link_uri, false, true, m.tor);
                 set_toast("Link opened in an isolated tab.");
             });
@@ -816,6 +818,7 @@
                     const std::string q = ui_fix4::pick_search_phrase(has, text, *pre);
                     if (q.empty()) return;
                     const ui_life::TabMode mm = ui_life::inherited_tab_mode(st->isolated, st->tor, config.tor_whole_browser);
+                    ws_link_from = st->id;
                     open_tab(config.search_url_for(url_encode(q)), true, mm.isolated, mm.tor);
                 });
             });
@@ -916,9 +919,10 @@
             life_lazy_open_ = false;
             tab_groups_load(restored_ids);
         } else if (!first_run) {
-            // Settings -> General "Open this page at start-up" replaces the home page (reopened tabs still win above).
-            open_tab(!config.startup_url.empty() && UserConfig::valid_startup_url(config.startup_url) ? config.startup_url
-                     : config.homepage.empty() ? "perow://home/" : config.homepage, true);
+            // Settings -> General "Open these pages" replaces the home page (reopened tabs still win above).
+            const std::vector<std::string> pages = startup_pages::effective(config.startup_pages, config.startup_url);
+            if (pages.empty()) open_tab(config.homepage.empty() ? "perow://home/" : config.homepage, true);
+            for (size_t i = 0; i < pages.size(); ++i) open_tab(pages[i], i == 0);
         }
         // At most ONE tab opens by itself next to the tabs the user asked for. First run (fresh install, or first launch after
         // updating from a build without reskins): only the onboarding page. Later runs: the AI choice, once per options revision,

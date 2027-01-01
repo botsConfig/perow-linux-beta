@@ -89,7 +89,7 @@ static int run_n1_03b_tests() {
     }
     {
         const auto* m = horeyeus::page_messages::find("cfg_cookie_banners:");
-        CHECK(m && m->ports == horeyeus::page_messages::kLinux, "n1-03b: the page message, Linux only");
+        CHECK(m && m->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kWindows), "n1-03b: the page message, Linux and Windows");
     }
 #if defined(__linux__) && !defined(__APPLE__)
     {

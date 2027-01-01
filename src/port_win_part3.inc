@@ -763,6 +763,7 @@
         const ui_life::LinkOpen lo = ui_life::link_open_mode(true, true, button, mods);
         if (lo == ui_life::LinkOpen::Normal) return false;
         const ui_life::TabMode m = ui_life::inherited_tab_mode(t->isolated, t->tor, config.tor_whole_browser);
+        ws_link_from = t->id;
         open_tab(u, lo == ui_life::LinkOpen::Foreground, m.isolated, m.tor);
         return true;
     }
@@ -839,7 +840,7 @@
     // A failed load that the browser itself started on https: offer http instead (once). True = the offer page is shown.
     bool p3_http_fallback(WinTab* t, const std::string& reason) {
         auto it = p3_https_chosen.find(t->id);
-        if (it == p3_https_chosen.end() || it->second.empty() || it->second != t->url) return false;
+        if (it == p3_https_chosen.end() || it->second.empty() || !win_settings::same_address(it->second, t->url)) return false;
         it->second.clear();  // at most once per navigation
         const std::optional<std::string> fb = http_fallback_for(t->url, "", 0, false, reason);
         if (!fb || fb->rfind("http://", 0) != 0) return false;

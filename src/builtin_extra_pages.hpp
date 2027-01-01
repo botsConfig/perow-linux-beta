@@ -1020,7 +1020,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<div><h1>History</h1>"
         << "<div class=\"muted\">Isolated and Tor tabs are never recorded. <span>"
         << history_keep::keep_text(history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path())).header << "</span>"
-#if defined(__linux__) && !defined(__APPLE__)
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
         << " <a href=\"perow://settings/?tab=general#downloads\" style=\"color:var(--accent)\" aria-label=\"Change how long history is kept\">Change</a>"
 #endif
         << "</div></div></div>"

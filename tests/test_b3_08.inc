@@ -86,7 +86,8 @@ static int run_b3_08_tests() {
         const auto* message = horeyeus::page_messages::find(colon == std::string::npos ? k.message : k.message.substr(0, colon + 1));
         CHECK(message != nullptr, "b3-08: the message of a row is in page_messages.hpp: " + k.key);
         if (!message) continue;
-        CHECK(k.linux_only || message->ports == horeyeus::page_messages::kAll,
+        CHECK(k.linux_only || message->ports == horeyeus::page_messages::kAll ||
+                  message->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kWindows),
               "b3-08: listed on every system, so every port handles its message: " + k.key);
     }
     {

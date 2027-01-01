@@ -44,6 +44,11 @@ inline const std::vector<Known>& all_known() {
     static const std::vector<Known> list = [] {
         std::vector<Known> v;
         const bool kLinuxOnly = true;
+#if defined(_WIN32)
+        const bool kNoMac = false;  // Linux and Windows have these
+#else
+        const bool kNoMac = true;
+#endif
         auto post = [](const char* message) { return std::string("[data-post=\"") + message + "\"]"; };
         auto msg = [](const char* message) { return std::string("[data-msg=\"") + message + "\"]"; };
         auto add = [&v](const char* key, const char* title, const char* section, const std::string& message,
@@ -73,7 +78,7 @@ inline const std::vector<Known>& all_known() {
         add("remember_downloads", "Remember downloads after closing", kGeneral, "", post("cfg_remember_downloads"), Kind::Switch, "", kLinuxOnly);
         row("downloads_popup", "Show the download list when a download starts", kGeneral, "cfg_downloads_popup", Kind::Switch, "", kLinuxOnly);
         add("history_keep", "Keep history", kGeneral, "", "#hk-keep", Kind::Choice,
-            "session=Until I close PEROW|7=7 days|30=30 days|90=90 days|365=1 year|max=As long as there is room (5000 pages)", kLinuxOnly);
+            "session=Until I close PEROW|7=7 days|30=30 days|90=90 days|365=1 year|max=As long as there is room (5000 pages)", kNoMac);
         row("auto_update_enabled", "Update automatically", kGeneral, "cfg_auto_update");
 
         const char* kLooks = "Appearance";
@@ -121,20 +126,20 @@ inline const std::vector<Known>& all_known() {
         add("custom_theme_code", "Own theme colours", kLooks, "", "#ct-name", Kind::Saved);
 
         const char* kPrivacy = "Privacy and security";
-        row("https_only", "Open websites only over a secure connection", kPrivacy, "cfg_https_only", Kind::Switch, "", kLinuxOnly);
+        row("https_only", "Open websites only over a secure connection", kPrivacy, "cfg_https_only", Kind::Switch, "", kNoMac);
         row("strict_tracker_block_on_start", "Strict third-party tracker blocking", kPrivacy, "cfg_strict_trk");
         row("strip_tracking_params", "Strip tracking parameters from links", kPrivacy, "cfg_cleantrack");
-        row("gpc_enabled", "Tell websites not to sell or share my data", kPrivacy, "cfg_gpc", Kind::Switch, "", kLinuxOnly);
+        row("gpc_enabled", "Tell websites not to sell or share my data", kPrivacy, "cfg_gpc", Kind::Switch, "", kNoMac);
         row("adblock_enabled", "Block ads and trackers with a filter list", kPrivacy, "cfg_adblock");
         add("filter_list_path", "Filter list file", kPrivacy, "cfg_filter_list:", "#cfg-filter-list", Kind::Text);
-        row("hide_cookie_banners", "Hide cookie banners", kPrivacy, "cfg_cookie_banners", Kind::Switch, "", kLinuxOnly);
+        row("hide_cookie_banners", "Hide cookie banners", kPrivacy, "cfg_cookie_banners", Kind::Switch, "", kNoMac);
         row("engagement_badges_enabled", "Progress and badges on the home page", kPrivacy, "cfg_engage");
         if (kAiCompanionAvailable) row("debug_logs_enabled", "Send debug logs and install debug triggers", kPrivacy, "cfg_debuglogs");
         add("isolate_tabs", "Isolate tabs", kPrivacy, "", msg("priv_isolate_toggle"));
         add("tor_whole_browser", "Route the whole browser through Tor", kPrivacy, "", msg("priv_tor_browser_toggle"));
         add("js_blocker_enabled", "Block JavaScript", kPrivacy, "", msg("priv_js_toggle"));
         add("tor_socks_port", "Tor SOCKS5 port", kPrivacy, "cfg_tor_port:", "#cfg-tor-port", Kind::Text);
-        add("permission_defaults", "What sites may ask for", kPrivacy, "cfg_perm_default:", "#site-asks select", Kind::Refused, "", kLinuxOnly);
+        add("permission_defaults", "What sites may ask for", kPrivacy, "cfg_perm_default:", "#site-asks select", Kind::Refused, "", kNoMac);
         // The title of this one is taken from the page being built (see changed_from).
         row("clear_cookies_on_exit", "Delete the cookies of a saved session when I close PEROW", kPrivacy, "cfg_clear_cookies_exit");
         add("cookie_keep_sites", "Stay signed in", kPrivacy, "", "#cfg-cookie-keep", Kind::Sites, "", kLinuxOnly);
@@ -144,9 +149,9 @@ inline const std::vector<Known>& all_known() {
         row("unload_idle_tabs_minutes", "Free memory from tabs you haven't used", kTabs, "cfg_unload_minutes", Kind::Choice,
             "0=Off|15=After 15 minutes|30=After 30 minutes|60=After 1 hour");
         row("confirm_close_tabs", "Ask before closing a window with several tabs", kTabs, "cfg_confirm_close");
-        row("tab_links_open", "Links open", kTabs, "cfg_tab_links", Kind::Choice, "beside=Beside the page|end=At the end", kLinuxOnly);
+        row("tab_links_open", "Links open", kTabs, "cfg_tab_links", Kind::Choice, "beside=Beside the page|end=At the end", kNoMac);
         row("tab_after_close", "After closing a tab, show", kTabs, "cfg_tab_after_close", Kind::Choice,
-            "opener=The page it came from|recent=The tab I used before|next=The next tab", kLinuxOnly);
+            "opener=The page it came from|recent=The tab I used before|next=The next tab", kNoMac);
         row("force_dark_web", "Make websites dark (experimental)", kTabs, "cfg_force_dark");
         // Reading aids: one message "cfg_aid:<name>=1|0", told apart by the name of the switch.
         auto aid = [&](const char* name, const char* title) {
@@ -167,7 +172,7 @@ inline const std::vector<Known>& all_known() {
         row("bookmarks_bar_mode", "Bookmarks bar", kTabs, "cfg_bmbar_mode", Kind::Choice,
             "always=Always|new_tab_only=Only on the new tab page|never=Never");
         add("email_links", "Open email links in", kTabs, "cfg_email_links:", "#el-choice", Kind::Choice,
-            "program=My email program|gmail=Gmail|custom=Another web mail", kLinuxOnly);
+            "program=My email program|gmail=Gmail|custom=Another web mail", kNoMac);
         row("spell_check", "Check spelling while I type", kTabs, "cfg_spell");
         row("selection_bar", "Show tools when I select text", kTabs, "cfg_selection_bar", Kind::Switch, "", kLinuxOnly);
         row("autofill_enabled", "Offer to fill address forms", kTabs, "cfg_autofill");
@@ -180,7 +185,7 @@ inline const std::vector<Known>& all_known() {
         // Reader mode: one message "cfg_reader:<name>=<value>", told apart by the name of the drop-down.
         auto reader = [&](const char* name, const char* title, const char* label, const char* words) {
             v.push_back({std::string("reader_") + name, title, kTabs, std::string("cfg_reader:") + name + "=",
-                         std::string("select[data-post=\"cfg_reader\"][aria-label=\"") + label + "\"]", Kind::Choice, words, true});
+                         std::string("select[data-post=\"cfg_reader\"][aria-label=\"") + label + "\"]", Kind::Choice, words, kNoMac});
         };
         reader("size", "Reader text size", "Text size", "0=Very small|1=Small|2=Normal|3=Large|4=Very large");
         reader("width", "Reader line width", "Line width", "0=Very narrow|1=Narrow|2=Normal|3=Wide|4=Very wide");

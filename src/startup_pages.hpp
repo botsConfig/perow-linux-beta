@@ -14,8 +14,8 @@ namespace horeyeus::startup_pages {
 
 inline constexpr std::size_t kMax = 10;
 
-// Only Linux opens several pages. The other systems keep the single address field.
-#if defined(__linux__) && !defined(__APPLE__)
+// Linux and Windows open several pages. macOS keeps the single address field.
+#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
 inline constexpr bool kSeveral = true;
 #else
 inline constexpr bool kSeveral = false;

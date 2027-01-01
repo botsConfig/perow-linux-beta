@@ -29,8 +29,8 @@ inline const std::vector<Message>& all() {
         // Search, startup, appearance
         {"cfg_engine:", kAll}, {"cfg_homepage:", kAll}, {"cfg_theme:", kAll}, {"cfg_zoom:", kAll}, {"priv_scale:", kAll},
         {"theme_import:", kAll}, {"cfg_auto_update:", kAll}, {"check_updates", kAll}, {"share_url", kAll},
-        {"cfg_engage:", kAll}, {"cfg_beta:", kAll}, {"cfg_beta_preset:", kLinux},
-        {"cfg_release_seen:", kLinux},
+        {"cfg_engage:", kAll}, {"cfg_beta:", kAll}, {"cfg_beta_preset:", kLinux | kWindows},
+        {"cfg_release_seen:", kLinux | kWindows},
         {"script-add:", kLinux | kWindows}, {"script-on:", kLinux | kWindows}, {"script-off:", kLinux | kWindows}, {"script-remove:", kLinux | kWindows},
         {"cfg_home_show:", kAll}, {"cfg_home_bg:", kAll}, {"cfg_home_bg_image:", kAll}, {"cfg_home_art:", kAll}, {"cfg_brand_logo:", kAll}, {"cfg_page_font:", kAll},
         {"cfg_home_pin:", kLinux | kWindows},
@@ -102,7 +102,7 @@ inline const std::vector<Message>& all() {
         {"history-remove:", kAll},
         {"autofill-save:", kAll}, {"autofill-delete", kAll},
         // Settings pages (cfg_* follow the usual pattern) and later beta pages.
-        {"cfg_confirm_close:", kAll}, {"cfg_force_dark:", kAll}, {"cfg_gpc:", kLinux}, {"cfg_search_keywords:", kAll}, {"cfg_reset_defaults", kAll},
+        {"cfg_confirm_close:", kAll}, {"cfg_force_dark:", kAll}, {"cfg_gpc:", kLinux | kWindows}, {"cfg_search_keywords:", kAll}, {"cfg_reset_defaults", kAll},
         {"totp-refresh:", kAll}, {"totp-set:", kAll}, {"history-export:", kAll}, {"download-retry:", kAll},
         {"hide-element:", kAll}, {"gesture:", kPending},  // [fix] item 1: no page posts it and no port handles it; Linux recognises mouse gestures in the host
         {"blocked-hosts:", kLinux},  // the script of blocked_report.hpp: hosts of elements that failed to load
@@ -113,22 +113,22 @@ inline const std::vector<Message>& all() {
         {"set-default-browser", kAll},  // all ports: the Windows and macOS handlers are added next to the Linux one
         {"cfg_startup_url:", kAll}, {"cfg_spell_langs:", kAll}, {"cfg_filter_list:", kAll},
         {"cfg_selection_bar:", kLinux | kWindows}, {"cfg_selection_bar_again:", kLinux | kWindows},
-        {"cfg_startup_pages:", kLinux}, {"startup-from-tabs", kLinux},
-        {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kLinux}, {"cfg_spell:", kAll},
-        {"cfg_remember_downloads:", kLinux},
+        {"cfg_startup_pages:", kLinux | kWindows}, {"startup-from-tabs", kLinux | kWindows},
+        {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kLinux | kWindows}, {"cfg_spell:", kAll},
+        {"cfg_remember_downloads:", kLinux | kWindows},
         {"cfg_downloads_popup:", kLinux | kWindows},
-        {"cfg_history_keep:", kLinux},
+        {"cfg_history_keep:", kLinux | kWindows},
         {"history-remove-many:", kLinux | kWindows}, {"history-remove-site:", kLinux | kWindows},
         {"cfg_smooth_scroll:", kAll}, {"cfg_min_font:", kAll}, {"cfg_bmbar_mode:", kAll}, {"reload_tabs", kAll},
         {"cfg_unload_minutes:", kAll}, {"cfg_gestures:", kAll}, {"cfg_autofill:", kAll},
-        {"cfg_tab_links:", kLinux}, {"cfg_tab_after_close:", kLinux},
-        {"cfg_email_links:", kLinux},
-        {"cfg_reader:", kLinux},
-        {"cfg_video_corner:", kLinux},
+        {"cfg_tab_links:", kLinux | kWindows}, {"cfg_tab_after_close:", kLinux | kWindows},
+        {"cfg_email_links:", kLinux | kWindows},
+        {"cfg_reader:", kLinux | kWindows},
+        {"cfg_video_corner:", kLinux | kWindows},
         {"cfg_aid:", kLinux | kWindows}, {"cfg_aid_skip:", kLinux | kWindows}, {"cfg_aid_skip_remove:", kLinux | kWindows},
         {"cfg_clear_cookies_exit:", kAll}, {"cfg_cookie_keep:", kAll},
-        {"cfg_perm_default:", kLinux},
-        {"cfg_https_only:", kLinux}, {"cfg_https_only_remove:", kLinux},
+        {"cfg_perm_default:", kLinux | kWindows},
+        {"cfg_https_only:", kLinux | kWindows}, {"cfg_https_only_remove:", kLinux | kWindows},
     };
     return list;
 }

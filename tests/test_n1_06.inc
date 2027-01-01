@@ -103,7 +103,7 @@ static int run_n1_06_tests() {
     CHECK(live.aid_skip_sites.empty(), "n1-06: cfg_aid_skip_remove");
     for (const char* name : {"cfg_aid:", "cfg_aid_skip:", "cfg_aid_skip_remove:"}) {
         const auto* m = horeyeus::page_messages::find(name);
-        CHECK(m && (m->ports & horeyeus::page_messages::kLinux), std::string("n1-06: listed for Linux: ") + name);
+        CHECK(m && m->ports == (horeyeus::page_messages::kLinux | horeyeus::page_messages::kWindows), std::string("n1-06: listed for Linux and Windows: ") + name);
     }
 
     // ---- config round trip, two windows ----

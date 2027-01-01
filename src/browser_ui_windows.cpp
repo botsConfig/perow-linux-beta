@@ -110,6 +110,13 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "gtk_icons.hpp"  // its portable part: the icon outlines
 #include "side_panel_data.hpp"
 #include "win_download_rows.hpp"  // the rows of the list under the download button
+#include "about_page.hpp"       // settings and built-in pages (win_settings_impl.hpp) ...
+#include "external_links.hpp"
+#include "filter_hosts.hpp"
+#include "permission_defaults.hpp"
+#include "startup_pages.hpp"
+#include "tab_order.hpp"
+#include "win_settings.hpp"     // ... up to here
 
 #include <algorithm>
 #include <cctype>
@@ -1791,7 +1798,7 @@ struct BrowserApp::Impl {
         add(L"Contact and support", false, kIdMenuContact);
         add(L"Check for updates", false, kIdMenuUpdates, L"\xE895");
         add(L"Developer tools", false, kIdMenuDevtools, L"\xE756", keys("devtools"));
-        add(L"About PEROW " + to_wide(updater::kHorEyeUsVersion), false, kIdMenuAbout);
+        add(L"About PEROW " + to_wide(shown_version(updater::kHorEyeUsVersion, kBetaRelease)), false, kIdMenuAbout);
     }
 
     // ==================== MENU LAYOUT AND PAINTING ====================
@@ -2318,6 +2325,7 @@ struct BrowserApp::Impl {
                 }
             }
             if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config);
+            else if (ws_page(u, html)) {}  // about, logo, creator, favicon
             else if (p3_serves_page(u) && p3_page(t, u, html)) {}  // 2.7.0 pages: cookies, sessions, page info, site settings, history (dated), ...
             else if (u.find("perow://bookmarks") == 0) { const std::set<std::string> icon_hosts = bookmark_icon_hosts(); html = build_bookmarks_page_html(bookmarks, config, &icon_hosts); }
             else if (u.find("perow://reading") == 0) html = build_reading_page_html(reading, config);
@@ -3001,7 +3009,7 @@ struct BrowserApp::Impl {
         const bool own_site = !host.empty() && !own_host.empty() && site_modes::base_domain(host) == site_modes::base_domain(own_host);
         if (host.empty() || own_site || config.tor_whole_browser) { navigate(raw); return; }
         const std::string mode = site_rules.mode_for(host);
-        if (!mode.empty()) { apply_site_mode(mode, url); return; }
+        if (!mode.empty()) { if (mode == "std") navigate(raw); else apply_site_mode(mode, url); return; }  // raw: the http offer needs what was typed
         if (!site_rules.ask || port::host_in_history(host, privacy.history())) { navigate(raw); return; }
         HMENU m = CreatePopupMenu();
         AppendMenuW(m, MF_STRING | MF_DISABLED, 0, say_w("How should " + host + " open?").c_str());
@@ -3020,7 +3028,7 @@ struct BrowserApp::Impl {
         if (pick == 4) site_rules.ask = false;
         site_rules.set(host, chosen);
         site_rules.save(UserConfig::data_root_dir());
-        apply_site_mode(chosen, url);
+        if (chosen == "std") navigate(raw); else apply_site_mode(chosen, url);
     }
 
     // ==================== SHORTCUTS ====================
@@ -3538,11 +3546,14 @@ struct BrowserApp::Impl {
         if(msg=="devtools" || msg=="cfg_devtools") {if(wv())wv()->OpenDevToolsWindow();return;}
         if(trusted && !page_messages::data_command(msg).empty()) {execute_command(page_messages::data_command(msg));return;}
         if(trusted && wp_message(tab,msg))return;  // win_pages.inc
-        if(trusted && p3_trusted_message(tab,msg))return;  // 2.7.0 port, part 3
+        if(trusted && p3_trusted_message(tab,msg)) {ws_after_setting(msg);return;}  // 2.7.0 port, part 3
+        if(trusted && msg=="startup-from-tabs" && tab->url.rfind("perow://settings",0)==0) {ws_startup_from_tabs(tab);return;}
+        if(trusted && beta::dev_enabled() && msg.rfind("cfg_beta_preset:",0)==0) {ws_beta_preset(tab,msg.substr(16));return;}
         if(trusted) {
             const port::SettingResult set=port::apply_setting(msg,config,keymap,site_rules,UserConfig::data_root_dir());
             if(set.handled) {
                 if(msg.rfind("cfg_restore_tabs:",0)==0)closed_tabs_save();  // the closed list follows the setting at once
+                ws_after_setting(msg);
                 if(set.layout_changed) sync_theme_to_webview();  // Settings -> Layout: rebuilds chrome and lays the window out
                 if(msg.rfind("cfg_aid",0)==0)ra_sync();  // reading aids: open pages change at once
                 // A plain cfg_* switch saves without a reload (the page shows "Saved" itself); redraw only when the page content changed.
@@ -3768,6 +3779,7 @@ struct BrowserApp::Impl {
         cur = t;
         if (t == split) split = nullptr;  // showing the right half's own tab ends split screen
         pt_tab_selected();
+        ws_tab_shown(t);
         SetWindowTextW(url_edit, to_wide(t->url).c_str());
         p1_select_after(t);  // a restored tab loads on its first showing; an unloaded one wakes
         layout();
@@ -3802,6 +3814,7 @@ struct BrowserApp::Impl {
         // replacement for a closed last tab, and Windows with animations off show at once.
         const bool animate_in = !tabs.empty() && tabbar && client_animations_on();
         tabs.push_back(std::move(owned));
+        ws_place_new_tab(t);  // Settings: where a link's tab stands
         if (animate_in) {
             anim_tab_id = t->id;
             anim_start = GetTickCount64();
@@ -3837,6 +3850,7 @@ struct BrowserApp::Impl {
         t->finish_opener(nullptr);
         if (!wp_app()) p1_closing(t, idx);  // [2.7.0 port, part 1] "recently closed" entry (place, pin, time) and group membership
         const bool was_cur = (t == cur);
+        const int closed_id = t->id;
         if (was_cur && is_auto_media_fs) set_fullscreen(false, false);
         *t->alive = false;  // late callbacks must not touch this tab
         pw_ui.tab_closed(t);
@@ -3854,7 +3868,7 @@ struct BrowserApp::Impl {
             open_tab("perow://home/", true);
         } else if (was_cur) {
             cur = nullptr;
-            select_tab(tabs[static_cast<size_t>(std::min<int>(idx, static_cast<int>(tabs.size()) - 1))].get());
+            select_tab(tabs[ws_after_close(static_cast<size_t>(idx), closed_id)].get());  // Settings: after closing a tab
         }
         tabs_changed();
     }
@@ -3866,6 +3880,7 @@ struct BrowserApp::Impl {
         else if (url.rfind("perow://reskins", 0) == 0) reuse = {"perow://reskins"};
         else if (url.rfind("perow://onboarding", 0) == 0) reuse = {"perow://onboarding"};
         else if (url.rfind("perow://ai", 0) == 0) reuse = {"perow://ai"};
+        else if (url.rfind("perow://about", 0) == 0) reuse = {"perow://about"};
         for (auto& t : tabs)
             for (const std::string& pre : reuse)
                 if (t->url.rfind(pre, 0) == 0) { select_tab(t.get()); navigate_tab(t.get(), url); return; }
@@ -4971,6 +4986,7 @@ struct BrowserApp::Impl {
         tab_attach_part0(t);  // Linux 2.7.0 part 0: scripts, permission prompts, notifications, certificate events
         pw_ui.new_view(t);  // sign-in watcher and save listener, each in a script world of its own
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
+        ws_attach(t);  // page scripts and requests that settings add; links for other programs
         wvp->add_ContainsFullScreenElementChanged(
             Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(
                 [this, t, ta](ICoreWebView2* sender, IUnknown*) -> HRESULT {
@@ -5018,6 +5034,7 @@ struct BrowserApp::Impl {
                 if(has_legacy_scheme(u)) {  // an old link: loaded again as perow://
                     args->put_Cancel(TRUE);navigate_tab(t,migrate_legacy_scheme(u));return S_OK;
                 }
+                const bool was_internal=t->internal_doc;
                 t->internal_doc=false;
                 if(u=="about:blank" || u.rfind("data:text/html",0)==0) {
                     if(t->string_nav && t->pending_internal_doc) {t->string_nav=false;return S_OK;}
@@ -5029,6 +5046,7 @@ struct BrowserApp::Impl {
                     }
                     if(u=="about:blank")return S_OK;  // an empty pop-up its opener fills
                 }
+                if(ws_navigation(t,u,args,was_internal))return S_OK;  // email links, secure connections only
                 t->pending_internal_doc=false;
                 if(u.rfind("perow://",0)==0) {args->put_Cancel(TRUE);navigate_tab(t,u);return S_OK;}
                 if(!parse_web_address(u).valid || config.tor_whole_browser || t->tor) {args->put_Cancel(TRUE);return S_OK;}
@@ -5044,15 +5062,17 @@ struct BrowserApp::Impl {
                 if(!*ta || t->goudp_view)return S_OK;
                 LPWSTR raw=nullptr;args->get_Uri(&raw);const std::string u=migrate_legacy_scheme(raw?to_utf8(raw):"");CoTaskMemFree(raw);
                 BOOL user=FALSE;args->get_IsUserInitiated(&user);
+                if(external_links::kind_of(u)!=external_links::Kind::NotExternal) {if(user)ws_external_link(t,u);return S_OK;}
                 if(wp_app_leaves(t, u, true)) return S_OK;  // a link out of a website app: a normal window
                 if(p2_open_all_popup(t, u)) return S_OK;  // [data] B50: "Open all in tabs" on the bookmarks page
                 if(!site_allows_popups(t) && !user) {set_toast("POP-UP BLOCKED (change it for this site in Site settings, or in Settings)");return S_OK;}  // [untagged] per-site pop-up choice
                 if(is_goudp_url(u) || u.rfind("perow://",0)==0) {  // apps only on a click, built-in pages only from built-in pages
-                    if(user && (is_goudp_url(u) || t->internal_doc))open_tab(u,true,t->isolated,t->tor);
+                    if(user && (is_goudp_url(u) || t->internal_doc)) {ws_link_from=t->id;open_tab(u,true,t->isolated,t->tor);}
                     return S_OK;
                 }
                 if(p3_background_link(t,u,user!=FALSE))return S_OK;  // 2.7.0: Ctrl/middle click -> background tab
                 // The new tab stays linked to this page (sign-in windows need that) and shares its profile.
+                ws_link_from=t->id;
                 if(t->internal_doc)open_tab(u,true,t->isolated,t->tor,t);
                 else open_tab(u.empty()?"about:blank":u,true,t->isolated,t->tor,t,args);
                 return S_OK;
@@ -5113,10 +5133,13 @@ struct BrowserApp::Impl {
                 return S_OK;
             }).Get(),&token);
         wvp->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>(
-            [this, t, ta](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
-                if (*ta && !t->goudp_view) p3_on_commit(t);  // 2.7.0: the page's own zoom, hidden elements
+            [this, t, ta](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs* args) -> HRESULT {
+                BOOL error_page = FALSE;  // WebView2's own: a failed load, which must keep what was typed for the offers
+                if (args) args->get_IsErrorPage(&error_page);
+                if (*ta && !t->goudp_view && !error_page) { p3_on_commit(t); ws_committed(t); }  // 2.7.0: the page's own zoom, hidden elements
+                else if (*ta && args && error_page) ws_error_page(t, args);
                 if (*ta) pt_new_document(t);
-                if (*ta) pw_ui.committed(t);
+                if (*ta) pw_ui.committed(t);  // error pages too: what was filled in belongs to the page before
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -5136,12 +5159,15 @@ struct BrowserApp::Impl {
         wvp->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                 if (!*ta || !t->webview) return S_OK;
+                if(ws_was_stopped(t,args))return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
                 if(ok)wp_scripts_ask(t);  // a ".user.js" page: offered to the user scripts
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
                     COREWEBVIEW2_WEB_ERROR_STATUS status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                     args->get_WebErrorStatus(&status);
                     const std::string reason=web_error_text(status);
+                    if(ws_https_failed(t,args))return S_OK;
+                    if(ws_no_answer(t,args) && p3_http_fallback(t,"Connection refused"))return S_OK;
                     if(!reason.empty()) {if(!p3_http_fallback(t,reason))show_load_error(t, reason);return S_OK;}
                 }
                 t->internal_doc=t->pending_internal_doc && ok;
@@ -5219,6 +5245,7 @@ struct BrowserApp::Impl {
 // port-check: ignore side-list:, side-open:, side-read:, side-remove:, side-save-page, side-close
 #include "win_downloads_panel.hpp"  // the list under the download button
 #include "win_toolbar_tips.hpp"  // the words on the pointer over the toolbar
+#include "win_settings_impl.hpp"  // settings that act on pages and tabs
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5366,6 +5393,7 @@ struct BrowserApp::Impl {
             const std::string v = arg("cfg_startup_url:");
             if (!v.empty() && !UserConfig::valid_startup_url(v)) { set_toast("That start-up address is not accepted: use http://, https:// or perow://"); return true; }
             config.startup_url = v;
+            config.startup_pages = v;
             config.save();
             set_toast(v.empty() ? "START-UP PAGE: the usual start" : "START-UP PAGE SAVED");
             return true;
@@ -7002,8 +7030,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuBeta) impl->open_page("perow://settings/?tab=beta");
             else if (id == kIdMenuDocs) impl->open_page("https://horeyeus.com/#docs");
             else if (id == kIdMenuContact) impl->open_page("https://horeyeus.com/contact.html");
-            else if (id == kIdMenuAbout)
-                impl->set_toast(std::string("PEROW ") + updater::kHorEyeUsVersion + " - free native browser by roman a. s. arco - horeyeus.com");
+            else if (id == kIdMenuAbout) impl->open_page("perow://about/");
             else if (id == kIdMenuScale) {  // same 85 / 100 / 125 / 150 cycle as Linux
                 const int pct = static_cast<int>(std::lround(impl->config.ui_scale * 100.0));
                 const double next = (pct < 100) ? 1.00 : (pct < 120) ? 1.25 : (pct < 145) ? 1.50 : 0.85;

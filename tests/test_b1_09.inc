@@ -126,7 +126,7 @@ static int run_b1_09_tests() {
     // ---- message names ----
     {
         const auto* m = pmsg::find("cfg_perm_default:");
-        CHECK(m && m->ports == pmsg::kLinux, "b1-09: cfg_perm_default: is on the whitelist for Linux");
+        CHECK(m && m->ports == (pmsg::kLinux | pmsg::kWindows), "b1-09: cfg_perm_default: is on the whitelist for Linux and Windows");
         const auto& live = horeyeus::page_actions::live_page_messages();
         CHECK(std::find(live.begin(), live.end(), "cfg_perm_default:") != live.end(), "b1-09: the page is not redrawn before the choice is saved");
     }
