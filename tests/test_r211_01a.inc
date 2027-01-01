@@ -1,4 +1,5 @@
 // Tests of item r211_01a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
+#include "../src/side_panel_api.hpp"
 static int run_r211_01a_tests() {
     namespace sp = horeyeus::side_panel;
     using horeyeus::UserConfig;
