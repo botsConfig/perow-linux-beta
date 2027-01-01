@@ -3,12 +3,18 @@
 #include "../src/web_suggest.hpp"
 #include "test_shared.hpp"
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 namespace test_r211_10b_detail {
 
 // Evaluates the steps in one fresh JavaScript engine and answers `ask` as text. "(no engine)" without JavaScriptCore.
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
+#if defined(_WIN32)
+    return test_js_win::js(steps, ask);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -28,6 +34,7 @@ inline std::string js(const std::vector<std::string>& steps, const std::string& 
     }
     g_object_unref(context);
     return out;
+#endif
 }
 
 }  // namespace test_r211_10b_detail

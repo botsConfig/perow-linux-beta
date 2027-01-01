@@ -1,10 +1,20 @@
 // Tests of item r211_05a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/selection_bar_api.hpp"
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 // The script the bar runs, on a stand-in page whose selection is `length` letters: "<length answered>|<cut>".
 static std::string r211_05a_read(std::size_t length) {
+    const std::string run = "var window={getSelection:function(){return {anchorNode:null,focusNode:null,"
+                            "toString:function(){return new Array(" + std::to_string(length + 1) + ").join('x');}};}};"
+                            "var document={activeElement:null,designMode:'off'};"
+                            "var o=JSON.parse(" + horeyeus::selection_bar::read_script() + ");o.text.length+'|'+o.cut";
+#if defined(_WIN32)
+    return test_js_win::js({}, run);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -12,10 +22,6 @@ static std::string r211_05a_read(std::size_t length) {
     static const auto eval = reinterpret_cast<Eval>(dlsym(RTLD_DEFAULT, "jsc_context_evaluate"));
     static const auto text = reinterpret_cast<Text>(dlsym(RTLD_DEFAULT, "jsc_value_to_string"));
     if (!make || !eval || !text) return "(no engine)";
-    const std::string run = "var window={getSelection:function(){return {anchorNode:null,focusNode:null,"
-                            "toString:function(){return new Array(" + std::to_string(length + 1) + ").join('x');}};}};"
-                            "var document={activeElement:null,designMode:'off'};"
-                            "var o=JSON.parse(" + horeyeus::selection_bar::read_script() + ");o.text.length+'|'+o.cut";
     void* context = make();
     std::string out;
     if (void* value = eval(context, run.c_str(), -1)) {
@@ -26,6 +32,7 @@ static std::string r211_05a_read(std::size_t length) {
     }
     g_object_unref(context);
     return out;
+#endif
 }
 
 static int run_r211_05a_tests() {

@@ -179,6 +179,7 @@ static int f09_notice_files() {
 }
 
 // 5. A login the vault already has is not called "saved".
+#if defined(__linux__)  // storing from the question is the GTK side of the sign-in offer
 static int f09_stored_words() {
     namespace ui = horeyeus::save_login_ui;
     test_crypto::PlatformCryptoBackend crypto;
@@ -189,6 +190,7 @@ static int f09_stored_words() {
           "fix09-5: a login that is there already is said to be there");
     return 0;
 }
+#endif
 
 static int run_fix_09_tests() {
     int failed = f09_emptied_site_prefs();
@@ -196,6 +198,8 @@ static int run_fix_09_tests() {
     failed += f09_marks_cache();
     failed += f09_missing_once();
     failed += f09_notice_files();
+#if defined(__linux__)
     failed += f09_stored_words();
+#endif
     return failed ? 1 : 0;
 }

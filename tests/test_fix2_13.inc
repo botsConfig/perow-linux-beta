@@ -8,12 +8,18 @@
 #include "../src/start_url.hpp"
 #include "test_shared.hpp"
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 namespace test_fix2_13_detail {
 
 // Evaluates the steps in one fresh JavaScript engine and answers `ask` as text. "(no engine)" without JavaScriptCore.
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
+#if defined(_WIN32)
+    return test_js_win::js(steps, ask);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -33,6 +39,7 @@ inline std::string js(const std::vector<std::string>& steps, const std::string& 
     }
     g_object_unref(context);
     return out;
+#endif
 }
 inline std::string js_text(const std::string& s) {
     std::string out = "'";

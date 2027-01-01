@@ -1,7 +1,11 @@
 // Tests of fix fix2_10. Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/content_scripts.hpp"
-#include "../src/gtk_user_scripts.hpp"
+#include "../src/user_scripts_api.hpp"
 #include "../src/vault.hpp"
+
+// Parts 2 and 3 test what the Linux (GTK) port runs in its pages and how it wraps it. Windows and macOS have neither.
+#if defined(__linux__)
+#include "../src/gtk_user_scripts.hpp"
 
 #include <dlfcn.h>
 
@@ -34,11 +38,10 @@ inline std::string run_at(const std::string& protocol, const std::string& host, 
 }
 
 }  // namespace test_fix2_10_detail
+#endif
 
 static int run_fix2_10_tests() {
-    namespace us = horeyeus::gtk_user_scripts;
     namespace store = horeyeus::user_scripts;
-    using test_fix2_10_detail::run_at;
 
     // 1: the text of a page is stored only as a user script with a header, never as a bookmarklet.
     {
@@ -59,6 +62,10 @@ static int run_fix2_10_tests() {
         CHECK(list.size() == 1 && !list[0].script.by_hand && !list[0].script.on, "fix2_10: as a user script, switched off");
         CHECK(store::add(root, "// @name Mine\njavascript:void 0", id).empty(), "fix2_10: the paste field still takes a bookmarklet");
     }
+
+#if defined(__linux__)
+    namespace us = horeyeus::gtk_user_scripts;
+    using test_fix2_10_detail::run_at;
 
     // 2: what a bookmarklet's run is made of: never while loading, never by another page's address, never on a PEROW page.
     {
@@ -128,5 +135,6 @@ static int run_fix2_10_tests() {
                   horeyeus::whole_script(horeyeus::ExtensionsManager::build_live_remove_script(ext.id)),
               "fix2_10: the extension scripts are wrapped");
     }
+#endif
     return 0;
 }

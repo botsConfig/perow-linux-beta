@@ -1,13 +1,22 @@
 // Tests of fix fix2_18. Included by tests/test_suite.cpp after the CHECK macro.
-#include "../src/gtk_user_scripts.hpp"
 #include "../src/profiles.hpp"
+#include "../src/user_scripts.hpp"
+#if defined(__linux__)
+#include "../src/gtk_user_scripts.hpp"
+#endif
 
+#include "test_js_win.hpp"
+#if !defined(_WIN32)
 #include <dlfcn.h>
+#endif
 
 namespace test_fix2_18_detail {
 
 // Evaluates the steps in one fresh JavaScript engine and answers `ask` as text. "(no engine)" without JavaScriptCore.
 inline std::string js(const std::vector<std::string>& steps, const std::string& ask) {
+#if defined(_WIN32)
+    return test_js_win::js(steps, ask);
+#else
     using New = void* (*)();
     using Eval = void* (*)(void*, const char*, gssize);
     using Text = char* (*)(void*);
@@ -27,6 +36,7 @@ inline std::string js(const std::vector<std::string>& steps, const std::string& 
     }
     g_object_unref(context);
     return out;
+#endif
 }
 
 struct Address {
@@ -114,7 +124,9 @@ inline std::map<std::string, std::string> main_files(const std::filesystem::path
 
 static int run_fix2_18_tests() {
     namespace us = horeyeus::user_scripts;
+#if defined(__linux__)
     namespace gtk = horeyeus::gtk_user_scripts;
+#endif
     using test_fix2_18_detail::runs;
     using test_fix2_18_detail::js;
     using Patterns = std::vector<std::string>;
@@ -267,6 +279,7 @@ static int run_fix2_18_tests() {
     }
 
     // ==================== 5: NO SCRIPT IN TOR AND GOUDP TABS ====================
+#if defined(__linux__)  // only the Linux port runs user scripts in its tabs
     {
         using test_fix2_18_detail::Manager;
         using test_fix2_18_detail::Tab;
@@ -288,9 +301,10 @@ static int run_fix2_18_tests() {
         CHECK(!gtk::may_run(false, true, false, false) && !gtk::manager_may_run(tabs, &isolated, false), "fix2_18: an isolated tab gets none");
         CHECK(!gtk::manager_may_run(tabs, &nobody, false), "fix2_18: a manager of no tab gets none");
     }
+#endif
 
     // ==================== 6: A SECOND PROFILE LEAVES MAIN'S FILES ALONE ====================
-#if !defined(_WIN32)
+#if defined(__linux__)  // only the Linux port has profiles
     {
         namespace pf = horeyeus::profiles;
         const fs::path base = test_tmp_path("fix2_18_profiles");
