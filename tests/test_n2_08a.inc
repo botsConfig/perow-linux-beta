@@ -176,7 +176,7 @@ static int run_n2_08a_tests() {
     std::string with_icon;
     CHECK(sa::create_in(apps, data, "Icon", "https://icon.example/", png, with_icon).empty() &&
               n2_08a_read(data / "app-icons" / (with_icon + ".png")) == png &&
-              has(n2_08a_read(apps / ("perow-app-" + with_icon + ".desktop")), "\nIcon=" + (data / "app-icons" / (with_icon + ".png")).string() + "\n"),
+              has(n2_08a_read(apps / ("perow-app-" + with_icon + ".desktop")), "\nIcon=" + sa::escape_value((data / "app-icons" / (with_icon + ".png")).string()) + "\n"),  // a Windows path has backslashes
           "n2-08a: the icon is copied next to the app's data");
     fs::create_directories(horeyeus::favicon_cache::dir_of(data), ec);
     std::ofstream(horeyeus::favicon_cache::path_for(data, "cached.example"), std::ios::binary) << png;
