@@ -1520,6 +1520,10 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
     fs_restore_split_ = false;
     fs_restore_notebook_ = false;
 
+    // [playing] a corner box in full screen covers the page area until its page has left full screen too
+    if (notify_js && prev_view && gtk_playing::corner_view() == prev_view)
+        video_tools::evaluate(prev_view, video_tools::leave_full_screen_script(), [](WebKitWebView*, const std::string&) {});
+
     if (notify_js && prev_view) {
         for (const auto& t : tabs_) {
             if (t->web_view == prev_view) {
@@ -5918,6 +5922,8 @@ void BrowserApp::playing_read(WebKitWebView* view) {
     video_tools::evaluate(view, playing::info_script(), [this](WebKitWebView* v, const std::string& json) {
         const playing::Info info = playing::parse_info(json);
         // The page took its video back without a load (pushState, a new video element): an ordinary tab again.
+        // The box goes with it, so no full screen stays without it.
+        if (info.unfilled && gtk_playing::corner_view() == v && v == fullscreen_view_) leave_media_fullscreen(true);
         const bool back = info.unfilled && gtk_playing::corner_view() == v;
         if (back) held_view::put_back(v);
         Played* p = playing_tab(v) ? played_of(v) : nullptr;

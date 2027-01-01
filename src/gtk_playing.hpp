@@ -416,6 +416,7 @@ inline bool corner_open(WebKitWebView* view, const std::string& title, playing::
         c.view = view;
         // The caller has filled the view with its video; leave() takes that back only for a marked view.
         g_object_set_data(view, video_tools::kFilledMark, view);
+        video_tools::evaluate(view, video_tools::box_script(), [](WebKitWebView*, const std::string&) {});
         c.enter = horeyeus_signal_connect(view, "enter-fullscreen",
                                           reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer) -> gboolean {
                                               g_corner.full = true;

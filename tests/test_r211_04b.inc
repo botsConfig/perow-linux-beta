@@ -38,6 +38,28 @@ static int run_r211_04b_tests() {
           "r211-04b: the corner that opens by itself never takes the user out of the tab");
     CHECK(widget.find("if (g_list.button == w) g_list = List{};") != std::string::npos,
           "r211-04b: a list whose button is destroyed is forgotten, the button not touched");
+
+    // ---- full screen of the video in the box: WebKit refuses it for an open popover ----
+    namespace vt = horeyeus::video_tools;
+    const std::string fill = vt::fill_script();
+    const auto filled = [&fill](const char* piece) { return fill.find(piece) != std::string::npos; };
+    CHECK(filled("v.addEventListener('fullscreenerror', refused);") && filled("try { v.hidePopover(); }") &&
+              filled("try { v.requestFullscreen()") && filled("v.addEventListener('fullscreenchange', lower);") &&
+              filled("try { v.showPopover(); }"),
+          "r211-04b: a refused full screen closes the popover for the time of it");
+    CHECK(filled("v.addEventListener('dblclick', twice, true);") && filled("setTimeout(lower, 500)"),
+          "r211-04b: a double click closes the popover before full screen is asked for");
+    CHECK(filled("(!lifted && !v.matches(':popover-open'))"), "r211-04b: the video keeps filling the view while in full screen");
+    CHECK(filled("!W.__perowVideo.box) return false;") && vt::box_script().find("__perowVideo.box = true") != std::string::npos &&
+              widget.find("video_tools::evaluate(view, video_tools::box_script()") != std::string::npos,
+          "r211-04b: only the box asks for it, the filled tab stays as it was");
+    CHECK(filled("v.removeEventListener('fullscreenerror', refused);") && filled("v.removeEventListener('fullscreenchange', lower);") &&
+              filled("v.removeEventListener('dblclick', twice, true);"),
+          "r211-04b: a video put back keeps no listener");
+    CHECK(in_ui("gtk_playing::corner_view() == prev_view)\n        video_tools::evaluate(prev_view, video_tools::leave_full_screen_script()"),
+          "r211-04b: a browser-side leave of full screen is told to the box's page");
+    CHECK(in_ui("if (info.unfilled && gtk_playing::corner_view() == v && v == fullscreen_view_) leave_media_fullscreen(true);"),
+          "r211-04b: a page that takes its video back in full screen ends full screen");
 #endif
     return 0;
 }
