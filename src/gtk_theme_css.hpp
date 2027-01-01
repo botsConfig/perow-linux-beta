@@ -299,6 +299,16 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "popover.suggest-popover { padding: " << px(4) << "px; margin: 0px; }\n"
         << ".suggest-row .icon-sm { color: " << muted << "; }\n"
         << ".suggest-row.suggest-sel { background-color: " << card << "; }\n"
+        << ".suggest-row .icon-sm { min-width: " << px(18) << "px; min-height: " << px(18) << "px; }\n"
+        // The line "Search with" under the rows.
+        << ".suggest-engines { padding: " << px(4) << "px " << px(10) << "px; }\n"
+        << ".suggest-engines.with-rows { border-top: 1px solid " << border << "; margin-top: " << px(4) << "px; padding-top: " << px(8) << "px; }\n"
+        << ".suggest-engine { background-color: transparent; background-image: none; color: " << fg << "; border: 1px solid " << border
+        << "; border-radius: " << px(8) << "px; padding: 0px " << px(8) << "px; min-height: " << px(28) << "px; min-width: 0px; }\n"
+        << ".suggest-engine label { font-size: " << px(12) << "px; font-weight: 500; }\n"
+        << ".suggest-engine:hover { background-color: " << card << "; }\n"
+        << ".suggest-engine.suggest-sel { background-color: " << card << "; border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
+        << accent << "; }\n"
         << ".suggest-row.suggest-sel .icon-sm { color: " << accent << "; }\n"
         // Quick find palette (Ctrl+K): the same popover and rows, plus its own entry and the hint line under it.
         << "popover.palette-popover { padding: " << px(10) << "px; }\n"
