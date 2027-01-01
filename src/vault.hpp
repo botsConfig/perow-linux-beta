@@ -204,7 +204,7 @@ inline bool parse_otpauth_uri(const std::string& uri, std::string& secret, std::
 // ==================== VAULT ENTRY ====================
 struct VaultEntry {
     std::string id;
-    std::string host;  // exact host, lower case, no scheme/port/path
+    std::string host;  // exact host, lower case, no scheme/path; ":port" only for a port that is not the standard one
     std::string username;
     std::string password;
     std::string totp{};  // optional normalized base32 TOTP secret; empty = none. Never shown on pages or exported.
@@ -242,14 +242,24 @@ public:
         entries.clear();
     }
 
-    // "https://Example.com/login" or "example.com" -> "example.com"; "" when it is not a web host.
+    // "https://Example.com/login" or "example.com" -> "example.com", "https://example.com:8443/" -> "example.com:8443";
+    // "" when it is not a web host. Without a scheme it is read as https.
     static std::string normalize_host(const std::string& raw) {
         const size_t a = raw.find_first_not_of(" \t\r\n");
         if (a == std::string::npos || raw.size() > 2048) return {};
         std::string s = raw.substr(a, raw.find_last_not_of(" \t\r\n") - a + 1);
         if (s.find("://") == std::string::npos) s = "https://" + s;
         const WebAddress u = parse_web_address(s.substr(0, s.find_first_of("/?#", s.find("://") + 3)));
-        return u.valid ? u.host : std::string();
+        if (!u.valid) return {};
+        if (u.port.empty()) return u.host;
+        const std::string port = std::to_string(std::stoul(u.port));  // digits, 1 to 65535: checked by the parser
+        if (port == (u.scheme == "https" ? "443" : "80")) return u.host;
+        return u.host + ":" + port;
+    }
+    // "example.com:8443" -> "example.com", "[::1]:8443" -> "[::1]".
+    static std::string bare_host(const std::string& site) {
+        if (!site.empty() && site.front() == '[') return site.substr(0, site.find(']') + 1);
+        return site.substr(0, site.find(':'));
     }
 
     // ==================== STATE AND SWITCH ====================
@@ -350,11 +360,18 @@ public:
         return out;
     }
 
-    std::vector<VaultEntry> for_host(const std::string& host) const {
+    // The logins of exactly this site ("host" or "host:port"). `with_bare` adds, after them, those saved for the host
+    // without a port: only for the list a person opens, never for what happens by itself or is offered for Update.
+    std::vector<VaultEntry> for_host(const std::string& site, bool with_bare = false) const {
         std::vector<VaultEntry> all = list();
         std::vector<VaultEntry> out;
+        out.reserve(all.size());  // never moved to a larger buffer, which would leave passwords behind
+        const std::string bare = bare_host(site);
         for (const auto& e : all)
-            if (!host.empty() && e.host == host) out.push_back(e);
+            if (!site.empty() && e.host == site) out.push_back(e);
+        if (with_bare && !bare.empty() && bare != site)
+            for (const auto& e : all)
+                if (e.host == bare) out.push_back(e);
         wipe(all);
         return out;
     }
@@ -516,7 +533,12 @@ private:
             if (!e.totp.empty()) item.set("totp", e.totp);  // absent when unused: same bytes as before 2FA
             j.push(std::move(item));
         }
-        std::string text = j.dump();
+        size_t room = 32;  // taken at once: a text that grows would leave passwords in the buffers it gave back
+        for (const auto& e : entries)
+            room += 64 + passkeys::json_quoted_bound(e.id.size() + e.host.size() + e.username.size() + e.password.size() + e.totp.size()) + 8;
+        std::string text;
+        text.reserve(room);
+        passkeys::json_dump_into(j, text);
         wipe_json(j);
         passkeys::Bytes plain(text.begin(), text.end());
         wipe(text);
@@ -592,19 +614,21 @@ private:
 };
 
 // ==================== FILL SCRIPT ====================
-// Fill script for a user-initiated "Fill password" action; run it in an isolated script world. The page
-// location is checked again inside the page, so a navigation in between cannot receive the values.
-inline std::string build_vault_fill_script(const std::string& host, const std::string& username,
+// Fill script for a user-initiated "Fill password" action; run it in an isolated script world. `site` is that of the
+// page ("host" or "host:port"): scheme, host and port are compared again inside the page at the moment of filling, so a
+// navigation in between cannot receive the values. The result holds the password: wipe it after handing it over.
+inline std::string build_vault_fill_script(const std::string& site, const std::string& username,
                                            const std::string& password) {
-    return "(function(h,u,p){if(location.protocol!=='https:'||location.hostname!==h)return 'host';"
-           "function seen(e){return !e.disabled&&!e.readOnly&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';}"
-           "var all=Array.prototype.slice.call(document.querySelectorAll('input'));"
-           "var pw=all.filter(function(e){return e.type==='password'&&seen(e);})[0];if(!pw)return 'nofield';"
-           "var before=all.slice(0,all.indexOf(pw)).filter(function(e){return e.form===pw.form&&/^(text|email|tel)$/.test(e.type)&&seen(e);});"
-           "function set(e,v){e.focus();e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));"
-           "e.dispatchEvent(new Event('change',{bubbles:true}));}"
-           "if(u&&before.length)set(before[before.length-1],u);set(pw,p);return 'ok';})(" +
-           passkeys::json_quote(host) + "," + passkeys::json_quote(username) + "," + passkeys::json_quote(password) + ")";
+    return passkeys::join_secret({
+        {"(function(h,u,p){if(location.protocol!=='https:'||location.host!==h)return 'host';"
+         "function seen(e){return !e.disabled&&!e.readOnly&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';}"
+         "var all=Array.prototype.slice.call(document.querySelectorAll('input'));"
+         "var pw=all.filter(function(e){return e.type==='password'&&seen(e);})[0];if(!pw)return 'nofield';"
+         "var before=all.slice(0,all.indexOf(pw)).filter(function(e){return e.form===pw.form&&/^(text|email|tel)$/.test(e.type)&&seen(e);});"
+         "function set(e,v){e.focus();e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));"
+         "e.dispatchEvent(new Event('change',{bubbles:true}));}"
+         "if(u&&before.length)set(before[before.length-1],u);set(pw,p);return 'ok';})("},
+        {site, true}, {","}, {username, true}, {","}, {password, true}, {")"}});
 }
 
 // ==================== EXPORT (CSV) ====================

@@ -6,6 +6,7 @@
 #include "save_login_api.hpp"
 #include "navigation.hpp"
 #include "passkeys.hpp"
+#include "sign_in.hpp"
 
 #include <algorithm>
 #include <sstream>
@@ -31,6 +32,19 @@ inline std::string host_of(const std::string& uri, std::string* scheme = nullptr
     return u.host;
 }
 
+// The website of an http(s) address as logins are kept and compared: "scheme://host", with ":port" unless it is the
+// scheme's standard one; "" for anything else.
+inline std::string origin_of(const std::string& uri) {
+    std::string scheme;
+    if (host_of(uri, &scheme).empty()) return {};
+    return scheme + "://" + Vault::normalize_host(uri.substr(0, uri.find_first_of("/?#", uri.find("://") + 3)));
+}
+// "host" or "host:port" of that website: what a login of it is stored under.
+inline std::string site_of(const std::string& uri) {
+    const std::string origin = origin_of(uri);
+    return origin.empty() ? origin : origin.substr(origin.find("://") + 3);
+}
+
 inline std::vector<std::string> never_sites(const UserConfig& cfg) {
     std::vector<std::string> out;
     std::istringstream in(UserConfig::sanitize_password_never_sites(cfg.password_never_sites));
@@ -39,14 +53,20 @@ inline std::vector<std::string> never_sites(const UserConfig& cfg) {
     return out;
 }
 
+// A listed host counts for every port of it, a listed "host:port" for that port only.
+inline bool never_listed(const UserConfig& cfg, const std::string& site) {
+    const auto never = never_sites(cfg);
+    const auto listed = [&never](const std::string& s) { return std::find(never.begin(), never.end(), s) != never.end(); };
+    return listed(site) || listed(Vault::bare_host(site));
+}
+
 inline bool may_ask(const UserConfig& cfg, const std::string& uri, bool isolated, bool tor, bool udp) {
     if (!cfg.password_manager_enabled || isolated || tor || udp) return false;
     std::string scheme;
     const std::string host = host_of(uri, &scheme);
     if (host.empty()) return false;
     if (scheme != "https" && host != "127.0.0.1" && host != "localhost") return false;
-    const auto never = never_sites(cfg);
-    return std::find(never.begin(), never.end(), host) == never.end();
+    return !never_listed(cfg, site_of(uri));
 }
 
 // ==================== WHICH FIELD IS THE PASSWORD ====================
@@ -64,15 +84,17 @@ inline std::string listen_script() {
            "if(e.isTrusted&&e.key==='Enter'&&t&&t.tagName==='INPUT')s.acted=performance.now();},true);})()";
 }
 
-// Run before the held form is sent. The form is the one of a recent submit event; without that event (form.submit()) it
-// is the only form with a filled password field, and only right after a user action. For that form it gives the address of
+// Run before the held form is sent. Nothing is read unless a real click or Enter of the user happened in the page just
+// before: a page script can send a form (requestSubmit) and would learn from the question whether its guess is a saved
+// login. The form is the one of a recent submit event; without that event (form.submit()) it is the only form with a
+// filled password field. One action gives one answer. For that form it gives the address of
 // the page ("at"), the present values of its password fields ("p") and of the text field before the first one ("u"), and
 // "" when there is no such form. A value is cut after 1025 characters, which is over every limit here.
 inline std::string scan_script() {
     const std::string recent = std::to_string(kRecentMs);
     return "(function(){var s=window.perowSignIn;if(!s)return '';var now=performance.now(),"
            "recent=function(t){return typeof t==='number'&&t>0&&now-t<=" + recent + ";},"
-           "sent=recent(s.sent)?s.form:null;if(!sent&&!recent(s.acted))return '';"
+           "sent=recent(s.sent)?s.form:null;if(!recent(s.acted))return '';"
            "var all=document.querySelectorAll('input'),forms=[],found=[];"
            "for(var i=0;i<all.length&&i<1000;i++){var e=all[i],f=e.form;if(!f)continue;"
            "if(/one-time-code/i.test(e.getAttribute('autocomplete')||''))continue;"
@@ -83,7 +105,8 @@ inline std::string scan_script() {
            "var one=null;if(sent)one=found[forms.indexOf(sent)];"
            "else{var filled=found.filter(function(o){return o.p.some(function(v){return v!=='';});});"
            "if(filled.length===1)one=filled[0];}"
-           "if(!one||!one.p.length)return '';one.at=location.protocol+'//'+location.host;return JSON.stringify(one);})()";
+           "if(!one||!one.p.length)return '';one.at=location.protocol+'//'+location.host;"
+           "s.form=null;s.sent=0;s.acted=0;return JSON.stringify(one);})()";
 }
 
 // Overwrites every string of a parsed scan.
@@ -96,17 +119,17 @@ inline void wipe_scan(passkeys::Json& j) {
 // `scan_json` is the answer of scan_script(). False (`out` untouched) when there is nothing to offer.
 // The signal does not say which frame sends the form, and `uri` is that of the main frame. The values come only from the
 // main frame, so a form in a frame of another site is never offered under this host; and the page they were read from has
-// to be on the host of `uri`, so a page that moved on meanwhile is not either.
+// to have the scheme, host and port of `uri`, the tab's address now, so a page that moved on meanwhile is not either.
 inline bool pick(const std::string& uri, const std::string& scan_json, Login& out) {
-    const std::string host = host_of(uri);
-    if (host.empty() || scan_json.size() > kMaxScanBytes) return false;
+    const std::string here = origin_of(uri);
+    if (here.empty() || scan_json.size() > kMaxScanBytes) return false;
     passkeys::Json scan;
     struct Wipe { passkeys::Json& j; ~Wipe() { wipe_scan(j); } } wipe{scan};
     if (!passkeys::json_parse(scan_json, scan, 4) || !scan.is_object()) return false;
     const passkeys::Json* at = scan.find("at");
     const passkeys::Json* u = scan.find("u");
     const passkeys::Json* p = scan.find("p");
-    if (!at || !at->is_string() || host_of(at->string) != host) return false;
+    if (!at || !at->is_string() || origin_of(at->string) != here) return false;
     if (u && !u->is_string()) return false;
     if (!p || !p->is_array() || p->items.empty() || p->items.size() > 3) return false;
     for (const passkeys::Json& value : p->items)
@@ -120,7 +143,7 @@ inline bool pick(const std::string& uri, const std::string& scan_json, Login& ou
     const std::string& password = chosen->string;
     if (password.empty() || password.size() > kMaxPasswordBytes) return false;
     if (u && u->string.size() > kMaxUserBytes) return false;
-    out.host = host;
+    out.host = here.substr(here.find("://") + 3);
     out.user = u ? u->string : std::string();
     out.password = password;
     return true;
@@ -137,9 +160,7 @@ inline Offer offer_for(const Login& login, const std::vector<VaultEntry>& stored
         if (e.username == login.user && offer.entry_id.empty()) offer.entry_id = e.id;
     }
     offer.kind = offer.entry_id.empty() ? Offer::Save : Offer::Update;
-    std::string user = login.user;
-    for (char& c : user)
-        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F) c = ' ';
+    const std::string user = passkeys::sanitize_display_text(login.user, sign_in::kNameChars);  // as in the list
     offer.text = std::string(offer.kind == Offer::Save ? "Save" : "Update") + " the password" +
                  (user.empty() ? std::string() : " for " + user) + " on " + login.host + "?";
     return offer;

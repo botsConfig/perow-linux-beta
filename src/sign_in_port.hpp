@@ -33,8 +33,7 @@ inline std::string watch_script() {
 // The answer holds the password: it goes to the host through the binding and nowhere else, once per action.
 inline std::string offer_script() {
     return std::string("if(window.top===window){") + save_login::listen_script() + ";(function(){function send(){var j=" +
-           save_login::scan_script() + ";if(!j)return;window." + kOfferBinding + "(j);"
-           "var s=window.perowSignIn;if(s){s.form=null;s.sent=0;s.acted=0;}}"
+           save_login::scan_script() + ";if(j)window." + kOfferBinding + "(j);}"
            "addEventListener('submit',function(e){if(e.isTrusted)setTimeout(function(){if(!e.defaultPrevented)send();},0);},true);"
            "if(window.navigation)navigation.addEventListener('navigate',function(e){if(e.formData&&!e.defaultPrevented)send();});"
            "})();}";

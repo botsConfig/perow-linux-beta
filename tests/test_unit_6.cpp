@@ -110,3 +110,5 @@ TEST_FILE(run_fix_23_tests)
 TEST_FILE(run_w05_tests)
 #include "test_w04_sign_in.inc"
 TEST_FILE(run_w04_sign_in_tests)
+#include "test_w08.inc"
+TEST_FILE(run_w08_tests)

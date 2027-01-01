@@ -209,7 +209,7 @@ inline void contents(List& list, const sign_in::State& state);
 // Rows of the saved logins, or the sentence that there are none.
 inline void add_logins(List& list) {
     std::vector<sign_in::Row> logins;
-    if (list.host.logins) logins = sign_in::rows(list.host.logins());
+    if (list.host.logins) logins = sign_in::rows(list.host.logins(list.by_hand));
     if (logins.empty()) {
         GtkWidget* note = wrapped(ui_i18n::say(sign_in::nothing_for(list.site)), "sign-in-note");
         add_class(note, "menu-key");

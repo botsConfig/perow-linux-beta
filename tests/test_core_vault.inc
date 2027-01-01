@@ -115,10 +115,10 @@ static int run_vault_tests() {
     fs::remove_all(dir, ec);
 
     const std::string js = hy::build_vault_fill_script("example.com", "a\"b", "</script>\n'");
-    CHECK(js.find("location.hostname!==h") != std::string::npos && js.find("</script>") == std::string::npos &&
+    CHECK(js.find("location.host!==h") != std::string::npos && js.find("</script>") == std::string::npos &&
               js.find("\"a\\\"b\"") != std::string::npos,
           "vault fill script: host re-checked, values JSON encoded");
-    CHECK(hy::Vault::normalize_host("HTTPS://WWW.Example.com:8443/a?b") == "www.example.com" &&
+    CHECK(hy::Vault::normalize_host("HTTPS://WWW.Example.com:8443/a?b") == "www.example.com:8443" &&
               hy::Vault::normalize_host("https://example.com@evil.org/").empty(),
           "vault host normalisation");
     const hy::UserConfig cfg;
