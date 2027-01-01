@@ -121,6 +121,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "tab_order.hpp"
 #include "win_settings.hpp"     // ... up to here
 #include "win_session_engine.hpp"  // the temp folder of the run: deleted once the engine has ended
+#include "kept_storage.hpp"  // "Stay signed in" (win_kept.hpp)
 
 #include <algorithm>
 #include <cctype>
@@ -265,6 +266,7 @@ constexpr int kIdMenuReskinBase = 2100;  // + index into beta::presets()
 constexpr UINT kMsgToast = WM_APP + 11;
 constexpr UINT kMsgRunFn = WM_APP + 19;  // LPARAM: std::function<void()>* (heap, owned by the receiver); AI bridge callbacks
 constexpr UINT_PTR kEngineTimer = 1;
+constexpr UINT_PTR kKeptTimer = 44;  // win_kept.hpp: how long the first page waits for the kept cookies
 constexpr UINT_PTR kIconFetchTimer = 2;  // a few seconds after start: fetch the icons bookmarks still lack
 constexpr UINT_PTR kTabAnimTimer = 2;      // on the tab bar: new-tab grow + fade (kTabAnimMs)
 constexpr UINT_PTR kSuggestAnimTimer = 3;  // on the suggestion popup: open fade (kSuggestAnimMs)
@@ -1715,9 +1717,8 @@ struct BrowserApp::Impl {
         }
         const std::string host = PrivacyManager::extract_site_host(cur_url());
         add(L"Bookmark this page", bookmarks.find_equivalent(cur_url()) != nullptr, kIdBookmark, L"\xE734", keys("bookmark"));
-        const bool saved = !host.empty() && privacy.is_site_saved(host);
-        add(host.empty() ? std::wstring(L"Save site data (open a site first)") : L"Always save data for " + to_wide(host),
-            saved, kIdMenuSaveSite, L"\xE72E");
+        const auto keep = ks_menu_row();
+        add(to_wide(keep.first), keep.second, kIdMenuSaveSite, L"\xE72E");
         add(L"Save to reading list", false, kIdMenuSaveReading, L"\xE8F1", keys("read_later"));
         add(L"View page source", false, kIdMenuP0ViewSource, L"\xE943", keys("view_source"));
         add(L"Page info", false, kIdMenuP0PageInfo, L"\xE946");
@@ -2431,6 +2432,7 @@ struct BrowserApp::Impl {
             html = finish_builtin_page(html, config, lang_page);
             inline_bookmark_icons(html);  // perow://favicon/?host= has no scheme handler here: inline the cached PNGs
             html.insert(0,"<script>window.webkit={messageHandlers:{horeyeus:{postMessage:function(m){window.chrome.webview.postMessage(String(m))}}}};</script>");
+            html.insert(0, port::page_fragment_script(u));  // "#card" of a link: the page scrolls to it
             // NavigateToString pages have no location.search: hand the (sanitized) query over for the pages that read it.
             if (const std::string pq = safe_page_query(u); !pq.empty())
                 html.insert(0, "<script>window.__pageQuery=\"" + pq + "\";</script>");
@@ -2449,7 +2451,7 @@ struct BrowserApp::Impl {
         pw_ui.view_replaced(t);  // the sign-in list and the save question belonged to the old view
         *t->alive = false;
         t->alive = std::make_shared<bool>(true);
-        if (t->controller) t->controller->Close();
+        ks_close_view(t);
         t->webview.Reset();
         t->controller.Reset();
         t->goudp_view = goudp;
@@ -2633,8 +2635,11 @@ struct BrowserApp::Impl {
     void execute_command(const std::string& raw) {
         std::string cmd = raw;
         while (!cmd.empty() && (cmd.front() == ':' || std::isspace(static_cast<unsigned char>(cmd.front())))) cmd.erase(cmd.begin());
-        if (cmd == "q" || cmd == "quit") DestroyWindow(hwnd);
-        else if (cmd == "s") privacy.save_all_browsing_data(open_urls(), [this](const std::string& st) { set_toast(st); });
+        if (cmd == "q" || cmd == "quit") { ks_close(); DestroyWindow(hwnd); }
+        else if (cmd == "s") {
+            privacy.save_all_browsing_data(open_urls(), [this](const std::string& st) { set_toast(st); });
+            ks_save_session();
+        }
         else if (cmd == "rt") {
             run_on_pages(kStripDomTrackersScript);
             clear_cookies(true);
@@ -2643,6 +2648,7 @@ struct BrowserApp::Impl {
             run_on_pages(kClearDocCookiesScript);
             clear_cookies(false);  // the page script above cannot see HttpOnly cookies
             privacy.remove_all_cookies({}, [this](const std::string& st) { set_toast(st); });
+            ks_forget_all(false);
         } else if (cmd == "isolate" || cmd == "iso") {
             config.isolate_tabs = !config.isolate_tabs;
             config.save();  // [2.7.0 port, part 1] kept for the next start
@@ -3618,9 +3624,7 @@ struct BrowserApp::Impl {
         }
         if(msg=="share_url") {copy_text_win32(hwnd,cur_url());set_toast("SHARE LINK COPIED -> "+cur_url());return;}
         if(msg=="dl_clear_done:") {port::drop_finished_downloads(downloads);downloads_changed();return;}
-        if(msg.rfind("site_save:",0)==0) {privacy.save_site_data(msg.substr(10),"{}");navigate_tab(tab,"perow://settings/?tab=privacy");return;}
-        if(msg.rfind("site_remove:",0)==0) {privacy.remove_saved_site(msg.substr(12));navigate_tab(tab,"perow://settings/?tab=privacy");return;}
-        if(msg=="site_clear_all:") {privacy.clear_all_saved_sites();navigate_tab(tab,"perow://settings/?tab=privacy");return;}
+        if(msg.rfind("site_save:",0)==0 || msg.rfind("site_remove:",0)==0 || msg=="site_clear_all:") {ks_page_message(msg);navigate_tab(tab,"perow://settings/?tab=privacy");return;}
         if(msg=="history_clear:") {privacy.clear_history();p3win::g_history_titles.keep_only(privacy.history());navigate_tab(tab,"perow://history/");return;}
         // Password vault: the privileged bridge and the passwords page only (the same rules as the Linux port).
         if(trusted && msg.rfind("password-ask-again:",0)==0 && tab->url.rfind("perow://passwords",0)==0) {
@@ -3901,7 +3905,7 @@ struct BrowserApp::Impl {
         pt_closing(t);
         vt_forget(t);
         pl_forget(t);
-        if (t->controller) t->controller->Close();
+        ks_close_view(t);  // Close(), after the sign-ins were read when this was the last ordinary tab
         t->webview.Reset();
         t->controller.Reset();
         tabs.erase(tabs.begin() + idx);
@@ -5230,6 +5234,7 @@ struct BrowserApp::Impl {
                     privacy.record_history(t->url);
                 if(ok && !t->goudp_view && !t->internal_doc && !private_tab)engagement_note_page(config, t->url);
                 tab_navigation_completed_part0(t,ok!=FALSE);
+                if(ok && !t->internal_doc)ks_loaded(t);
                 if(ok)p3_on_loaded(t);  // 2.7.0: reader default, dark pages, scroll position, bookmarks bar
                 pt_loaded(t,ok!=FALSE);  // page tools: highlights are painted again
                 if(t==cur)update_badges();
@@ -5247,8 +5252,14 @@ struct BrowserApp::Impl {
             apply_js_policy(t);
             if (t->finish_opener(wvp)) return;  // WebView2 loads the pop-up's address itself
         }
-        if (p1_lazy_skip_load(t)) return;  // [2.7.0 port, part 1] a restored tab loads when it is first shown (select_tab)
-        navigate_tab(t, t->url);
+        const int id = t->id;
+        ks_gate(t, [this, id, ta]() {  // the kept sign-ins are in the engine before the first website loads
+            WinTab* x = *ta ? find_tab_id(id) : nullptr;
+            if (!x) return;
+            ks_attach(x);
+            if (p1_lazy_skip_load(x)) return;  // [2.7.0 port, part 1] a restored tab loads when it is first shown (select_tab)
+            navigate_tab(x, x->url);
+        });
     }
 
     // ==================== LOAD ERROR PAGE ====================
@@ -5298,6 +5309,7 @@ struct BrowserApp::Impl {
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 #include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
+#include "win_kept.hpp"  // "Stay signed in": what is kept of the chosen sites
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5420,8 +5432,7 @@ struct BrowserApp::Impl {
         }
         if (starts("cfg_cookie_keep:")) {
             if (msg.size() > 16 + 8192) return true;
-            config.cookie_keep_sites = UserConfig::sanitize_cookie_keep_sites(arg("cfg_cookie_keep:"));
-            config.save();
+            ks_replace_list(arg("cfg_cookie_keep:"));
             if (on("perow://settings")) navigate_tab(tab, "perow://settings/?tab=privacy");  // the field shows the cleaned list
             set_toast(config.cookie_keep_sites.empty() ? "KEPT COOKIE SITES -> NONE" : "KEPT COOKIE SITES SAVED");
             return true;
@@ -6929,11 +6940,13 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
         case WM_CLOSE:  // [2.7.0 port, part 1] several tabs and no "reopen my tabs": ask first
             if (impl->wp_app_close_popup()) return 0;
             if (!impl->p1_close_ok()) return 0;
+            impl->ks_close();  // first: the chosen sites' sign-ins are stored before cookies are deleted
             impl->clear_cookies_at_exit();  // [2.7.0 port, part 0] Settings -> Privacy, while the tabs are still alive
             return DefWindowProcW(hwnd, msg, wp, lp);
         case WM_ENDSESSION: {  // sign-out or shut-down: the process may be ended as soon as this returns
             if (!wp) return 0;
             const std::string session_dir = impl->privacy.session_dir();
+            impl->ks_close();
             DestroyWindow(hwnd);  // WM_DESTROY: the open tabs are saved and the engine is closed
             win_session::engine().wait(3000);
             win_session::remove_session(session_dir, 1000);
@@ -6944,6 +6957,10 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             if (wp == kIconFetchTimer) {
                 KillTimer(hwnd, kIconFetchTimer);
                 impl->fetch_missing_bookmark_icons();
+                return 0;
+            }
+            if (wp == kKeptTimer) {  // the engine did not answer for the kept cookies: the pages load anyway
+                impl->ks_done();
                 return 0;
             }
             if (wp == kEngineTimer) {
@@ -7072,12 +7089,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuSetup) impl->open_page("perow://onboarding/");
             else if (id == kIdMenuAi) impl->open_ai_panel();
             else if (id == kIdMenuAccount) impl->open_page("perow://settings/?tab=account");
-            else if (id == kIdMenuSaveSite) {
-                std::string host = PrivacyManager::extract_site_host(impl->cur_url());
-                if (host.empty()) impl->set_toast("Open a website first to save site data.");
-                else if (impl->privacy.is_site_saved(host)) { impl->privacy.remove_saved_site(host); impl->set_toast("REMOVED SAVED SITE DATA: " + host); }
-                else { impl->privacy.save_site_data(host, "{}"); impl->set_toast("SAVED SITE DATA FOR: " + host); }
-            }
+            else if (id == kIdMenuSaveSite) impl->ks_toggle(impl->cur);
             else if (id == kIdMenuZoomIn || id == kIdMenuZoomOut || id == kIdMenuZoomReset)
                 impl->set_zoom(id == kIdMenuZoomIn ? 0.1 : id == kIdMenuZoomOut ? -0.1 : 0.0);
             else if (id == kIdMenuPrint && impl->wv()) impl->wv()->ExecuteScript(L"window.print()", nullptr);

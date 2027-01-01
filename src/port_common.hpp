@@ -56,6 +56,18 @@ struct SettingResult {
 
 // ==================== REOPEN LAST TABS ====================
 // Addresses worth reopening: websites and built-in pages, nothing that runs code or holds secrets in the address.
+// A built-in page that is shown from a text (Windows) has no address of its own: this script, put before the page's,
+// gives it the "#card" of `url`, so that the page scrolls to it as on Linux. Only letters, digits, "-" and "_" are
+// taken over, so an address can neither leave the string nor the <script> element. "" without such a fragment.
+inline std::string page_fragment_script(const std::string& url) {
+    const std::size_t hash = url.find('#');
+    if (hash == std::string::npos || url.size() - hash - 1 > 64 || hash + 1 == url.size()) return {};
+    const std::string name = url.substr(hash + 1);
+    for (const char c : name)
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return {};
+    return "<script>try{history.replaceState(null,'','#" + name + "')}catch(_){}</script>";
+}
+
 inline bool reopenable_url(const std::string& u) {
     if (u.size() > 4096 || u.find_first_of("\r\n") != std::string::npos) return false;
     if (u.rfind("perow://act/", 0) == 0) return false;

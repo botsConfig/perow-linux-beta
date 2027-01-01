@@ -17,7 +17,8 @@ namespace horeyeus::save_login {
 inline constexpr size_t kMaxUserBytes = 256;
 inline constexpr size_t kMaxPasswordBytes = 1024;
 inline constexpr size_t kMaxScanBytes = 1024 * 1024;  // one form of 5 cut values, all escaped, with room to spare
-inline constexpr int kRecentMs = 1500;                // how old a submit event or a user action may be at the scan
+inline constexpr int kRecentMs = 5000;  // how old a submit event or a user action may be at the scan: the time a
+                                        // browser counts a click as the user's, so a slow check before sending still asks
 
 // ==================== HOST AND PERMISSION ====================
 // Host of an http(s) address, "" for anything else. Only scheme://authority is parsed: a sign-in address can be very long.

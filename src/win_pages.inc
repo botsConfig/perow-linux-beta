@@ -438,9 +438,22 @@
         }
         wp_app_step(sender_id, msg, fields, std::string());
     }
+    // "Keep me signed in on this website": the site goes on the list of "Stay signed in", as on Linux.
+    void wp_app_keep(app_window::PageStep& step) {
+        // The app of a website with the rule "iso" or "tor" keeps no sign-in: the website is not put on the list.
+        const std::string rule = site_modes::mode_for_address(site_rules, step.keep_url, account.api_origin, config.tor_whole_browser);
+        if (rule == "iso" || rule == "tor") {
+            step.toast = "Isolated tabs always forget your sign-ins.";
+        } else if (!step.keep_url.empty() && !config.tor_whole_browser) {
+            const std::string site = site_modes::base_domain(PrivacyManager::extract_site_host(step.keep_url));
+            const std::string said = ks_set_site(site, true);
+            if (!kept_cookies::is_on(config, privacy, config.config_path(), site)) step.toast = said;  // not kept: say so
+        }
+    }
     // One message of the page (app_window::page_message), then what Windows adds: the Start menu shortcut.
     void wp_app_step(int sender_id, const std::string& msg, const std::map<std::string, std::string>& fields, const std::string& icon) {
         app_window::PageStep step = app_window::page_message(msg, fields, icon);
+        wp_app_keep(step);
         const std::filesystem::path apps = site_apps::applications_dir();
         if (step.created) {
             const std::string url = step.open_url;

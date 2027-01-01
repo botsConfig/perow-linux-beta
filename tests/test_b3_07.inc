@@ -109,8 +109,8 @@ static int b3_07_test_table() {
         for (const auto& mark : promised.at(name)) CHECK(b3_07_has(body, mark), "b3-07: the setting is there: " + name + " / " + mark);
         if (hash == std::string::npos) continue;
         const std::string anchor = href.substr(hash + 1);
-#if !defined(__linux__)
-        if (anchor == "stay-signed-in") continue;  // only the Linux page has this card; elsewhere the section opens at its top
+#if !defined(__linux__) && !defined(_WIN32)
+        if (anchor == "stay-signed-in") continue;  // only the Linux and Windows pages have this card; elsewhere the section opens at its top
 #endif
         CHECK(b3_07_has(body, "id=\"" + anchor + "\""), "b3-07: the anchor is in that section: " + href);
     }

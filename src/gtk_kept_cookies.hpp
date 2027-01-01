@@ -220,16 +220,16 @@ inline bool is_on(UserConfig& cfg, PrivacyManager& pm, const std::string& site) 
 // Switches a site on or off and returns the message for the user.
 inline std::string set_site(UserConfig& cfg, PrivacyManager& pm, WebKitCookieManager* cm, const std::string& site, bool on) {
     if (!kept_cookies::set_site(cfg, pm, cfg.config_path(), site, on))
-        return "The list could not be saved. Nothing was changed.";
-    if (!on) return "PEROW forgets your sign-in on " + site + " when this window closes.";
+        return kept_cookies::kListNotSaved;
+    if (!on) return kept_cookies::forgets_message(site);
     session().base.sites.erase(site);  // store it as it is now
     store(cm, cfg, pm.saved_dir(), false);
-    return "You stay signed in on " + site + ", also after closing PEROW.";
+    return kept_cookies::stays_message(site);
 }
 
 inline std::string clear_list(UserConfig& cfg, PrivacyManager& pm) {
-    if (!kept_cookies::clear_list(cfg, pm, cfg.config_path())) return "The list could not be saved. Nothing was changed.";
-    return "The list is empty. You are signed out everywhere when this window closes.";
+    if (!kept_cookies::clear_list(cfg, pm, cfg.config_path())) return kept_cookies::kListNotSaved;
+    return kept_cookies::kListEmptied;
 }
 
 // A whole new list at once ("cfg_cookie_keep:").

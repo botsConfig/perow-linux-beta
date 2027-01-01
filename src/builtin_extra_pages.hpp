@@ -1174,7 +1174,7 @@ inline std::string build_account_page_html(const AccountSession& acc,
 }
 
 // ==================== SAVED SITES SETTINGS SECTION ====================
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
 // "Cookies and saved data": the websites PEROW stays signed in on (kept_cookies.hpp) and what this session stored.
 inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, const UserConfig* cfg = nullptr) {
     const std::vector<std::string> list = kept_cookies::sites(cfg ? cfg->cookie_keep_sites : std::string(),

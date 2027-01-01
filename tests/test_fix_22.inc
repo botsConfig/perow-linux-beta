@@ -46,10 +46,11 @@ w = open(form); fire(w, "click", {}); say("click", w);
 w = open(form); fire(w, "keydown", pass, { key: "Enter" }); say("enter", w);
 w = open(form); fire(w, "keydown", pass, { key: "a" }); say("other-key", w);
 w = open(form); fire(w, "keydown", { tagName: "BODY" }, { key: "Enter" }); say("enter-outside", w);
-w = open(form); send(w, login); say("just-in-time", w, 1500);
-w = open(form); send(w, login); say("too-late", w, 1501);
-w = open(form); fire(w, "click", pass); say("click-too-late", w, 1501);
-w = open(form); fire(w, "submit", login); w.time += 2000; fire(w, "click", {}); say("old-submit-new-click", w);
+w = open(form); send(w, login); say("just-in-time", w, 5000);
+w = open(form); send(w, login); say("too-late", w, 5001);
+w = open(form); fire(w, "click", pass); say("click-too-late", w, 5001);
+w = open(form); fire(w, "submit", login); w.time += 6000; fire(w, "click", {}); say("old-submit-new-click", w);
+w = open(form); send(w, login); say("slow-check", w, 3000);
 w = open(two); send(w, other); say("second-form", w);
 w = open(two); send(w, search); say("search-sent", w);
 w = open(two); fire(w, "click", {}); say("two-filled", w);
@@ -94,7 +95,7 @@ static int run_fix_22_script_tests() {
     CHECK(offered("sent", "me@x.org", "pw-one"), "fix 22: the form of a submit event" + said);
     for (const char* name : {"script-sent", "made-up-click-sent", "again"})
         CHECK(answer(name).empty(), std::string("fix 22: a form a script sent, and one action twice: ") + name + said);
-    for (const char* name : {"click", "enter", "just-in-time", "old-submit-new-click", "one-filled"})
+    for (const char* name : {"click", "enter", "just-in-time", "slow-check", "old-submit-new-click", "one-filled"})
         CHECK(offered(name, "me@x.org", "pw-one"), std::string("fix 22: the filled password form: ") + name + said);
     CHECK(offered("second-form", "bob", "pw-two"), "fix 22: the sent form, not another one of the page" + said);
     for (const char* name : {"by-itself", "made-up-submit", "made-up-click", "other-key", "enter-outside", "too-late",

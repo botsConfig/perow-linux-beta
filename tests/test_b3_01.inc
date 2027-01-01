@@ -255,7 +255,7 @@ static int run_b3_01_tests() {
         pm.init_directories(saved);
         std::ofstream(pfs::path(pm.data_dir()) / "cookies.sqlite") << "x";
         CHECK(pm.save_site_data("saved.example", "{}") && pm.save_site_domain("example.net"), "b3-01: saving a site");
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         CHECK(!pfs::exists(pfs::path(saved) / "webkit_data", ec), "b3-01: saving a site copies no cookies");
 #endif
         std::ofstream(kc::file_in(saved)) << "# kept cookies 1\nsite\tsaved.example\n";
@@ -263,7 +263,7 @@ static int run_b3_01_tests() {
         CHECK(!pfs::exists(kc::file_in(saved), ec), "b3-01: clearing all cookies empties what is kept");
     }
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     // ---- the privacy check-up ----
     {
         const pfs::path saved = pfs::path(horeyeus::UserConfig::data_root_dir()) / "saved_data";

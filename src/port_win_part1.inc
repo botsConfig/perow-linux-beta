@@ -135,6 +135,7 @@
         const std::string domain = site_modes::base_domain(host);
         privacy.remove_saved_site(host);
         privacy.remove_saved_domain(domain);
+        if (ks_shared(tab)) ks_forget_site(domain);
         const int id = tab->id;
         std::shared_ptr<bool> ta = tab->alive, ia = alive;
         ComPtr<ICoreWebView2_2> w2;
@@ -204,6 +205,7 @@
     void p1_tab_menu_site_rows(WinTab* t) {
         const int id = t->id;
         const std::string site = SitePrefs::host_of(t->url);
+        ks_tab_menu_row(t);  // "Stay signed in" on this website
         if (!t->isolated && !t->tor && !config.tor_whole_browser && !site.empty()) {
             // Per-site user agent: stored in Site settings and used for every visit to this site.
             const std::string cur_ua = g_site_prefs.user_agent(site);

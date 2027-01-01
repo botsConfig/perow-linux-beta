@@ -44,6 +44,12 @@ struct Store {
     std::map<std::string, std::vector<Cookie>> sites;
 };
 
+// What the user is told about the list, on every system.
+inline constexpr const char* kListNotSaved = "The list could not be saved. Nothing was changed.";
+inline constexpr const char* kListEmptied = "The list is empty. You are signed out everywhere when this window closes.";
+inline std::string stays_message(const std::string& site) { return "You stay signed in on " + site + ", also after closing PEROW."; }
+inline std::string forgets_message(const std::string& site) { return "PEROW forgets your sign-in on " + site + " when this window closes."; }
+
 inline bool same_cookie(const Cookie& a, const Cookie& b) {
     return a.name == b.name && a.value == b.value && a.domain == b.domain && a.path == b.path;
 }
@@ -346,14 +352,17 @@ inline void remove_saved_cookie_files(const std::string& saved_dir) {
     if (saved_dir.empty()) return;
     std::error_code ec;
     const std::filesystem::path dir(saved_dir);
-    for (const char* name : {"webkit_data/cookies.sqlite", "webkit_data/cookies.sqlite-wal", "webkit_data/cookies.sqlite-shm", "cookies_export.tsv"})
+    for (const char* name : {"webkit_data/cookies.sqlite", "webkit_data/cookies.sqlite-wal", "webkit_data/cookies.sqlite-shm", "cookies_export.tsv",
+                             "webkit_data/session_cookies.tsv"})  // Windows (kept_storage.hpp)
         std::filesystem::remove(dir / name, ec);
 }
 
 // A session saved with "Save all session data", with its cookies.
 inline bool saved_session_has_cookies(const std::filesystem::path& saved_dir) {
     std::error_code ec;
-    return std::filesystem::exists(saved_dir / "tabs.txt", ec) && std::filesystem::exists(saved_dir / "webkit_data" / "cookies.sqlite", ec);
+    return std::filesystem::exists(saved_dir / "tabs.txt", ec) &&
+           (std::filesystem::exists(saved_dir / "webkit_data" / "cookies.sqlite", ec) ||
+            std::filesystem::exists(saved_dir / "webkit_data" / "session_cookies.tsv", ec));
 }
 
 // The list as the files say now (other windows change them). Nothing when config.ini cannot be read.

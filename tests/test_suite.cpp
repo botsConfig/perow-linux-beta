@@ -210,6 +210,7 @@ static const char* const kRunOrder[] = {
     "run_w08_tests",
     "run_w10_tests",
     "run_w11_tests",
+    "run_w12_tests",
 };
 
 int main(int argc, char** argv) {
