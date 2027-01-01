@@ -127,8 +127,8 @@ static int run_r211_05a_tests() {
     CHECK(sb::result_of("3 kg") == "6.61 lb" && sb::result_of("2 cups") == "473 mL", "05a: weight and volume");
     for (const char* none : {"hello", "2026", "5G", "1st", "5m", "4K", "12pt", "9/11", "555-1234", "3 days", "miles"})
         CHECK(sb::result_of(none).empty(), std::string("05a: no result for ") + none);
-    const auto far = sb::buttons(cfg, page, read("12 miles"));
-    CHECK(!far.empty() && far[0].label == "19.3 km" && far[0].value == "19.3 km", "05a: the result is copied as shown");
+    const auto miles = sb::buttons(cfg, page, read("12 miles"));
+    CHECK(!miles.empty() && miles[0].label == "19.3 km" && miles[0].value == "19.3 km", "05a: the result is copied as shown");
     const std::string cut = sb::shown(std::string(60, 'x'));
     CHECK(cut == std::string(39, 'x') + "\xE2\x80\xA6" && sb::shown("short\n text") == "short text", "05a: at most 40 shown");
 

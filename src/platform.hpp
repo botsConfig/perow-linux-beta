@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 
 #if defined(_WIN32)
@@ -140,7 +141,7 @@ inline std::optional<std::chrono::steady_clock::time_point>& lock_deadline() {
 }
 
 // Every browser window is its own process. Hold this between reading a shared file and writing it again: a lock on the
-// folder itself, no extra file. The wait is short, so a window never hangs. When busy() is true, another window has the
+// folder itself (Windows: a lock named after it), no extra file. The wait is short, so a window never hangs. When busy() is true, another window has the
 // folder: nothing may be written then (save_later.hpp keeps the change). Not re-entrant.
 struct FolderLock {
     // None: no lock is possible here (the folder cannot be opened, or a file system without flock).
@@ -164,7 +165,54 @@ struct FolderLock {
     }
     ~FolderLock() { if (fd >= 0) ::close(fd); }
 #else
-    explicit FolderLock(const std::filesystem::path&) {}
+    // Windows: a named mutex for the folder, so that the other windows (processes of their own) wait their turn. A
+    // window that dies gives it up. A thread may take its own mutex twice; taken() says no to that, as flock does.
+    HANDLE mutex = nullptr;
+    std::wstring name;
+    static std::set<std::wstring>& taken() {
+        static thread_local std::set<std::wstring> names;
+        return names;
+    }
+    // One name for one folder, however its path is written: FNV-1a of the full path in lower case.
+    static std::wstring name_of(const std::filesystem::path& dir) {
+        std::error_code ec;
+        std::wstring full = std::filesystem::weakly_canonical(dir, ec).wstring();
+        if (ec || full.empty()) full = dir.wstring();
+        while (!full.empty() && (full.back() == L'\\' || full.back() == L'/')) full.pop_back();
+        if (!full.empty()) ::CharLowerBuffW(full.data(), static_cast<DWORD>(full.size()));
+        unsigned long long hash = 14695981039346656037ull;
+        for (const wchar_t c : full) hash = (hash ^ static_cast<unsigned long long>(c)) * 1099511628211ull;
+        return L"Local\\perow-folder-" + std::to_wstring(hash);
+    }
+    explicit FolderLock(const std::filesystem::path& dir) {
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dir, ec)) return;
+        name = name_of(dir);
+        mutex = ::CreateMutexW(nullptr, FALSE, name.c_str());
+        if (!mutex) return;
+        const auto until = lock_deadline().value_or(std::chrono::steady_clock::now() + std::chrono::milliseconds(100));
+        for (;;) {
+            if (!taken().count(name)) {
+                const DWORD got = ::WaitForSingleObject(mutex, 0);
+                if (got == WAIT_OBJECT_0 || got == WAIT_ABANDONED) break;
+                if (got != WAIT_TIMEOUT) return;
+            }
+            if (std::chrono::steady_clock::now() >= until) {
+                state = State::Busy;
+                return;
+            }
+            ::Sleep(2);
+        }
+        taken().insert(name);
+        state = State::Held;
+    }
+    ~FolderLock() {
+        if (state == State::Held) {
+            taken().erase(name);
+            ::ReleaseMutex(mutex);
+        }
+        if (mutex) ::CloseHandle(mutex);
+    }
 #endif
     FolderLock(const FolderLock&) = delete;
     FolderLock& operator=(const FolderLock&) = delete;
