@@ -244,6 +244,19 @@ void tab_permission_requested(WinTab* t, ICoreWebView2PermissionRequestedEventAr
     }
     if (any_block) { set_state(false); return; }
     if (all_allow) { set_state(true); return; }
+    // Settings "What sites may ask for": refused without a question; a site's own Allow counts more.
+    std::vector<Perm> answers;
+    for (const auto& k : kinds) answers.push_back(store ? g_site_prefs.permission(host, k) : Perm::Ask);
+    if (permission_defaults::refuse(kinds, answers, config.permission_defaults)) {
+        set_state(false);
+        static std::set<std::pair<std::string, std::string>> named;  // the message comes once per site and kind
+        bool first = false;
+        for (const auto& k : kinds) first = named.insert({host, k}).second || first;
+        if (first)
+            show_status_toast_action(permission_defaults::notice_text(t->isolated ? std::string() : host, what), "Change",
+                                     [this]() { open_page("perow://settings/?tab=privacy#site-asks"); }, 7000);
+        return;
+    }
     if (g_perm_queue.size() >= 6) { set_state(false); return; }
     PermPending p;
     p.args = args;
@@ -525,12 +538,12 @@ void toggle_reader_mode() {
         const int id = tab->id;
         const bool allow_fallback = !g_reader_auto;
         g_reader_auto = false;
-        eval_js_bool(tab, reader_extract_js("Back to page", {}, false), [this, id, allow_fallback](WinTab* x, bool opened) {
+        eval_js_bool(tab, reader_extract_js("Back to page", reader_look::from_config(config), false), [this, id, allow_fallback](WinTab* x, bool opened) {
             if (find_tab_id(id) != x) return;
             if (opened) { set_toast("READER MODE ON (press Esc or the button to close)"); return; }
             if (!allow_fallback) return;
             x->reader = true;
-            x->webview->ExecuteScript(to_wide(port::reader_mode_script(config.palette(), true)).c_str(), nullptr);
+            x->webview->ExecuteScript(to_wide(port::reader_mode_script(config.palette(), true, reader_look::from_config(config))).c_str(), nullptr);
             set_toast("READER MODE ON (click again to restore full layout)");
         });
         return;
