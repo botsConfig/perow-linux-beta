@@ -77,6 +77,7 @@ if (pick && view && pick.localName === 'video' && pick.videoWidth > 0) {
 return JSON.stringify({
   ok: !!pick, video: video, paused: !!pick && (pick.paused || pick.ended), ended: !!pick && pick.ended,
   foreign: !pick && cross && !W.__perowSeen,
+  filled: !!W.__perowVideo,
   title: text(data && data.title), artist: text(data && data.artist)
 });
 )JS";
@@ -119,6 +120,7 @@ inline Info parse_info(const std::string& json) {
     out.paused = out.ok && j.get_bool("paused");
     out.ended = out.ok && j.get_bool("ended");
     out.foreign = j.get_bool("foreign");
+    out.unfilled = j.find("filled") && !j.get_bool("filled");  // only an answer that says so
     out.title = clean_text(j.get_string("title"));
     out.artist = clean_text(j.get_string("artist"));
     return out;
@@ -135,6 +137,15 @@ inline bool listed(const Since& since, const Info& info, std::int64_t now) {
     if (!since.silent) return true;
     if (info.ok ? !info.ended : info.foreign) return true;
     return now - since.silent < kGoneAfter;
+}
+
+// Whether a tab with a row, or on its way to one, is asked again. Nothing is while it is paused or only a frame of
+// another website is left, the list is closed and what followed the sound is known (kGoneAfter): the next sound starts
+// it again. The view in the corner is the caller's business.
+inline bool ask_again(const Since& since, const Info& info, std::int64_t now, bool list_open) {
+    if (!since.started && !since.heard) return false;
+    if (list_open || !since.silent || now - since.silent < kGoneAfter) return true;
+    return info.ok ? info.ended || !info.paused : !info.foreign;  // ended or removed: until its row is gone
 }
 
 // The picture of the box in the corner, by the page area and the window's width; 0 x 0 when the area is too small.

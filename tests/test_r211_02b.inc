@@ -18,6 +18,18 @@ static int run_r211_02b_tests() {
     CHECK(has("completed && !dest.empty() && !gtk_downloads_panel::is_open()") &&
               has("completed && !gtk_downloads_panel::is_open()) c->app->show_status_toast(\"DOWNLOADED: \""),
           "r211-02b: no message over the open list");
+    CHECK(has("    gtk_find_list::tab_selected(tab->web_view);\n    downloads_page_in_front(tab);\n") &&
+              has("if (tab == app->current_tab_ || tab == app->split_tab_) downloads_page_in_front(tab);") &&
+              has("tab->uri.rfind(\"perow://downloads\", 0) == 0) gtk_downloads_panel::dismiss();"),
+          "r211-02b: the list does not stay over the downloads page");
+    {
+        std::ifstream w(fs::path(__FILE__).parent_path().parent_path() / "src" / "gtk_downloads_panel.hpp", std::ios::binary);
+        std::ostringstream widget;
+        widget << w.rdbuf();
+        CHECK(widget.str().find("gtk_widget_get_pointer(g.window, &wx, &wy);") != std::string::npos &&
+                  widget.str().find("gtk_widget_get_pointer(g.pop,") == std::string::npos,
+              "r211-02b: the pointer over the list is asked of the window");
+    }
 
     bool listed = false;
     for (const auto& e : horeyeus::help_page::entries())

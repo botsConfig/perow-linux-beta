@@ -52,9 +52,9 @@ inline std::string label_text(const std::string& s, std::size_t max = kMaxText) 
 // True for a row that "Clear finished" removes.
 inline bool is_finished(const Row& row) { return !row.running && row.percent == -1; }
 
-// Whether "Clear finished" can do something. With a full list of unfinished rows there may be finished ones behind it.
+// Whether "Clear finished" can do something: a finished row, or a finished download that is not among the rows.
 inline bool can_clear(const std::vector<Row>& list) {
-    return list.size() >= kRows || std::any_of(list.begin(), list.end(), [](const Row& r) { return is_finished(r); });
+    return std::any_of(list.begin(), list.end(), [](const Row& r) { return is_finished(r) || r.finished_behind; });
 }
 
 namespace detail {
@@ -133,6 +133,10 @@ inline std::vector<Row> rows(const std::vector<DownloadItemInfo>& all, const Dow
         }
         out.push_back(detail::row(*d, now));
     }
+    const auto done = [](const DownloadItemInfo& d) { return !download_rows::is_unfinished(download_state(d.status).kind); };
+    const bool behind = std::count_if(all.begin(), all.end(), done) >
+                        std::count_if(picked.begin(), picked.end(), [&done](const DownloadItemInfo* d) { return done(*d); });
+    for (Row& r : out) r.finished_behind = behind;
     return out;
 }
 

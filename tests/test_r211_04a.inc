@@ -1,5 +1,6 @@
 // Tests of item r211_04a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/playing_api.hpp"
+#include "../src/video_tools.hpp"
 #if defined(__linux__)
 #include "../src/gtk_playing_api.hpp"  // the widgets are compiled here; they need a window to run
 #include "../src/gtk_theme_css.hpp"
@@ -58,6 +59,37 @@ static int run_r211_04a_tests() {
         CHECK(pl::listed({1000, 10000, true}, frame, 3600000), "r211-04a: a frame of another website stays");
         CHECK(pl::listed({1000, 0, true}, gone, 3600000), "r211-04a: sound keeps the row");
     }
+
+    // ---- a paused tab is left alone ----
+    {
+        pl::Info playing;
+        playing.ok = true;
+        pl::Info paused = playing;
+        paused.paused = true;
+        pl::Info ended = paused;
+        ended.ended = true;
+        const pl::Info gone;
+        pl::Info frame;
+        frame.foreign = true;
+        CHECK(!pl::ask_again({}, playing, 60000, true), "r211-04a: nothing heard, nothing to ask");
+        CHECK(pl::ask_again({1000, 0, false}, gone, 1500, false) && pl::ask_again({1000, 0, true}, paused, 60000, false),
+              "r211-04a: asked while sound is heard");
+        CHECK(pl::ask_again({1000, 10000, true}, paused, 14000, false), "r211-04a: just paused: what follows is seen");
+        CHECK(!pl::ask_again({1000, 10000, true}, paused, 16000, false), "r211-04a: paused, list closed: not asked");
+        CHECK(pl::ask_again({1000, 10000, true}, paused, 3600000, true), "r211-04a: an open list asks");
+        CHECK(!pl::ask_again({1000, 10000, true}, frame, 16000, false), "r211-04a: a silent frame of another website is not asked");
+        CHECK(pl::ask_again({1000, 10000, true}, playing, 3600000, false), "r211-04a: a muted video that plays is asked");
+        CHECK(pl::ask_again({1000, 10000, true}, ended, 16000, false) && pl::ask_again({1000, 10000, true}, gone, 16000, false),
+              "r211-04a: an ended or removed piece until its row is gone");
+    }
+
+    // ---- the corner: the page took its video back ----
+    CHECK(pl::parse_info("{\"ok\":true,\"filled\":false}").unfilled && pl::parse_info("{\"ok\":false,\"filled\":false}").unfilled,
+          "r211-04a: the page says its video no longer fills the view");
+    CHECK(!pl::parse_info("{\"ok\":true,\"filled\":true}").unfilled && !pl::parse_info("{\"ok\":true}").unfilled &&
+          !pl::parse_info("").unfilled && !pl::parse_info("not json").unfilled, "r211-04a: no answer takes nothing back");
+    CHECK(has(pl::info_script(), "filled: !!W.__perowVideo") && has(horeyeus::video_tools::fill_script(), "W.__perowVideo = { item"),
+          "r211-04a: the question looks at what the fill script leaves");
 
     // ---- the box ----
     {

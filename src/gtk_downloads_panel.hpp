@@ -398,10 +398,13 @@ inline bool arrow(guint keyval) {
     return true;
 }
 
+// Asked of the window: a popover's own answer can be in the window's coordinates (Wayland), and then the window's upper
+// left corner, where GTK also puts a pointer that is away, counts as the list.
 inline bool pointer_over() {
-    gint x = -1, y = -1;
-    gtk_widget_get_pointer(g.pop, &x, &y);
-    return x >= 0 && y >= 0 && x < gtk_widget_get_allocated_width(g.pop) && y < gtk_widget_get_allocated_height(g.pop);
+    gint wx = -1, wy = -1, x = -1, y = -1;
+    gtk_widget_get_pointer(g.window, &wx, &wy);
+    return gtk_widget_translate_coordinates(g.window, g.pop, wx, wy, &x, &y) && x >= 0 && y >= 0 &&
+           x < gtk_widget_get_allocated_width(g.pop) && y < gtk_widget_get_allocated_height(g.pop);
 }
 
 // A list that opened by itself is not modal: it closes after five seconds, on a click elsewhere, and on a key that
@@ -581,5 +584,7 @@ inline void update(const std::vector<downloads_panel::Row>& rows) {
 }
 
 inline bool is_open() { return detail::g.pop != nullptr; }
+
+inline void dismiss() { detail::close(); }
 
 }  // namespace horeyeus::gtk_downloads_panel
