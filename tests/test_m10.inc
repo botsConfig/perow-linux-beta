@@ -179,6 +179,8 @@ inline bool words_its_argument(const std::string& name) {
 // Texts that stay English until the translated list has them: what only macOS says, and a few Linux has in English too.
 inline const std::set<std::string>& english_for_now() {
     static const std::set<std::string> kList = {
+        // names, the same in every language
+        "Tor", "PEROW AI",
         // the name, and the menu bar's rows that Linux has no words for
         "PEROW", "PEROW // 100% Free Native Browser (All Privacy Controls Opt-In)", "Hide PEROW", "Hide others", "File",
         "Cut", "Paste", "View", "Window",
