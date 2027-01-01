@@ -13,6 +13,7 @@ void pt_run_action(const std::string& id) {
     else if (id == "pictures") pp_open();
     else if (id == "find_list") fl_show();
     else if (id == "highlight") hl_add();
+    else if (id == "selection_tools") sb_open_keyboard();
 }
 
 void pt_scroll(bool end) {
@@ -23,6 +24,7 @@ void pt_scroll(bool end) {
 #include "win_pictures.hpp"
 #include "win_find_list.hpp"
 #include "win_highlights.hpp"
+#include "win_selection_bar.hpp"
 
 // ==================== WHAT HAPPENS TO A TAB ====================
 // A new view (not a goudp:// app's), before its first page loads.
@@ -33,7 +35,9 @@ void pt_new_document(WinTab* t) {
     pt_worlds.forget(t->webview.Get());
     rl_tabs.erase(t->id);
     pp_waiting.erase(t->id);
+    sb_watching.erase(t->id);
     if (fl_open && t->id == fl_tab) fl_close(false);
+    if (sb_wnd && t->id == sb_tab) sb_close();  // the selected text belongs to the old document
 }
 
 void pt_closing(WinTab* t) {
@@ -42,18 +46,32 @@ void pt_closing(WinTab* t) {
     ra_scripts.erase(t->id);
     pp_waiting.erase(t->id);
     hl_show_later.erase(t->id);
+    sb_watching.erase(t->id);
+    if (sb_wnd && t->id == sb_tab) sb_close();
 }
 
 // Another tab is shown.
-void pt_tab_selected() { fl_tab_changed(); }
+void pt_tab_selected() {
+    sb_close();
+    fl_tab_changed();
+    sb_watch(cur);  // the setting may have been off when it loaded
+}
+
+// The window was left or moved: what floats over the page goes.
+void pt_window_changed() { sb_close(); }
+
+// Keys for a field of the tools' own: no browser shortcut takes them.
+bool pt_own_keys(unsigned vk, bool ctrl, bool alt) const { return fl_has_focus() && !ctrl && !alt && (vk < VK_F1 || vk > VK_F24); }
 
 // Keys the tools take before the shortcuts. True = used up.
 bool pt_key(unsigned vk, bool ctrl, bool alt, bool shift) {
-    if (fl_has_focus()) return false;  // the panel handles its own keys
+    if (!ctrl && !alt && sb_key(vk)) return true;
     return rl_key(vk, ctrl, alt, shift);
 }
 
 // A navigation of the tab came to its end.
 void pt_loaded(WinTab* t, bool ok) {
-    if (!t->goudp_view) hl_loaded(t, ok);
+    if (t->goudp_view) return;
+    hl_loaded(t, ok);
+    if (ok) sb_watch(t);
 }
