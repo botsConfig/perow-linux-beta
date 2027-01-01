@@ -69,7 +69,7 @@ inline const std::vector<Message>& all() {
         {"app-create:", kLinux}, {"app-open:", kLinux}, {"app-remove:", kLinux},  // perow://apps/
         {"vault_create:", kAll}, {"vault_unlock:", kAll}, {"vault_lock:", kAll},
         {"vault_add:", kAll}, {"vault_update:", kAll}, {"vault_delete:", kAll},
-        {"password-ask-again:", kLinux},  // passwords page
+        {"password-ask-again:", kLinux | kWindows},  // passwords page
         // Import data from other browsers (bookmarks/history and passwords CSV -> vault, all ports)
         {"import_run:", kAll}, {"import_csv:", kAll},
         // Beta pages (Linux): the page posts them, the handler is added by the wiring in browser_ui.cpp. Entries without a
