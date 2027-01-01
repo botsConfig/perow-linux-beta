@@ -1958,16 +1958,18 @@ struct BrowserApp::Impl {
 
     // Page area: the active tab fills it, or shares it with the split tab (not in full screen).
     void place_pages(const RECT& area) {
+        vc_check();
         const bool two = split && split != cur && !is_fullscreen;
         const LONG mid = (area.left + area.right) / 2;
         for (auto& t : tabs) {
-            if (!t->controller) continue;
+            if (!t->controller || vc_holds(t.get())) continue;  // the box places that one
             RECT r = area;
             if (two && t.get() == split) r.left = mid + px(2);
             else if (two) r.right = mid - px(2);
             t->controller->put_IsVisible((t.get() == cur || (two && t.get() == split)) ? TRUE : FALSE);
             t->controller->put_Bounds(r);
         }
+        vc_place_pages(area);
         pk_place_pages(area);  // the link preview's card stands over the pages
     }
 
@@ -3028,6 +3030,7 @@ struct BrowserApp::Impl {
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
         else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight" || id == "selection_tools") pt_run_action(id);  // port-check: hidden question_bar (questions are menus here)
         else if (id == "video_fill" || id == "video_repeat" || id == "video_frame") vt_run(id);
+        else if (id == "video_corner") vc_action();
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -3658,6 +3661,7 @@ struct BrowserApp::Impl {
     void select_tab(WinTab* t) {
         if (!t) return;
         if (is_auto_media_fs && t != cur) set_fullscreen(false, false);
+        vc_leaving(t);  // a playing video may go to the corner
         p1_select_before(t);  // [2.7.0 port, part 1]
         cur = t;
         if (t == split) split = nullptr;  // showing the right half's own tab ends split screen
@@ -3732,6 +3736,7 @@ struct BrowserApp::Impl {
         *t->alive = false;  // late callbacks must not touch this tab
         go_udp_stop(t, false);
         drop_private_profile(t);
+        vc_closing(t);
         pt_closing(t);
         vt_forget(t);
         pl_forget(t);
@@ -4848,6 +4853,7 @@ struct BrowserApp::Impl {
         wvp->add_ContainsFullScreenElementChanged(
             Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(
                 [this, t, ta](ICoreWebView2* sender, IUnknown*) -> HRESULT {
+                    if (*ta && vc_full_changed(t, sender)) return S_OK;  // the video in the corner
                     if (!*ta || t != cur) return S_OK;  // background tabs never drive fullscreen
                     BOOL fs = FALSE;
                     if (sender && SUCCEEDED(sender->get_ContainsFullScreenElement(&fs))) set_fullscreen(fs == TRUE, false);
@@ -4990,6 +4996,7 @@ struct BrowserApp::Impl {
                 if (*ta) pt_new_document(t);
                 if (*ta) vt_forget(t);
                 if (*ta) pl_forget(t);
+                if (*ta) vc_page_left(t);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -5087,6 +5094,7 @@ struct BrowserApp::Impl {
 #include "win_page_tools.hpp"  // tools inside pages: scroll, reading aids, pictures, list of finds, highlights, ...
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
+#include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -6838,6 +6846,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 else GetWindowPlacement(hwnd, &wpl);
                 if (wpl.length == sizeof(WINDOWPLACEMENT)) save_window_placement(wpl, impl->win_dpi);
             }
+            impl->vc_drop();
             impl->notice_icon_remove();
             std::vector<port::SavedTab> saved;  // never Tor, isolated or goudp:// app tabs; pinned ones are marked
             for (const auto& tb : impl->tabs) if (!tb->isolated && !tb->tor && !tb->goudp_view) saved.push_back({tb->url, tb->pinned});

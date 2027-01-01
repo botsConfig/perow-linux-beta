@@ -67,8 +67,12 @@ void pl_tick() {
     pl_timer = 0;
     const bool read = ++pl_ticks % 2 == 0;  // the pages are asked once a second
     const std::int64_t now = pl_now();
-    bool more = false;
+    // The box's page is asked with or without a row: it may take its video back at any time.
+    WinTab* corner = find_tab_id(vc_tab);
+    bool more = corner != nullptr;
+    if (corner && read) pl_read(corner);
     for (const auto& t : tabs) {
+        if (t.get() == corner) continue;
         const auto known = pl_tabs.find(t->id);
         if (known == pl_tabs.end() || !playing::ask_again(known->second.since, known->second.info, now, pl_list_open())) continue;
         more = true;
@@ -81,9 +85,11 @@ void pl_tick() {
 void pl_read(WinTab* t) {
     if (!t || !vt_scripted(*t)) return;
     vt_eval(t, playing::info_script(), [this](WinTab* x, const std::string& json) {
+        const playing::Info info = playing::parse_info(json);
+        if (info.unfilled && vc_holds(x)) vc_page_left(x);
         const auto known = pl_tabs.find(x->id);
         if (known == pl_tabs.end()) return;
-        known->second.info = playing::parse_info(json);
+        known->second.info = info;
         if (known->second.info.ok && !known->second.info.paused) known->second.refused = false;
         pl_update();
     });
@@ -119,6 +125,8 @@ std::vector<PlRow> pl_rows() const {
         row.muted = is_muted(t.get());
         row.can_pause = scripted && !p.info.foreign;
         row.paused = row.can_pause && p.info.ok ? p.info.paused || p.info.ended : !t->audible;
+        row.in_corner = vc_holds(t.get());
+        row.video = row.in_corner || (scripted && p.info.video && !p.info.foreign && t.get() != split);
         if (row.can_pause && p.refused) row.note = "Press Play on the page itself.";
         row.note = playing::row_note(row.can_pause, row.note);
         rows.push_back(std::move(row));
@@ -321,6 +329,7 @@ void pl_press(int row, int col) {
     }
     if (col == 1) pl_play_pause(t);
     else if (col == 2) toggle_mute_tab(t);
+    else vc_to_corner(t->id, true);
     pl_update();
 }
 
