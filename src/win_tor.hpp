@@ -83,10 +83,15 @@ inline std::string exchange(int port, const std::string& ask, const std::functio
     return got;
 }
 
+// The port answers as a SOCKS5 server.
+inline bool answers_socks(int port) {
+    return tor_check::greeting_ok(
+        exchange(port, tor_check::greeting(), [](const std::string& a) { return a.size() >= 2; }, 1000));
+}
+
 // The port answers as a SOCKS5 server and says about itself that it is Tor. Nothing leaves this computer.
 inline bool answers_like_tor(int port) {
-    const std::string hello = exchange(port, tor_check::greeting(), [](const std::string& a) { return a.size() >= 2; }, 1000);
-    if (!tor_check::greeting_ok(hello)) return false;
+    if (!answers_socks(port)) return false;
     return tor_check::is_tor_reply(
         exchange(port, tor_check::http_probe(), [](const std::string& a) { return tor_check::is_tor_reply(a); }, 1000));
 }

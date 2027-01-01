@@ -5021,6 +5021,7 @@ struct BrowserApp::Impl {
 
     // ==================== TAB SETUP AND WEBVIEW2 EVENTS ====================
     void setup_tab(WinTab* t, ICoreWebView2Controller* ctrl) {
+        if (tor_stale_view(t, ctrl)) return;
         t->controller = ctrl;
         ctrl->get_CoreWebView2(&t->webview);
         if (!t->webview) return;
@@ -5271,8 +5272,10 @@ struct BrowserApp::Impl {
                 [this, t, ta](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
                     const uint64_t first = next_download_id;
                     if (*ta && args) start_download(args);
-                    if (*ta && (t->isolated || t->tor_view))
-                        for (uint64_t id = first; id < next_download_id; ++id) private_downloads.insert(id);
+                    for (uint64_t id = first; *ta && id < next_download_id; ++id) {
+                        if (t->isolated || t->tor_view) private_downloads.insert(id);
+                        if (t->tor_view) tor_downloads.insert(id);
+                    }
                     return S_OK;
                 }).Get(), &token);
         if (t->opener_deferral) {
@@ -5574,6 +5577,7 @@ struct BrowserApp::Impl {
                     env = created_env;
                     if (wp_app()) { wp_app_open(); return S_OK; }  // "--app=": no session, no timers, no first-run pages
                     p1_open_startup_tabs();  // [2.7.0 port, part 1] restore (lazily), start-up page, first run, AI choice
+                    tor_at_start();
                     prune_bookmark_icons();
                     SetTimer(hwnd, kIconFetchTimer, 6000, nullptr);  // not while the first page is loading
                     p1_after_start();  // [2.7.0 port, part 1] data files, crash recovery, timers

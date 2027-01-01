@@ -7,6 +7,7 @@
     bool tor_source = false;            // the page being listened to is a Tor tab's: what it opens is one too
     std::set<std::string> tor_hosts;    // websites of Tor tabs in this run: nothing asks them directly
     std::set<uint64_t> private_downloads;  // downloads of Tor and isolated tabs: never retried elsewhere
+    std::set<uint64_t> tor_downloads;      // downloads that go through Tor
 
     struct TorSource {
         bool& flag;
@@ -146,10 +147,11 @@
         navigate_tab(t, "perow://tor-blocked/");
     }
 
-    // NavigationStarting of a website. False: it is ended here (the wrong view for it, or Tor is gone).
+    // NavigationStarting of a website. False: it is ended here (the wrong view for it, or Tor is gone). Only the
+    // SOCKS greeting is asked for here: the full check at every click would fill Tor's log with warnings.
     bool tor_may_navigate(WinTab* t, const std::string& u) {
         const bool tor = wants_tor(t);
-        if (tor == t->tor_view && (!tor || win_tor::answers_like_tor(t->tor_port))) {
+        if (tor == t->tor_view && (!tor || win_tor::answers_socks(t->tor_port))) {
             if (tor) tor_hosts.insert(favicon_cache::host_of(u));
             return true;
         }
@@ -164,6 +166,13 @@
         if (!t->tor_view || t->pending_internal_doc || t->internal_doc || win_tor::answers_like_tor(t->tor_port)) return false;
         tor_block(t, t->url);
         return true;
+    }
+
+    // The window starts with Tor for the whole browser: a word when Tor does not answer (pages stay blocked).
+    void tor_at_start() {
+        if (!config.tor_whole_browser) return;
+        const TorStatus st = tor_check();
+        if (!st.running) set_toast("Tor is on but not reachable: pages stay blocked until it runs. " + ui_i18n::say(st.message));
     }
 
     // open_tab(): every new Tor tab asks first.
@@ -247,7 +256,7 @@
             feeds::fetch::stop_all();
             icon_fetch_queue.clear();
             for (auto& d : active_downloads)
-                if (!private_downloads.count(d.first) && d.second) d.second->Cancel();
+                if (!tor_downloads.count(d.first) && d.second) d.second->Cancel();
             hidden_env.Reset();
             ks_jar.Reset();
             st = tor_check();
