@@ -110,6 +110,9 @@ inline const std::vector<Entry>& entries() {
 #if defined(__linux__)
         {kPages, "Site information, padlock", "Page info",
          "Connection, cookies and permissions of the page. Click the word left of the address.", "", "", "Menu, Page, Page info", ""},
+        {kPages, "New tab page widgets, to-do list, tasks", "Your day on the start page",
+         "The date, a to-do list, new articles from your feeds and what to read next.", "perow://home/", "", "",
+         "todo today reminders"},
 #endif
         // ==================== BOOKMARKS AND HISTORY ====================
         {kLibrary, "Bookmark manager, manage bookmarks, library", "Bookmarks", "All saved pages, in folders.", "perow://bookmarks/", "",
