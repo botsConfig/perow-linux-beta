@@ -99,6 +99,7 @@
 #include "selection_bar_api.hpp"
 #include "peek_api.hpp"
 #include "video_tools.hpp"
+#include "playing.hpp"
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
@@ -1307,7 +1308,8 @@ struct BrowserApp::Impl {
                                      {kIdTheme, L"\xE713", L"\x2699", L"SET"}, {kIdMenu, L"\xE712", L"\x22EE", L"..."},
                                      {kIdBookmark, L"\xE734", L"\x2606", L"*"}, {kIdPrivacy, L"\xEA18", L"\x2625", L"Priv"},
                                      {kIdExt, L"\xEA86", L"\x29C9", L"Ext"}, {kIdNewTabBtn, L"\xE710", L"+", L"+"},
-                                     {kIdAiBtn, L"\xE8BD", L"\x2726", L"AI"}};
+                                     {kIdAiBtn, L"\xE8BD", L"\x2726", L"AI"},
+                                     {kIdPlaying, L"\xE8D6", L"\x266B", L"\x266B"}};
             for (const IconBtn& ib : icons) {
                 const wchar_t* g = icons_fluent ? ib.fluent : ib.legacy;
                 if (has_glyph(g)) btn_glyph[ib.id] = g;
@@ -1649,6 +1651,8 @@ struct BrowserApp::Impl {
         add(L"Tab switcher", false, kIdMenuSwitcher, L"\xE7C4", keys("tab_switcher"));
         add(L"Split screen", split != nullptr, kIdMenuSplit, L"\xE745", keys("split"));
         add(L"Mute tab", is_muted(cur), kIdMenuMute, L"\xE74F", keys("mute"));
+        if (pl_wanted && !pl_in_bar)  // the window has no room for the button
+            add(to_wide(ui_i18n::say("What is playing")), false, kIdMenuPlaying, L"\xE8D6");
         add(L"Pin tab", cur && cur->pinned, kIdMenuPinTab, L"\xE718", keys("pin_tab"));
         add(L"Close tab", false, kIdMenuCloseTab, L"\xE711", keys("close_tab"));
 
@@ -1983,6 +1987,7 @@ struct BrowserApp::Impl {
         ShowWindow(GetDlgItem(hwnd, kIdRunCmd), show_cmd);
         if (is_fullscreen) {
             RECT wrc{0, 0, w, h};
+            pl_show_button(false);
             place_pages(wrc);
             return;
         }
@@ -2051,6 +2056,8 @@ struct BrowserApp::Impl {
                 if (need + spare <= w) { tier = t; break; }
             }
             homebar_fit_tier = tier;
+            // "What is playing" stands only where nothing else had to go: sound of a website never pushes a button out.
+            pl_in_bar = pl_wanted && tier == 0 && fixed_w + extra[1] + extra[2] + extra[3] + btn_h + gap <= w;
         }
         const std::vector<int> fit_hidden = homebar_fit_hidden();
         auto fit_off = [&](int id) {
@@ -2070,6 +2077,7 @@ struct BrowserApp::Impl {
             fixed += width_of(id);
             ++n_fixed;
         }
+        if (pl_in_bar) { fixed += btn_h; ++n_fixed; }
         for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy, kIdCmdBtn, kIdTheme, kIdExt,
                        kIdAiBtn, kIdMenu, kIdNewTabBtn}) {
             if (std::find(placed.begin(), placed.end(), id) == placed.end())
@@ -2088,7 +2096,13 @@ struct BrowserApp::Impl {
             spacer_w = std::max(0, (room - addr_w) / 2);
         }
         int x = pad;
+        const std::size_t playing_at = pl_slot(plan);
+        std::size_t item_at = 0;
         for (const auto& sl : plan.order) {
+            if (item_at++ == playing_at && pl_in_bar) {
+                MoveWindow(GetDlgItem(hwnd, kIdPlaying), x, by, btn_h, btn_h, TRUE);
+                x += btn_h + gap;
+            }
             if (sl.item == chrome::Item::SpacerLeft || sl.item == chrome::Item::SpacerRight) { x += spacer_w; continue; }
             if (sl.item == chrome::Item::InlineTabs) {
                 MoveWindow(tabbar, x, tool_y + (home_h - btn_h) / 2, inline_w, btn_h, TRUE);
@@ -2105,6 +2119,7 @@ struct BrowserApp::Impl {
             MoveWindow(GetDlgItem(hwnd, id), x, by, width_of(id), btn_h, TRUE);
             x += width_of(id) + gap;
         }
+        pl_show_button(pl_in_bar);
         const int eh = std::min(url_text_h, url_h - px(4));
         MoveWindow(url_edit, url_outer.left + px(12), uby + (url_h - eh) / 2, (url_outer.right - url_outer.left) - px(24) - p1_zoom_reserved(), eh, TRUE);  // [keys] B60: room for the zoom chip
         if (bmbar) {
@@ -3719,6 +3734,7 @@ struct BrowserApp::Impl {
         drop_private_profile(t);
         pt_closing(t);
         vt_forget(t);
+        pl_forget(t);
         if (t->controller) t->controller->Close();
         t->webview.Reset();
         t->controller.Reset();
@@ -4932,10 +4948,11 @@ struct BrowserApp::Impl {
                     if (t->webview && SUCCEEDED(t->webview.As(&v)) && v) v->get_IsDocumentPlayingAudio(&on);
                     t->audible = on != FALSE;
                     invalidate_tabbar();
+                    pl_audio_changed(t);
                     return S_OK;
                 }).Get(),&token);
             w8->add_IsMutedChanged(Callback<ICoreWebView2IsMutedChangedEventHandler>(
-                [this, ta](ICoreWebView2*, IUnknown*) -> HRESULT { if (*ta) invalidate_tabbar(); return S_OK; }).Get(),&token);
+                [this, ta](ICoreWebView2*, IUnknown*) -> HRESULT { if (*ta) { invalidate_tabbar(); pl_update(); } return S_OK; }).Get(),&token);
         }
         ComPtr<ICoreWebView2_11> w11;
         if (!t->goudp_view && SUCCEEDED(t->webview.As(&w11)) && w11) {
@@ -4972,6 +4989,7 @@ struct BrowserApp::Impl {
                 if (*ta && !t->goudp_view) p3_on_commit(t);  // 2.7.0: the page's own zoom, hidden elements
                 if (*ta) pt_new_document(t);
                 if (*ta) vt_forget(t);
+                if (*ta) pl_forget(t);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -5068,6 +5086,7 @@ struct BrowserApp::Impl {
 #include "port_win_part3.inc"
 #include "win_page_tools.hpp"  // tools inside pages: scroll, reading aids, pictures, list of finds, highlights, ...
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
+#include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5935,7 +5954,7 @@ struct BrowserApp::Impl {
         const int id = static_cast<int>(d->CtlID);
         wchar_t buf[128] = {};
         GetWindowTextW(d->hwndItem, buf, 127);
-        const bool hot = (hover_btn == id) || (d->itemState & ODS_SELECTED);
+        const bool hot = (hover_btn == id) || (d->itemState & ODS_SELECTED) || (id == kIdPlaying && pl_list_open());
         // One neutral look: no fill at rest, card fill on hover, text/icon in the palette fg. Only the security
         // badge keeps a status colour (ok / danger, muted for local pages).
         COLORREF fill = hot ? col.card : col.bar, text = col.fg;
@@ -5945,7 +5964,7 @@ struct BrowserApp::Impl {
         }
         const bool icon_btn = id == kIdBack || id == kIdFwd || id == kIdReload || id == kIdHome || id == kIdBookmark ||
                               id == kIdDl || id == kIdShare || id == kIdTheme || id == kIdMenu || id == kIdPrivacy || id == kIdExt ||
-                              id == kIdNewTabBtn || id == kIdAiBtn;
+                              id == kIdNewTabBtn || id == kIdAiBtn || id == kIdPlaying;
         round_box(dc, r, icon_btn ? corners::native_radius(config.corner_style, r.bottom - r.top, corner_px()) : ctl_radius(r.bottom - r.top), fill, fill, 1, col.bar);
         HFONT font = bold_font;
         std::wstring label = buf;
@@ -6706,6 +6725,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuSwitcher) impl->show_tab_switcher();
             else if (id == kIdMenuSplit) impl->toggle_split();
             else if (id == kIdMenuMute) impl->toggle_mute();
+            else if (id == BrowserApp::Impl::kIdPlaying || id == BrowserApp::Impl::kIdMenuPlaying) impl->pl_toggle_list();
             else if (id == kIdMenuReader) impl->toggle_reader_mode();
             else if (id == kIdMenuFind) impl->open_find();
             else if (id == kIdMenuMarket) impl->open_page("perow://market/");
@@ -6993,6 +7013,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     mkBtn(kIdExt, L"Ext");
     mkBtn(kIdNewTabBtn, L"+");
     mkBtn(kIdAiBtn, L"AI");
+    mkBtn(Impl::kIdPlaying, L"\x266B");
     CreateWindowW(L"STATIC", L"LOCAL", WS_CHILD | WS_VISIBLE | SS_OWNERDRAW, 0, 0, 60, 28,
                   impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdSec)), wc.hInstance, nullptr);
     CreateWindowW(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 100, 28,
