@@ -46,6 +46,8 @@ static int run_r211_04b_tests() {
     CHECK(filled("v.addEventListener('fullscreenerror', refused);") && filled("v.hidePopover(); v.requestFullscreen()") &&
               filled("v.addEventListener('fullscreenchange', lower);") && filled("try { v.showPopover(); }"),
           "r211-04b: a refused full screen closes the popover for the time of it");
+    CHECK(filled("if (lifted || !W.__perowVideo || !W.__perowVideo.box) return;") && filled("setTimeout(lower, 200)"),
+          "r211-04b: the second error of a double click does not put the popover back under the retry");
     CHECK(filled("(!lifted && !v.matches(':popover-open'))"), "r211-04b: the video keeps filling the view while in full screen");
     CHECK(filled("!W.__perowVideo.box) return;") && vt::box_script().find("__perowVideo.box = true") != std::string::npos &&
               widget.find("video_tools::evaluate(view, video_tools::box_script()") != std::string::npos,

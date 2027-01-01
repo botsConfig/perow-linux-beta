@@ -98,10 +98,11 @@ var timer = 0, lifted = false;
 // WebKit refuses full screen for an open popover, which is how the video fills the view. In the corner box (box_script)
 // the popover is closed for the time of full screen, so the video's own button works.
 function refused() {
-  if (!W.__perowVideo || !W.__perowVideo.box) return;
-  if (lifted) { lower(); return; }  // refused for another reason
+  // A double click raises more than one error: one retry, and the others wait for its answer.
+  if (lifted || !W.__perowVideo || !W.__perowVideo.box) return;
   lifted = true;
-  try { v.hidePopover(); v.requestFullscreen().catch(function () {}); } catch (e) { lower(); }
+  // Refused again (another reason): the popover comes back, but only after the error event of the retry itself.
+  try { v.hidePopover(); v.requestFullscreen().catch(function () { setTimeout(lower, 200); }); } catch (e) { lower(); }
 }
 function lower() {
   if (!lifted || v.matches(':fullscreen')) return;
