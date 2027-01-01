@@ -1277,8 +1277,12 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
     const std::string layout = layout_css.empty() ? std::string() : cfg.beta.get(beta::kHome);
     const char* card_open = layout == "stage" ? "" : " open";  // the one-column page starts with quiet, closed cards
     const auto pal = cfg.palette();
-    const size_t hist_cnt = pm ? pm->history().size() : 0;
     const bool day = static_cast<bool>(home_day::source());  // the date and the cards of your day (home_day.hpp)
+    const home_day::Day today = day ? home_day::source()() : home_day::Day{};
+    // The start page of an isolated or Tor tab shows nothing that comes from the history: no sites visited most,
+    // no suggestions, no count.
+    const PrivacyManager* past = today.is_private ? nullptr : pm;
+    const size_t hist_cnt = past ? past->history().size() : 0;
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -1339,7 +1343,7 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
         << "let engine=" << ExtensionsManager::js_string_literal(cfg.search_engine == "wiki" ? "wikipedia" : cfg.search_engine) << ";"
         << "const CUSTOM_SEARCH=" << ExtensionsManager::js_string_literal(UserConfig::valid_custom_search_url(cfg.custom_search_url) ? cfg.custom_search_url : std::string()) << ";"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
-        << "const SUGGEST_DATA=" << home_suggest_data_json(bm, pm) << ";"
+        << "const SUGGEST_DATA=" << home_suggest_data_json(bm, past) << ";"
         << "const WEB_SUG=" << ((cfg.web_suggestions_enabled && !cfg.tor_whole_browser && cfg.search_engine != "custom") ? "true" : "false") << ";"
         << home_page_script_body() << quick_answers::script() << home_suggest_script() << (layout.empty() ? "" : home_extensions_script())
         << R"HOME(
@@ -1469,8 +1473,8 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
         };
         for (size_t i = 0; i < own.size(); ++i) add_tile(own[i].url, own[i].title, true, static_cast<int>(i));
         std::vector<top_sites::Site> ranked;  // worked out from the history this window has; nothing is saved
-        if (pm && cfg.home_sites != "own")
-            ranked = top_sites::rank(pm->history(), pm->history_times(), static_cast<int64_t>(std::time(nullptr)), pm->history().size());
+        if (past && cfg.home_sites != "own")
+            ranked = top_sites::rank(past->history(), past->history_times(), static_cast<int64_t>(std::time(nullptr)), past->history().size());
         for (const auto& t : top_sites::choose(cfg.home_sites, static_cast<size_t>(cfg.home_sites_count), own.size(), bm.page_bookmarks(), ranked,
                                                [&](const std::string& url) { return cfg.is_top_site_hidden(url) || is_own(url); }))
             add_tile(t.url, t.label, t.bookmarked);
@@ -1479,14 +1483,16 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
         if (n > 0) out << "<nav class=\"tiles\" aria-label=\"Top sites\">" << tiles.str() << add_site << start_tiles::form_html() << "</nav>"
                        << "<div id=\"tile-undo\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span>Removed</span> <b id=\"tile-undo-msg\" translate=\"no\"></b> "
                           "<a href=\"#\" id=\"tile-undo-btn\">Undo</a></div>";
-        else out << "<div class=\"sites-none\"><p class=\"hint tiles-empty\">"
-                 << (cfg.home_sites == "own" ? "Add the sites you want to see here." : "Sites you visit often will show up here.") << "</p>" << add_site << start_tiles::form_html() << "</div>";
+        else out << "<div class=\"sites-none\">"
+                 << (today.is_private && cfg.home_sites != "own" ? std::string() : std::string("<p class=\"hint tiles-empty\">") +
+                        (cfg.home_sites == "own" ? "Add the sites you want to see here." : "Sites you visit often will show up here.") + "</p>")
+                 << add_site << start_tiles::form_html() << "</div>";
     }
 
     const std::string progress = ((eng && cfg.engagement_badges_enabled && !cfg.is_home_card_hidden("progress")) ? home_progress_html(*eng, engagement_day_key(std::time(nullptr)), bm.page_bookmarks().size(), home_enabled_ext_count(exts), !cfg.theme_follows_reskin) : std::string());
     std::ostringstream cards;
     cards << whats_new::home_card_html(cfg);  // after an update: "PEROW was updated", the first card
-    cards << home_day::cards_html(cfg, static_cast<std::int64_t>(std::time(nullptr)));  // to do, new articles, read next
+    if (day) cards << home_day::cards_html(cfg, static_cast<std::int64_t>(std::time(nullptr)), today);  // to do, new articles, read next
     // Switching help: a card naming the other browsers found on this computer (import_browsers, from data_import::detect_profiles()
     // in the port; nullptr or empty = no card) and a card for the setup walkthrough. Each hides with the usual "Hide this card" row.
     {
@@ -1515,7 +1521,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
         << "<details class=\"card\"" << card_open << "><summary>Workspace tools</summary>"
         << "<a class=\"row home-link\" href=\"perow://notes/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("type") << "</span><div class=\"grow\"><span class=\"row-title\">Notes and mindmap</span><span class=\"row-desc\">Notes, checklists, images and mind maps on one board.</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
         << "<a class=\"row home-link\" href=\"perow://bookmarks/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("archive") << "</span><div class=\"grow\"><span class=\"row-title\">Bookmarks</span><span class=\"row-desc\">" << bm.page_bookmarks().size() << " saved pages</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
-        << "<a class=\"row home-link\" href=\"perow://history/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("history") << "</span><div class=\"grow\"><span class=\"row-title\">History</span><span class=\"row-desc\">" << hist_cnt << (hist_cnt == 1 ? " page" : " pages") << "</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
+        << "<a class=\"row home-link\" href=\"perow://history/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("history") << "</span><div class=\"grow\"><span class=\"row-title\">History</span><span class=\"row-desc\">" << (today.is_private ? std::string() : std::to_string(hist_cnt) + (hist_cnt == 1 ? " page" : " pages")) << "</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
         << "<a class=\"row home-link\" href=\"perow://downloads/\"><span class=\"row-ico\" aria-hidden=\"true\">" << art::icon("storage") << "</span><div class=\"grow\"><span class=\"row-title\">Downloads</span><span class=\"row-desc\">Files saved from this session.</span></div><span class=\"go-arrow\" aria-hidden=\"true\">&rarr;</span></a>"
         << home_hide_card_row("tools") << "</details>";
     if (cfg.home_show_driftline && !cfg.is_home_card_hidden("driftline")) cards

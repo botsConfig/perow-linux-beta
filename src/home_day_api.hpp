@@ -15,6 +15,7 @@ std::function<Day()>& source();
 std::vector<Article> newest(const std::string& data_root, std::size_t max);
 std::string date_html(const UserConfig& cfg);
 std::string cards_html(const UserConfig& cfg, std::int64_t now);
+std::string cards_html(const UserConfig& cfg, std::int64_t now, const Day& day);
 Answer handle(const std::string& data_root, const std::string& message, std::int64_t now);
 }
 
