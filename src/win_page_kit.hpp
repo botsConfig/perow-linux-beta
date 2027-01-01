@@ -51,18 +51,8 @@ public:
             else make_in(map, held.Get(), key, js, done, false);
         });
     }
-    // A new document, or the view goes away: its worlds are gone.
-    void forget(ICoreWebView2* view) {
-        for (auto it = worlds->begin(); it != worlds->end();)
-            it = it->first.first == view ? worlds->erase(it) : std::next(it);
-    }
-
-private:
-    using Key = std::pair<ICoreWebView2*, std::string>;
-    using Map = std::map<Key, int>;
-    std::shared_ptr<Map> worlds = std::make_shared<Map>();
-
-    static void call(ICoreWebView2* view, const wchar_t* method, const std::string& params,
+    // One call of the DevTools protocol; `done` always comes, with the reply when it worked.
+    static void cdp(ICoreWebView2* view, const wchar_t* method, const std::string& params,
                      std::function<void(bool, const passkeys::Json&)> done) {
         const HRESULT started = view->CallDevToolsProtocolMethod(
             method, to_wide(params).c_str(),
@@ -74,11 +64,22 @@ private:
             }).Get());
         if (FAILED(started)) done(false, passkeys::Json());
     }
+    // A new document, or the view goes away: its worlds are gone.
+    void forget(ICoreWebView2* view) {
+        for (auto it = worlds->begin(); it != worlds->end();)
+            it = it->first.first == view ? worlds->erase(it) : std::next(it);
+    }
+
+private:
+    using Key = std::pair<ICoreWebView2*, std::string>;
+    using Map = std::map<Key, int>;
+    std::shared_ptr<Map> worlds = std::make_shared<Map>();
+
     static void evaluate(ICoreWebView2* view, int context, const std::string& js, bool wait,
                          std::function<void(bool, bool, std::string)> done) {
         const std::string params = "{\"expression\":" + passkeys::json_quote(js) + ",\"contextId\":" + std::to_string(context) +
                                    ",\"returnByValue\":true,\"awaitPromise\":" + (wait ? "true" : "false") + "}";
-        call(view, L"Runtime.evaluate", params, [done](bool ok, const passkeys::Json& reply) {
+        cdp(view, L"Runtime.evaluate", params, [done](bool ok, const passkeys::Json& reply) {
             if (!ok) { done(false, false, {}); return; }
             const passkeys::Json* result = reply.find("result");
             const passkeys::Json* value = result ? result->find("value") : nullptr;
@@ -91,13 +92,13 @@ private:
     }
     static void make_in(std::shared_ptr<Map> map, ICoreWebView2* view, const Key& key, const std::string& js, Done done, bool wait) {
         ComPtr<ICoreWebView2> held = view;
-        call(view, L"Page.getFrameTree", "{}", [map, held, key, js, done, wait](bool ok, const passkeys::Json& tree) {
+        cdp(view, L"Page.getFrameTree", "{}", [map, held, key, js, done, wait](bool ok, const passkeys::Json& tree) {
             const passkeys::Json* root = ok ? tree.find("frameTree") : nullptr;
             const passkeys::Json* frame = root ? root->find("frame") : nullptr;
             const std::string id = frame ? frame->get_string("id") : std::string();
             if (id.empty()) { if (done) done(false, {}); return; }
             const std::string params = "{\"frameId\":" + passkeys::json_quote(id) + ",\"worldName\":" + passkeys::json_quote(key.second) + "}";
-            call(held.Get(), L"Page.createIsolatedWorld", params, [map, held, key, js, done, wait](bool made, const passkeys::Json& reply) {
+            cdp(held.Get(), L"Page.createIsolatedWorld", params, [map, held, key, js, done, wait](bool made, const passkeys::Json& reply) {
                 const int context = made ? static_cast<int>(reply.get_number("executionContextId", 0)) : 0;
                 if (context <= 0) { if (done) done(false, {}); return; }
                 (*map)[key] = context;

@@ -10,6 +10,7 @@ bool pt_scriptable(const WinTab* t) const { return t && t->webview && !t->goudp_
 void pt_run_action(const std::string& id) {
     if (id == "scroll_top" || id == "scroll_bottom") pt_scroll(id == "scroll_bottom");
     else if (id == "reading_line") rl_toggle();
+    else if (id == "pictures") pp_open();
 }
 
 void pt_scroll(bool end) {
@@ -17,6 +18,7 @@ void pt_scroll(bool end) {
 }
 
 #include "win_reading_aids.hpp"
+#include "win_pictures.hpp"
 
 // ==================== WHAT HAPPENS TO A TAB ====================
 // A new view (not a goudp:// app's), before its first page loads.
@@ -26,10 +28,12 @@ void pt_attach(WinTab* t) { ra_attach(t); }
 void pt_new_document(WinTab* t) {
     pt_worlds.forget(t->webview.Get());
     rl_tabs.erase(t->id);
+    pp_waiting.erase(t->id);
 }
 
 void pt_closing(WinTab* t) {
     pt_worlds.forget(t->webview.Get());
     rl_tabs.erase(t->id);
     ra_scripts.erase(t->id);
+    pp_waiting.erase(t->id);
 }
