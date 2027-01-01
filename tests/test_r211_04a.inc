@@ -106,8 +106,8 @@ static int run_r211_04a_tests() {
           std::string(pl::mute_label(true)) == "Unmute tab" && std::string(pl::mute_label(false)) == "Mute tab" &&
           std::string(pl::corner_label(false)) == "Show in the corner" && std::string(pl::corner_label(true)) == "Back to the tab",
           "r211-04a: the words of a row");
-    CHECK(pl::row_note(false, "Play it on the page.") == "Only the page itself can pause this." &&
-          pl::row_note(true, "Play it on the page.") == "Play it on the page." && pl::row_note(true, "").empty(),
+    CHECK(pl::row_note(false, "Press Play on the page itself.") == "Only the page itself can pause this." &&
+          pl::row_note(true, "Press Play on the page itself.") == "Press Play on the page itself." && pl::row_note(true, "").empty(),
           "r211-04a: the note of a row");
     CHECK(pl::named("Pause", "Song") == "Pause: Song" && pl::named("Pause", "") == "Pause", "r211-04a: names with the title behind");
 

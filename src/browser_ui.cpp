@@ -5954,7 +5954,7 @@ std::vector<gtk_playing::Row> BrowserApp::playing_rows() const {
         row.paused = row.can_pause && p->info.ok ? p->info.paused || p->info.ended : !webkit_web_view_is_playing_audio(t->web_view);
         row.in_corner = gtk_playing::corner_view() == t->web_view;
         row.video = row.in_corner || (scripted && p->info.video && !p->info.foreign && t.get() != split_tab_);
-        if (row.can_pause && p->refused) row.note = "Play it on the page.";  // the list translates and words the rest
+        if (row.can_pause && p->refused) row.note = "Press Play on the page itself.";  // the list translates and words the rest
         rows.push_back(std::move(row));
     }
     return rows;

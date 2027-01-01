@@ -198,7 +198,7 @@ inline std::vector<Button> buttons(const UserConfig& cfg, const Place& place, co
     // A private tab keeps nothing and hands out no address.
     if (!place.is_private) {
         out.push_back({Do::Highlight, "Highlight", ""});
-        if (chars <= kLinkChars) out.push_back({Do::Link, "Copy link to this text", ""});
+        if (chars <= kLinkChars) out.push_back({Do::Link, "Copy link to selected text", ""});
         out.push_back({Do::Never, "Not on this website", site_of(place.url)});
     }
     out.push_back({Do::Off, "Never show this bar", ""});

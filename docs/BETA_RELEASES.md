@@ -1,5 +1,22 @@
 # PEROW Linux beta releases
 
+## beta-2.11.0-1 (2027-01-01)
+
+New
+- Side panel: keep bookmarks, history or your reading list open beside the page, with a search. Open it with the new button in the toolbar.
+- Downloads at a glance: the download button opens a small list where you can pause, resume and open files. A new download shows it for a moment; you can turn that off in Settings.
+- Preview a link first: Alt+click a link and its page opens in a card over the one you are reading. Close it with Esc, or keep it as a tab.
+- What is playing: a button in the toolbar shows which tabs make sound, and pauses or mutes them. A video can go on playing in a corner while you use other tabs.
+- Tools beside selected text: copy it, search for it, highlight it or share it. Sums and measures are worked out at once.
+- Sign in with one click: click the name or password field and choose a saved login. Websites get nothing before you choose.
+- A clearer address bar: suggestions show the icon, title and address of each page, and the last line searches with another search engine.
+- A start page for your day: date and time, a to-do list, new articles from the websites you follow and, if you like, what to read next.
+
+Fixed
+- Smoother: PEROW now draws as often as your monitor can show, for example 240 times a second instead of 60.
+- Everyday use: both halves of the split screen start at the same size, the address bar no longer suggests things that have nothing to do with what you typed, and bookmarklets with a name line are accepted.
+- Questions and messages: the question how a website should open, and the message that you are offline, go away together with their tab.
+
 ## beta-2.10.0-1 (2026-12-31)
 
 New

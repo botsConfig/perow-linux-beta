@@ -95,7 +95,7 @@ static int run_r211_06a_tests() {
     CHECK(odd.size() == 4 && odd[3].name == "one two", "r211-06a: a name is one line without direction characters");
     CHECK(si::rows({{"a", std::string(5000, 'n')}})[0].name.size() < 600, "r211-06a: a huge name is cut");
     CHECK(si::title_for("shop.example") == "Sign in on shop.example", "r211-06a: the title names the host");
-    CHECK(si::nothing_for("shop.example") == "No saved login for shop.example.", "r211-06a: the sentence without a login");
+    CHECK(si::nothing_for("shop.example") == "No saved password for shop.example.", "r211-06a: the sentence without a login");
     CHECK(si::title_for("") == "Sign in on this site", "r211-06a: a page without a host");
 
     const std::string script = si::watch_script();

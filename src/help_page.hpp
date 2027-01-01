@@ -88,7 +88,7 @@ inline const std::vector<Entry>& entries() {
         {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Page, Find in page", ""},
 #if defined(__linux__)
         {kPages, "Mini menu, quick search for selected text", "Tools for the selected text",
-         "A small bar beside selected text copies, searches or highlights it and works out a sum or measure.", "", "selection_tools",
+         "A small bar beside selected text copies, searches or highlights it and calculates or converts units.", "", "selection_tools",
          "Select text, or Quick find, Tools for the selected text", "selection popup convert units calculator"},
 #endif
 #if defined(__linux__)
@@ -248,7 +248,7 @@ inline const std::vector<Entry>& entries() {
          "Pause in the Downloads list and continue later, when the server allows it.", "perow://downloads/", "downloads",
          "Menu, Library, Downloads", ""},
         {kLibrary, "Downloads panel, download bubble", "Downloads under the button",
-         "The download button shows the newest downloads in a small list, where you can stop or open them.",
+         "The download button shows the newest downloads in a small list, where you can pause or open them.",
          "", "", "Download button in the toolbar", "popup popover list"},
         {kLibrary, "Bookmark tags, labels", "Tags",
          "Add words to a bookmark when you edit it, then find it by them in the address bar.", "perow://bookmarks/", "", "", ""},

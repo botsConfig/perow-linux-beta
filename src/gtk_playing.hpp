@@ -437,7 +437,7 @@ inline bool corner_open(WebKitWebView* view, const std::string& title, playing::
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(c.title), words.c_str());
     gtk_widget_set_tooltip_text(c.title, words.c_str());
     gtk_button_set_label(reinterpret_cast<GtkButton*>(c.back), ui_i18n::say(playing::corner_label(true)).c_str());
-    const std::string other = ui_i18n::say("Other side");
+    const std::string other = ui_i18n::say("Move to the other side");
     gtk_widget_set_tooltip_text(c.other, other.c_str());
     set_accessible_name(c.other, other);
     gtk_widget_set_tooltip_text(c.close, ui_i18n::say("Close").c_str());
