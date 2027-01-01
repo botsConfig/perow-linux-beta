@@ -73,7 +73,18 @@
             wp_pause_download(starts("download-pause:"), msg.substr(msg.find(':') + 1));
             return true;
         }
+        if ((starts("tabs-select:") || starts("tabs-close:") || starts("tabs-bookmark:")) && on("perow://tabs")) {
+            wp_tabs_message(tab, msg);
+            return true;
+        }
         return false;
+    }
+
+    // The pages this port serves from here. True: `html` was filled.
+    bool wp_page(WinTab* self, const std::string& u, std::string& html) {
+        if (u.rfind("perow://tabs", 0) != 0) return false;
+        html = tabs_page::tabs_page_html(wp_tab_rows(self), &config);
+        return true;
     }
 
     // ==================== FEEDS ====================
@@ -305,4 +316,74 @@
         active_downloads.erase(std::remove_if(active_downloads.begin(), active_downloads.end(),
                                               [id](const auto& a) { return a.first == id; }), active_downloads.end());
         p2_download_finished(DownloadItemInfo(*d), false, true);
+    }
+
+    // ==================== ALL OPEN TABS (perow://tabs/) ====================
+    uint64_t wp_tabs_from = 0;  // the tab the page was opened from: while the page is read, the shown tab is the page itself
+
+    // Selects the tab that already shows the page and builds its list again, else opens one.
+    void wp_show_tabs_page() {
+        if (cur && !wp_shows(cur, "perow://tabs")) wp_tabs_from = static_cast<uint64_t>(cur->id);
+        for (auto& t : tabs) {
+            if (!wp_shows(t.get(), "perow://tabs")) continue;
+            WinTab* shown = t.get();
+            select_tab(shown);
+            navigate_tab(shown, "perow://tabs/");
+            return;
+        }
+        open_tab("perow://tabs/", true);
+    }
+    // The tabs of this window in strip order, without `self`, the tab that shows the page.
+    std::vector<tabs_page::TabRow> wp_tab_rows(const WinTab* self) {
+        std::vector<tabs_page::TabRow> rows;
+        for (auto& t : tabs) {
+            if (t.get() == self) continue;
+            tabs_page::TabRow r;
+            r.id = static_cast<uint64_t>(t->id);
+            r.url = life_session_address(t.get());
+            r.kind = tabs_page::classify(r.url, t->isolated, t->tor || config.tor_whole_browser, t->goudp_view);
+            r.title = r.kind == tabs_page::Kind::Page ? tabs_page::page_name(r.url)
+                      : ui_life::shown_title(t->title, r.url, ui_i18n::say("New Tab"));
+            r.pinned = t->pinned;
+            r.muted = is_muted(t.get());
+            r.unloaded = p1_asleep(t.get());
+            r.playing = t->audible;
+            r.current = cur == self ? r.id == wp_tabs_from : t.get() == cur;
+            rows.push_back(tabs_page::private_row(std::move(r)));
+        }
+        return rows;
+    }
+    // The numbers only select among this window's tabs; the tab showing the page is never one of them.
+    void wp_tabs_message(WinTab* sender, const std::string& msg) {
+        const auto tab_of = [this, sender](uint64_t id) -> WinTab* {
+            for (auto& t : tabs)
+                if (static_cast<uint64_t>(t->id) == id && t.get() != sender) return t.get();
+            return nullptr;
+        };
+        if (msg.rfind("tabs-select:", 0) == 0) {
+            const std::vector<uint64_t> ids = tabs_page::parse_ids(msg.substr(12), 1);
+            if (ids.empty()) return;
+            if (WinTab* t = tab_of(ids[0])) select_tab(t);
+            else navigate_tab(sender, "perow://tabs/");  // that tab is gone: a new list drops its row
+        } else if (msg.rfind("tabs-close:", 0) == 0) {
+            // By number, looked up one at a time: closing changes the list.
+            for (const uint64_t id : tabs_page::parse_ids(msg.substr(11)))
+                if (WinTab* t = tab_of(id)) close_tab(t);
+        } else {
+            const tabs_page::SavePayload save = tabs_page::parse_save_payload(msg.substr(14));
+            if (!save.ok) return;
+            size_t saved = 0, already = 0;
+            for (auto id = save.ids.rbegin(); id != save.ids.rend(); ++id) {  // new bookmarks go first: keeps the list order
+                WinTab* t = tab_of(*id);
+                if (!t || t->isolated || t->tor || t->goudp_view || config.tor_whole_browser) continue;
+                const std::string url = life_session_address(t);
+                if (!is_web_uri(url)) continue;
+                if (bookmarks.find_equivalent(url)) { ++already; continue; }
+                bookmarks.add_or_update_page(url, t->title == "New Tab" ? std::string() : t->title);
+                bookmarks.move_to_folder(url, save.folder);
+                ++saved;
+            }
+            if (saved) bookmarks_changed();
+            set_toast(tabs_page::saved_message(saved, already));
+        }
     }

@@ -1638,6 +1638,7 @@ struct BrowserApp::Impl {
 
         group(L"Tabs", 0);
         add(L"Tab switcher", false, kIdMenuSwitcher, L"\xE7C4", keys("tab_switcher"));
+        p1_menu_row(column, L"All open tabs", [this]() { wp_show_tabs_page(); }, L"\xE80A", keys("tabs_page"));
         add(L"Split screen", split != nullptr, kIdMenuSplit, L"\xE745", keys("split"));
         add(L"Mute tab", is_muted(cur), kIdMenuMute, L"\xE74F", keys("mute"));
         add(L"Pin tab", cur && cur->pinned, kIdMenuPinTab, L"\xE718", keys("pin_tab"));
@@ -2233,6 +2234,7 @@ struct BrowserApp::Impl {
                                                  (unlocked && err.empty()) ? &health : nullptr, config.autofill_profile);
                 Vault::wipe(entries);
             }
+            else if (wp_page(t, u, html)) {}  // win_pages.inc
             else if (u.find("perow://passkeys") == 0) html = build_unavailable_page_html(config, "Passkeys", "Built-in passkeys are not ready on this system yet. Websites can still use the passkeys of your system or a security key.");
             else if (u.find("perow://ai") == 0) html = build_ai_page_html(config, ai_panel::wants_panel_layout(u));
             else if (u.find("perow://reskins") == 0) {
@@ -3043,7 +3045,7 @@ struct BrowserApp::Impl {
         else if (id == "duplicate_tab") { if (cur) open_tab(cur->url, true, cur->isolated, cur->tor); }
         else if (id == "copy_address" || id == "copy_clean_address") { const auto copy = id == "copy_address" ? copy_address::plain(cur_url()) : copy_address::clean(cur_url()); if (!copy.text.empty()) copy_text_win32(hwnd, copy.text); set_toast(copy.message); }
         else if (id == "recently_closed") open_page("perow://recently-closed/");
-        else if (id == "tabs_page") open_page("perow://tabs/");
+        else if (id == "tabs_page") wp_show_tabs_page();
         else if (id == "bookmark") toggle_bookmark();
         else if (id == "downloads") open_page("perow://downloads/");
         else if (id == "history") open_page("perow://history/");

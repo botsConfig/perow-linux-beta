@@ -94,7 +94,7 @@ inline const std::vector<Message>& all() {
         {"feeds-refresh:", kLinux | kWindows},
         {"side-list:", kLinux}, {"side-open:", kLinux}, {"side-read:", kLinux}, {"side-remove:", kLinux},
         {"side-save-page", kLinux}, {"side-close", kLinux},
-        {"tabs-select:", kLinux}, {"tabs-close:", kLinux}, {"tabs-bookmark:", kLinux},
+        {"tabs-select:", kLinux | kWindows}, {"tabs-close:", kLinux | kWindows}, {"tabs-bookmark:", kLinux | kWindows},
         {"download-open:", kAll}, {"download-show:", kAll}, {"download-copy-link:", kAll},
         {"download-pause:", kLinux | kWindows}, {"download-resume:", kLinux | kWindows},
         {"cookie-delete:", kAll},

@@ -12,6 +12,7 @@
 #include "history_select.hpp"
 #include "home_day_api.hpp"
 #include "profiles_gtk.hpp"  // the parts of it that both systems share
+#include "tabs_page.hpp"
 
 namespace horeyeus::winpages {
 
