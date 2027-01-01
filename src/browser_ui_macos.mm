@@ -63,6 +63,8 @@
 #include "history_select.hpp"
 #include "kept_storage.hpp"
 #include "mac_data_rules.hpp"
+// The md_ members are defined in mac_data.hpp, included inside Impl:
+// port-check: hidden md_ask_again, md_attach, md_history_remove, md_hold, md_menu_row, md_page_loaded, md_page_message, md_quit, md_tab_closing, md_toggle
 #include "save_login.hpp"
 
 #include <algorithm>
