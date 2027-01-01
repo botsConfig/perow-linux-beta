@@ -2,11 +2,13 @@
 #include "../src/playing_api.hpp"
 #if defined(__linux__)
 #include "../src/gtk_playing_api.hpp"  // the widgets are compiled here; they need a window to run
+#include "../src/gtk_theme_css.hpp"
 #endif
 
 static int run_r211_04a_tests() {
     namespace pl = horeyeus::playing;
     namespace fs = std::filesystem;
+    using horeyeus::UserConfig;
     const auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
 
     // ---- what the page hands back ----
