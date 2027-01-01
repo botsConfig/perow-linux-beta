@@ -307,9 +307,9 @@ inline std::filesystem::path applications_dir(const char* xdg_data_home, const c
         return std::filesystem::path(home) / ".local" / "share" / "applications";
     return {};
 }
-#if defined(_WIN32)
-// Windows has no program menu entries to read back: the list is kept beside the profiles, and the Start menu gets a
-// shortcut of each (win_shortcuts.hpp).
+#if defined(_WIN32) || defined(__APPLE__)
+// Windows and macOS have no program menu entries to read back: the list is kept beside the profiles; the Start menu gets
+// a shortcut of each (win_shortcuts.hpp), ~/Applications a small app (mac_app_bundle.hpp).
 inline std::filesystem::path applications_dir() {
     const std::string base = profiles::base_root();
     return base.empty() ? std::filesystem::path() : UserConfig::path_from_utf8(base) / "applications";

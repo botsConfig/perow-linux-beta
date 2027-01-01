@@ -9,9 +9,21 @@
 namespace horeyeus::builtin_answers {
 
 // ==================== ANSWERS TO BUILT-IN PAGES ====================
-// A built-in page is loaded from a string, so its document says "about:". An answer that holds something of the user
-// runs only there: never in a website that has taken the page's place in the meantime.
-inline std::string only_builtin(const std::string& code) { return "if(location.protocol==='about:'){" + code + "}"; }
+// What the document of a built-in page says it is. WebView2 loads the page from a string ("about:"), WKWebView through
+// the browser's own scheme.
+inline constexpr const char* kStringPageScheme = "about:";
+inline constexpr const char* kOwnPageScheme = "perow:";
+#if defined(__APPLE__)
+inline constexpr const char* kPageScheme = kOwnPageScheme;
+#else
+inline constexpr const char* kPageScheme = kStringPageScheme;
+#endif
+
+// An answer that holds something of the user runs only in a built-in page: never in a website that has taken the page's
+// place in the meantime.
+inline std::string only_builtin(const std::string& code, const char* scheme = kPageScheme) {
+    return "if(location.protocol==='" + std::string(scheme) + "'){" + code + "}";
+}
 
 // One user script as an engine without its own site lists gets it: only in the top frame of a website it is for, and when the page is read unless
 // it asks for the start. guard_js() brings the closing bracket of its "if(" with it.

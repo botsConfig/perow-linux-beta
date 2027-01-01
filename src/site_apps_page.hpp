@@ -18,7 +18,7 @@
 namespace horeyeus::site_apps_page {
 
 inline bool is_request(const std::string& url) {
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
     std::string low = url.substr(0, 13);
     for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return low.rfind("perow://apps", 0) == 0 && (low.size() == 12 || low[12] == '/' || low[12] == '?' || low[12] == '#');

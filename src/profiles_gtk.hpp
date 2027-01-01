@@ -19,6 +19,11 @@
 #include "start_url.hpp"
 
 #include <windows.h>
+#elif defined(__APPLE__)
+#include "platform.hpp"
+#include "start_url.hpp"
+
+#include <filesystem>
 #endif
 
 namespace horeyeus::profiles_gtk {
@@ -117,9 +122,17 @@ inline bool open_window(const std::string& id, bool in_use) {
     CloseHandle(pi.hProcess);
     return true;
 }
+#elif defined(__APPLE__)
+// ==================== ANOTHER PROFILE'S WINDOW (macOS) ====================
+// A new process of the same program, detached; the address goes through the environment (start_url.hpp).
+inline bool open_window(const std::string& id, bool in_use) {
+    if (!profiles::valid_id(id)) return false;
+    const std::string exe = (std::filesystem::path(platform::executable_dir()) / "perow").string();
+    return start_url::spawn_detached(exe, child_args(exe, id), child_url(in_use));
+}
 #endif
 
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
 // ==================== THE PAGE'S BUTTONS ====================
 // verb: "profile-create:", "profile-rename:", "profile-delete:" or "profile-open:". id and name come from the page: the calls of
 // profiles.hpp check them, and only an id that is in the list ever reaches a command line. Returns the toast ("" =

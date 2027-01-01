@@ -201,7 +201,7 @@ inline Outcome apply(BookmarkManager& bm, const Request& r) {
 
 // ==================== PAGE MARKUP ====================
 // The controls are drawn only where the message is handled. Every name passed in is already HTML-escaped.
-#if (defined(__linux__) && !defined(__APPLE__)) || defined(_WIN32)
+#if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)
 inline constexpr bool kDrawn = true;
 #else
 inline constexpr bool kDrawn = false;

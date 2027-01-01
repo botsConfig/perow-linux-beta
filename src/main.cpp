@@ -18,6 +18,9 @@
   #include "app_window.hpp"
   #include "win_session_data.hpp"
   #include "win_shortcuts.hpp"
+#elif defined(__APPLE__)
+  #include "app_window.hpp"
+  #include "mac_app_bundle.hpp"
 #endif
 
 #include <cerrno>
@@ -214,6 +217,14 @@ int main(int argc, char** argv) {
         for (const auto& app : horeyeus::site_apps::list_in(apps, id)) horeyeus::win_shortcuts::remove(apps, app.id);
         return horeyeus::site_apps::remove_profile(apps, dir, id);
     };
+#elif defined(__APPLE__)
+    horeyeus::profiles::apps_erase() = [](const std::string& id, const std::filesystem::path& dir) {
+        const std::filesystem::path apps = horeyeus::site_apps::applications_dir();
+        bool removed = true;
+        for (const auto& app : horeyeus::site_apps::list_in(apps, id))
+            removed = horeyeus::mac_app::remove_bundle(horeyeus::mac_app::apps_folder(std::getenv("HOME")), app.id, id) && removed;
+        return horeyeus::site_apps::remove_profile(apps, dir, id) && removed;
+    };
 #endif
 #if !defined(_WIN32)
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)
@@ -241,8 +252,8 @@ int main(int argc, char** argv) {
 
 #if defined(__linux__)
     if (!horeyeus::app_window::start(argc, argv, initial_url)) return 2;  // "--app=<address>": a website in a window of its own
-#elif defined(_WIN32)
-    if (const auto app = horeyeus::app_window::argument(argc, argv, initial_url); app.given) {  // the same, for a Start menu shortcut
+#elif defined(_WIN32) || defined(__APPLE__)
+    if (const auto app = horeyeus::app_window::argument(argc, argv, initial_url); app.given) {  // the same, for a Start menu shortcut or a Mac app
         if (!app.valid) {
             start_failed("PEROW: --app= needs an address that starts with https:// or http://");
             return 2;

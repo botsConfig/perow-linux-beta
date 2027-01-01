@@ -37,6 +37,8 @@ static int run_w_03_tests() {
     CHECK(ws::ico_from_png("GIF89a").empty() && ws::ico_from_png("").empty(), "w-03: only a PNG becomes an icon");
 
     // ---- a script for a page of the browser ----
+    CHECK(horeyeus::builtin_answers::only_builtin("a()", horeyeus::builtin_answers::kOwnPageScheme) == "if(location.protocol==='perow:'){a()}",
+          "an answer for a page of the browser's own scheme runs only there");
     CHECK(horeyeus::builtin_answers::only_builtin("a()") == "if(location.protocol==='about:'){a()}",
           "w-03: the script does nothing on a website that took the tab meanwhile");
 

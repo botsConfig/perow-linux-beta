@@ -180,6 +180,7 @@ static int run_core_toolbar_tests() {
             }
             // Branches that hand their messages over to a header of the feature.
             for (const auto& [call, header] : {std::pair<const char*, const char*>{"wp_message(", "win_pages.inc"},  // Windows pages
+                                               {"mp::message(", "mac_pages.inc"},  // macOS pages
                                                {"app_window::page_message(", "app_window.hpp"},
                                                {"gtk_user_scripts::parse_message(", "gtk_user_scripts.hpp"},
                                                {"profiles_gtk::handle(", "profiles_gtk.hpp"},
