@@ -3037,6 +3037,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(split_title_lbl_),
                        ui_i18n::say("SPLIT: " + tab_page_name(*tab)).c_str());
     gtk_widget_show_all(split_container_);
+    g_object_set_data(split_container_, "even-split", split_container_);  // see build_window
     gint w = gtk_widget_get_allocated_width(workspace_paned_);
     if (w > 400) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(workspace_paned_), w / 2);
     if (split_btn_) gtk_style_context_add_class(gtk_widget_get_style_context(split_btn_), "bm-active");
@@ -4217,6 +4218,22 @@ void BrowserApp::build_window() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(split_container_), split_web_holder_, 1, 1, 0);
 
     gtk_paned_pack2(reinterpret_cast<GtkPaned*>(workspace_paned_), split_container_, 1, 1);
+    // A GtkPaned scales a set position by (width now / width when it last laid out both halves), and the last such width
+    // can be the first one of the window, beside the privacy panel. So split_with_tab's position is set once more after
+    // the first layout that has both halves. One shot: a later drag or resize is left to GTK.
+    horeyeus_signal_connect(split_container_, "size-allocate", reinterpret_cast<GCallback>(+[](GtkWidget* half, void*, gpointer d) {
+        if (!g_object_get_data(half, "even-split")) return;
+        g_object_set_data(half, "even-split", nullptr);
+        struct Even { std::shared_ptr<std::atomic<bool>> alive; BrowserApp* app; };
+        // not from inside the layout: a position set there is lost
+        g_idle_add(+[](gpointer p) -> gboolean {
+            std::unique_ptr<Even> even(static_cast<Even*>(p));
+            if (!even->alive || !even->alive->load() || !even->app->split_tab_) return 0;
+            const gint w = gtk_widget_get_allocated_width(even->app->workspace_paned_);
+            if (w > 400) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(even->app->workspace_paned_), w / 2);
+            return 0;
+        }, new Even{app_alive_flag(), static_cast<BrowserApp*>(d)});
+    }), this);
     gtk_paned_pack1(reinterpret_cast<GtkPaned*>(paned_), workspace_paned_, 1, 1);
 
     // ==================== PRIVACY PANEL ====================
