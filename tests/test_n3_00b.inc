@@ -58,7 +58,8 @@ static int n3_00b_test_ranks() {
     CHECK(rank.find("sec_w(sec_badge_)) return 2;") != std::string::npos && rank.find("w == ai_btn_) return 3;") != std::string::npos &&
               rank.find("w == extensions_btn_) return 4;") != std::string::npos,
           "n3-00b: the buttons that had ranks 1 to 3 have 2 to 4");
-    CHECK(rank.find("return 1;") == std::string::npos, "n3-00b: rank 1 is free");
+    CHECK(rank.find("if (w == playing_btn_) return 1;") != std::string::npos && n3_00b_count(rank, "return 1;") == 1,
+          "n3-00b: rank 1 is for the button of what is playing alone");
     const std::string fit = n3_00b_body(ui, "\nvoid BrowserApp::fit_homebar_to_window(");
     CHECK(fit.find("int extra[5] = {0, 0, 0, 0, 0};") != std::string::npos && fit.find("r <= 4; ++r") != std::string::npos &&
               fit.find("int tier = 4;") != std::string::npos && fit.find("t <= 4; ++t") != std::string::npos,
