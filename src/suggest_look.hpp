@@ -177,7 +177,8 @@ inline std::vector<Engine> engines(const UserConfig& cfg, const std::string& typ
         std::string name = detail::clean(kw.name.empty() ? kw.key : kw.name, detail::kTitleChars);
         std::vector<size_t> starts;
         detail::folded(name, &starts);
-        if (starts.size() > detail::kEngineNameChars) name = name.substr(0, starts[detail::kEngineNameChars]) + "\xE2\x80\xA6";
+        if (starts.size() > detail::kEngineNameChars)
+            name = trim_space(name.substr(0, starts[detail::kEngineNameChars])) + "\xE2\x80\xA6";
         out.push_back({name, value});
         if (out.size() == detail::kEngines) break;
     }

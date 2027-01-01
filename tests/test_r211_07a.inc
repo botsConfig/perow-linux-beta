@@ -1,5 +1,6 @@
 // Tests of item r211_07a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
-#include "suggest_look_api.hpp"
+#include "../src/gtk_theme_css.hpp"
+#include "../src/suggest_look_api.hpp"
 
 static int run_r211_07a_tests() {
     using horeyeus::SuggestKind;
@@ -62,7 +63,7 @@ static int run_r211_07a_tests() {
         CHECK(look::engines(cfg, none).empty(), std::string("07a: no engine line for '") + none + "'");
     cfg.search_keywords = "x|A very long name of a search engine|https://x.example/?q=%s;y||https://y.example/?q=%s";
     e = look::engines(cfg, "rust");
-    CHECK(e.size() == 2 && e[0].name == "A very long name of \xE2\x80\xA6" && e[0].value == "x rust" && e[1].name == "y",
+    CHECK(e.size() == 2 && e[0].name == "A very long name of\xE2\x80\xA6" && e[0].value == "x rust" && e[1].name == "y",
           "07a: own keywords, a long name cut after 20 characters");
     CHECK(look::engines(cfg, "w rust").size() == 2 && look::engines(cfg, "x rust").empty(),
           "07a: only a keyword of the user hides the line");
