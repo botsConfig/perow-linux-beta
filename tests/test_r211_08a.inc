@@ -40,7 +40,7 @@ struct Source {
 
 }  // namespace r211_08a
 
-static void r211_08a_store() {
+static int r211_08a_store() {
     namespace td = horeyeus::todo;
     using namespace r211_08a;
     const std::string root = fresh("r211-08a-store");
@@ -109,9 +109,10 @@ static void r211_08a_store() {
               "r211-08a: without the right to write the stored list is answered");
     }
 #endif
+    return 0;
 }
 
-static void r211_08a_messages() {
+static int r211_08a_messages() {
     namespace hd = horeyeus::home_day;
     namespace td = horeyeus::todo;
     namespace fd = horeyeus::feeds;
@@ -149,9 +150,10 @@ static void r211_08a_messages() {
     const auto read = hd::handle(root, "home-article-read:{\"url\":\"https://a.example/feed\",\"id\":\"two\"}", 18);
     const auto left = hd::newest(root, 5);
     CHECK(read.known && read.script.empty() && left.size() == 1 && left[0].id == "one", "r211-08a: a click marks that article read, the kept result follows");
+    return 0;
 }
 
-static void r211_08a_newest() {
+static int r211_08a_newest() {
     namespace hd = horeyeus::home_day;
     namespace fd = horeyeus::feeds;
     using namespace r211_08a;
@@ -177,9 +179,10 @@ static void r211_08a_newest() {
           "r211-08a: what an article carries");
     fd::remove(root, "https://b.example/feed");
     CHECK(hd::newest(root, 5).size() == 5 && hd::newest(root, 5)[0].id == "a4", "r211-08a: a removed feed is gone from the kept result");
+    return 0;
 }
 
-static void r211_08a_page() {
+static int r211_08a_page() {
     namespace hd = horeyeus::home_day;
     namespace td = horeyeus::todo;
     using horeyeus::UserConfig;
@@ -277,9 +280,10 @@ static void r211_08a_page() {
         CHECK(has(p, "id=\"home-articles-none\">Nothing new.") && has(p, "All articles") && !has(p, "Last loaded"), "r211-08a: everything read");
     }
     CHECK(!has(page(cfg), "home-todo"), "r211-08a: the source is gone again");
+    return 0;
 }
 
-static void r211_08a_settings() {
+static int r211_08a_settings() {
     using horeyeus::UserConfig;
     using namespace r211_08a;
     const fs::path dir = fresh("r211-08a-settings");
@@ -300,19 +304,15 @@ static void r211_08a_settings() {
     CHECK(std::count(live.begin(), live.end(), "todo-") == 1 && std::count(live.begin(), live.end(), "home-article-") == 1,
           "r211-08a: the cards change in place");
 #if defined(__linux__) && !defined(__APPLE__)
-    const std::vector<horeyeus::HoreyeusExtension> exts;
+    const horeyeus::ExtensionsManager exts;
     const std::string settings = horeyeus::build_settings_page_html(c, exts, "advanced", nullptr, horeyeus::AccountSession(), true);
     CHECK(has(settings, "data-post=\"cfg_home_show:reading\"") && has(settings, "Show what to read next") &&
               settings.find("cfg_home_show:driftline") < settings.find("cfg_home_show:reading"),
           "r211-08a: the Settings row after Driftline");
 #endif
+    return 0;
 }
 
 static int run_r211_08a_tests() {
-    r211_08a_store();
-    r211_08a_messages();
-    r211_08a_newest();
-    r211_08a_page();
-    r211_08a_settings();
-    return 0;
+    return r211_08a_store() + r211_08a_messages() + r211_08a_newest() + r211_08a_page() + r211_08a_settings() ? 1 : 0;
 }
