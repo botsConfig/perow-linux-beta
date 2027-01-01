@@ -65,6 +65,7 @@
 #include "filter_hosts.hpp"
 #include "https_only.hpp"
 #include "onion_rule.hpp"
+#include "mac_onion.hpp"        // no page looks up a .onion name
 #include "mac_page_rules.hpp"
 #include "permission_defaults.hpp"
 #include "startup_pages.hpp"
@@ -2457,6 +2458,7 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     [gHiddenLoaders addObject:self];
     WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
     cfg.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];  // no cookies or logins of the user's tabs
+    horeyeus::mac_onion::add(cfg.userContentController);
     cfg.preferences.javaScriptCanOpenWindowsAutomatically = NO;
     self.view = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 1280, 800) configuration:cfg];
     self.view.navigationDelegate = self;
@@ -3201,6 +3203,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         }
     }
     horeyeus::p3::add_user_scripts(ucc, self.impl);  // port part 3: scroll memory, password offer, filter list
+    if (!useTor) horeyeus::mac_onion::add(ucc);
     self.impl->ms_sync(ucc);                         // scripts that a setting switches (mac_page_settings.hpp)
     if (cfg.websiteDataStore == self.impl->shared_store) self.impl->md_attach(ucc);  // kept page storage
     self.impl->mm_setup(ucc);  // which frames are heard (mac_media.hpp)
@@ -3224,6 +3227,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [cfg setURLSchemeHandler:app forURLScheme:@"goudp"];
     WKUserContentController* ucc = [[WKUserContentController alloc] init];
     [ucc addScriptMessageHandler:app name:@"horeyeusgoudp"];
+    if (!app.blocked) horeyeus::mac_onion::add(ucc);  // blocked: a Tor tab's app
     cfg.userContentController = ucc;
     WKWebView* wv = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:cfg];
     wv.navigationDelegate = app;
@@ -5803,6 +5807,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         if(it==self.impl->tabs.end())return;
         auto index=static_cast<size_t>(it-self.impl->tabs.begin());
         self.impl->config.tor_whole_browser=false;self.impl->tab_tor[index]=false;
+        horeyeus::mac_onion::add(message.webView.configuration.userContentController);  // not a Tor view any more
         auto target=self.impl->pending_tor_urls[index];self.impl->pending_tor_urls[index].clear();
         if(!target.empty()) [message.webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:[NSString stringWithUTF8String:target.c_str()]]]];
         return;
@@ -6896,6 +6901,12 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->mm_run = [controller](const std::string& action) { [controller runAction:action]; };
         std::vector<std::string> reopen;
         // restored tabs (and their tab groups), start page, first run (part 1)
+        // The .onion block rule stands before any page loads (mac_onion.hpp).
+        std::shared_ptr<std::atomic<bool>> onion_alive = impl_->alive;
+        Impl* onion_owner = impl_.get();
+        horeyeus::mac_onion::compile((std::filesystem::path(UserConfig::data_root_dir()) / "filters").string(), ^{
+            if (onion_alive->load()) onion_owner->p0_apply_filter_to_tabs();
+        });
         horeyeus::mp::start(ctrl);  // before the first page: the start page's cards need their source
         if (!horeyeus::mp::app_open(ctrl))  // "--app=": the website alone, no session and no first-run pages
         [ctrl p1OpenInitialTabs:initial_url start:start_url reopen:&reopen];

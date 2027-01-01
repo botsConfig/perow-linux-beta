@@ -43,6 +43,29 @@ inline bool is_onion_url(const std::string& url) {
     return is_onion_host(host.substr(0, host.find(':')));
 }
 
+// For WebKit's content rules (macOS): the navigation rule sees only navigations, so pictures, scripts, frames and
+// fetches of a page need a block rule of their own. The URL a rule sees is the engine's canonical one (dots and percent
+// escapes already read); the patterns stay within the expressions content rules allow (no "|", no "{}").
+inline constexpr const char* kContentRuleFilters[] = {
+    R"(^[a-z][a-z0-9+.-]*://([^/?#@]*@)?[^/?#:@]+\.onion\.?(:[0-9]+)?[/?#])",
+    R"(^[a-z][a-z0-9+.-]*://([^/?#@]*@)?[^/?#:@]+\.onion\.?(:[0-9]+)?$)",
+};
+
+// The rule list as WKContentRuleListStore compiles it.
+inline std::string content_rules_json() {
+    std::string out = "[";
+    for (const char* filter : kContentRuleFilters) {
+        if (out.size() > 1) out += ',';
+        out += "{\"trigger\":{\"url-filter\":\"";
+        for (const char* c = filter; *c; ++c) {
+            if (*c == '\\' || *c == '"') out += '\\';
+            out += *c;
+        }
+        out += "\"},\"action\":{\"type\":\"block\"}}";
+    }
+    return out + "]";
+}
+
 // The rule: true when this address must not be asked for.
 inline bool blocked(const std::string& url, bool over_tor) { return !over_tor && is_onion_url(url); }
 

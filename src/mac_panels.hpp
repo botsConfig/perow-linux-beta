@@ -136,6 +136,7 @@ void mac_sp_ensure_view() {
     WKWebViewConfiguration* cfg = [[WKWebViewConfiguration alloc] init];
     cfg.websiteDataStore = [WKWebsiteDataStore nonPersistentDataStore];
     [cfg.userContentController addScriptMessageHandler:web name:@"horeyeus"];
+    mac_onion::add(cfg.userContentController);
     WKWebView* view = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:cfg];
     view.navigationDelegate = web;
     view.customUserAgent = hy_mac_ns(build_user_agent());
