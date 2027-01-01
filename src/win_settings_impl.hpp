@@ -227,22 +227,25 @@
         UINT64 id = 0;
         if (SUCCEEDED(args->get_NavigationId(&id))) ws_tabs[t->id].error_page = id;
     }
-    // A refused connection is reported as "connection aborted", like a load that turned into a download. Only the
-    // refused one shows an error page.
-    bool ws_refused(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
+    // No server answered: WebView2 calls a refused connection "unknown", with no HTTP status, and shows its error page.
+    // (An HTTP 404 is "unknown" too, with a status; a load that turned into a download shows no error page.)
+    bool ws_no_answer(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
         COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
         args->get_WebErrorStatus(&status);
         UINT64 id = 0;
-        return status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED && SUCCEEDED(args->get_NavigationId(&id)) &&
-               ws_tabs[t->id].error_page == id;
+        int code = 0;
+        ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2;
+        return status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN && SUCCEEDED(args->get_NavigationId(&id)) &&
+               ws_tabs[t->id].error_page == id && SUCCEEDED(args->QueryInterface(IID_PPV_ARGS(&a2))) && a2 &&
+               SUCCEEDED(a2->get_HttpStatusCode(&code)) && code == 0;
     }
     // NavigationCompleted with an error. True: the question page replaces the error page.
     bool ws_https_failed(WinTab* t, ICoreWebView2NavigationCompletedEventArgs* args) {
         if (!config.https_only || t->tor || config.tor_whole_browser) return false;
         COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
         args->get_WebErrorStatus(&status);
-        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) return false;
-        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED && !ws_refused(t, args)) return false;
+        if (status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED ||
+            status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED) return false;
         if (status == COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN) {  // also what an HTTP 404 reports: that site answered
             ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2;
             int code = 0;

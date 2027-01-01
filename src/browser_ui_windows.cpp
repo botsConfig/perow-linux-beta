@@ -4989,8 +4989,9 @@ struct BrowserApp::Impl {
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
                     COREWEBVIEW2_WEB_ERROR_STATUS status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                     args->get_WebErrorStatus(&status);
-                    const std::string reason=ws_refused(t,args)?"Connection refused":web_error_text(status);
+                    const std::string reason=web_error_text(status);
                     if(ws_https_failed(t,args))return S_OK;
+                    if(ws_no_answer(t,args) && p3_http_fallback(t,"Connection refused"))return S_OK;
                     if(!reason.empty()) {if(!p3_http_fallback(t,reason))show_load_error(t, reason);return S_OK;}
                 }
                 t->internal_doc=t->pending_internal_doc && ok;
