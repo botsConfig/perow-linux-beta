@@ -98,6 +98,7 @@
 #include "gtk_highlights.hpp"  // its portable part: the checks and the store's use
 #include "selection_bar_api.hpp"
 #include "peek_api.hpp"
+#include "video_tools.hpp"
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
@@ -3011,6 +3012,7 @@ struct BrowserApp::Impl {
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
         else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight" || id == "selection_tools") pt_run_action(id);  // port-check: hidden question_bar (questions are menus here)
+        else if (id == "video_fill" || id == "video_repeat" || id == "video_frame") vt_run(id);
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -3115,6 +3117,7 @@ struct BrowserApp::Impl {
             record_shortcut(std::string(ctrl ? "ctrl+" : "") + (alt ? "alt+" : "") + (shift ? "shift+" : "") + (win ? "super+" : "") + key);
             return true;
         }
+        if (key == "escape" && !ctrl && !alt && vt_escape()) return true;  // a video that fills the tab goes back first
         if (key == "escape" && is_auto_media_fs) { set_fullscreen(false, false); leave_page_fullscreen(); return true; }
         if (pt_own_keys(vk, ctrl, alt)) return false;  // page tools (win_page_tools.hpp)
         if (pt_key(vk, ctrl, alt, shift)) return true;
@@ -3715,6 +3718,7 @@ struct BrowserApp::Impl {
         go_udp_stop(t, false);
         drop_private_profile(t);
         pt_closing(t);
+        vt_forget(t);
         if (t->controller) t->controller->Close();
         t->webview.Reset();
         t->controller.Reset();
@@ -4967,6 +4971,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) -> HRESULT {
                 if (*ta && !t->goudp_view) p3_on_commit(t);  // 2.7.0: the page's own zoom, hidden elements
                 if (*ta) pt_new_document(t);
+                if (*ta) vt_forget(t);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -5062,6 +5067,7 @@ struct BrowserApp::Impl {
     // ==================== 2.7.0 PORT, PART 3: MEMBERS ====================
 #include "port_win_part3.inc"
 #include "win_page_tools.hpp"  // tools inside pages: scroll, reading aids, pictures, list of finds, highlights, ...
+#include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
