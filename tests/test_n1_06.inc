@@ -148,7 +148,7 @@ static int run_n1_06_tests() {
 
     // ---- action, help, reading line ----
     const auto* action = horeyeus::keybinds::find_action("reading_line");
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     CHECK(action != nullptr, "n1-06: the action exists");
     horeyeus::keybinds::Keymap fresh;
     CHECK(fresh.match(true, true, false, false, "n") == "reading_line", "n1-06: Ctrl+Alt+N");
@@ -165,7 +165,7 @@ static int run_n1_06_tests() {
         CHECK(found, std::string("n1-06: Where is it? finds the card: ") + word);
     }
 #else
-    CHECK(action == nullptr, "n1-06: Linux only");
+    CHECK(action == nullptr, "n1-06: not on macOS yet");
 #endif
     const std::string on = ra::line_script(true);
     CHECK(n1_06_has(on, "attachShadow({mode:'closed'})") && n1_06_has(on, "pointer-events:none") && n1_06_has(on, "0,0,0,0.35") &&
