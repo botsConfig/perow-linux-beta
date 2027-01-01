@@ -30,7 +30,7 @@ static int run_r211_03b_tests() {
 #endif
 
     const std::string ui = r211_03b_source("browser_ui.cpp");
-    const std::string policy = r211_03b_part(ui, "gboolean BrowserApp::on_decide_policy(", "\ngboolean BrowserApp::on_create_popup(");
+    const std::string policy = r211_03b_part(ui, "gboolean BrowserApp::on_decide_policy(", "\n}\n");
     CHECK(r211_03b_order(policy, "gtk_perow_access::navigation(", "peek::wants(") &&
               r211_03b_order(policy, "peek::wants(", "const ui_life::LinkOpen lo = ui_life::link_open_mode(\n            webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED,\n            webkit_navigation_action_is_user_gesture"),
           "r211-03b: Alt+click opens the card after the security checks and before Ctrl+click");
