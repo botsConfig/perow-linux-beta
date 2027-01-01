@@ -19,6 +19,7 @@
 #include "ui_keys.hpp"
 #include "ui_sugg.hpp"
 #include "suggest_scope.hpp"       // [scope] item 05: "@history " and friends, Shift+Delete on a suggestion
+#include "suggest_look_api.hpp"    // [look] titles, bold words and "Search with" in the address bar's list
 #include "history_select_api.hpp"  // [scope] item 05: the history page removes many visits at once
 #include "site_prefs.hpp"
 #include "permission_defaults.hpp"
@@ -121,6 +122,7 @@
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
+#include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
 
 #include <algorithm>
@@ -9813,8 +9815,8 @@ void BrowserApp::on_url_changed(GtkEntry* entry, gpointer data) {
     }
     if (const auto hint = keyword_hint(parse_keywords(app->config_.search_keywords), typed))
         rows.insert(rows.begin(), Suggestion{SuggestKind::Recommended, *hint, typed});  // opening it expands the keyword
-    if (rows.empty()) app->url_suggest_hide();
-    else app->url_suggest_show(rows);
+    if (rows.empty() && suggest_look::engines(app->config_, typed).empty()) app->url_suggest_hide();
+    else app->url_suggest_show(rows);  // [look] also when "Search with" is all there is
     app->url_suggest_local_ = rows;
     const unsigned long long gen = ++app->url_suggest_gen_;
     // Live suggestions from the search provider (setting on, never in Tor mode): fetched off the UI thread and
@@ -9838,7 +9840,8 @@ void BrowserApp::on_url_changed(GtkEntry* entry, gpointer data) {
             if (!web_suggest_wanted(a->config_, m->typed, a->current_tab_ && a->current_tab_->tor_enabled) ||
                 !should_query_web_suggest(m->typed, a->current_tab_ && (a->current_tab_->tor_enabled || a->current_tab_->isolated))) return 0;
             const std::vector<Suggestion> merged = suggest_merge_web(a->url_suggest_local_, m->web, m->typed, 8);
-            if (!merged.empty()) a->url_suggest_show(merged, false);  // no fade replay: rows must not flicker per key
+            if (!merged.empty() || !suggest_look::engines(a->config_, m->typed).empty())
+                a->url_suggest_show(merged, false);  // no fade replay: rows must not flicker per key
             return 0;
         }, new WebMsg{app, alive, gen, typed, std::move(web)});
     }).detach();
@@ -9853,6 +9856,79 @@ void BrowserApp::url_suggest_hide() {
 }
 
 bool BrowserApp::suggest_animated() const { return config_.suggestion_animation_enabled && animations_enabled(); }
+
+// [look] The width a label asks for. It must be in the list already, so that its style is known.
+static int suggest_label_width(GtkWidget* label) {
+    gtk_widget_show(label);
+    gint min = 0, natural = 0;
+    gtk_widget_get_preferred_width(label, &min, &natural);
+    return natural;
+}
+
+// [look] Title and address of a page share `room` pixels. The address keeps at least its host, the title gets what is
+// left, and both together never ask for more than the row has: the list must not grow beyond the address bar.
+static void suggest_two_parts(GtkWidget* words, const suggest_look::Text& look, const std::string& bold, int room) {
+    auto* box = reinterpret_cast<GtkBox*>(words);
+    auto part = [&](const std::string& plain) {
+        GtkWidget* l = gtk_label_new("");
+        gtk_label_set_markup(reinterpret_cast<GtkLabel*>(l), suggest_look::markup(plain, bold).c_str());
+        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(l), 0.0f);
+        gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(l), 3);  // end
+        gtk_box_pack_start(box, l, 0, 0, 0);
+        return l;
+    };
+    auto muted = [](GtkWidget* l) { gtk_style_context_add_class(gtk_widget_get_style_context(l), "menu-key"); };
+    auto char_width = [&](bool small) {  // of the title's font, or of the quiet one
+        GtkWidget* probe = part("");
+        if (small) muted(probe);
+        gtk_label_set_width_chars(reinterpret_cast<GtkLabel*>(probe), 100);
+        const double width = suggest_label_width(probe) / 100.0;
+        gtk_widget_destroy(probe);
+        return std::max(1.0, width);
+    };
+    // The host of the shown address, and how many characters it needs with the "..." of a cut.
+    const size_t scheme = look.address.find("://");
+    const size_t host_end = look.address.find_first_of("/?#", scheme == std::string::npos ? 0 : scheme + 3);
+    const std::string host = look.address.substr(0, host_end);
+    auto host_chars = [&](bool small, double width) {
+        GtkWidget* probe = part(host + "\xE2\x80\xA6");
+        if (small) muted(probe);
+        gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(probe), 0);
+        const int px = suggest_label_width(probe);
+        gtk_widget_destroy(probe);
+        return static_cast<int>(std::ceil(px / width));
+    };
+    if (!look.title.empty()) {
+        const double cw = char_width(false), small = char_width(true);
+        const int keep = host_chars(true, small);
+        GtkWidget* title = part(look.title);
+        const int full = suggest_label_width(title);
+        const int left = room - 8 - static_cast<int>(std::ceil(keep * small));
+        if (left >= full || left >= 12 * cw) {
+            const int chars = full <= left ? static_cast<int>(std::ceil(full / cw)) : static_cast<int>(left / cw);
+            const int taken = std::min(full, static_cast<int>(std::ceil(chars * cw)));
+            GtkWidget* address = part(look.address);
+            muted(address);
+            gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(title), chars);
+            gtk_label_set_width_chars(reinterpret_cast<GtkLabel*>(address), keep);
+            gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(address),
+                                          std::max(keep, static_cast<int>((room - 8 - taken) / small)));
+            return;
+        }
+        gtk_widget_destroy(title);  // under 12 characters of it: the address alone
+    }
+    // Without a title the address takes the title's place and look.
+    const double cw = char_width(false);
+    const int keep = host_chars(false, cw), chars = std::max(1, static_cast<int>(room / cw));
+    GtkWidget* address = part(look.address);
+    if (keep <= chars) {
+        gtk_label_set_width_chars(reinterpret_cast<GtkLabel*>(address), keep);
+    } else {  // a host wider than the row: its end, which says whose it is, stays
+        gtk_label_set_markup(reinterpret_cast<GtkLabel*>(address), suggest_look::markup(host, bold).c_str());
+        gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(address), 1);  // start
+    }
+    gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(address), chars);
+}
 
 void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool animate_rows) {
     if (!url_suggest_pop_ || !url_suggest_box_) return;
@@ -9881,15 +9957,23 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
             if (g_scope.types[i] == suggest_scope::RowType::Tab) g_sugg.switch_rows[i] = true;
     }
     struct Pick { BrowserApp* app; size_t index; };
+    // As wide as the entry (popover padding 4px + border 1px on each side, see build_theme_css).
+    const gint w = gtk_widget_get_allocated_width(url_entry_);
+    const int box_w = w > 260 ? w - 10 : 250;
+    // [look] What is bold, and the icons: an isolated or Tor tab does not look its websites' icons up.
+    const std::string typed = sugg_typed_text(url_entry_);
+    const auto scoped = suggest_scope::recognise(typed, config_.search_keywords);
+    const std::string bold = scoped ? scoped->rest : typed;
+    const bool private_tab = config_.tor_whole_browser || (current_tab_ && (current_tab_->tor_enabled || current_tab_->isolated));
+    WebKitFaviconDatabase* icons = !private_tab && web_ctx_ ? webkit_web_context_get_favicon_database(web_ctx_) : nullptr;
+    const int icon_px = static_cast<int>(std::lround(18 * std::clamp(config_.ui_scale, 0.75, 2.0)));
     for (size_t i = 0; i < rows.size(); ++i) {
         const Suggestion& s = rows[i];
         url_suggest_values_.push_back(s.value);
-        // Visited pages show their full link; a titled bookmark shows its title followed by the full link.
         std::string text = s.label;
-        if (s.kind == SuggestKind::Page && is_history_web_url(s.value)) text = s.value;
-        else if ((s.kind == SuggestKind::Bookmark && is_history_web_url(s.value) && s.label != s.value) ||
-                 (g_scope.types[i] == suggest_scope::RowType::Tab && s.label != s.value))
-            text = s.label + "  \xE2\x80\x94  " + s.value;
+        // [look] A visited page, bookmark or open tab is shown in two parts: title, then address.
+        const bool tab_row = g_scope.types[i] == suggest_scope::RowType::Tab;
+        const bool page_row = tab_row || ((s.kind == SuggestKind::Page || s.kind == SuggestKind::Bookmark) && is_history_web_url(s.value));
         const char* icon = s.kind == SuggestKind::Past ? "clock" : s.kind == SuggestKind::Page ? "globe"
                            : s.kind == SuggestKind::Bookmark ? "star" : "search";
         const char* kind = s.kind == SuggestKind::Past ? "Past search" : s.kind == SuggestKind::Page ? "Page"
@@ -9914,15 +9998,18 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
         GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
         // A bookmark whose site has a cached icon shows it instead of the star.
         GtkWidget* ic = s.kind == SuggestKind::Bookmark
-            ? favicon_image(bookmark_icon_root(), favicon_cache::host_of(s.value), static_cast<int>(std::lround(18 * std::clamp(config_.ui_scale, 0.75, 2.0))))
+            ? favicon_image(bookmark_icon_root(), favicon_cache::host_of(s.value), icon_px)
             : nullptr;
+        if (!ic && page_row && s.kind == SuggestKind::Page) ic = gtk_suggest_look::icon(icons, s.value, icon_px);
         if (!ic) ic = gtk_icons::make(icon, false, 18);
         gtk_style_context_add_class(gtk_widget_get_style_context(ic), "icon-sm");
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), ic, 0, 0, 0);
-        GtkWidget* lbl = gtk_label_new(text.c_str());
-        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(lbl), 0.0f);
-        gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);  // end
-        gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 10);
+        GtkWidget* lbl = page_row ? gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8) : gtk_label_new(text.c_str());
+        if (!page_row) {
+            gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(lbl), 0.0f);
+            gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);  // end
+            gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 10);
+        }
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
         GtkWidget* kl = gtk_label_new(nothing ? "" : ui_i18n::say(kind).c_str());
         if (nothing) {  // [scope] muted, and neither a click nor a key picks it
@@ -9939,10 +10026,77 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
             p->app->url_suggest_pick(p->index);
         }), new Pick{this, i}, +[](gpointer d, void*) { delete static_cast<Pick*>(d); }, 0);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(url_suggest_box_), b, 0, 1, 0);
+        if (page_row) {
+            // The title comes from the website: the real address always stands beside it.
+            const std::string title = (tab_row || s.kind == SuggestKind::Bookmark) && s.label != s.value
+                                          ? s.label : g_history_titles.get(s.value);
+            const suggest_look::Text look = suggest_look::text(s, title);
+            gtk_widget_set_tooltip_text(b, look.tooltip.c_str());
+            app_window::set_accessible_name(b, (look.title.empty() ? std::string() : look.title + ", ") + look.address +
+                                                   ", " + ui_i18n::say(kind));
+            gtk_widget_show_all(b);
+            gint min = 0, fixed = 0;  // icon, kind and padding: measured while title and address are not in yet
+            gtk_widget_get_preferred_width(b, &min, &fixed);
+            suggest_two_parts(lbl, look, bold, box_w - fixed - 2);
+        }
     }
-    // As wide as the entry (popover padding 4px + border 1px on each side, see build_theme_css).
-    const gint w = gtk_widget_get_allocated_width(url_entry_);
-    gtk_widget_set_size_request(url_suggest_box_, w > 260 ? w - 10 : 250, -1);
+    // [look] "Search with": one line below the rows. Its buttons' values go behind the rows', so keys work by index.
+    const std::vector<suggest_look::Engine> engines = suggest_look::engines(config_, typed);
+    if (!engines.empty()) {
+        GtkWidget* line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+        gtk_style_context_add_class(gtk_widget_get_style_context(line), "suggest-engines");
+        if (!rows.empty()) gtk_style_context_add_class(gtk_widget_get_style_context(line), "with-rows");
+        GtkWidget* lead = gtk_label_new(ui_i18n::say("Search with").c_str());
+        gtk_style_context_add_class(gtk_widget_get_style_context(lead), "menu-key");
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(line), lead, 0, 0, 0);
+        GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(line), buttons, 0, 0, 0);
+        g_object_set_data(line, "pw-engine-buttons", buttons);  // url_suggest_select marks them one by one
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(url_suggest_box_), line, 0, 1, 0);
+        gtk_widget_show_all(line);
+        gint min = 0, used = 0;
+        gtk_widget_get_preferred_width(line, &min, &used);
+        int room = box_w - used;
+        const size_t first = typed.find_first_not_of(" \t");
+        const std::string words = first == std::string::npos ? "" : typed.substr(first, typed.find_last_not_of(" \t") - first + 1);
+        for (size_t k = 0; k < engines.size() && k < 5; ++k) {
+            const suggest_look::Engine& engine = engines[k];
+            size_t cut = 0;
+            for (int n = 0; n < 20 && cut < engine.name.size(); ++n)
+                do ++cut; while (cut < engine.name.size() && (static_cast<unsigned char>(engine.name[cut]) & 0xC0) == 0x80);
+            const std::string shown = cut < engine.name.size() ? engine.name.substr(0, cut) + "\xE2\x80\xA6" : engine.name;
+            GtkWidget* b = gtk_button_new();
+            gtk_widget_set_can_focus(b, 0);  // the keyboard stays in the address bar
+            gtk_widget_set_focus_on_click(b, 0);
+            gtk_style_context_add_class(gtk_widget_get_style_context(b), "suggest-engine");
+            GtkWidget* name = gtk_label_new(shown.c_str());
+            gtk_container_add(reinterpret_cast<GtkContainer*>(b), name);
+            gtk_box_pack_start(reinterpret_cast<GtkBox*>(buttons), b, 0, 0, 0);
+            gtk_widget_show_all(b);
+            gint width = 0;
+            gtk_widget_get_preferred_width(b, &min, &width);
+            const int gap = k ? 4 : 0;
+            if (width + gap > room) {
+                if (k) { gtk_widget_destroy(b); break; }  // not made: Down never marks what is not seen
+                gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(name), 3);  // at least one is always shown
+                for (int n = 19; n >= 3 && width > room; --n) {
+                    gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(name), n);
+                    gtk_widget_get_preferred_width(b, &min, &width);
+                }
+            }
+            room -= width + gap;
+            const std::string tip = ui_i18n::say("Search " + engine.name + " for " + words);
+            gtk_widget_set_tooltip_text(b, tip.c_str());
+            app_window::set_accessible_name(b, tip);
+            g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+                if (!app_alive_flag() || !app_alive_flag()->load()) return;
+                auto* p = static_cast<Pick*>(d);
+                p->app->url_suggest_pick(p->index);
+            }), new Pick{this, url_suggest_values_.size()}, +[](gpointer d, void*) { delete static_cast<Pick*>(d); }, 0);
+            url_suggest_values_.push_back(engine.value);
+        }
+    }
+    gtk_widget_set_size_request(url_suggest_box_, box_w, -1);
     // Animated (setting on, motion allowed): rows start see-through (.suggest-new) and fade in over 160ms once
     // the class drops after the first frame; the popover itself uses GTK's popup transition. Otherwise instant.
     const bool animate = animate_rows && suggest_animated();
@@ -9978,13 +10132,21 @@ void BrowserApp::url_suggest_select(int index) {
     if (index >= 0 && static_cast<size_t>(index) < g_scope.types.size() &&
         g_scope.types[static_cast<size_t>(index)] == suggest_scope::RowType::Nothing) index = -1;  // [scope]
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(url_suggest_box_));
-    int i = 0;
-    for (GList* l = kids; l; l = l->next, ++i) {
-        GtkStyleContext* ctx = gtk_widget_get_style_context(static_cast<GtkWidget*>(l->data));
-        if (i == index) gtk_style_context_add_class(ctx, "suggest-sel");
-        else gtk_style_context_remove_class(ctx, "suggest-sel");
+    std::vector<GtkWidget*> places;  // [look] every row, then every button of "Search with"
+    for (GList* l = kids; l; l = l->next) {
+        auto* child = static_cast<GtkWidget*>(l->data);
+        auto* engines = static_cast<GtkContainer*>(g_object_get_data(child, "pw-engine-buttons"));
+        if (!engines) { places.push_back(child); continue; }
+        GList* buttons = gtk_container_get_children(engines);
+        for (GList* m = buttons; m; m = m->next) places.push_back(static_cast<GtkWidget*>(m->data));
+        g_list_free(buttons);
     }
     g_list_free(kids);
+    for (size_t i = 0; i < places.size(); ++i) {
+        GtkStyleContext* ctx = gtk_widget_get_style_context(places[i]);
+        if (static_cast<int>(i) == index) gtk_style_context_add_class(ctx, "suggest-sel");
+        else gtk_style_context_remove_class(ctx, "suggest-sel");
+    }
     url_suggest_sel_ = index;
 }
 
@@ -10065,12 +10227,15 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
     }
     if (state & (GDK_CONTROL_MASK | GDK_MOD1_MASK)) return 0;
     const int n = static_cast<int>(app->url_suggest_values_.size());
+    const int listed = static_cast<int>(g_scope.rows.size());  // [look] the buttons of "Search with" stand behind the rows
     if (keyval == GDK_KEY_Down) {
+        if (n > listed && app->url_suggest_sel_ == n - 1) return 1;  // the last button keeps the mark
         app->url_suggest_select(app->url_suggest_sel_ < 0 ? 0 : (app->url_suggest_sel_ + 1) % n);
         return 1;
     }
     if (keyval == GDK_KEY_Up) {
-        app->url_suggest_select(app->url_suggest_sel_ <= 0 ? n - 1 : app->url_suggest_sel_ - 1);
+        if (!listed && app->url_suggest_sel_ == 0) app->url_suggest_select(-1);  // from the first button into the text
+        else app->url_suggest_select(app->url_suggest_sel_ <= 0 ? n - 1 : app->url_suggest_sel_ - 1);
         return 1;
     }
     // [scope] item 05: Shift+Delete removes the highlighted row from the history; the typed text stays. Without a
@@ -10098,11 +10263,11 @@ gboolean BrowserApp::on_url_key_press(GtkWidget*, GdkEvent* event, gpointer data
                 return s.kind == row.kind && s.value == row.value;
             }), local.end());
             ++app->url_suggest_gen_;  // a web answer still on its way must not rebuild the list
-            if (left.empty()) app->url_suggest_hide();
+            if (left.empty() && suggest_look::engines(app->config_, sugg_typed_text(app->url_entry_)).empty()) app->url_suggest_hide();
             else app->url_suggest_show(left, false);
         }
-        if (gtk_widget_is_visible(app->url_suggest_pop_) && !app->url_suggest_values_.empty())  // the same place again
-            app->url_suggest_select(static_cast<int>(std::min(at, app->url_suggest_values_.size() - 1)));
+        if (gtk_widget_is_visible(app->url_suggest_pop_) && !g_scope.rows.empty())  // the same place again, never a button
+            app->url_suggest_select(static_cast<int>(std::min(at, g_scope.rows.size() - 1)));
         app->show_status_toast("Removed from the history.", 3000);
         return 1;
     }
