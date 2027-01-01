@@ -46,6 +46,8 @@
 #include "mac_sign_in_logic.hpp"
 // Members of Impl that are defined in mac_sign_in_impl.hpp, which the checker does not read:
 // port-check: hidden passwords, pw_ui
+// Members of Impl that are defined in mac_toolbar.hpp, which the checker does not read:
+// port-check: hidden mac_language_sync
 // The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below). The members and selectors below are
 // defined in those files, which the checker does not read:
 // port-check: hidden p0_closed_window_push, p0LinkHover:, p0RunAction:, p0LinkHover, p0RunAction, tab_groups_save, perm_drop_view, p0_share_menu, p0_reading_after_add, p0_fullscreen_hint, p0_find_show, p0_find_run
