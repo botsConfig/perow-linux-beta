@@ -808,7 +808,7 @@
     }
     // The page title changed: remembered for the history page (same conditions as recording the visit).
     void p3_on_title(WinTab* t) {
-        if (!t->goudp_view && !p3_private(t) && should_record_history(t->url, false)) p3win::g_history_titles.set(t->url, t->title);
+        if (!t->goudp_view && !p3_private(t) && should_record_history(t->url, false)) { p3win::g_history_titles.set(t->url, t->title); ++sp_titles; }
     }
     // Third-party hosts a page loaded (resources: message): per-tracker counts for the privacy report, memory only.
     void p3_note_blocked(WinTab* t, const std::vector<std::string>& hosts) {
