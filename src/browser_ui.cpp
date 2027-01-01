@@ -196,8 +196,12 @@ static void load_note_drop(GtkWidget* bar, GtkWidget* label) {
     g_load_note_view = nullptr;
 }
 
+// The message that comes with the split screen and goes with it.
+constexpr const char* kSplitOnNote = "SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)";
+
 // The tab that the bar "How should ... open?" asks for. Only compared, never followed: the tab may be gone.
 const BrowserTab* g_site_bar_tab = nullptr;
+bool g_site_bar_from_address = false;  // it came up while the address bar had the keyboard: Cancel goes back there
 
 GtkWidget* make_wrapped_lbl(const std::string& text, const char* css_cls, int max_chars = 44) {
     GtkWidget* l = gtk_label_new(text.c_str());
@@ -1519,6 +1523,10 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
     fs_restore_panel_ = false;
     fs_restore_split_ = false;
     fs_restore_notebook_ = false;
+
+    // [playing] a corner box in full screen covers the page area until its page has left full screen too
+    if (notify_js && prev_view && gtk_playing::corner_view() == prev_view)
+        video_tools::evaluate(prev_view, video_tools::leave_full_screen_script(), [](WebKitWebView*, const std::string&) {});
 
     if (notify_js && prev_view) {
         for (const auto& t : tabs_) {
@@ -3139,7 +3147,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
     if (w > 400) gtk_paned_set_position(reinterpret_cast<GtkPaned*>(workspace_paned_), w / 2);
     if (split_btn_) gtk_style_context_add_class(gtk_widget_get_style_context(split_btn_), "bm-active");
     update_tab_styles();
-    show_status_toast("SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)");
+    show_status_toast(kSplitOnNote);
 }
 
 void BrowserApp::swap_split_tabs() {
@@ -3166,6 +3174,8 @@ void BrowserApp::close_split_screen() {
         }
     }
     gtk_widget_hide(split_container_);
+    if (toast_bar_ && toast_lbl_ && ui_i18n::say(kSplitOnNote) == gtk_label_get_text(reinterpret_cast<GtkLabel*>(toast_lbl_)))
+        gtk_widget_hide(toast_bar_);  // another message in its place stays
     if (split_btn_) gtk_style_context_remove_class(gtk_widget_get_style_context(split_btn_), "bm-active");
     update_tab_styles();
 }
@@ -4253,6 +4263,7 @@ void BrowserApp::build_window() {
             sb->app->answer_site_mode_bar(sb->mode);
         }), new SiteBtn{this, mode}, +[](gpointer d, void*) { delete static_cast<SiteBtn*>(d); }, 0);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), b, 0, 0, 0);
+        if (std::strcmp(mode, "std") == 0) g_object_set_data(reinterpret_cast<GObject*>(site_bar_), "std-btn", b);
     }
     site_bar_noask_ = gtk_check_button_new_with_label(ui_i18n::say("Don't ask again").c_str());
     gtk_widget_set_name(site_bar_noask_, "site-bar-noask");
@@ -5918,6 +5929,8 @@ void BrowserApp::playing_read(WebKitWebView* view) {
     video_tools::evaluate(view, playing::info_script(), [this](WebKitWebView* v, const std::string& json) {
         const playing::Info info = playing::parse_info(json);
         // The page took its video back without a load (pushState, a new video element): an ordinary tab again.
+        // The box goes with it, so no full screen stays without it.
+        if (info.unfilled && gtk_playing::corner_view() == v && v == fullscreen_view_) leave_media_fullscreen(true);
         const bool back = info.unfilled && gtk_playing::corner_view() == v;
         if (back) held_view::put_back(v);
         Played* p = playing_tab(v) ? played_of(v) : nullptr;
@@ -7790,6 +7803,7 @@ void BrowserApp::navigate_typed(const std::string& raw_input) {
     url_new_tab_ = nullptr;
     // Search keywords ("w rust lang"): expanded before the usual address and search rules.
     if (g_sugg.intranet_bar_shown) { ask_bar_hide(); g_sugg.intranet_bar_shown = false; }  // [sugg] B83: a new address ends the old question
+    answer_site_mode_bar("cancel");  // and so does it the question how the last one should open
     const std::optional<std::string> keyword_url = expand_keyword(parse_keywords(config_.search_keywords), raw_input);
     // [sugg] A97: a bookmark keyword ("wiki rust") counts only on an exact first-word match and after the search keywords.
     const std::optional<std::string> bookmark_url = keyword_url ? std::nullopt : bookmarks_.expand_keyword(raw_input);
@@ -7889,12 +7903,23 @@ void BrowserApp::show_site_mode_bar(const std::string& url, const std::string& h
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(site_bar_lbl_),
                        ui_i18n::say("How should " + host + " open?  1 Isolated   2 Tor   Enter Standard   Esc Cancel").c_str());
     gtk_toggle_button_set_active(reinterpret_cast<GtkToggleButton*>(site_bar_noask_), 0);
+    GtkWidget* focus = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window_));
+    g_site_bar_from_address = focus && focus == url_entry_;
     gtk_widget_show_all(site_bar_);
+    // The keys answer only while the keyboard is in the bar. It starts on the button that Enter stands for.
+    if (auto* std_btn = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<GObject*>(site_bar_), "std-btn")))
+        gtk_widget_grab_focus(std_btn);
 }
 
 void BrowserApp::answer_site_mode_bar(const std::string& mode) {
     if (!site_bar_ || !gtk_widget_is_visible(site_bar_)) return;
+    GtkWidget* focus = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window_));
+    const bool had_keyboard = focus && gtk_widget_is_ancestor(focus, site_bar_);
     gtk_widget_hide(site_bar_);
+    if (had_keyboard) {  // back to where it belongs; a keyboard put elsewhere stays there
+        if (mode == "cancel" && g_site_bar_from_address) gtk_widget_grab_focus(url_entry_);
+        else if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+    }
     const std::string url = site_bar_url_, host = site_bar_host_;
     site_bar_url_.clear();
     site_bar_host_.clear();
@@ -7909,7 +7934,11 @@ void BrowserApp::answer_site_mode_bar(const std::string& mode) {
     }
     if (!site_rules_.ask) show_status_toast("Site-mode questions turned off. Turn them back on in Settings > Privacy & Site Data.", 7000);
     if (!current_tab_) { open_tab(url, true); return; }
-    if (mode == "iso" || mode == "tor") { apply_site_mode_to_tab(current_tab_, mode, url); return; }
+    if (mode == "iso" || mode == "tor") {
+        apply_site_mode_to_tab(current_tab_, mode, url);  // the view is a new one
+        if (had_keyboard && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        return;
+    }
     navigate_active(url);
 }
 
@@ -9083,11 +9112,15 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         }
     }
 
+    // The question how a site should open: its keys answer only while the keyboard is in its bar, so that an address
+    // or a page can be typed. Enter and Space are left to the control that has the keyboard.
     if (app->site_bar_ && gtk_widget_is_visible(app->site_bar_) && !ctrl && !alt) {
-        if (keyval == GDK_KEY_1 || keyval == 0xffb1) { app->answer_site_mode_bar("iso"); return 1; }
-        if (keyval == GDK_KEY_1 + 1 || keyval == 0xffb2) { app->answer_site_mode_bar("tor"); return 1; }
-        if (keyval == GDK_KEY_Return || keyval == GDK_KEY_KP_Enter) { app->answer_site_mode_bar("std"); return 1; }
-        if (keyval == GDK_KEY_Escape) { app->answer_site_mode_bar("cancel"); return 1; }
+        GtkWidget* focused = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(app->window_));
+        if (focused && gtk_widget_is_ancestor(focused, app->site_bar_)) {
+            if (keyval == GDK_KEY_1 || keyval == 0xffb1) { app->answer_site_mode_bar("iso"); return 1; }
+            if (keyval == GDK_KEY_1 + 1 || keyval == 0xffb2) { app->answer_site_mode_bar("tor"); return 1; }
+            if (keyval == GDK_KEY_Escape) { app->answer_site_mode_bar("cancel"); return 1; }
+        }
     }
 
     if (ctrl && app->config_.vim_mode_enabled && keyval == GDK_KEY_semicolon) { app->open_command_prompt(); return 1; }
@@ -10455,8 +10488,7 @@ static void suggest_two_parts(GtkWidget* words, const suggest_look::Text& look, 
         GtkWidget* title = part(look.title);
         const int full = suggest_label_width(title);
         const int left = room - 8 - static_cast<int>(std::ceil(keep * small));
-        if (left >= full || left >= 12 * cw) {
-            const int chars = full <= left ? static_cast<int>(std::ceil(full / cw)) : static_cast<int>(left / cw);
+        if (const int chars = suggest_look::title_chars(full, left, cw)) {
             const int taken = std::min(full, static_cast<int>(std::ceil(chars * cw)));
             GtkWidget* address = part(look.address);
             muted(address);
@@ -10466,7 +10498,7 @@ static void suggest_two_parts(GtkWidget* words, const suggest_look::Text& look, 
                                           std::max(keep, static_cast<int>((room - 8 - taken) / small)));
             return;
         }
-        gtk_widget_destroy(title);  // under 12 characters of it: the address alone
+        gtk_widget_destroy(title);  // not even its first characters fit: the address alone
     }
     // Without a title the address takes the title's place and look.
     const double cw = char_width(false);

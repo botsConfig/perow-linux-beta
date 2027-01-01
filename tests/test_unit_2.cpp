@@ -101,3 +101,6 @@ TEST_FILE(run_r211_10a_tests)
 
 #include "test_r211_10b.inc"
 TEST_FILE(run_r211_10b_tests)
+
+#include "test_r211_ff.inc"
+TEST_FILE(run_r211_ff_tests)
