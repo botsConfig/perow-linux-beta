@@ -908,6 +908,7 @@ SavedPlacement load_window_placement() {
     return sp;
 }
 #include "win_texts.hpp"  // drawn texts in the language of the settings
+#include "win_ask.hpp"  // questions with the browser's own buttons
 #include "port_win_part1_ns.inc"  // [2.7.0 port, part 1] helpers of the Linux 2.7.0 features (anonymous namespace)
 #include "win_icons.hpp"  // the line icons of the toolbar and the tabs
 #include "win_page_kit.hpp"  // page tools: isolated script worlds, short waits
@@ -3779,12 +3780,21 @@ struct BrowserApp::Impl {
             if(install) {
                 const std::string pext_why=validate_pext(ext);  // advice only: shows why a package is refused
                 if(!pext_why.empty())set_toast("Extension: "+pext_why);
-                // Yes = apply to all sites, No = only this site, Cancel = do not install (a MessageBox cannot relabel its
-                // buttons, so the choice is spelled out in the text).
-                const int answer=MessageBoxW(hwnd,say_w("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
-                                             say_w(L"PEROW extension").c_str(),MB_YESNOCANCEL|MB_ICONQUESTION);
-                if(answer!=IDYES && answer!=IDNO)return;
-                ext.global=(answer==IDYES);
+                // The choices of Linux's question: all sites, only one site, or not at all.
+                WinAsk ask;
+                ask.title=say_w("INSTALL PEROW EXTENSION");
+                ask.head=say_w("INSTALL EXTENSION: "+(ext.name.empty()?ext.id:ext.name)+" (v"+(ext.version.empty()?std::string("1.0.0"):ext.version)+")");
+                ask.text=ext.description.empty()
+                    ? say_w("Use this extension GLOBALLY across all websites, or only on specific website(s)?\n(Auto-imported into PEROW next session.)")
+                    : to_wide(ext.description)+L"\n\n"+say_w("Use GLOBALLY across all websites, or only on specific website(s)? (Auto-imported next session.)");
+                ask.buttons={say_w("CANCEL"),say_w("NO \xE2\x80\x94 SPECIFIC SITE ONLY"),say_w("YES \xE2\x80\x94 USE GLOBALLY (ALL SITES)")};
+                const int answer=win_ask(hwnd,ask);
+                if(answer<1)return;
+                ext.global=(answer==2);
+                if(!ext.global && (ext.site_pattern.empty() || ext.site_pattern=="*")) {
+                    const std::string here=ExtensionsManager::extract_host(tab->url);
+                    ext.site_pattern=here.empty()?std::string("example.com"):here;
+                }
                 if(ext.global)ext.site_pattern="*";
             }
             auto saved=extensions.install_or_update(ext);
