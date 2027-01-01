@@ -505,7 +505,8 @@
     int wp_app_line_h() const { return wp_app() && wp_facts_.show && !is_fullscreen ? px(28) : 0; }
     void wp_app_layout(int w, int h) {
         for (int id : {kIdTabBar, kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
-                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdNewTabBtn, kIdRunCmd})
+                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdNewTabBtn, kIdRunCmd,
+                       kIdPlaying, kIdSide, kIdPasswords})  // the music button lay over the start of the title
             if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, SW_HIDE);
         if (bmbar) ShowWindow(bmbar, SW_HIDE);
         ShowWindow(cmd_edit, SW_HIDE);
