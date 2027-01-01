@@ -62,6 +62,11 @@ static int run_r211_03a_tests() {
     CHECK(!bare.waiting && bare.host_as_title && bare.title == "example.com" && bare.address.empty() && bare.not_secure,
           "03a: without a title the host takes its place and the second line is empty");
 
+    // ---- the keyboard's way round ----
+    CHECK(peek::tab_key(0xff09, 0) && peek::tab_key(0xfe20, 1u << 0), "03a: Tab and Shift+Tab move on to the next control");
+    CHECK(!peek::tab_key(0xff09, 1u << 2) && !peek::tab_key(0xff09, 1u << 3) && !peek::tab_key(0xff0d, 0),
+          "03a: Ctrl+Tab, Alt+Tab and Enter are not that key");
+
     // ---- size ----
     CHECK(peek::side_margin(600) == 16 && peek::side_margin(699) == 16, "03a: narrow areas get 16");
     CHECK(peek::side_margin(700) == 32 && peek::side_margin(1184) == 32, "03a: usual areas get 32");

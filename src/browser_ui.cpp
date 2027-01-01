@@ -375,6 +375,10 @@ const char* peek_field_js() {
            "return e&&(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='SELECT'||e.tagName==='INPUT'&&"
            "!/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(e.type))?'field':'';})()";
 }
+// Something else is to load in the tab behind the card: the card and its tab go first.
+void peek_dismiss() {
+    if (WebKitWebView* card = gtk_peek::view()) g_peek.close(card);
+}
 // The card's line: the title as the tab has it, the address of the page the view shows (never one the page names).
 void peek_refresh(const BrowserTab& t, bool loading) {
     if (!t.web_view || t.web_view != gtk_peek::view()) return;
@@ -5982,6 +5986,7 @@ void BrowserApp::playing_play_pause(WebKitWebView* view) {
 void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
     const BrowserTab* tab = playing_tab(view);
     if (!tab || app_window::active() || tab == split_tab_ || gtk_playing::corner_view() == view) return;
+    if (view == gtk_peek::view()) g_peek.keep(view);  // [peek] the card becomes a tab in front, then as for any tab
     if (!playing_scripted(*tab)) {
         if (say_why) show_status_toast("There is no video on this page.");
         return;
@@ -7715,6 +7720,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
 
 void BrowserApp::navigate_active(const std::string& raw_input) {
     if (!current_tab_) { open_tab(raw_input, true); return; }
+    peek_dismiss();  // [peek] the address, bookmark or Home loads in the page behind: it has to be seen
     url_new_tab_ = nullptr;
     load_uri_in_tab(current_tab_, raw_input);
     if (current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
@@ -7744,6 +7750,7 @@ void BrowserApp::navigate_typed(const std::string& raw_input) {
         g_sugg.last_at = static_cast<long long>(std::time(nullptr));
     }
     const std::string host = site_modes::host_of_url(url);
+    peek_dismiss();  // [peek] before a website's isolated or Tor mode rebuilds the tab behind, or asks about it
     if (current_tab_ && site_modes::rules_apply(url, account_.api_origin, config_.tor_whole_browser)) {
         const std::string mode = site_modes::mode_for_address(site_rules_, url, account_.api_origin, config_.tor_whole_browser);
         if (mode.empty() && site_rules_.ask && !host_in_history(host)) { show_site_mode_bar(url, host); return; }
@@ -11664,7 +11671,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             if(!st.running){app->show_status_toast(st.message);return;}
             app->active_tor_proxy_uri_=st.proxy_uri;
         } else if(app_window::active()) { app->show_status_toast(app_window::kNoSwitch); return; }  // "Open directly" leaves Tor
-        else if(app->config_.tor_whole_browser) app->toggle_tor_whole_browser();
+        if(sender->web_view==gtk_peek::view()) app->select_tab(sender);  // [peek] the rebuilt tab would load behind, unseen
+        if(msg=="tor_direct" && app->config_.tor_whole_browser) app->toggle_tor_whole_browser();
         sender->pending_tor_url.clear(); sender->uri=target;
         app->rebuild_tab_webview(sender,true,msg=="tor_retry");
         return;
@@ -13627,8 +13635,8 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
     // [save] download defects: a navigation that turned into a download is reported as a failed load: no error page, no error mark.
     if (error && is_download_handoff_failure(g_quark_to_string(error->domain), error->code)) {
         debuglog::log("load", "load handed over to a download, code " + std::to_string(error->code));
-        // [peek] A link that is a download closes the card; the download goes on.
-        if (view == gtk_peek::view()) defer_ui([view]() { if (view == gtk_peek::view()) g_peek.close(view); });
+        // [peek] A link that is a download closes the card; the download goes on. Not a download link inside a shown page.
+        if (view == gtk_peek::view() && !gtk_peek::has_shown()) defer_ui([view]() { if (view == gtk_peek::view()) g_peek.close(view); });
         return 1;
     }
     if (error) debuglog::log("load", "load failed, code " + std::to_string(error->code));
