@@ -144,7 +144,7 @@ static int run_n2_08a_tests() {
     const fs::path foreign = apps / ("perow-app-" + taken + ".desktop");
     const std::string theirs = "[Desktop Entry]\nType=Application\nName=Theirs\nExec=theirs\nX-Perow-App-URL=https://taken.example/\n";
     std::ofstream(foreign, std::ios::binary) << theirs;  // compared byte for byte below
-    std::ofstream(apps / "theirs.desktop") << sa::desktop_entry("theirs", "Theirs", "https://t.example/", "perow");
+    std::ofstream(apps / "theirs.desktop", std::ios::binary) << sa::desktop_entry("theirs", "Theirs", "https://t.example/", "perow");
     CHECK(sa::list_in(apps).size() == 2, "n2-08a: foreign files are not listed");
     CHECK(sa::create_in(apps, data, "Taken", "https://taken.example/", "", none) == "The entry could not be written to the program menu." &&
               n2_08a_read(foreign) == theirs,
@@ -155,14 +155,14 @@ static int run_n2_08a_tests() {
     const fs::path target = base / "target.desktop";
     const std::string linked = sa::id_for_url("https://linked.example/");
     const std::string ours = sa::desktop_entry(linked, "Linked", "https://linked.example/", "perow");
-    std::ofstream(target) << ours;
+    std::ofstream(target, std::ios::binary) << ours;
     fs::create_symlink(target, apps / ("perow-app-" + linked + ".desktop"), ec);
     CHECK(!ec && sa::list_in(apps).size() == 2 && !sa::remove_in(apps, data, linked).empty() &&
               !sa::create_in(apps, data, "Other", "https://linked.example/", "", none).empty() && n2_08a_read(target) == ours &&
               fs::is_symlink(apps / ("perow-app-" + linked + ".desktop")),
           "n2-08a: a link is left alone");
 #endif
-    std::ofstream(base / "share" / "outside.desktop") << sa::desktop_entry("outside", "O", "https://o.example/", "perow");
+    std::ofstream(base / "share" / "outside.desktop", std::ios::binary) << sa::desktop_entry("outside", "O", "https://o.example/", "perow");
     fs::create_directories(apps / "perow-app-x", ec);
     CHECK(!sa::remove_in(apps, data, "x/../../outside").empty() && !sa::remove_in(apps, data, "../outside").empty() && !sa::remove_in(apps, data, "..").empty() &&
               !sa::remove_in(apps, data, "").empty() && fs::exists(base / "share" / "outside.desktop"),
@@ -203,7 +203,7 @@ static int run_n2_08a_tests() {
         const fs::path elsewhere = base / "elsewhere.png";
         std::ofstream(elsewhere, std::ios::binary) << png;
         const std::string aimed = sa::id_for_url("https://aimed.example/");
-        std::ofstream(apps / ("perow-app-" + aimed + ".desktop"))
+        std::ofstream(apps / ("perow-app-" + aimed + ".desktop"), std::ios::binary)
             << sa::desktop_entry(aimed, "Aimed", "https://aimed.example/", elsewhere.string());
         CHECK(sa::remove_in(apps, data, aimed).empty() && fs::exists(elsewhere), "n2-08a: the path in the entry is never deleted");
         std::ofstream(data / "outside.png", std::ios::binary) << png;
