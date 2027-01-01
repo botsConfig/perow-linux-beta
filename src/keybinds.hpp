@@ -85,6 +85,7 @@ inline const std::vector<Action>& actions() {
         {"view_source", "View page source", {"ctrl+u"}},
 #if defined(__linux__)  // only the Linux port notices sign-ins
         {"save_password", "Save the password I just used", {}},
+        {"sign_in", "Sign in with a saved password", {"ctrl+alt+k"}},
 #endif
         {"history", "History", {"ctrl+h"}},
         {"bookmarks_bar", "Show or hide the bookmarks bar", {"ctrl+shift+b"}},

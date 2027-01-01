@@ -32,7 +32,7 @@ inline const std::vector<Group>& groups() {
         {"On the page", {"find", "find_next", "find_prev", "find_list", "reader", "page_info", "question_bar", "zoom_in", "zoom_out", "zoom_reset", "print",
                          "print_selection", "save_page", "save_pdf", "pictures", "screenshot", "screenshot_full", "video_fill", "video_repeat", "video_frame",
                          "selection_tools", "copy_text_link", "highlight", "copy_address",
-                         "copy_clean_address", "copy_markdown", "hide_element", "caret_browsing", "reading_line", "view_source", "save_password"}},
+                         "copy_clean_address", "copy_markdown", "hide_element", "caret_browsing", "reading_line", "view_source", "save_password", "sign_in"}},
         {"Library", {"bookmark", "bookmarks_bar", "bookmarks_page", "read_later", "reading_list", "history", "downloads", "notes",
                      "clear_data"}},
         {"PEROW", {"palette", "settings", "menu", "ai_panel", "add_search_keyword", "devtools"}},

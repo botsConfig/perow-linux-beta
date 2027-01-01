@@ -310,6 +310,22 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".suggest-engine.suggest-sel { background-color: " << card << "; border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
         << accent << "; }\n"
         << ".suggest-row.suggest-sel .icon-sm { color: " << accent << "; }\n"
+        // Sign in with one click: the list under the key button and the dot on it.
+        << "#sign-in-pop .sign-in-box { margin: " << px(4) << "px; min-width: " << px(360) << "px; }\n"
+        << "#sign-in-pop .plain-btn { border-color: " << border << "; }\n"
+        << "#sign-in-pop .plain-btn.sign-in-main { border-color: " << accent << "; }\n"
+        << "#sign-in-pop .sign-in-row { min-height: " << px(38) << "px; }\n"
+        << "#sign-in-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
+        << "#sign-in-pop .menu-row:disabled { color: alpha(" << muted << ", 0.6); }\n"
+        << "#sign-in-pop entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
+        << "; border: 1px solid " << border << "; padding: 0px " << px(12) << "px; min-height: " << px(34) << "px; margin-right: " << px(8) << "px; }\n"
+        << "#sign-in-pop entry:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
+        << "#sign-in-pop .sign-in-error { color: " << danger << "; font-size: " << px(12) << "px; padding-top: " << px(4) << "px; }\n"
+        << "#sign-in-pop .sign-in-note { padding: " << px(8) << "px " << px(10) << "px; }\n"
+        << "#sign-in-pop .sign-in-setup { margin: 0px " << px(10) << "px " << px(4) << "px " << px(10) << "px; }\n"
+        << "#sign-in-pop separator { margin: " << px(4) << "px 0px; }\n"
+        << ".icon-btn.sign-in-dot { background-image: radial-gradient(circle closest-side, " << accent << " 0%, " << accent
+        << " 90%, transparent 100%); background-size: " << px(7) << "px " << px(7) << "px; background-repeat: no-repeat; background-position: 80% 20%; }\n"
         // Quick find palette (Ctrl+K): the same popover and rows, plus its own entry and the hint line under it.
         << "popover.palette-popover { padding: " << px(10) << "px; }\n"
         << ".palette-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
