@@ -291,6 +291,9 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         cfg.reader_colors = look.colors;
         cfg.chosen("reader_" + choice.substr(0, choice.find('=')));  // so save() writes it
         cfg.save();
+    } else if (is("cfg_video_corner:")) {
+        cfg.video_corner = msg.substr(17) == "1";
+        cfg.save();
     } else if (is("cfg_aid:") || is("cfg_aid_skip:") || is("cfg_aid_skip_remove:")) {
         // Reading aids for websites. A switch shows at once in the card's sample; the list is redrawn.
         if (!reading_aids::apply_message(cfg, msg, r.toast)) return r;
