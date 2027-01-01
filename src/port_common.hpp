@@ -176,7 +176,7 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         const std::string what = kv.substr(0, kv.find_first_of("=:"));
         bool* f = what == "greeting" ? &cfg.home_show_greeting : what == "sites" ? &cfg.home_show_sites
                 : what == "tools" ? &cfg.home_show_tools : what == "driftline" ? &cfg.home_show_driftline
-                : what == "tips" ? &cfg.show_tips : nullptr;  // [fix] item 7: tips, hidden cards
+                : what == "tips" ? &cfg.show_tips : what == "reading" ? &cfg.home_show_reading : nullptr;  // [fix] item 7: tips, hidden cards
         if (f) {
             *f = on;
         } else if (what.rfind("card-", 0) == 0) {

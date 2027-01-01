@@ -18,6 +18,7 @@
 #include "external_links.hpp"
 #include "favicon_cache.hpp"
 #include "history_suggest.hpp"
+#include "home_day_api.hpp"
 #include "https_only.hpp"
 #include "home_layouts.hpp"
 #include "notes_page.hpp"
@@ -1281,6 +1282,7 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
     const char* card_open = layout == "stage" ? "" : " open";  // the one-column page starts with quiet, closed cards
     const auto pal = cfg.palette();
     const size_t hist_cnt = pm ? pm->history().size() : 0;
+    const bool day = static_cast<bool>(home_day::source());  // the date and the cards of your day (home_day.hpp)
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -1337,7 +1339,7 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
 @media(max-width:640px){.home-top,.home-main,.home-foot{padding-left:16px;padding-right:16px}.hero h1{font-size:28px}}
 @media (prefers-reduced-motion:no-preference){.eng-menu{animation:eng-in var(--ease-pop) ease-out}@keyframes eng-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.eng-opt,.go,.eng-badge{transition:background-color var(--ease-hover) ease-out,color var(--ease-hover) ease-out,filter var(--ease-hover) ease-out}}
 )HOME"
-        << home_suggest_css() << home_progress_css() << bookmark_icon_css() << layout_css << home_background_css(cfg) << "</style><script>"
+        << home_suggest_css() << home_progress_css() << bookmark_icon_css() << layout_css << home_background_css(cfg) << (day ? home_day::style() : "") << "</style><script>"
         << "let engine=" << ExtensionsManager::js_string_literal(cfg.search_engine == "wiki" ? "wikipedia" : cfg.search_engine) << ";"
         << "const CUSTOM_SEARCH=" << ExtensionsManager::js_string_literal(UserConfig::valid_custom_search_url(cfg.custom_search_url) ? cfg.custom_search_url : std::string()) << ";"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
@@ -1365,7 +1367,7 @@ function tsHide(x){const tile=x.closest('.tile'),host=x.dataset.host||'';if(!til
  clearTimeout(tsTimer);tsTimer=setTimeout(()=>{if(bar)bar.hidden=true;if(tsLast){tsLast.tile.remove();tsLast=null;}},5000);}
 function tsUndo(){if(!tsLast)return;clearTimeout(tsTimer);tsLast.tile.hidden=false;tsPost(tsLast.host,true);tsLast=null;const bar=document.getElementById('tile-undo');if(bar)bar.hidden=true;}
 )HOME"
-        << start_tiles::script()
+        << start_tiles::script() << (day ? home_day::script() : "")
         << R"HOME(
 document.addEventListener('click',e=>{const x=e.target&&e.target.closest?e.target.closest('.tile-x'):null;if(x){e.preventDefault();e.stopPropagation();tsHide(x);return;}
  const u=e.target&&e.target.closest?e.target.closest('#tile-undo-btn'):null;if(u){e.preventDefault();tsUndo();}},true);
@@ -1408,6 +1410,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
             out << "<div class=\"hero-art\">" << art::img(mascot, pal.is_light, 128, 104) << "</div>";
         }
         out << "<h1 id=\"greet\">" << greeting << "</h1>";
+        out << home_day::date_html(cfg);
     }
     std::string engine_label = "DuckDuckGo";
     const std::string cur_engine = cfg.search_engine == "wiki" ? "wikipedia" : cfg.search_engine;
@@ -1487,6 +1490,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     const std::string progress = ((eng && cfg.engagement_badges_enabled && !cfg.is_home_card_hidden("progress")) ? home_progress_html(*eng, engagement_day_key(std::time(nullptr)), bm.page_bookmarks().size(), home_enabled_ext_count(exts), !cfg.theme_follows_reskin) : std::string());
     std::ostringstream cards;
     cards << whats_new::home_card_html(cfg);  // after an update: "PEROW was updated", the first card
+    cards << home_day::cards_html(cfg, static_cast<std::int64_t>(std::time(nullptr)));  // to do, new articles, read next
     // Switching help: a card naming the other browsers found on this computer (import_browsers, from data_import::detect_profiles()
     // in the port; nullptr or empty = no card) and a card for the setup walkthrough. Each hides with the usual "Hide this card" row.
     {
@@ -2135,7 +2139,11 @@ inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
     o << home_sites_rows_html(cfg);
 #endif
     o << settings_row("Workspace tools", "", "tools notes bookmarks history start page", settings_switch("cfg_home_show:tools", cfg.home_show_tools, "Show workspace tools"))
-      << settings_row("Driftline", "", "driftline chat start page", settings_switch("cfg_home_show:driftline", cfg.home_show_driftline, "Show Driftline"))
+      << settings_row("Driftline", "", "driftline chat start page", settings_switch("cfg_home_show:driftline", cfg.home_show_driftline, "Show Driftline"));
+#if defined(__linux__) && !defined(__APPLE__)
+    o << settings_row("Reading list", "Show what to read next", "reading list read next start page", settings_switch("cfg_home_show:reading", cfg.home_show_reading, "Show what to read next"));
+#endif
+    o
       << settings_row("Hidden cards", "Cards you hid with Hide this card on the start page", "hidden cards show restore start page",
                       std::string("<button type=\"button\" class=\"btn\" onclick=\"post('cfg_home_show:cards:1');this.disabled=true;flashSaved()\"") +
                           (UserConfig::without_switch_cards(cfg.hidden_home_cards).empty() ? " disabled" : "") + ">Show hidden cards</button>")

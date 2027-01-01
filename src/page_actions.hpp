@@ -121,6 +121,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "feed-read:",
         "cfg_release_seen:",
         "cfg_home_sites",  // both start page tile rows: the settings page keeps the chosen value
+        "todo-", "home-article-",  // the start page cards change in place; a reload would take the typed text away
         "cfg_history_keep:",
         "history-remove-many:", "history-remove-site:",
         "cookie-delete:",  // the handler loads the page again itself; the page keeps search, place and its line

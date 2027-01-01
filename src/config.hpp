@@ -274,6 +274,7 @@ struct UserConfig {
     std::string home_pins;            // the user's own start page tiles, one per line: address TAB name (start_tiles.hpp)
     std::string home_sites = "bookmarks";  // what fills the other tiles: bookmarks | visited | own (top_sites.hpp)
     int home_sites_count = 8;              // how many tiles: 4, 8, 12 or 16
+    bool home_show_reading = false;        // start page card "Read next": off, it shows saved titles on the first screen
     bool show_tips = true;            // one short tip under the start page search box; "Hide tips" turns it off
     std::string hidden_home_cards;    // start page cards the user hid with "Hide this card": ids tools, driftline, progress, extensions; comma list
     std::string release_seen;         // the beta release whose news the user has seen (whats_new.hpp); "" = none
@@ -620,7 +621,7 @@ struct UserConfig {
     // "import" (switching from another browser) and "setup" (the setup walkthrough) have no Settings switch; they are hidden
     // with their own x and come back with Settings -> Start page -> Show hidden cards.
     static const std::vector<std::string>& home_card_ids() {
-        static const std::vector<std::string> ids = {"tools", "driftline", "progress", "extensions", "import", "setup"};
+        static const std::vector<std::string> ids = {"tools", "driftline", "progress", "extensions", "import", "setup", "todo", "articles"};
         return ids;
     }
 
@@ -1388,6 +1389,8 @@ struct UserConfig {
                 home_sites = (v == "visited" || v == "own") ? v : "bookmarks";
             } else if (k == "home_sites_count") {
                 home_sites_count = v == "4" ? 4 : v == "12" ? 12 : v == "16" ? 16 : 8;
+            } else if (k == "home_show_reading") {
+                home_show_reading = v == "1" || v == "true" || v == "on";
             } else if (k == "show_tips") {
                 show_tips = !(v == "0" || v == "false" || v == "off");
             } else if (k == "hidden_home_cards") {
@@ -1561,6 +1564,7 @@ private:
             << "home_pins=" << escape_config_line(home_pins) << "\n"
             << "home_sites=" << home_sites << "\n"
             << "home_sites_count=" << home_sites_count << "\n"
+            << "home_show_reading=" << (home_show_reading ? "1" : "0") << "\n"
             << "show_tips=" << (show_tips ? "1" : "0") << "\n"
             << "hidden_home_cards=" << sanitize_hidden_home_cards(hidden_home_cards) << "\n"
             << "release_seen=" << release_seen << "\n"
