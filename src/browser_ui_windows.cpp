@@ -95,6 +95,7 @@
 #include "page_pictures.hpp"
 #include "find_list.hpp"
 #include "find_seed.hpp"
+#include "gtk_highlights.hpp"  // its portable part: the checks and the store's use
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
@@ -2213,6 +2214,7 @@ struct BrowserApp::Impl {
             else if (p3_serves_page(u) && p3_page(t, u, html)) {}  // 2.7.0 pages: cookies, sessions, page info, site settings, history (dated), ...
             else if (u.find("perow://bookmarks") == 0) { const std::set<std::string> icon_hosts = bookmark_icon_hosts(); html = build_bookmarks_page_html(bookmarks, config, &icon_hosts); }
             else if (u.find("perow://reading") == 0) html = build_reading_page_html(reading, config);
+            else if (u.find("perow://highlights") == 0) html = hl_page(u);
             else if (u.find("perow://market") == 0) html = build_market_page_html(config);
             else if (u.find("perow://forum") == 0) html = build_forum_page_html(config, account);
             else if (u.find("perow://downloads") == 0) html = build_downloads_page_html(downloads, config, UserConfig::path_to_utf8(config.download_folder(platform::downloads_dir())), &p2_dl_live);
@@ -3003,7 +3005,7 @@ struct BrowserApp::Impl {
             id == "close_window" || id == "quit_app" || id == "hard_reload" || id == "clear_data" || id == "save_offline" ||
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
-        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list") pt_run_action(id);
+        else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight") pt_run_action(id);
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -4997,6 +4999,7 @@ struct BrowserApp::Impl {
                 if(ok && !t->goudp_view && !t->internal_doc && !private_tab)engagement_note_page(config, t->url);
                 tab_navigation_completed_part0(t,ok!=FALSE);
                 if(ok)p3_on_loaded(t);  // 2.7.0: reader default, dark pages, scroll position, bookmarks bar
+                pt_loaded(t,ok!=FALSE);  // page tools: highlights are painted again
                 if(t==cur)update_badges();
                 return S_OK;
             }).Get(),&token);
@@ -5083,6 +5086,11 @@ struct BrowserApp::Impl {
         auto starts = [&msg](const char* p) { return msg.rfind(p, 0) == 0; };
         auto arg = [&msg](const char* p) { return msg.substr(std::strlen(p)); };
         bool flag = false;
+        if (on("perow://highlights") && (starts("highlight-note:") || starts("highlight-color:") || starts("highlight-delete:") ||
+            starts("highlight-undo:") || starts("highlight-show:") || msg == "highlight-export" || msg == "highlight-delete-all")) {
+            hl_message(tab, msg);  // win_highlights.hpp
+            return true;
+        }
         if (starts("reopen-closed:")) { p3_reopen_closed(arg("reopen-closed:")); return true; }
         if (starts("download-open:") || starts("download-show:") || starts("download-copy-link:")) {
             p3_download_row(starts("download-open:") ? "open" : starts("download-show:") ? "show" : "copy", msg.substr(msg.find(':') + 1));

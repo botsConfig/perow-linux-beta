@@ -12,6 +12,7 @@ void pt_run_action(const std::string& id) {
     else if (id == "reading_line") rl_toggle();
     else if (id == "pictures") pp_open();
     else if (id == "find_list") fl_show();
+    else if (id == "highlight") hl_add();
 }
 
 void pt_scroll(bool end) {
@@ -21,6 +22,7 @@ void pt_scroll(bool end) {
 #include "win_reading_aids.hpp"
 #include "win_pictures.hpp"
 #include "win_find_list.hpp"
+#include "win_highlights.hpp"
 
 // ==================== WHAT HAPPENS TO A TAB ====================
 // A new view (not a goudp:// app's), before its first page loads.
@@ -39,6 +41,7 @@ void pt_closing(WinTab* t) {
     rl_tabs.erase(t->id);
     ra_scripts.erase(t->id);
     pp_waiting.erase(t->id);
+    hl_show_later.erase(t->id);
 }
 
 // Another tab is shown.
@@ -48,4 +51,9 @@ void pt_tab_selected() { fl_tab_changed(); }
 bool pt_key(unsigned vk, bool ctrl, bool alt, bool shift) {
     if (fl_has_focus()) return false;  // the panel handles its own keys
     return rl_key(vk, ctrl, alt, shift);
+}
+
+// A navigation of the tab came to its end.
+void pt_loaded(WinTab* t, bool ok) {
+    if (!t->goudp_view) hl_loaded(t, ok);
 }

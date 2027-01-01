@@ -14,9 +14,9 @@ enum Ports : unsigned { kLinux = 1, kMac = 2, kWindows = 4, kAll = 7,
                         // it yet. The wiring change flips an entry to kLinux in the same commit as its handler.
                         kPending = 0 };
 
-// The messages of perow://highlights/ are handled where gtk_highlights.hpp is part of the Linux build.
+// The messages of perow://highlights/ are handled where gtk_highlights.hpp is part of the build (Linux, Windows).
 #if __has_include("gtk_highlights.hpp")
-inline constexpr unsigned kHighlightPorts = kLinux;
+inline constexpr unsigned kHighlightPorts = kLinux | kWindows;
 #else
 inline constexpr unsigned kHighlightPorts = kPending;
 #endif
