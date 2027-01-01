@@ -12,7 +12,7 @@
     ComPtr<ICoreWebView2CookieManager> ks_jar;
     bool ks_closed = false;
 
-    static bool ks_shared(const WinTab* t) { return t && !t->isolated && !t->tor && !t->goudp_view; }
+    static bool ks_shared(const WinTab* t) { return t && !t->isolated && !t->tor && !t->tor_view && !t->goudp_view; }
 
     ComPtr<ICoreWebView2CookieManager> ks_manager() {
         for (const auto& t : tabs) {

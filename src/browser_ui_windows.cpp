@@ -123,6 +123,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "tab_order.hpp"
 #include "page_settings.hpp"    // ... up to here
 #include "win_session_engine.hpp"  // the temp folder of the run: deleted once the engine has ended
+#include "win_tor.hpp"  // Tor: the check of the local port and the engine of Tor tabs
 #include "kept_storage.hpp"  // "Stay signed in" (win_kept.hpp)
 
 #include <algorithm>
@@ -497,7 +498,9 @@ struct WinTab {
     bool udp_failed = false;
     bool isolated = false;       // private WebView2 profile of its own, gone when the tab closes
     std::wstring profile;        // name of that profile; a pop-up shares its opener's
-    bool tor = false;            // Tor tab: websites stay blocked (no verified per-view routing on this port)
+    bool tor = false;            // Tor tab (win_tor_tabs.hpp)
+    bool tor_view = false;       // this tab's WebView2 is one of the Tor engine
+    int tor_port = 0;            // the SOCKS port of that engine
     bool reader = false;
     bool string_nav = false;     // the browser itself is loading a built-in page into the view
     bool native_step = false;    // the engine is running a back / forward step between two websites
@@ -1149,6 +1152,7 @@ struct BrowserApp::Impl {
         std::shared_ptr<bool> ia = alive;
         post_ui([this, job, url, ia] {
             if (!*ia) { hidden_finish(job, false, "", "the browser is closing"); return; }
+            if (config.tor_whole_browser) { hidden_finish(job, false, "", "the hidden browser is off in Tor mode"); return; }
             if (hidden_env) { hidden_open(job, url, ia); return; }
             const std::wstring dir = to_wide(config.data_root_dir() + "\\ai-hidden-profile");
             const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(
@@ -1250,7 +1254,7 @@ struct BrowserApp::Impl {
         h.save_config = [this]() { config.save(); };
         h.last_page = [this]() -> std::string {
             for (auto it = tabs.rbegin(); it != tabs.rend(); ++it)
-                if ((*it)->url.rfind("http://", 0) == 0 || (*it)->url.rfind("https://", 0) == 0) return (*it)->url;
+                if (!wants_tor(it->get()) && ((*it)->url.rfind("http://", 0) == 0 || (*it)->url.rfind("https://", 0) == 0)) return (*it)->url;
             return std::string();
         };
         ai_bridge = std::make_unique<ai::AiBridge>(config, account, *ai_service, *ai_secrets, std::move(h));
@@ -2307,6 +2311,7 @@ struct BrowserApp::Impl {
         } else {
             bookmarks.add_or_update_page(u, cur->title.empty() ? u : cur->title);
             set_toast("BOOKMARKED: " + u);
+            tor_bookmarked(cur, u);
             fetch_favicon(cur);  // the page's own icon is stored once it arrives (save_bookmark_icon)
             fetch_missing_bookmark_icons();
         }
@@ -2321,14 +2326,9 @@ struct BrowserApp::Impl {
         std::string u = raw=="perow://tor-blocked/"?raw:normalize_url(raw, config);
         p3_note_typed(t, raw, u, p3_from_bar);  // 2.7.0: what the user typed (error page search link, https offer)
         p3_from_bar = false;
+        if (!tor_gate(t, u)) return;  // win_tor_tabs.hpp
         t->pending_internal_doc = u.rfind("perow://",0)==0;
         t->internal_doc = t->internal_doc && t->pending_internal_doc;
-        if((config.tor_whole_browser || t->tor) && !t->pending_internal_doc) {
-            t->pending_tor_url=u;
-            set_toast("Tor blocked (fail-closed): this WebView2 build has no verified per-view SOCKS routing.");
-            if (t->webview) t->webview->Stop();
-            u="perow://tor-blocked/";t->pending_internal_doc=true;
-        }
         t->url = u;
         t->reader = false;
         if (t->pending_internal_doc || is_goudp_url(u)) t->trail.visit(u);  // websites are added once they are really shown
@@ -2337,6 +2337,12 @@ struct BrowserApp::Impl {
         if (!t->webview) return;  // controller still being created: setup_tab navigates to t->url
         apply_js_policy(t);
         go_udp_stop(t, false);
+        if (is_goudp_url(u) && wants_tor(t)) {  // an app speaks UDP, which Tor does not carry
+            t->pending_internal_doc = true;
+            t->string_nav = true;
+            t->webview->NavigateToString(to_wide(go_udp_blocked_html()).c_str());
+            return;
+        }
         if (is_goudp_url(u)) {
             t->pending_internal_doc = false;
             if (!t->goudp_view) { recreate_view(t, true); return; }  // setup_tab comes back here
@@ -2359,7 +2365,7 @@ struct BrowserApp::Impl {
                     if (hwnd) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);  // new corners
                 }
             }
-            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config);
+            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app());
             else if (ws_page(u, html)) {}  // about, logo, creator, favicon
             else if (p3_serves_page(u) && p3_page(t, u, html)) {}  // 2.7.0 pages: cookies, sessions, page info, site settings, history (dated), ...
             else if (u.find("perow://bookmarks") == 0) { const std::set<std::string> icon_hosts = bookmark_icon_hosts(); html = build_bookmarks_page_html(bookmarks, config, &icon_hosts); }
@@ -2451,6 +2457,7 @@ struct BrowserApp::Impl {
     void recreate_view(WinTab* t, bool goudp) {
         if (!env || !hwnd) return;
         pw_ui.view_replaced(t);  // the sign-in list and the save question belonged to the old view
+        tor_leave_view(t);
         *t->alive = false;
         t->alive = std::make_shared<bool>(true);
         ks_close_view(t);
@@ -2472,6 +2479,8 @@ struct BrowserApp::Impl {
     // Isolated tabs get a private WebView2 profile of their own. When the runtime cannot do that, the tab must not open
     // the website in the shared profile as if it were isolated: it shows the start page instead.
     void create_controller(WinTab* t, ICoreWebView2CreateCoreWebView2ControllerCompletedHandler* done) {
+        t->tor_view = wants_tor(t);
+        if (t->tor_view) { t->goudp_view = false; t->isolated = true; tor_create_controller(t, done); return; }
         if (t->isolated && !t->goudp_view) {
             ComPtr<ICoreWebView2Environment10> e10;
             ComPtr<ICoreWebView2ControllerOptions> opt;
@@ -2656,10 +2665,9 @@ struct BrowserApp::Impl {
             config.save();  // [2.7.0 port, part 1] kept for the next start
             set_toast(config.isolate_tabs ? "TAB ISOLATION ON (new tabs get a private profile of their own)" : "TAB ISOLATION OFF");
         } else if (cmd == "tor") {
-            config.tor_whole_browser = !config.tor_whole_browser;
-            config.save();  // [2.7.0 port, part 1] kept for the next start
-            if(config.tor_whole_browser)navigate(cur_url());
-            set_toast(config.tor_whole_browser ? "TOR BLOCKED (FAIL-CLOSED): SOCKS routing unavailable in this build" : "TOR MODE OFF");
+            post_ui([this]() { tor_toggle_whole(); });  // a page may have asked: its view is replaced
+        } else if (cmd == "tor tab") {
+            post_ui([this]() { tor_toggle_tab(cur); });
         } else if (cmd == "js" || cmd == "jsblock") {
             config.js_blocker_enabled = !config.js_blocker_enabled;
             config.save();  // [2.7.0 port, part 1] kept for the next start
@@ -2762,7 +2770,9 @@ struct BrowserApp::Impl {
         const reskin::VoteRequest req = reskin::parse_vote_payload(payload);
         if (!req.ok) { set_toast("Vote not sent: " + req.error); return; }
         if (vote_in_flight) { set_toast("Vote not sent: the previous vote is still being sent"); return; }
-        if (config.tor_whole_browser) { set_toast("Vote not sent: Tor mode is on and this build cannot route it through Tor"); return; }
+        const bool over_tor = config.tor_whole_browser || (cur && cur->tor);
+        const std::string proxy = over_tor ? tor_curl_proxy() : std::string();
+        if (over_tor && proxy.empty()) { set_toast("Vote not sent: Tor proxy is not ready"); return; }
         if (!beta::valid_vote_id(config.beta.vote_id)) config.beta.vote_id = reskin::new_vote_id();
         const std::string json = reskin::build_vote_json(config.beta.vote_id, req.favourite, req.picks, updater::kHorEyeUsVersion);
         if (json.empty()) { set_toast("Vote not sent: invalid vote"); return; }
@@ -2774,9 +2784,9 @@ struct BrowserApp::Impl {
         set_toast("Sending anonymous vote...");
         const std::string url = reskin::vote_url();
         HWND target = hwnd;
-        std::thread([target, url, json, previous]() {
+        std::thread([target, url, json, previous, proxy]() {
             auto* done = new VoteDone{};
-            done->ok = updater::post_json(url, json, done->err);
+            done->ok = updater::post_json(url, json, done->err, proxy);
             done->previous = previous;
             if (!PostMessageW(target, kMsgVoteDone, 0, reinterpret_cast<LPARAM>(done))) delete done;  // window already gone
         }).detach();
@@ -2897,6 +2907,7 @@ struct BrowserApp::Impl {
     }
 
     void check_for_updates() {
+        if (config.tor_whole_browser) { set_toast("Tor is on for the whole browser."); return; }  // the updater asks directly
         set_toast("Checking for PEROW updates...");
         std::thread([target = hwnd, manifest = config.update_manifest_url]() {
             auto* text = new std::string(port::run_update_check(manifest));
@@ -2909,11 +2920,13 @@ struct BrowserApp::Impl {
         const size_t colon = payload.find(':');
         if (colon == std::string::npos || colon > 9 || payload.find_first_not_of("0123456789") != colon) return;
         const port::ApiCall call = port::parse_api_call(payload.substr(colon + 1), config.bridge_token);
-        const bool tor = config.tor_whole_browser;  // no verified Tor route on this port: refuse instead of going direct
-        std::thread([target = hwnd, tab_id = t->id, id = payload.substr(0, colon), call, tor, origin = account.api_origin, token = account.token,
+        const bool tor = wants_tor(t);  // through Tor or not at all
+        const std::string proxy = tor ? tor_curl_proxy() : std::string();
+        const std::string session = t->tor && !config.tor_whole_browser ? std::string() : account.token;  // a Tor tab has no account
+        std::thread([target = hwnd, tab_id = t->id, id = payload.substr(0, colon), call, tor, proxy, origin = account.api_origin, token = session,
                      theme = config.theme_name(), root = UserConfig::data_root_dir()]() {
-            auto* reply = new ApiReply{tab_id, id, tor ? community::error_json("Tor mode is on and this build cannot route it through Tor.")
-                                                       : port::run_api_call(call, origin, token, theme, "", root)};
+            auto* reply = new ApiReply{tab_id, id, tor && proxy.empty() ? community::error_json("Tor is not ready. Nothing was loaded.")
+                                                                        : port::run_api_call(call, origin, token, theme, proxy, root)};
             if (!PostMessageW(target, kMsgApiReply, 0, reinterpret_cast<LPARAM>(reply))) delete reply;
         }).detach();
     }
@@ -3034,7 +3047,7 @@ struct BrowserApp::Impl {
         if (mode != "iso" && mode != "tor") { navigate(url); return; }
         drop_private_profile(cur);
         cur->isolated = true;
-        cur->tor = port::tor_after_site_mode(cur->tor, mode);  // stays blocked on this port, never opened directly
+        cur->tor = port::tor_after_site_mode(cur->tor, mode);
         cur->profile = new_profile();
         cur->url = url;
         recreate_view(cur, false);  // the new view opens cur->url
@@ -3587,8 +3600,7 @@ struct BrowserApp::Impl {
             }
             return;
         }
-        if(msg=="tor_retry") {set_toast("Tor still blocked: no verified per-view SOCKS routing in this build");return;}
-        if(msg=="tor_direct") {config.tor_whole_browser=false;tab->tor=false;auto target=tab->pending_tor_url;tab->pending_tor_url.clear();if(!target.empty())navigate_tab(tab,target);return;}
+        if(trusted && (msg=="tor_retry" || msg=="tor_direct")) {if(tab->url=="perow://tor-blocked/")tor_page_action(tab,msg=="tor_direct");return;}
         if(msg=="devtools" || msg=="cfg_devtools") {if(wv())wv()->OpenDevToolsWindow();return;}
         if(trusted && !page_messages::data_command(msg).empty()) {execute_command(page_messages::data_command(msg));return;}
         if(trusted && wp_message(tab,msg))return;  // win_pages.inc
@@ -3845,13 +3857,17 @@ struct BrowserApp::Impl {
     WinTab* open_tab(const std::string& url, bool switch_to = true, bool isolated = false, bool tor = false, WinTab* opener = nullptr,
                      ICoreWebView2NewWindowRequestedEventArgs* opener_args = nullptr) {
         if (!env || !hwnd) return nullptr;
+        tor = tor || tor_source;  // what a Tor page opens is a Tor tab
         if (wp_app() && !opener_args && !tabs.empty()) { wp_open_outside(url, isolated || tor); return nullptr; }
         auto owned = std::make_unique<WinTab>();
         owned->id = next_tab_id++;
         owned->url = migrate_legacy_scheme(url);
-        isolated = port::opens_isolated(isolated || tor, config.isolate_tabs, opener && opener_args, opener && opener->isolated);
+        isolated = port::opens_isolated(isolated || tor || config.tor_whole_browser, config.isolate_tabs, opener && opener_args,
+                                        opener && opener->isolated);
         owned->isolated = isolated;
         owned->tor = tor;
+        if (opener && opener_args && opener->tor_view) owned->tor_port = opener->tor_port;  // a linked pop-up shares its engine
+        else if (tor) tor_new_tab(owned.get());
         if (isolated) owned->profile = (opener && opener->isolated) ? opener->profile : new_profile();
         if (opener_args && SUCCEEDED(opener_args->GetDeferral(&owned->opener_deferral))) owned->opener_args = opener_args;
         WinTab* t = owned.get();
@@ -4026,6 +4042,11 @@ struct BrowserApp::Impl {
         ctx_begin();
         ctx_add(t->pinned ? L"Unpin tab" : L"Pin tab", [this, tab_of]() { toggle_pin_tab(tab_of()); }, false, L"\xE718");
         ctx_sep();
+        if (!wp_app()) {
+            ctx_add(t->tor ? L"Tor for this tab: turn OFF" : L"Tor for this tab: turn ON [TOR]",
+                    [this, tab_of]() { if (WinTab* x = tab_of()) { select_tab(x); tor_toggle_tab(x); } }, false, L"\xE774");
+            ctx_sep();
+        }
         p1_tab_menu_site_rows(t);  // [2.7.0 port, part 1] user agent and extensions for this site
         ctx_add(L"Reload tab", [this, tab_of]() { p1_reload_from_menu(tab_of()); }, false, L"\xE72C");  // an unloaded tab loads instead
         ctx_add(L"Unload tab", [this, tab_of]() { unload_tab(tab_of()); });
@@ -4240,6 +4261,7 @@ struct BrowserApp::Impl {
             const std::string mode = site_rules.mode_for("www." + plain);  // a rule for www.x.com also covers x.com
             const std::string host = favicon_cache::fetch_host(b.url, config.tor_whole_browser, mode);
             if (host.empty() || icon_fetch_tried.count(host) || favicon_cache::has(root, host) || favicon_cache::recently_failed(failed, host, now)) continue;
+            if (icon_must_not_fetch(root, host)) continue;
             icon_fetch_tried.insert(host);
             icon_fetch_queue.push_back(host);
         }
@@ -4436,7 +4458,7 @@ struct BrowserApp::Impl {
         if (ai_panel_view || ai_panel_creating || !env || !ai_panel_wnd) return;
         ai_panel_creating = true;
         std::shared_ptr<bool> ia = alive;
-        env->CreateCoreWebView2Controller(ai_panel_wnd,
+        own_view(ai_panel_wnd,
             Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
                 [this, ia](HRESULT hr, ICoreWebView2Controller* ctrl) -> HRESULT {
                     if (!*ia) { if (ctrl) ctrl->Close(); return S_OK; }
@@ -5002,6 +5024,7 @@ struct BrowserApp::Impl {
 
     // ==================== TAB SETUP AND WEBVIEW2 EVENTS ====================
     void setup_tab(WinTab* t, ICoreWebView2Controller* ctrl) {
+        if (tor_stale_view(t, ctrl)) return;
         t->controller = ctrl;
         ctrl->get_CoreWebView2(&t->webview);
         if (!t->webview) return;
@@ -5037,6 +5060,7 @@ struct BrowserApp::Impl {
         pw_ui.new_view(t);  // sign-in watcher and save listener, each in a script world of its own
         if (!t->goudp_view) p1_setup_tab_events(t, ctrl);  // [2.7.0 port, part 1] page menu entries, permissions, link bar, zoom chip
         ws_attach(t);  // page scripts and requests that settings add; links for other programs
+        tor_setup_view(t);
         wvp->add_ContainsFullScreenElementChanged(
             Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(
                 [this, t, ta](ICoreWebView2* sender, IUnknown*) -> HRESULT {
@@ -5060,6 +5084,7 @@ struct BrowserApp::Impl {
                     return S_OK;
                 }
                 if (t != cur && t != split) return S_OK;  // ignore background tabs
+                const TorSource from(this, t);
                 LPWSTR value=nullptr,source=nullptr;
                 if(SUCCEEDED(args->TryGetWebMessageAsString(&value)) && value) {
                     args->get_Source(&source);handle_message(t,to_utf8(value),source?to_utf8(source):"");
@@ -5100,7 +5125,7 @@ struct BrowserApp::Impl {
                 if(ws_navigation(t,u,args,was_internal))return S_OK;  // email links, secure connections only
                 t->pending_internal_doc=false;
                 if(u.rfind("perow://",0)==0) {args->put_Cancel(TRUE);navigate_tab(t,u);return S_OK;}
-                if(!parse_web_address(u).valid || config.tor_whole_browser || t->tor) {args->put_Cancel(TRUE);return S_OK;}
+                if(!parse_web_address(u).valid || !tor_may_navigate(t,u)) {args->put_Cancel(TRUE);return S_OK;}
                 t->url=u;apply_js_policy(t);tab_navigation_starting_part0(t,u);
                 p3_on_nav_start(t,u);  // 2.7.0: back/forward flag, error-page mark, reader off
                 if(t==cur){set_address(u);update_badges();}
@@ -5111,6 +5136,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
                 args->put_Handled(TRUE);
                 if(!*ta || t->goudp_view)return S_OK;
+                const TorSource from(this, t);
                 LPWSTR raw=nullptr;args->get_Uri(&raw);const std::string u=migrate_legacy_scheme(raw?to_utf8(raw):"");CoTaskMemFree(raw);
                 BOOL user=FALSE;args->get_IsUserInitiated(&user);
                 if(external_links::kind_of(u)!=external_links::Kind::NotExternal) {if(user)ws_external_link(t,u);return S_OK;}
@@ -5216,6 +5242,7 @@ struct BrowserApp::Impl {
                 if (!*ta || !t->webview) return S_OK;
                 if(ws_was_stopped(t,args))return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
+                if(!ok && !t->goudp_view && tor_failed(t))return S_OK;
                 if(ok)wp_scripts_ask(t);  // a ".user.js" page: offered to the user scripts
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
                     COREWEBVIEW2_WEB_ERROR_STATUS status=COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
@@ -5245,8 +5272,13 @@ struct BrowserApp::Impl {
         ComPtr<ICoreWebView2_4> w4;
         if (!t->goudp_view && SUCCEEDED(t->webview.As(&w4)) && w4)
             w4->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>(
-                [this, ta](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+                [this, t, ta](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+                    const uint64_t first = next_download_id;
                     if (*ta && args) start_download(args);
+                    for (uint64_t id = first; *ta && id < next_download_id; ++id) {
+                        if (t->isolated || t->tor_view) private_downloads.insert(id);
+                        if (t->tor_view) tor_downloads.insert(id);
+                    }
                     return S_OK;
                 }).Get(), &token);
         if (t->opener_deferral) {
@@ -5312,6 +5344,7 @@ struct BrowserApp::Impl {
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 #include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
 #include "win_kept.hpp"  // "Stay signed in": what is kept of the chosen sites
+#include "win_tor_tabs.hpp"  // Tor tabs and Tor for the whole browser
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5547,6 +5580,7 @@ struct BrowserApp::Impl {
                     env = created_env;
                     if (wp_app()) { wp_app_open(); return S_OK; }  // "--app=": no session, no timers, no first-run pages
                     p1_open_startup_tabs();  // [2.7.0 port, part 1] restore (lazily), start-up page, first run, AI choice
+                    tor_at_start();
                     prune_bookmark_icons();
                     SetTimer(hwnd, kIconFetchTimer, 6000, nullptr);  // not while the first page is loading
                     p1_after_start();  // [2.7.0 port, part 1] data files, crash recovery, timers
@@ -7170,6 +7204,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 if (wpl.length == sizeof(WINDOWPLACEMENT) && !impl->wp_app()) save_window_placement(wpl, impl->win_dpi);
             }
             win_session::note_environment(impl->env.Get());  // the engine's processes, while it still answers
+            impl->tor_engines.each([](ICoreWebView2Environment* e) { win_session::note_environment(e); });
             for (const auto& tb : impl->tabs) win_session::note_view(tb->webview.Get());
             impl->vc_drop();
             impl->notice_icon_remove();
