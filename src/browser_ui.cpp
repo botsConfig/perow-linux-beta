@@ -117,6 +117,7 @@
 #include "gtk_save_login.hpp"
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
+#include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
@@ -4801,6 +4802,79 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
         gtk_label_set_text(reinterpret_cast<GtkLabel*>(g_link_lbl), text.c_str());
         gtk_widget_show(g_link_bar);
     }), this);
+    // The tools beside selected text (gtk_selection_bar.hpp). Every button looks its tab up again and does nothing unless
+    // the page shown is still on the website the bar was opened on.
+    gtk_selection_bar::attach(tab->web_view, {&config_,
+        [this](WebKitWebView* view, selection_bar::Place& place) {
+            if (!app_alive_flag() || !app_alive_flag()->load()) return false;
+            for (const auto& t : tabs_) {
+                if (t->web_view != view) continue;
+                place.url = committed_uri(view);
+                place.goudp_tab = !!t->udp;
+                place.app_window = app_window::active();
+                place.full_screen = is_window_fullscreen_ || is_html_fullscreen_;
+                place.is_private = t->isolated || t->tor_enabled || config_.tor_whole_browser;
+                g_object_set_data_full(view, "pw-selection-site", new std::string(SitePrefs::host_of(place.url)),
+                                       +[](gpointer p) { delete static_cast<std::string*>(p); });
+                return true;
+            }
+            return false;
+        },
+        [this](WebKitWebView* view, const selection_bar::Button& button, const std::string& text) {
+            if (!app_alive_flag() || !app_alive_flag()->load()) return;
+            BrowserTab* src = nullptr;
+            for (const auto& t : tabs_) if (t->web_view == view) { src = t.get(); break; }
+            if (!src) return;
+            const auto* opened = static_cast<const std::string*>(g_object_get_data(view, "pw-selection-site"));
+            const std::string host = SitePrefs::host_of(committed_uri(view));
+            if (!opened || host.empty() || host != *opened) return;
+            switch (button.what) {
+            case selection_bar::Do::Copy:
+                copy_text_to_clipboard(text);
+                break;
+            case selection_bar::Do::Result:
+                copy_text_to_clipboard(button.value);
+                show_status_toast("Copied", 2000);
+                break;
+            case selection_bar::Do::Search: {
+                const std::string q = ui_life::clean_selection(text);
+                if (q.empty() || src->udp) break;
+                const ui_life::TabMode m = ui_life::inherited_tab_mode(src->isolated, src->tor_enabled, config_.tor_whole_browser);
+                open_link_tab(src, config_.search_url_for(url_encode(q)), true, m.isolated, m.tor);
+                break;
+            }
+            case selection_bar::Do::Highlight:
+            case selection_bar::Do::Link:
+                // Both actions work on the tab in front; the bar may stand over the other half of a split screen.
+                if (src != current_tab_) select_tab(src);
+                run_action(button.what == selection_bar::Do::Highlight ? "highlight" : "copy_text_link");
+                break;
+#if __has_include("selection_bar.hpp")  // the two settings come with the rules of the bar
+            case selection_bar::Do::Never: {  // "Not on this website"
+                if (src->isolated || src->tor_enabled || config_.tor_whole_browser) break;  // it would store the address
+                const std::string site = button.value;  // the host as the rules of the bar compare it
+                if (site.empty()) break;
+                std::string& list = config_.selection_bar_never_sites;
+                // The newest stands first: a full list loses its oldest entry.
+                list = UserConfig::sanitize_selection_bar_never_sites(list.empty() ? site : site + "," + list);
+                config_.save();
+                show_status_toast_action("The bar stays away on " + site + ".", "Undo", [this, site]() {
+                    std::istringstream in(config_.selection_bar_never_sites);
+                    std::string kept;
+                    for (std::string h; std::getline(in, h, ',');)
+                        if (h != site) kept += (kept.empty() ? "" : ",") + h;
+                    config_.selection_bar_never_sites = kept;
+                    config_.save();
+                }, 7000);
+                break;
+            }
+            case selection_bar::Do::Off:  // "Never show this bar"; Settings turns it on again
+                config_.selection_bar = false;
+                config_.save();
+                break;
+#endif
+            }
+        }});
     // [keys] B61: Ctrl+mouse wheel zooms in 10% steps through adjust_zoom (per-site memory; isolated and Tor tabs never write it)
     horeyeus_signal_connect(tab->web_view, "scroll-event", reinterpret_cast<GCallback>(+[](GtkWidget* w, GdkEvent* ev, gpointer d) -> gboolean {
         auto* app = static_cast<BrowserApp*>(d);
@@ -5500,6 +5574,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (config_.bookmarks_bar_mode_effective() == "new_tab_only") apply_bookmarks_bar();  // the bar follows the tab shown
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     if (tab->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(tab->web_view));
+    gtk_selection_bar::close();
     capture_refresh();  // the bar says whether its page is the one in front
 }
 
@@ -8842,6 +8917,9 @@ void BrowserApp::run_action(const std::string& id) {
             show_status_toast_action("Highlighted", "Add a note",
                                      [this, mark]() { open_tab("perow://highlights/?id=" + url_encode(mark), true); }, 7000);
         });
+    }
+    else if (id == "selection_tools") {  // the bar of the selected text, for the keyboard
+        if (wv) gtk_selection_bar::open_for_keyboard(wv);
     }
     else if (id == "reading_list") open_reading_list();
     else if (id == "notes") open_tab("perow://notes/", true);
@@ -12362,6 +12440,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         gtk_find_list::page_changed(view);
         tab->reader_mode = false;  // a new document never has the simple reader
         video_tools::forget(view);  // the video that filled the tab belongs to the old document
+        gtk_selection_bar::close();  // the selected text belongs to the old document
         perm_drop_view(view);
         if (cur_uri && !tab->udp)
             apply_site_view_settings(view, cur_uri, tab->isolated, tab->tor_enabled || app->config_.tor_whole_browser,
