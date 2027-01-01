@@ -35,6 +35,7 @@ class Vault;
 
 struct GoUdpSession;
 struct LocalChatd;
+namespace gtk_playing { struct Row; struct Host; }
 
 struct BrowserTab {
     std::shared_ptr<GoUdpSession> udp;  // goudp:// page of this tab and its helper (Linux)
@@ -304,6 +305,23 @@ private:
     void update_tab_styles();
     void update_tab_label(BrowserTab* tab);
     void update_tab_audio(BrowserTab* tab);
+
+    // ==================== WHAT IS PLAYING, VIDEO IN THE CORNER ====================
+    // Views from a list or a toast are only pointers: playing_tab() looks them up in tabs_ again.
+    BrowserTab* playing_tab(WebKitWebView* view) const;
+    void playing_changed(BrowserTab* tab);          // sound started or stopped
+    void playing_page_left(WebKitWebView* view);    // another page: the row goes, the corner closes
+    void playing_left(WebKitWebView* view);         // this tab was left: offer the corner, or open it (setting)
+    void playing_read(WebKitWebView* view);         // what the page says about its sound
+    void playing_update();                          // button and list follow the rows
+    std::vector<gtk_playing::Row> playing_rows() const;
+    gtk_playing::Host playing_host();
+    void playing_play_pause(WebKitWebView* view);
+    void playing_to_corner(WebKitWebView* view, bool say_why);
+    void playing_corner_action();                   // "Show the video in the corner"; again: back
+    GtkWidget* playing_btn_ = nullptr;              // shown only while there are rows
+    guint playing_timer_ = 0;
+    unsigned playing_ticks_ = 0;
     void update_nav_buttons();
     void update_security_badge();
     void render_privacy_panel();
