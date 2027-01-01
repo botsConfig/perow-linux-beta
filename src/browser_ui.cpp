@@ -14143,7 +14143,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         bool onion_held = false;  // a .onion address is never offered over a direct connection
         WebKitWebView* req_view = webkit_uri_scheme_request_get_web_view(request);
         for (auto& t : app->tabs_) if (t->web_view == req_view) onion_held = onion::is_onion_url(t->pending_tor_url);
-        send_html(build_tor_blocked_page_html(app->config_, !app_window::active() && !onion_held)); return;
+        send_html(onion_held ? build_tor_blocked_page_html(app->config_, false)
+                             : build_tor_blocked_page_html(app->config_, !app_window::active())); return;
     }
     if (host == "home" || host.empty()) {
         const EngagementStats eng_stats = engagement_open_home(app->config_);
