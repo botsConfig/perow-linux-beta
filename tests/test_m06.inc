@@ -55,7 +55,7 @@ static int run_m06_tests() {
     CHECK(m06_test::bar_of("classic") ==
               "back forward reload home security address bookmark side downloads playing key ai privacy settings extensions menu",
           "m06: the buttons stand as on Linux: " + m06_test::bar_of("classic"));
-    CHECK(m06_test::bar_of("minimal") == "back reload address extensions playing menu",
+    CHECK(m06_test::bar_of("minimal") == "back reload address playing menu",
           "m06: no side panel button without a bookmark button: " + m06_test::bar_of("minimal"));
 
     CHECK(std::string(mp::badge_of(horeyeus::addrbar::security_state("http://a.example/", false)).word) == "Not secure" &&
