@@ -9,23 +9,22 @@
 
 namespace win_sign_in {
 
-// ==================== DEVTOOLS PROTOCOL ====================
-inline void w04dbg(const std::string& line) {  // TEMPORARY
-    std::ofstream f(fs::path(UserConfig::data_root_dir()) / "w04dbg.txt", std::ios::app);
-    f << line << "\n";
+// The passwords page posts with post(), which on Linux the page action script provides; Windows has only the message shim.
+inline void add_page_post(std::string& html) {
+    const size_t at = html.find("</head>");
+    if (at != std::string::npos)
+        html.insert(at, "<script>function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(BRIDGE_PREFIX+m);}catch(_){}}</script>");
 }
-// WebView2 has no script worlds of its own; the protocol behind it has them.
+
+// ==================== DEVTOOLS PROTOCOL ====================
 inline void protocol(ICoreWebView2* view, const wchar_t* method, const std::string& params,
                      std::function<void(bool, const std::string&)> done = {}) {
     std::wstring wide = to_wide(params);
-    const std::string name = to_utf8(method);
-    const HRESULT sent = view->CallDevToolsProtocolMethod(method, wide.c_str(), Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>(
-        [done, name](HRESULT hr, LPCWSTR json) -> HRESULT {
-            w04dbg(name + " hr=" + std::to_string(hr) + (FAILED(hr) && json ? " " + to_utf8(json) : std::string()));
+    view->CallDevToolsProtocolMethod(method, wide.c_str(), Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>(
+        [done](HRESULT hr, LPCWSTR json) -> HRESULT {
             if (done) done(SUCCEEDED(hr), json ? to_utf8(json) : std::string());
             return S_OK;
         }).Get());
-    w04dbg(name + " sent=" + std::to_string(sent));
     if (!wide.empty()) SecureZeroMemory(&wide[0], wide.size() * sizeof(wchar_t));
 }
 
@@ -75,8 +74,7 @@ inline bool add_page_scripts(ICoreWebView2* view, std::function<void(const std::
             SecureZeroMemory(json, wcslen(json) * sizeof(wchar_t));
             CoTaskMemFree(json);
             sign_in_port::Binding call;
-            if (sign_in_port::parse_binding(text.text, call)) { w04dbg("binding " + call.name + " n=" + std::to_string(call.payload.size()) + (call.payload.size() < 8 ? " " + call.payload : std::string())); said(call.name, call.payload); }
-            else w04dbg("binding unparsed");
+            if (sign_in_port::parse_binding(text.text, call)) said(call.name, call.payload);
             Vault::wipe(call.payload);
             return S_OK;
         }).Get(), &token);

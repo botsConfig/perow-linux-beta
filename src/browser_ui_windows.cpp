@@ -2239,6 +2239,7 @@ struct BrowserApp::Impl {
                 html = build_passwords_page_html(vault && vault->exists(), unlocked, entries, config, err,
                                                  (unlocked && err.empty()) ? &health : nullptr, config.autofill_profile);
                 Vault::wipe(entries);
+                win_sign_in::add_page_post(html);
             }
             else if (u.find("perow://passkeys") == 0) html = build_unavailable_page_html(config, "Passkeys", "Built-in passkeys are not ready on this system yet. Websites can still use the passkeys of your system or a security key.");
             else if (u.find("perow://ai") == 0) html = build_ai_page_html(config, ai_panel::wants_panel_layout(u));

@@ -83,7 +83,7 @@ inline const std::vector<Action>& actions() {
         {"downloads", "Downloads", {"ctrl+j"}},
         {"clear_data", "Delete browsing data", {"ctrl+shift+delete"}},
         {"view_source", "View page source", {"ctrl+u"}},
-#if defined(__linux__)  // only the Linux port notices sign-ins
+#if defined(__linux__) || defined(_WIN32)  // the ports that notice sign-ins
         {"save_password", "Save the password I just used", {}},
         {"sign_in", "Sign in with a saved password", {"ctrl+alt+k"}},
 #endif
