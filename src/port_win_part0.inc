@@ -242,13 +242,14 @@ void tab_permission_requested(WinTab* t, ICoreWebView2PermissionRequestedEventAr
             if (p != Perm::Allow) all_allow = false;
         }
     }
-    if (any_block) { set_state(false); return; }
+    if (any_block) { set_state(false); perm_refused(t, uri, kind); return; }
     if (all_allow) { set_state(true); return; }
     // Settings "What sites may ask for": refused without a question; a site's own Allow counts more.
     std::vector<Perm> answers;
     for (const auto& k : kinds) answers.push_back(store ? g_site_prefs.permission(host, k) : Perm::Ask);
     if (permission_defaults::refuse(kinds, answers, config.permission_defaults)) {
         set_state(false);
+        perm_refused(t, uri, kind);
         static std::set<std::pair<std::string, std::string>> named;  // the message comes once per site and kind
         bool first = false;
         for (const auto& k : kinds) first = named.insert({host, k}).second || first;
@@ -470,6 +471,7 @@ void tab_attach_part0(WinTab* t) {
 void tab_navigation_starting_part0(WinTab* t, const std::string& url) {
     if (!t || t->goudp_view) return;
     perm_drop_view(t);
+    perm_states_for(t, url);  // win_permissions.hpp
     t->extra.certificate = {};
     apply_site_view_settings(t, url);
 }

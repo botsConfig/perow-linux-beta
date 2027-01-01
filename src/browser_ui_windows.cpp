@@ -5356,6 +5356,7 @@ struct BrowserApp::Impl {
 #include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
 #include "win_playing.hpp"  // "What is playing": the toolbar button and its list
 #include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
+#include "win_permissions.hpp"  // refused kinds read "denied" to the website
 #include "win_language.hpp"  // open built-in pages follow a change of language
 #include "win_kept.hpp"  // "Stay signed in": what is kept of the chosen sites
 #include "win_tor_tabs.hpp"  // Tor tabs and Tor for the whole browser

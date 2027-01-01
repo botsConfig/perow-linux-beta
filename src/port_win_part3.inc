@@ -200,6 +200,9 @@
                 info.perms_json += "}";
                 if (const std::optional<double> z = g_site_prefs.zoom(info.host)) info.zoom = site_cards::zoom_percent(*z);
                 info.reader = g_site_prefs.reader_default(info.host);
+                if (!info.is_private)  // "Refused for all sites" under the choice, as on Linux
+                    for (const char* kind : permission_defaults::kKinds)
+                        if (permission_defaults::blocked(config.permission_defaults, kind)) info.refused.push_back(kind);
             }
             html = page_info_html(info, &config);
             return true;
