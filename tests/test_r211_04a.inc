@@ -27,7 +27,8 @@ static int run_r211_04a_tests() {
         CHECK(!none.ok && !none.video && !none.paused && !none.ended && none.foreign, "r211-04a: without media only the frame is told");
         const pl::Info big = pl::parse_info("{\"ok\":true,\"title\":\"" + std::string(10000, 'a') + "\",\"artist\":\"" +
                                             std::string(10000, 'b') + "\"}");
-        CHECK(big.ok && big.title == std::string(200, 'a') && big.artist == std::string(200, 'b'), "r211-04a: 200 characters at most");
+        CHECK(big.ok && big.title == std::string(199, 'a') + "\xE2\x80\xA6" && big.artist == std::string(199, 'b') + "\xE2\x80\xA6",
+              "r211-04a: 200 characters at most, the cut is shown");
         CHECK(!pl::parse_info("{\"ok\":true,\"title\":\"" + std::string(100000, 'a') + "\"}").ok, "r211-04a: an endless answer is dropped");
         const pl::Info odd = pl::parse_info("{\"ok\":true,\"title\":\"a\\u0007b\\nc\\td\\u202ee\"}");
         CHECK(odd.title == "ab c de", "r211-04a: no control or direction characters");
