@@ -102,6 +102,8 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "gtk_highlights.hpp"  // its portable part: the checks and the store's use
 #include "selection_bar_api.hpp"
 #include "peek_api.hpp"
+#include "video_tools.hpp"
+#include "playing.hpp"
 #include <commctrl.h>  // tooltips of the page tools' windows
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 #include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
@@ -1335,7 +1337,8 @@ struct BrowserApp::Impl {
                                      {kIdBookmark, L"\xE734", L"\x2606", L"*"}, {kIdPrivacy, L"\xEA18", L"\x2625", L"Priv"},
                                      {kIdExt, L"\xEA86", L"\x29C9", L"Ext"}, {kIdNewTabBtn, L"\xE710", L"+", L"+"},
                                      {kIdAiBtn, L"\xE8BD", L"\x2726", L"AI"},
-                                     {kIdPasswords, L"\xE8D7", L"\x26BF", L"Key"}};
+                                     {kIdPasswords, L"\xE8D7", L"\x26BF", L"Key"},
+                                     {kIdPlaying, L"\xE8D6", L"\x266B", L"\x266B"}};
             for (const IconBtn& ib : icons) {
                 const wchar_t* g = icons_fluent ? ib.fluent : ib.legacy;
                 if (has_glyph(g)) btn_glyph[ib.id] = g;
@@ -1694,6 +1697,8 @@ struct BrowserApp::Impl {
             p1_menu_row(column, L"Make this website an app", [this, app_add]() { open_tab(app_add, true); }, L"\xE774");
         add(L"Split screen", split != nullptr, kIdMenuSplit, L"\xE745", keys("split"));
         add(L"Mute tab", is_muted(cur), kIdMenuMute, L"\xE74F", keys("mute"));
+        if (pl_wanted && !pl_in_bar)  // the window has no room for the button
+            add(to_wide(ui_i18n::say("What is playing")), false, kIdMenuPlaying, L"\xE8D6");
         add(L"Pin tab", cur && cur->pinned, kIdMenuPinTab, L"\xE718", keys("pin_tab"));
         add(L"Close tab", false, kIdMenuCloseTab, L"\xE711", keys("close_tab"));
 
@@ -2009,16 +2014,18 @@ struct BrowserApp::Impl {
 
     // Page area: the active tab fills it, or shares it with the split tab (not in full screen).
     void place_pages(const RECT& area) {
+        vc_check();
         const bool two = split && split != cur && !is_fullscreen;
         const LONG mid = (area.left + area.right) / 2;
         for (auto& t : tabs) {
-            if (!t->controller) continue;
+            if (!t->controller || vc_holds(t.get())) continue;  // the box places that one
             RECT r = area;
             if (two && t.get() == split) r.left = mid + px(2);
             else if (two) r.right = mid - px(2);
             t->controller->put_IsVisible((t.get() == cur || (two && t.get() == split)) ? TRUE : FALSE);
             t->controller->put_Bounds(r);
         }
+        vc_place_pages(area);
         pk_place_pages(area);  // the link preview's card stands over the pages
     }
 
@@ -2041,6 +2048,7 @@ struct BrowserApp::Impl {
         if (is_fullscreen) {
             sp_layout(0, 0, h, w);  // the side panel goes in full screen
             RECT wrc{0, 0, w, h};
+            pl_show_button(false);
             place_pages(wrc);
             pw_ui.hide_bar();
             return;
@@ -2116,6 +2124,8 @@ struct BrowserApp::Impl {
                 if (need + spare <= w) { tier = t; break; }
             }
             homebar_fit_tier = tier;
+            // "What is playing" stands only where nothing else had to go: sound of a website never pushes a button out.
+            pl_in_bar = pl_wanted && tier == 0 && fixed_w + extra[1] + extra[2] + extra[3] + btn_h + gap <= w;
         }
         const std::vector<int> fit_hidden = homebar_fit_hidden();
         auto fit_off = [&](int id) {
@@ -2136,6 +2146,7 @@ struct BrowserApp::Impl {
             ++n_fixed;
             if (id == kIdBookmark) { fixed += btn_h; ++n_fixed; }
         }
+        if (pl_in_bar) { fixed += btn_h; ++n_fixed; }
         for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy, kIdCmdBtn, kIdTheme, kIdExt,
                        kIdAiBtn, kIdMenu, kIdNewTabBtn, kIdPasswords}) {
             if (std::find(placed.begin(), placed.end(), id) == placed.end())
@@ -2156,7 +2167,13 @@ struct BrowserApp::Impl {
             spacer_w = std::max(0, (room - addr_w) / 2);
         }
         int x = pad;
+        const std::size_t playing_at = pl_slot(plan);
+        std::size_t item_at = 0;
         for (const auto& sl : plan.order) {
+            if (item_at++ == playing_at && pl_in_bar) {
+                MoveWindow(GetDlgItem(hwnd, kIdPlaying), x, by, btn_h, btn_h, TRUE);
+                x += btn_h + gap;
+            }
             if (sl.item == chrome::Item::SpacerLeft || sl.item == chrome::Item::SpacerRight) { x += spacer_w; continue; }
             if (sl.item == chrome::Item::InlineTabs) {
                 MoveWindow(tabbar, x, tool_y + (home_h - btn_h) / 2, inline_w, btn_h, TRUE);
@@ -2177,6 +2194,7 @@ struct BrowserApp::Impl {
         // A moved button takes the pixels it stood on with it, also a neighbour's: all draw themselves again.
         for (int id : placed) InvalidateRect(GetDlgItem(hwnd, id), nullptr, FALSE);
         InvalidateRect(GetDlgItem(hwnd, kIdSide), nullptr, FALSE);
+        pl_show_button(pl_in_bar);
         const int eh = std::min(url_text_h, url_h - px(4));
         MoveWindow(url_edit, url_outer.left + px(12), uby + (url_h - eh) / 2, (url_outer.right - url_outer.left) - px(24) - p1_zoom_reserved(), eh, TRUE);  // [keys] B60: room for the zoom chip
         if (bmbar) {
@@ -3139,6 +3157,8 @@ struct BrowserApp::Impl {
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
         else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight" || id == "selection_tools") pt_run_action(id);  // port-check: hidden question_bar (questions are menus here)
+        else if (id == "video_fill" || id == "video_repeat" || id == "video_frame") vt_run(id);
+        else if (id == "video_corner") vc_action();
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "side_panel") sp_toggle();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
@@ -3244,6 +3264,7 @@ struct BrowserApp::Impl {
             record_shortcut(std::string(ctrl ? "ctrl+" : "") + (alt ? "alt+" : "") + (shift ? "shift+" : "") + (win ? "super+" : "") + key);
             return true;
         }
+        if (key == "escape" && !ctrl && !alt && vt_escape()) return true;  // a video that fills the tab goes back first
         if (key == "escape" && is_auto_media_fs) { set_fullscreen(false, false); leave_page_fullscreen(); return true; }
         if (pt_own_keys(vk, ctrl, alt)) return false;  // page tools (win_page_tools.hpp)
         if (pt_key(vk, ctrl, alt, shift)) return true;
@@ -3775,6 +3796,7 @@ struct BrowserApp::Impl {
     void select_tab(WinTab* t) {
         if (!t) return;
         if (is_auto_media_fs && t != cur) set_fullscreen(false, false);
+        vc_leaving(t);  // a playing video may go to the corner
         p1_select_before(t);  // [2.7.0 port, part 1]
         cur = t;
         if (t == split) split = nullptr;  // showing the right half's own tab ends split screen
@@ -3856,7 +3878,10 @@ struct BrowserApp::Impl {
         pw_ui.tab_closed(t);
         go_udp_stop(t, false);
         drop_private_profile(t);
+        vc_closing(t);
         pt_closing(t);
+        vt_forget(t);
+        pl_forget(t);
         if (t->controller) t->controller->Close();
         t->webview.Reset();
         t->controller.Reset();
@@ -4990,6 +5015,7 @@ struct BrowserApp::Impl {
         wvp->add_ContainsFullScreenElementChanged(
             Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>(
                 [this, t, ta](ICoreWebView2* sender, IUnknown*) -> HRESULT {
+                    if (*ta && vc_full_changed(t, sender)) return S_OK;  // the video in the corner
                     if (!*ta || t != cur) return S_OK;  // background tabs never drive fullscreen
                     BOOL fs = FALSE;
                     if (sender && SUCCEEDED(sender->get_ContainsFullScreenElement(&fs))) set_fullscreen(fs == TRUE, false);
@@ -5097,10 +5123,11 @@ struct BrowserApp::Impl {
                     if (t->webview && SUCCEEDED(t->webview.As(&v)) && v) v->get_IsDocumentPlayingAudio(&on);
                     t->audible = on != FALSE;
                     invalidate_tabbar();
+                    pl_audio_changed(t);
                     return S_OK;
                 }).Get(),&token);
             w8->add_IsMutedChanged(Callback<ICoreWebView2IsMutedChangedEventHandler>(
-                [this, ta](ICoreWebView2*, IUnknown*) -> HRESULT { if (*ta) invalidate_tabbar(); return S_OK; }).Get(),&token);
+                [this, ta](ICoreWebView2*, IUnknown*) -> HRESULT { if (*ta) { invalidate_tabbar(); pl_update(); } return S_OK; }).Get(),&token);
         }
         ComPtr<ICoreWebView2_11> w11;
         if (!t->goudp_view && SUCCEEDED(t->webview.As(&w11)) && w11) {
@@ -5140,6 +5167,9 @@ struct BrowserApp::Impl {
                 else if (*ta && args && error_page) ws_error_page(t, args);
                 if (*ta) pt_new_document(t);
                 if (*ta) pw_ui.committed(t);  // error pages too: what was filled in belongs to the page before
+                if (*ta) vt_forget(t);
+                if (*ta) pl_forget(t);
+                if (*ta) vc_page_left(t);
                 return S_OK;
             }).Get(),&token);
         wvp->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>(
@@ -5246,6 +5276,9 @@ struct BrowserApp::Impl {
 #include "win_downloads_panel.hpp"  // the list under the download button
 #include "win_toolbar_tips.hpp"  // the words on the pointer over the toolbar
 #include "win_settings_impl.hpp"  // settings that act on pages and tabs
+#include "win_video_tools.hpp"  // the video fills the tab, repeats, gives its picture
+#include "win_playing.hpp"  // "What is playing": the toolbar button and its list
+#include "win_video_corner.hpp"  // the playing video in a small box while other tabs are used
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -6141,6 +6174,7 @@ struct BrowserApp::Impl {
             case kIdBookmark: return "bookmark";
             case kIdSide: return "panel";
             case kIdPasswords: return "key";
+            case kIdPlaying: return "music";
             case kIdDl: return "download";
             case kIdShare: return "share";
             case kIdAiBtn: return "sparkles";
@@ -6170,7 +6204,7 @@ struct BrowserApp::Impl {
         const int id = static_cast<int>(d->CtlID);
         wchar_t buf[128] = {};
         GetWindowTextW(d->hwndItem, buf, 127);
-        const bool hot = (hover_btn == id) || (d->itemState & ODS_SELECTED) || (id == kIdPasswords && pw_ui.key_active());
+        const bool hot = (hover_btn == id) || (d->itemState & ODS_SELECTED) || (id == kIdPasswords && pw_ui.key_active()) || (id == kIdPlaying && pl_list_open());
         // One neutral look: no fill at rest, card fill on hover, text/icon in the palette fg. Only the security
         // badge keeps a status colour (ok / danger, muted for local pages).
         COLORREF fill = hot ? col.card : col.bar, text = col.fg;
@@ -6185,7 +6219,7 @@ struct BrowserApp::Impl {
         }
         const bool icon_btn = id == kIdBack || id == kIdFwd || id == kIdReload || id == kIdHome || id == kIdBookmark ||
                               id == kIdDl || id == kIdShare || id == kIdTheme || id == kIdMenu || id == kIdPrivacy || id == kIdExt ||
-                              id == kIdNewTabBtn || id == kIdAiBtn || id == kIdSide || id == kIdPasswords;
+                              id == kIdNewTabBtn || id == kIdAiBtn || id == kIdSide || id == kIdPasswords || id == kIdPlaying;
         if ((id == kIdSide && sp_shown) || (id == kIdDl && dp_shown())) fill = col.card;  // open
         round_box(dc, r, icon_btn ? corners::native_radius(config.corner_style, r.bottom - r.top, corner_px()) : ctl_radius(r.bottom - r.top), fill, fill, 1, col.bar);
         if (const char* icon = toolbar_icon(id)) {
@@ -6980,6 +7014,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdMenuSwitcher) impl->show_tab_switcher();
             else if (id == kIdMenuSplit) impl->toggle_split();
             else if (id == kIdMenuMute) impl->toggle_mute();
+            else if (id == BrowserApp::Impl::kIdPlaying || id == BrowserApp::Impl::kIdMenuPlaying) impl->pl_toggle_list();
             else if (id == kIdMenuReader) impl->toggle_reader_mode();
             else if (id == kIdMenuFind) impl->open_find();
             else if (id == kIdMenuMarket) impl->open_page("perow://market/");
@@ -7091,6 +7126,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
                 else GetWindowPlacement(hwnd, &wpl);
                 if (wpl.length == sizeof(WINDOWPLACEMENT) && !impl->wp_app()) save_window_placement(wpl, impl->win_dpi);
             }
+            impl->vc_drop();
             impl->notice_icon_remove();
             impl->wp_stop();
             std::vector<port::SavedTab> saved;  // never Tor, isolated or goudp:// app tabs; pinned ones are marked
@@ -7270,6 +7306,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     mkBtn(kIdAiBtn, L"AI");
     mkBtn(kIdPasswords, L"Key");
     mkBtn(kIdSide, L"|");
+    mkBtn(Impl::kIdPlaying, L"\x266B");
     CreateWindowW(L"STATIC", L"LOCAL", WS_CHILD | WS_VISIBLE | SS_OWNERDRAW, 0, 0, 60, 28,
                   impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdSec)), wc.hInstance, nullptr);
     CreateWindowW(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 100, 28,

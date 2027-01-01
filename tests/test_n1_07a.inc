@@ -50,7 +50,7 @@ static int run_n1_07a_tests() {
           vt::repeat_script().find("v.loop = !v.loop") != std::string::npos && vt::frame_script().find("toDataURL") != std::string::npos,
           "n1-07a: the four scripts");
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     const auto* fill = horeyeus::keybinds::find_action("video_fill");
     CHECK(fill && fill->defaults.size() == 1 && fill->defaults[0] == "ctrl+alt+v", "n1-07a: Ctrl+Alt+V fills the tab");
     for (const char* id : {"video_fill", "video_repeat", "video_frame"}) {

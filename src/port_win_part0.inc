@@ -48,7 +48,7 @@ bool private_tab_part0(const WinTab* t) const { return !t || t->isolated || t->t
 // memory and Resume brings it back with its state (scroll, forms, history), so no reload and no session state are needed.
 // The tab must be hidden for TrySuspend; the caller (idle timer, tab menu) has made all the checks.
 void memory_saver_put_to_sleep(WinTab* t) {
-    if (!t || !t->webview || t->extra.sleeping || t == cur) return;
+    if (!t || !t->webview || t->extra.sleeping || t == cur || vc_holds(t)) return;
     ComPtr<ICoreWebView2_3> w3;
     if (FAILED(t->webview.As(&w3)) || !w3) return;
     if (t->controller) t->controller->put_IsVisible(FALSE);
