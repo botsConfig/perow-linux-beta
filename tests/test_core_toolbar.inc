@@ -184,7 +184,8 @@ static int run_core_toolbar_tests() {
                                                {"gtk_user_scripts::parse_message(", "gtk_user_scripts.hpp"},
                                                {"profiles_gtk::handle(", "profiles_gtk.hpp"},
                                                {"home_day::handle(", "home_day.hpp"},
-                                               {"side_panel_gtk::place_button(", "gtk_side_panel.hpp"}}) {
+                                               {"side_panel_gtk::place_button(", "gtk_side_panel.hpp"},
+                                               {"sp_toggle(", "win_side_panel.hpp"}}) {
                 if (code.find(call) == std::string::npos) continue;
                 std::ifstream part(src / header);
                 code.append(std::istreambuf_iterator<char>(part), std::istreambuf_iterator<char>());

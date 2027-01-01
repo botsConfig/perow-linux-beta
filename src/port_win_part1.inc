@@ -23,7 +23,7 @@
     bool p1_private(const WinTab* t) const { return t->isolated || t->tor || t->goudp_view || config.tor_whole_browser; }
     std::wstring p1_keys(const char* action) {
         const auto list = keymap.combos(action);
-        return list.empty() ? std::wstring() : to_wide(keybinds::display(list.front()));
+        return list.empty() ? std::wstring() : to_wide(ui_i18n::say_keys(keybinds::display(list.front())));
     }
 
     // Runs `js` in the tab and tells the answer (true only for the JSON text "true"). `fail` is what a failed run answers.
@@ -64,7 +64,7 @@
                      const std::wstring& shortcut = std::wstring()) {
         if (ctx_actions.size() > static_cast<size_t>(kIdCtxMax - kIdCtxBase)) return;
         MenuItem m;
-        m.label = label;
+        m.label = say_w(label);
         m.cmd = kIdCtxBase + static_cast<int>(ctx_actions.size());
         m.icon = icon;
         m.keys = shortcut;
@@ -75,7 +75,7 @@
     void p1_ctx_header(const std::wstring& label) {  // a titled divider inside a tab / context menu
         MenuItem h;
         h.header = true;
-        h.label = label;
+        h.label = say_w(label);
         menu_rows.push_back(h);
     }
     // After "Share page": the page tools added in 2.7.0.
@@ -262,7 +262,7 @@
             size_t shown = 0;
             for (int g : group_ids) {
                 if (++shown > 20) break;
-                ctx_add(to_wide(uitabs::group_chip_label(tab_groups_.name(g))), [this, id, g]() { if (WinTab* x = find_tab_id(id)) tab_group_assign(x, g); });
+                ctx_add(to_wide(uitabs::group_chip_label(tab_groups_.name(g))), [this, id, g]() { if (WinTab* x = find_tab_id(id)) tab_group_assign(x, g); }, false, L"", true);
             }
         }
         if (const auto grp = tab_groups_.group_of(static_cast<uint64_t>(id))) {
@@ -471,11 +471,11 @@
             const std::string url = c.url;
             const int64_t at = c.closed_at;
             const int index = c.index;
-            ctx_add(to_wide(uitabs::recent_label(c.title, c.url)), [this, url, at, index]() { restore_closed_entry(url, at, index); });
+            ctx_add(to_wide(uitabs::recent_label(c.title, c.url)), [this, url, at, index]() { restore_closed_entry(url, at, index); }, false, L"", true);
         }
         if (n == 0) {
             MenuItem none;
-            none.label = L"No recently closed tabs";  // cmd 0: a plain row that does nothing
+            none.label = say_w(L"No recently closed tabs");  // cmd 0: a plain row that does nothing
             menu_rows.push_back(none);
         }
         ctx_show(screen_at);
@@ -657,7 +657,7 @@
     bool p1_close_ok() {
         if (!config.confirm_close_tabs || config.restore_tabs || tabs.size() < 2) return true;
         const std::wstring text = L"Close " + std::to_wstring(tabs.size()) + L" tabs?\n\nYes: close the window\nNo: close it and don't ask again\nCancel: keep it open";
-        const int answer = MessageBoxW(hwnd, text.c_str(), L"Close tabs", MB_YESNOCANCEL | MB_DEFBUTTON3 | MB_ICONQUESTION | MB_APPLMODAL);
+        const int answer = MessageBoxW(hwnd, say_w(text).c_str(), say_w(L"Close tabs").c_str(), MB_YESNOCANCEL | MB_DEFBUTTON3 | MB_ICONQUESTION | MB_APPLMODAL);
         if (answer == IDCANCEL) return false;
         if (answer == IDNO) { config.confirm_close_tabs = false; config.save(); }
         return true;
@@ -769,7 +769,7 @@
         std::shared_ptr<bool> ta = src->alive, ia = alive;
         auto add_item = [&](const std::wstring& label, std::function<void(WinTab*)> fn) {
             ComPtr<ICoreWebView2ContextMenuItem> item;
-            if (FAILED(e9->CreateContextMenuItem(label.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) return;
+            if (FAILED(e9->CreateContextMenuItem(say_w(label).c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) return;
             EventRegistrationToken tk{};
             item->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>(
                 [this, src_id, ta, ia, fn](ICoreWebView2ContextMenuItem*, IUnknown*) -> HRESULT {

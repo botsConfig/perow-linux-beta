@@ -112,3 +112,6 @@ TEST_FILE(run_w05_tests)
 TEST_FILE(run_w04_sign_in_tests)
 #include "test_w_03.inc"
 TEST_FILE(run_w_03_tests)
+
+#include "test_w06.inc"
+TEST_FILE(run_w06_tests)

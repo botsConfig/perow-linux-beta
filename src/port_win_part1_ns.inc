@@ -37,8 +37,8 @@ inline bool p1_confirm(HWND owner, const std::string& title, const std::string& 
     static bool asking = false;
     if (asking) return false;
     asking = true;
-    const std::wstring body = to_wide(text) + L"\n\nOK: " + to_wide(action) + L"\nCancel: keep things as they are";
-    const int answer = MessageBoxW(owner, body.c_str(), to_wide(title).c_str(), MB_OKCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_APPLMODAL);
+    const std::wstring body = say_w(text) + L"\n\nOK: " + say_w(action) + L"\n" + say_w(L"Cancel: keep things as they are");
+    const int answer = MessageBoxW(owner, body.c_str(), say_w(title).c_str(), MB_OKCANCEL | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_APPLMODAL);
     asking = false;
     return answer == IDOK;
 }

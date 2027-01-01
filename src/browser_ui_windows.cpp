@@ -30,6 +30,7 @@
   #define _UNICODE
 #endif
 
+#include <algorithm>
 #include <windows.h>
 #include <windowsx.h>
 #include <objbase.h>
@@ -41,6 +42,9 @@
 #include <sddl.h>
 #include <commdlg.h>
 #include "WebView2.h"
+#include <objidl.h>
+namespace Gdiplus { using std::min; using std::max; }  // its headers expect the macros NOMINMAX takes away
+#include <gdiplus.h>
 
 #include "ai_bridge.hpp"
 #include "ai_service.hpp"
@@ -103,6 +107,9 @@
 #include "sign_in_port.hpp"  // saved passwords in web pages: scripts, protocol answers, list rules
 #include "save_login_waiting.hpp"
 #include "win_pages.hpp"  // start page cards, feeds, profiles, apps, scripts, history, downloads, open tabs
+#include "gtk_icons.hpp"  // its portable part: the icon outlines
+#include "side_panel_data.hpp"
+#include "win_download_rows.hpp"  // the rows of the list under the download button
 
 #include <algorithm>
 #include <cctype>
@@ -133,6 +140,7 @@
   #pragma comment(lib, "shlwapi.lib")
   #pragma comment(lib, "advapi32.lib")
   #pragma comment(lib, "windowscodecs.lib")
+  #pragma comment(lib, "gdiplus.lib")
   #pragma comment(lib, "comdlg32.lib")  // Save page as / Save as PDF dialogs (GetSaveFileNameW)
 #endif
 
@@ -169,6 +177,7 @@ constexpr int kIdCmdBtn = 1021;
 constexpr int kIdTabBar = 1022;
 constexpr int kIdAiBtn = 1090;         // PEROW AI button on the homebar
 constexpr int kIdExt = 1023;            // puzzle-piece button: installed extensions with on/off rows
+constexpr int kIdSide = 1031;          // side panel button, right of the bookmark button
 constexpr int kIdBmBar = 1025;         // bookmarks bar row under the toolbar (Settings -> Browsing, Ctrl+Shift+B)
 constexpr int kIdNewTabBtn = 1024;     // + in the toolbar (reskins that put the new-tab button there)
 constexpr int kIdPasswords = 1064;     // key button of the password manager: the list of saved logins
@@ -776,7 +785,7 @@ fs::path pick_passwords_export_file(HWND owner) {
     dlg->SetFileTypeIndex(1);
     dlg->SetDefaultExtension(L"csv");
     dlg->SetFileName(L"perow-passwords.csv");
-    dlg->SetTitle(L"Export passwords");
+    dlg->SetTitle(to_wide(ui_i18n::say("Export passwords")).c_str());
     if (FAILED(dlg->Show(owner))) return {};  // cancelled
     ComPtr<IShellItem> item;
     if (FAILED(dlg->GetResult(&item)) || !item) return {};
@@ -880,7 +889,9 @@ SavedPlacement load_window_placement() {
     sp.valid = true;
     return sp;
 }
+#include "win_texts.hpp"  // drawn texts in the language of the settings
 #include "port_win_part1_ns.inc"  // [2.7.0 port, part 1] helpers of the Linux 2.7.0 features (anonymous namespace)
+#include "win_icons.hpp"  // the line icons of the toolbar and the tabs
 #include "win_page_kit.hpp"  // page tools: isolated script worlds, short waits
 #include "win_sign_in.hpp"  // saved passwords in web pages (uses the drawing helpers and WinTab above)
 
@@ -903,6 +914,8 @@ struct BrowserApp::Impl {
     HWND url_edit = nullptr;
     HWND cmd_edit = nullptr;
     HWND toast_lbl = nullptr;
+    bool toast_on = false;  // the status line shows a message
+    UINT_PTR toast_timer = 0;
     HWND engine_lbl = nullptr;  // shown over the page area when WebView2 cannot start
     HFONT icon_font = nullptr;  // Segoe Fluent Icons / Segoe MDL2 Assets (else Segoe UI Symbol): the mono fonts lack the glyphs
     bool icons_fluent = false;  // icon_font is Fluent/MDL2 (Private Use glyphs) and not the Segoe UI Symbol fallback
@@ -959,6 +972,7 @@ struct BrowserApp::Impl {
     bool hover_close = false;
     bool hover_speaker = false;
     bool hover_plus = false;
+    bool hover_find = false;
     int strip_scroll = 0;          // horizontal strip: how far the tabs are scrolled (tab_geom clamps it)
     ULONGLONG slide_tick = 0;      // last kTabSlideTimer step
     bool tab_tracking = false;
@@ -1030,6 +1044,7 @@ struct BrowserApp::Impl {
         // Installer hand-off (reskins picked in the installer): consumed once, then deleted.
         if (reskin::consume_seed_file(config, UserConfig::data_root_dir())) config.save();
         if (ui_i18n::consume_language_seed(config, UserConfig::data_root_dir())) config.save();
+        ui_i18n::ui_language_source() = &config.ui_language;  // the texts drawn here follow it
         account = load_account_session(UserConfig::data_root_dir());
         extensions.init(config.extensions_dir());
         keymap.load(UserConfig::data_root_dir());
@@ -1335,7 +1350,7 @@ struct BrowserApp::Impl {
             for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
                            kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdCmd, kIdRunCmd, kIdNewTabBtn, kIdPasswords}) {
                 HWND c = GetDlgItem(hwnd, id);
-                if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(id == kIdUrl ? url_font : ((id == kIdCmd || id == kIdToast) ? mono_font : bold_font)), TRUE);
+                if (c) SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(id == kIdUrl ? url_font : (id == kIdCmd ? mono_font : id == kIdToast ? menu_font : bold_font)), TRUE);
             }
             if (engine_lbl) SendMessageW(engine_lbl, WM_SETFONT, reinterpret_cast<WPARAM>(mono_font), TRUE);
         }
@@ -1516,7 +1531,7 @@ struct BrowserApp::Impl {
             else if (it.kind == SuggestKind::Bookmark && is_history_web_url(it.value) && it.label != it.value)
                 text = it.label + "  \xE2\x80\x94  " + it.value;
             HICON bicon = it.kind == SuggestKind::Bookmark ? bm_icon(it.value) : nullptr;
-            if (p2_row_is_switch(i)) text += "  \xE2\x80\x94  Switch to tab";  // [sugg] B63
+            if (p2_row_is_switch(i)) text += "  \xE2\x80\x94  " + ui_i18n::say("Switch to tab");  // [sugg] B63
             std::wstring label = search ? L"\x2315  " + to_wide(text)
                                  : (it.kind == SuggestKind::Bookmark && !bicon) ? L"\x2605  " + to_wide(text) : to_wide(text);
             if (bicon) {
@@ -1557,7 +1572,7 @@ struct BrowserApp::Impl {
         menu_rows.clear();
         ext_menu_ids.clear();
         MenuItem h;
-        h.label = L"Extensions";
+        h.label = say_w(L"Extensions");
         h.header = true;
         menu_rows.push_back(h);
         for (const auto& ex : extensions.all()) {
@@ -1571,7 +1586,7 @@ struct BrowserApp::Impl {
         }
         if (ext_menu_ids.empty()) {
             MenuItem none;
-            none.label = L"No extensions installed";
+            none.label = say_w(L"No extensions installed");
             menu_rows.push_back(none);
         }
         MenuItem h2;
@@ -1579,7 +1594,7 @@ struct BrowserApp::Impl {
         h2.header = true;
         menu_rows.push_back(h2);
         MenuItem manage;
-        manage.label = L"Manage extensions";
+        manage.label = say_w(L"Manage extensions");
         manage.cmd = kIdMenuExts;
         manage.icon = L"\xE713";
         menu_rows.push_back(manage);
@@ -1601,10 +1616,23 @@ struct BrowserApp::Impl {
         if (cur_url().rfind("perow://settings", 0) == 0 || cur_url().rfind("perow://extensions", 0) == 0) navigate(cur_url());
         show_menu(true);
     }
-    int menu_item_h() const { return px(36); }
+    bool menu_tight = false;  // shorter rows, so that every entry fits on a low screen
+    int menu_item_h() const { return px(menu_tight ? 30 : 36); }
     int menu_head_h() const { return px(28); }
     int menu_sep_h() const { return px(9); }
-    int menu_col_w() const { return px(320); }
+    int menu_col_px = 0;  // set when the menu opens: translated words are not cut, as on Linux
+    int menu_col_w() const { return std::max(px(320), menu_col_px); }
+    int menu_text_w(HFONT font, const std::wstring& text) const { return kit_text_width(menu_wnd, font, text); }
+    // The widest entry: icon column, label, shortcut, check mark.
+    int menu_wanted_col_w() const {
+        int wide = 0;
+        for (const MenuItem& it : menu_rows) {
+            if (it.header || it.label.empty()) continue;
+            const int keys_w = it.keys.empty() ? 0 : menu_text_w(menu_key_font, it.keys) + px(12);
+            wide = std::max(wide, px(36) + menu_text_w(menu_font, it.label) + keys_w + px(24) + px(10));
+        }
+        return std::min(wide, px(440));
+    }
     int menu_gap() const { return px(8); }
     int menu_pad() const { return px(8); }
     // Corner size of the active reskin's controls in screen pixels, or -1 when it has none.
@@ -1620,14 +1648,14 @@ struct BrowserApp::Impl {
         auto group = [&](const wchar_t* title, int col_index) {
             column = col_index;
             MenuItem h;
-            h.label = title;
+            h.label = say_w(title);
             h.header = true;
             h.column = column;
             menu_rows.push_back(h);
         };
         auto add = [&](const std::wstring& l, bool on, int cmd, const wchar_t* icon = L"", const std::wstring& shortcut = std::wstring()) {
             MenuItem m;
-            m.label = l;
+            m.label = say_w(l);
             m.active = on;
             m.cmd = cmd;
             m.icon = icon;
@@ -1640,7 +1668,7 @@ struct BrowserApp::Impl {
         // replace Linux's scrolling list so the popup fits a laptop screen. Shortcuts show the user's current keys.
         auto keys = [&](const char* action) -> std::wstring {
             const auto list = keymap.combos(action);
-            return list.empty() ? std::wstring() : to_wide(keybinds::display(list.front()));
+            return list.empty() ? std::wstring() : to_wide(ui_i18n::say_keys(keybinds::display(list.front())));
         };
         group(L"New", 0);
         add(L"New tab", false, kIdMenuNewTab, L"\xE710", keys("new_tab"));
@@ -1729,6 +1757,8 @@ struct BrowserApp::Impl {
         group(L"Privacy", 1);
         add(L"Tor for the whole browser", config.tor_whole_browser, kIdMenuTor, L"\xE774");
         add(L"JavaScript blocker", config.js_blocker_enabled, kIdMenuJs, L"\xE756");
+        p1_menu_row(column, L"Side panel", [this]() { sp_toggle(); }, L"\xE8A0");
+        menu_rows.back().active = sp_shown;
         add(L"Site modes (isolated, Tor, standard)\x2026", false, kIdMenuSiteModes);
         p1_menu_privacy_rows(column);  // site settings, cookie manager, privacy report, forget this site, delete browsing data
         {
@@ -1748,7 +1778,7 @@ struct BrowserApp::Impl {
             add(to_wide(reskin::display_name(rid)), on, kIdMenuReskinBase + static_cast<int>(i));
         }
         add(L"Choose reskins\x2026", false, kIdMenuChooseReskins);
-        add(L"Interface size (" + std::to_wstring(static_cast<int>(std::lround(config.ui_scale * 100.0))) + L"%)", false, kIdMenuScale);
+        add(L"Interface size", false, kIdMenuScale, L"", std::to_wstring(static_cast<int>(std::lround(config.ui_scale * 100.0))) + L"%");
         add(L"Language", false, kIdMenuLanguage);
         if (beta::dev_enabled()) add(L"Developer beta layouts", config.beta.active(), kIdMenuBeta);
 
@@ -1789,9 +1819,16 @@ struct BrowserApp::Impl {
         if (at) {}
         else if (ext) build_ext_menu();
         else build_menu();
+        menu_col_px = menu_wanted_col_w();
         std::vector<RECT> rr;
         int h = 0;
+        menu_tight = false;
         menu_layout(rr, h);
+        MONITORINFO low{sizeof(low)};
+        if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &low) && h > low.rcWork.bottom - low.rcWork.top) {
+            menu_tight = true;
+            menu_layout(rr, h);
+        }
         const int w = menu_pad() * 2 + menu_col_w() * menu_cols() + menu_gap() * (menu_cols() - 1);
         RECT br{};
         int x = 0, y = 0;
@@ -1866,7 +1903,7 @@ struct BrowserApp::Impl {
             if (it.active)  // check at the right edge (Fluent/MDL2 E73E, else the Unicode check mark)
                 draw_text_rc(dc, std::wstring(icons_fluent ? L"\xE73E" : L"\x2713"), RECT{r.right - check_w - px(6), r.top, r.right - px(6), r.bottom},
                              col.fg, icon_font ? icon_font : bold_font, DT_CENTER | DT_VCENTER);
-            const int keys_w = it.keys.empty() ? 0 : px(96);
+            const int keys_w = it.keys.empty() ? 0 : menu_text_w(menu_key_font, it.keys) + px(12);
             draw_text_rc(dc, it.label, RECT{r.left + px(36), r.top, r.right - check_w - px(8) - keys_w, r.bottom}, clickable ? col.fg : col.muted,
                          menu_font, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
             if (!it.keys.empty())
@@ -1931,7 +1968,7 @@ struct BrowserApp::Impl {
 
     void set_toast(const std::string& msg) {
         if (!hwnd) return;
-        PostMessageW(hwnd, kMsgToast, 0, reinterpret_cast<LPARAM>(new std::string(msg)));
+        PostMessageW(hwnd, kMsgToast, 0, reinterpret_cast<LPARAM>(new std::string(ui_i18n::say(msg))));
     }
 
     void apply_js_policy(WinTab* t = nullptr) {
@@ -1986,14 +2023,16 @@ struct BrowserApp::Impl {
         if (wp_app() && !is_fullscreen) { wp_app_layout(w, h); return; }  // win_pages.inc: a website in a window of its own
         int show_chrome = is_fullscreen ? SW_HIDE : SW_SHOW;
         for (int id : {kIdTabBar, kIdBack, kIdFwd, kIdReload, kIdHome, kIdUrl, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy,
-                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdToast, kIdNewTabBtn, kIdPasswords}) {
+                       kIdCmdBtn, kIdExt, kIdAiBtn, kIdTheme, kIdMenu, kIdNewTabBtn, kIdSide, kIdPasswords}) {
             if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, show_chrome);
         }
+        ShowWindow(toast_lbl, !is_fullscreen && toast_on ? SW_SHOW : SW_HIDE);
         if (bmbar && is_fullscreen) ShowWindow(bmbar, SW_HIDE);
         int show_cmd = (!is_fullscreen && config.vim_mode_enabled) ? SW_SHOW : SW_HIDE;
         ShowWindow(cmd_edit, show_cmd);
         ShowWindow(GetDlgItem(hwnd, kIdRunCmd), show_cmd);
         if (is_fullscreen) {
+            sp_layout(0, 0, h, w);  // the side panel goes in full screen
             RECT wrc{0, 0, w, h};
             place_pages(wrc);
             pw_ui.hide_bar();
@@ -2004,7 +2043,8 @@ struct BrowserApp::Impl {
         const chrome::ToolbarPlan plan = chrome::toolbar_plan(config.beta.get(beta::kToolbar), config.beta.get(beta::kTabPosition),
                                                               config.beta.get(beta::kNewTabButton));
         const int strip_h = m.strip_h, home_h = m.toolbar_h, btn_h = m.button, url_h = m.address_h, gap = px(4);
-        const int bot_h = config.vim_mode_enabled ? px(52) : px(24);
+        // The status line is there only while it has something to say, as on Linux.
+        const int bot_h = (toast_on ? px(24) : 0) + (config.vim_mode_enabled ? (toast_on ? px(28) : px(32)) : 0);
         const int cap_h = cap_row_h();  // caption row with the window buttons: everything starts below it
         tool_y = cap_h + (place == chrome::Place::Top ? strip_h : 0);
         const int bm_h = bmbar_height();  // the bookmarks bar sits right under the toolbar row
@@ -2033,7 +2073,10 @@ struct BrowserApp::Impl {
                 default: return 0;
             }
         };
-        auto width_of = [&](int id) { return id == kIdSec ? px(92) : id == kIdPrivacy ? px(64) : btn_h; };
+        wchar_t badge[64] = {};
+        GetWindowTextW(GetDlgItem(hwnd, kIdSec), badge, 63);
+        const int pill_w = std::max(px(48), kit_text_width(hwnd, menu_head_font, badge) + px(26));
+        auto width_of = [&](int id) { return id == kIdSec ? pill_w : id == kIdPrivacy ? px(64) : btn_h; };
         plan_hidden_ids.clear();
         for (chrome::Item it : plan.hidden) if (int id = id_of(it)) plan_hidden_ids.push_back(id);
         const int pad = px(6);
@@ -2054,8 +2097,9 @@ struct BrowserApp::Impl {
                 const int id = id_of(sl.item);
                 if (!id || base_off(id)) continue;
                 const int rank = homebar_fit_rank(id);
-                if (rank > 0) extra[rank] += width_of(id) + gap;
-                else fixed_w += width_of(id) + gap;
+                const int wide = width_of(id) + gap + (id == kIdBookmark ? btn_h + gap : 0);  // with the side panel button
+                if (rank > 0) extra[rank] += wide;
+                else fixed_w += wide;
             }
             int tier = 3;
             for (int t = 0; t <= 3; ++t) {
@@ -2083,12 +2127,15 @@ struct BrowserApp::Impl {
             placed.push_back(id);
             fixed += width_of(id);
             ++n_fixed;
+            if (id == kIdBookmark) { fixed += btn_h; ++n_fixed; }
         }
         for (int id : {kIdBack, kIdFwd, kIdReload, kIdHome, kIdSec, kIdBookmark, kIdDl, kIdShare, kIdPrivacy, kIdCmdBtn, kIdTheme, kIdExt,
                        kIdAiBtn, kIdMenu, kIdNewTabBtn, kIdPasswords}) {
             if (std::find(placed.begin(), placed.end(), id) == placed.end())
                 if (HWND c = GetDlgItem(hwnd, id)) ShowWindow(c, SW_HIDE);
         }
+        if (std::find(placed.begin(), placed.end(), kIdBookmark) == placed.end())
+            if (HWND c = GetDlgItem(hwnd, kIdSide)) ShowWindow(c, SW_HIDE);
         const int n_specials = 1 + (plan.inline_tabs ? 1 : 0);  // address (+ inline tabs); spacers take no gap
         int room = std::max(0, w - 2 * pad - fixed - gap * (n_fixed + n_specials - 1));
         int inline_w = 0;
@@ -2118,7 +2165,11 @@ struct BrowserApp::Impl {
             if (std::find(placed.begin(), placed.end(), id) == placed.end()) continue;
             MoveWindow(GetDlgItem(hwnd, id), x, by, width_of(id), btn_h, TRUE);
             x += width_of(id) + gap;
+            if (id == kIdBookmark) { MoveWindow(GetDlgItem(hwnd, kIdSide), x, by, btn_h, btn_h, TRUE); x += btn_h + gap; }
         }
+        // A moved button takes the pixels it stood on with it, also a neighbour's: all draw themselves again.
+        for (int id : placed) InvalidateRect(GetDlgItem(hwnd, id), nullptr, FALSE);
+        InvalidateRect(GetDlgItem(hwnd, kIdSide), nullptr, FALSE);
         const int eh = std::min(url_text_h, url_h - px(4));
         MoveWindow(url_edit, url_outer.left + px(12), uby + (url_h - eh) / 2, (url_outer.right - url_outer.left) - px(24) - p1_zoom_reserved(), eh, TRUE);  // [keys] B60: room for the zoom chip
         if (bmbar) {
@@ -2129,18 +2180,45 @@ struct BrowserApp::Impl {
         pw_ui.place_bar(tool_y + home_h + bm_h, w);
 
         const int web_h = pages_bottom - pages_top;
-        RECT wrc{pages_left, pages_top, w, pages_bottom - fl_height()};  // the list of finds, when open, stands under the page
+        const int side_w = sp_layout(pages_left, pages_top, pages_bottom, w);  // the side panel stands left of the pages
+        const int page_x = pages_left + side_w;
+        RECT wrc{page_x, pages_top, w, pages_bottom - fl_height()};  // the list of finds, when open, stands under the page
         place_pages(wrc);
-        fl_layout(pages_left, pages_bottom, w - pages_left);
+        fl_layout(page_x, pages_bottom, w - page_x);
         pt_window_changed();
-        if (engine_lbl) MoveWindow(engine_lbl, pages_left + px(24), pages_top + px(24), std::max(px(100), w - pages_left - 2 * px(24)), std::max(px(40), web_h - 2 * px(24)), TRUE);
+        if (engine_lbl) MoveWindow(engine_lbl, page_x + px(24), pages_top + px(24), std::max(px(100), w - page_x - 2 * px(24)), std::max(px(40), web_h - 2 * px(24)), TRUE);
         MoveWindow(toast_lbl, px(6), h - bot_h + px(2), w - px(12), px(18), TRUE);
-        p1_layout_chrome(pages_left, pages_bottom, w);  // [2.7.0 port, part 1] zoom chip and link bar
+        p1_layout_chrome(page_x, pages_bottom, w);  // [2.7.0 port, part 1] zoom chip and link bar
         MoveWindow(cmd_edit, px(4), h - px(28), w - px(66), px(24), TRUE);
         MoveWindow(GetDlgItem(hwnd, kIdRunCmd), w - px(58), h - px(28), px(54), px(24), TRUE);
         RECT row{0, 0, w, tool_y + home_h};  // caption row too: its buttons move with the width
         InvalidateRect(hwnd, &row, FALSE);
         invalidate_tabbar();
+        toolbar_tips();
+    }
+
+    // A message for the status line; it goes after the same time as on Linux.
+    void status_line(const std::string& message) {
+        kit_cancel(toast_timer);
+        const bool was = toast_on;
+        toast_on = !message.empty();
+        SetWindowTextW(toast_lbl, to_wide(message).c_str());
+        if (toast_on) {
+            std::shared_ptr<bool> ia = alive;
+            toast_timer = kit_later(7500, [this, ia]() {
+                if (!*ia) return;
+                toast_timer = 0;
+                status_line(std::string());
+            });
+        }
+        if (was != toast_on) layout();
+    }
+
+    // Menus, palette and tooltips are built when they open; what stays on screen is drawn again here.
+    void language_changed() {
+        update_badges();
+        layout();
+        if (bmbar) InvalidateRect(bmbar, nullptr, TRUE);
     }
 
     // ==================== BADGES AND NAVIGATION ====================
@@ -2151,9 +2229,15 @@ struct BrowserApp::Impl {
         // [fix] security state as on Linux (addrbar::security_state): Driftline / Secure / Local / Not secure
         const addrbar::Security sec = addrbar::security_state(is_goudp_url(u) ? std::string("goudp://") : u, p3_on_error_page(cur));
         sec_kind = (sec == addrbar::Security::Driftline || sec == addrbar::Security::Secure) ? 1 : (sec == addrbar::Security::NotSecure ? 2 : 0);
-        SetWindowTextW(GetDlgItem(hwnd, kIdSec), sec == addrbar::Security::Driftline ? L"Driftline"
-                                                 : sec == addrbar::Security::Secure ? L"Secure"
-                                                 : sec == addrbar::Security::NotSecure ? L"Not secure" : L"Local");
+        const std::wstring badge = say_w(sec == addrbar::Security::Driftline ? L"Driftline"
+                                         : sec == addrbar::Security::Secure ? L"Secure"
+                                         : sec == addrbar::Security::NotSecure ? L"Not secure" : L"Local");
+        wchar_t was[64] = {};
+        GetWindowTextW(GetDlgItem(hwnd, kIdSec), was, 63);
+        if (badge != was) {
+            SetWindowTextW(GetDlgItem(hwnd, kIdSec), badge.c_str());
+            layout();  // the pill is as wide as its word
+        }
         // [data] an address that differs only by http/https, www., a trailing slash or a #fragment is the same bookmark
         SetWindowTextW(GetDlgItem(hwnd, kIdBookmark), bookmarks.find_equivalent(u) ? L"\x2605" : L"\x2606");
         p2_bmbar_follow();  // [data] bookmarks bar mode "new tab only" follows the shown tab
@@ -2161,7 +2245,8 @@ struct BrowserApp::Impl {
         const auto& st = privacy.stats();
         SetWindowTextW(GetDlgItem(hwnd, kIdPrivacy),
                        st.observed_trackers ? std::to_wstring(static_cast<unsigned long long>(st.observed_trackers)).c_str() : L"");
-        for (int id : {kIdSec, kIdBookmark, kIdPrivacy}) InvalidateRect(GetDlgItem(hwnd, id), nullptr, TRUE);
+        for (int id : {kIdBack, kIdFwd, kIdSec, kIdBookmark, kIdPrivacy}) InvalidateRect(GetDlgItem(hwnd, id), nullptr, TRUE);
+        toolbar_tips();  // the privacy shield's words carry its counts
         p1_link_set(std::string());  // [2.7.0 port, part 1] the hovered-link bar belongs to the page that was shown
         p1_zoom_update();
         wp_app_refresh();
@@ -2225,7 +2310,7 @@ struct BrowserApp::Impl {
             const bool lang_page = u.find("perow://settings") == 0 || u.find("perow://extensions") == 0;
             if (u.find("perow://settings") == 0) {
                 const std::string pick = ui_i18n::lang_from_uri(u);
-                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); }
+                if (!pick.empty() && pick != config.ui_language) { config.ui_language = pick; config.save(); language_changed(); }
                 const std::string corner = corners::style_from_uri(u);
                 if (!corner.empty() && corner != config.corner_style) {
                     config.corner_style = corner; config.save();
@@ -2798,6 +2883,7 @@ struct BrowserApp::Impl {
 
     void downloads_changed() {
         layout();  // the toolbar button shows once a download exists
+        if (HWND button = GetDlgItem(hwnd, kIdDl)) InvalidateRect(button, nullptr, TRUE);  // and counts the running ones
         p2_downloads_push();  // open downloads pages change their rows in place
     }
 
@@ -2872,6 +2958,7 @@ struct BrowserApp::Impl {
             }).Get(), &token);
         downloads_changed();
         set_toast("Downloading to " + UserConfig::path_to_utf8(dest.parent_path()) + "...");  // [fix] after the destination is chosen
+        dp_started();  // the list under the button shows it for a moment
     }
 
     void cancel_download(const std::string& id) {
@@ -2917,13 +3004,13 @@ struct BrowserApp::Impl {
         if (!mode.empty()) { apply_site_mode(mode, url); return; }
         if (!site_rules.ask || port::host_in_history(host, privacy.history())) { navigate(raw); return; }
         HMENU m = CreatePopupMenu();
-        AppendMenuW(m, MF_STRING | MF_DISABLED, 0, to_wide("How should " + host + " open?").c_str());
+        AppendMenuW(m, MF_STRING | MF_DISABLED, 0, say_w("How should " + host + " open?").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 1, L"&Standard");
-        AppendMenuW(m, MF_STRING, 2, L"&Isolated");
-        AppendMenuW(m, MF_STRING, 3, L"&Tor");
+        AppendMenuW(m, MF_STRING, 1, say_menu(L"&Standard").c_str());
+        AppendMenuW(m, MF_STRING, 2, say_menu(L"&Isolated").c_str());
+        AppendMenuW(m, MF_STRING, 3, say_menu(L"&Tor").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 4, L"Standard, and do not ask about new sites again");
+        AppendMenuW(m, MF_STRING, 4, say_menu(L"Standard, and do not ask about new sites again").c_str());
         POINT at{url_outer.left, url_outer.bottom};
         ClientToScreen(hwnd, &at);
         const int pick = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, at.x, at.y, 0, hwnd, nullptr);
@@ -3014,7 +3101,8 @@ struct BrowserApp::Impl {
         ofn.hwndOwner = hwnd;
         ofn.lpstrFile = file;
         ofn.nMaxFile = static_cast<DWORD>(sizeof(file) / sizeof(file[0]));
-        ofn.lpstrTitle = L"Open file";
+        const std::wstring open_title = say_w(L"Open file");
+        ofn.lpstrTitle = open_title.c_str();
         ofn.lpstrFilter = filter.c_str();
         ofn.Flags = OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST;
         if (!GetOpenFileNameW(&ofn)) return;
@@ -3044,6 +3132,7 @@ struct BrowserApp::Impl {
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
         else if (id == "scroll_top" || id == "scroll_bottom" || id == "reading_line" || id == "pictures" || id == "find_list" || id == "highlight" || id == "selection_tools") pt_run_action(id);  // port-check: hidden question_bar (questions are menus here)
         else if (id == "tab_switcher") show_tab_switcher();
+        else if (id == "side_panel") sp_toggle();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
         else if (id == "new_tor_tab") open_tab("perow://home/", true, true, true);
@@ -3265,7 +3354,7 @@ struct BrowserApp::Impl {
         for (const auto& c : choices) {
             ComPtr<ICoreWebView2ContextMenuItem> item;
             const std::wstring label = c.first.empty() ? std::wstring(L"Fill password on this page") : L"Fill password: " + to_wide(c.second);
-            if (FAILED(env9->CreateContextMenuItem(label.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) continue;
+            if (FAILED(env9->CreateContextMenuItem(say_w(label).c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) || !item) continue;
             EventRegistrationToken tok{};
             item->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>(
                 [this, t, ta, id = c.first](ICoreWebView2ContextMenuItem*, IUnknown*) -> HRESULT {
@@ -3276,7 +3365,7 @@ struct BrowserApp::Impl {
         }
         if (want_addr) {
             ComPtr<ICoreWebView2ContextMenuItem> item;
-            if (SUCCEEDED(env9->CreateContextMenuItem(L"Fill address form", nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) && item) {
+            if (SUCCEEDED(env9->CreateContextMenuItem(say_w(L"Fill address form").c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &item)) && item) {
                 EventRegistrationToken tok{};
                 item->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>(
                     [this, t, ta](ICoreWebView2ContextMenuItem*, IUnknown*) -> HRESULT {
@@ -3625,8 +3714,8 @@ struct BrowserApp::Impl {
                 if(!pext_why.empty())set_toast("Extension: "+pext_why);
                 // Yes = apply to all sites, No = only this site, Cancel = do not install (a MessageBox cannot relabel its
                 // buttons, so the choice is spelled out in the text).
-                const int answer=MessageBoxW(hwnd,to_wide("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
-                                             L"PEROW extension",MB_YESNOCANCEL|MB_ICONQUESTION);
+                const int answer=MessageBoxW(hwnd,say_w("Install extension: "+ext.name+"?\n\nYes: apply to all sites\nNo: only this site\nCancel: do not install").c_str(),
+                                             say_w(L"PEROW extension").c_str(),MB_YESNOCANCEL|MB_ICONQUESTION);
                 if(answer!=IDYES && answer!=IDNO)return;
                 ext.global=(answer==IDYES);
                 if(ext.global)ext.site_pattern="*";
@@ -3657,7 +3746,7 @@ struct BrowserApp::Impl {
              "PEROW needs the Microsoft Edge WebView2 Runtime. Install it from\n"
              "https://developer.microsoft.com/microsoft-edge/webview2/\n"
              "and start the browser again.";
-        if (engine_lbl) { SetWindowTextW(engine_lbl, to_wide(m.str()).c_str()); ShowWindow(engine_lbl, SW_SHOW); }
+        if (engine_lbl) { SetWindowTextW(engine_lbl, say_w(m.str()).c_str()); ShowWindow(engine_lbl, SW_SHOW); }
         set_toast("WebView2 Runtime unavailable: pages cannot be shown");
     }
 
@@ -3840,10 +3929,11 @@ struct BrowserApp::Impl {
     // colours). Each row's action is kept in ctx_actions and runs when its row is picked (WM_COMMAND kIdCtxBase + n).
     std::vector<std::function<void()>> ctx_actions;
     void ctx_begin() { menu_rows.clear(); ctx_actions.clear(); }
-    void ctx_add(const std::wstring& label, std::function<void()> fn, bool on = false, const wchar_t* icon = L"") {
+    // as_is: the label is a name the user or a page gave.
+    void ctx_add(const std::wstring& label, std::function<void()> fn, bool on = false, const wchar_t* icon = L"", bool as_is = false) {
         if (ctx_actions.size() > static_cast<size_t>(kIdCtxMax - kIdCtxBase)) return;
         MenuItem m;
-        m.label = label;
+        m.label = as_is ? label : say_w(label);
         m.active = on;
         m.cmd = kIdCtxBase + static_cast<int>(ctx_actions.size());
         m.icon = icon;
@@ -4413,7 +4503,7 @@ struct BrowserApp::Impl {
         fill_rc(dc, RECT{rc.left, rc.bottom - 1, rc.right, rc.bottom}, col.border);
         const auto& all = bookmarks.page_bookmarks();
         if (all.empty()) {
-            draw_text_rc(dc, L"Bookmark a page with Ctrl+D and it shows up here", RECT{px(12), rc.top, rc.right - px(12), rc.bottom}, col.muted, menu_font,
+            draw_text_rc(dc, say_w(L"Bookmark a page with Ctrl+D and it shows up here"), RECT{px(12), rc.top, rc.right - px(12), rc.bottom}, col.muted, menu_font,
                          DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
             return;
         }
@@ -4467,7 +4557,7 @@ struct BrowserApp::Impl {
             std::wstring name = to_wide(all[i].title.empty() ? all[i].url : all[i].title);
             if (name.size() > 44) { name.resize(43); name += L'\x2026'; }
             const std::string url = all[i].url;
-            ctx_add(name, [this, url]() { open_bookmark(url, false); });
+            ctx_add(name, [this, url]() { open_bookmark(url, false); }, false, L"", true);
         }
         if (menu_rows.empty()) return;
         POINT at{L.more.left, rc.bottom};
@@ -4573,15 +4663,15 @@ struct BrowserApp::Impl {
                 if (!a) return;
                 PaletteRow r;
                 r.kind = PaletteKind::Action;
-                r.label = a->label;
-                r.shortcut = key_of(id);
+                r.label = ui_i18n::say(a->label);
+                r.shortcut = ui_i18n::say_keys(key_of(id));
                 r.action = id;
                 add(std::move(r));
             };
             auto extra = [&](const std::string& label, std::function<void()> fn) {
                 PaletteRow r;
                 r.kind = PaletteKind::Action;
-                r.label = label;
+                r.label = ui_i18n::say(label);
                 r.fn = std::move(fn);
                 add(std::move(r));
             };
@@ -4674,7 +4764,7 @@ struct BrowserApp::Impl {
         if (all && !q.text.empty()) {
             PaletteRow r;
             r.kind = PaletteKind::Web;
-            r.label = "Search the web for \"" + q.text + "\"";
+            r.label = ui_i18n::say("Search the web for \"" + q.text + "\"");
             r.detail = q.text;
             rows.push_back(std::move(r));
         }
@@ -4804,10 +4894,10 @@ struct BrowserApp::Impl {
         const RECT eb{pad, pad, rc.right - pad, pad + palette_edit_h()};
         round_box(dc, eb, ctl_radius(palette_edit_h()), col.card, col.border, 1, col.panel);
         if (palette_hint_on)
-            draw_text_rc(dc, L"Prefix:  > actions    @ tabs    * bookmarks    # history", RECT{pad + px(6), eb.bottom, rc.right - pad, palette_rows_top()},
+            draw_text_rc(dc, say_w(L"Prefix:  > actions    @ tabs    * bookmarks    # history"), RECT{pad + px(6), eb.bottom, rc.right - pad, palette_rows_top()},
                          col.muted, menu_key_font, DT_LEFT | DT_VCENTER | DT_END_ELLIPSIS);
         if (palette_rows.empty()) {
-            draw_text_rc(dc, L"No matches", palette_row_rect(0), col.muted, menu_font, DT_LEFT | DT_VCENTER);
+            draw_text_rc(dc, say_w(L"No matches"), palette_row_rect(0), col.muted, menu_font, DT_LEFT | DT_VCENTER);
             return;
         }
         for (int k = 0; k < palette_visible_rows(); ++k) {
@@ -4833,7 +4923,7 @@ struct BrowserApp::Impl {
                                   : r.kind == PaletteKind::Bookmark ? L"Bookmark" : r.kind == PaletteKind::History ? L"History" : L"Web";
             const int kind_w = px(74), mid_w = px(190);
             RECT kr{row.right - px(8) - kind_w, row.top, row.right - px(8), row.bottom};
-            draw_text_rc(dc, kind, kr, col.muted, menu_key_font, DT_RIGHT | DT_VCENTER);
+            draw_text_rc(dc, say_w(kind), kr, col.muted, menu_key_font, DT_RIGHT | DT_VCENTER);
             std::wstring mid;
             if (!r.shortcut.empty()) mid = to_wide(r.shortcut);
             else if (r.kind == PaletteKind::Tab || r.kind == PaletteKind::Bookmark) mid = to_wide(palette_pretty_url(r.detail));
@@ -5124,6 +5214,11 @@ struct BrowserApp::Impl {
 #include "port_win_part3.inc"
 #include "win_page_tools.hpp"  // tools inside pages: scroll, reading aids, pictures, list of finds, highlights, ...
 #include "win_pages.inc"
+#include "win_side_panel.hpp"  // bookmarks, history and the reading list beside the page
+// The messages of the side page arrive from its own view, in win_side_panel.hpp:
+// port-check: ignore side-list:, side-open:, side-read:, side-remove:, side-save-page, side-close
+#include "win_downloads_panel.hpp"  // the list under the download button
+#include "win_toolbar_tips.hpp"  // the words on the pointer over the toolbar
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name
@@ -5627,6 +5722,7 @@ struct BrowserApp::Impl {
     // lo..hi: the stretch of a horizontal strip the tabs show in; scroll_max > 0 when they need more and scroll.
     struct TabGeom {
         std::vector<RECT> tabs; std::vector<RECT> closes; RECT plus{0, 0, 0, 0}; bool vertical = false;
+        RECT find{0, 0, 0, 0};  // "Search tabs", right of the + that follows the tabs
         int lo = 0, hi = 0, scroll_max = 0;
     };
 
@@ -5657,8 +5753,9 @@ struct BrowserApp::Impl {
             // tab keeps room for its title and close button; a playing tab too small for its speaker gets a little more.
             const bool has_plus = plus_at() != chrome::PlusAt::Toolbar;
             const int plus_w = has_plus ? m.strip_h + m.gap : 0;
+            const int find_w = plus_at() == chrome::PlusAt::End ? m.strip_h : 0;
             g.lo = m.pad + (plus_at() == chrome::PlusAt::Start ? plus_w : 0);
-            g.hi = std::max(g.lo, width - m.pad - (plus_at() == chrome::PlusAt::End ? plus_w : 0));
+            g.hi = std::max(g.lo, width - m.pad - (plus_at() == chrome::PlusAt::End ? plus_w + find_w : 0));
             const int avail = g.hi - g.lo;
             const int smallest = px(chrome::tab_min_width(config.tab_min_size, chrome::metrics(config.beta.get(beta::kDensity), tab_place())));
             // Pinned tabs take a small fixed width each (icon only); the others share what is left.
@@ -5713,6 +5810,8 @@ struct BrowserApp::Impl {
             for (size_t k = i + 1; k < g.tabs.size(); ++k) { shift(g.tabs[k]); shift(g.closes[k]); }
             if (plus_at() == chrome::PlusAt::End) shift(g.plus);
         }
+        if (!vertical && plus_at() == chrome::PlusAt::End && g.plus.right > g.plus.left)
+            g.find = RECT{g.plus.right, g.plus.top, g.plus.right + m.strip_h, g.plus.bottom};
         return g;
     }
 
@@ -5784,7 +5883,7 @@ struct BrowserApp::Impl {
         if (!p.show_close) p.close = RECT{};
         if (p.show_speaker) { p.speaker = RECT{right - px(24), r.top, right, r.bottom}; right -= px(24); }
         const int is = px(16), cy = (r.top + r.bottom) / 2;
-        const bool icon = t->favicon && !t->internal_doc;
+        const bool icon = true;  // the site's icon, else a globe
         int left = r.left + px(12);
         if (!p.show_title) {
             // Centred in the room the buttons leave (the whole tab when there are none).
@@ -5906,9 +6005,13 @@ struct BrowserApp::Impl {
                 if (parts.icon.right > parts.icon.left) OffsetRect(&parts.icon, shift, 0);
                 text_left += shift;
             }
-            if (parts.icon.right > parts.icon.left)
-                DrawIconEx(dc, parts.icon.left, parts.icon.top, tab->favicon, parts.icon.right - parts.icon.left,
-                           parts.icon.bottom - parts.icon.top, 0, nullptr, DI_NORMAL);
+            if (parts.icon.right > parts.icon.left) {
+                if (tab->favicon && !tab->internal_doc)
+                    DrawIconEx(dc, parts.icon.left, parts.icon.top, tab->favicon, parts.icon.right - parts.icon.left,
+                               parts.icon.bottom - parts.icon.top, 0, nullptr, DI_NORMAL);
+                else  // a page without an icon of its own, and the browser's own pages
+                    draw_line_icon(dc, "globe", parts.icon, parts.icon.right - parts.icon.left, text);
+            }
             const int cd = px(24);
             auto chip_of = [cd](const RECT& b) {
                 return RECT{(b.left + b.right - cd) / 2, (b.top + b.bottom - cd) / 2, (b.left + b.right + cd) / 2, (b.top + b.bottom + cd) / 2};
@@ -5917,12 +6020,18 @@ struct BrowserApp::Impl {
                 const bool hs = hover_tab == static_cast<int>(i) && hover_speaker && dragged < 0;
                 if (hs) round_box(dc, chip_of(parts.speaker), ctl_radius(cd), col.border, col.border, 1, pill_bg);
                 const bool muted = is_muted(tab);
-                draw_glyph(dc, muted ? L"\xE74F" : L"\xE767", muted ? L"\x00D7" : L"\x266A", parts.speaker, hs ? fade(col.fg) : text);
+                if (!draw_line_icon(dc, muted ? "volume-x" : "volume-2", parts.speaker, px(14), hs ? fade(col.fg) : text))
+                    draw_glyph(dc, muted ? L"\xE74F" : L"\xE767", muted ? L"\x00D7" : L"\x266A", parts.speaker, hs ? fade(col.fg) : text);
             }
             if (parts.show_close) {
                 const bool hc = hover_tab == static_cast<int>(i) && hover_close && dragged < 0;
-                if (hc) round_box(dc, chip_of(parts.close), ctl_radius(cd), col.border, col.border, 1, pill_bg);
-                draw_glyph(dc, L"\xE8BB", L"\x00D7", parts.close, hc ? fade(col.fg) : text);
+                if (hc) {  // a small chip, as on Linux
+                    RECT chip = chip_of(parts.close);
+                    InflateRect(&chip, -px(2), -px(2));
+                    round_box(dc, chip, ctl_radius(chip.bottom - chip.top), col.border, col.border, 1, pill_bg);
+                }
+                if (!draw_line_icon(dc, "x", parts.close, px(13), hc ? fade(col.fg) : text))
+                    draw_glyph(dc, L"\xE8BB", L"\x00D7", parts.close, hc ? fade(col.fg) : text);
             }
             if (tab->pinned && vertical)  // pin mark where the close button would be
                 draw_glyph(dc, L"\xE718", L"*", RECT{pill.right - px(28), pill.top, pill.right - px(4), pill.bottom}, col.muted);
@@ -5957,14 +6066,19 @@ struct BrowserApp::Impl {
             if (vertical) {  // the side strip names the button, like Linux
                 RECT gl{pb.left, pb.top, pb.left + px(36), pb.bottom};
                 draw_glyph(dc, L"\xE710", L"+", gl, hp ? col.fg : col.muted);
-                draw_text_rc(dc, L"New tab", RECT{gl.right, pb.top, pb.right, pb.bottom}, hp ? col.fg : col.muted, mono_font, DT_LEFT | DT_VCENTER);
-            } else {
+                draw_text_rc(dc, say_w(L"New tab"), RECT{gl.right, pb.top, pb.right, pb.bottom}, hp ? col.fg : col.muted, mono_font, DT_LEFT | DT_VCENTER);
+            } else if (!draw_line_icon(dc, "plus", g.plus, px(16), hp ? col.fg : col.muted)) {
                 draw_glyph(dc, L"\xE710", L"+", g.plus, hp ? col.fg : col.muted);
             }
         }
+        if (g.find.right > g.find.left) {
+            const RECT fb{g.find.left, g.find.top + inset, g.find.right, g.find.bottom - inset};
+            if (hover_find) round_box(dc, fb, ctl_radius(fb.bottom - fb.top), col.card, col.card, 1, strip_bg);
+            draw_text_rc(dc, L"\x25BE", g.find, hover_find ? col.fg : col.muted, bold_font, DT_CENTER | DT_VCENTER);
+        }
     }
 
-    struct TabHit { int tab = -1; bool close = false; bool speaker = false; bool plus = false; };
+    struct TabHit { int tab = -1; bool close = false; bool speaker = false; bool plus = false; bool find = false; };
 
     TabHit hit_test(int mx, int my) const {
         TabHit h;
@@ -5973,7 +6087,8 @@ struct BrowserApp::Impl {
         const TabGeom g = tab_geom(rc.right, rc.bottom);
         POINT p{mx, my};
         h.plus = PtInRect(&g.plus, p) != 0;
-        if (h.plus) return h;
+        h.find = PtInRect(&g.find, p) != 0;
+        if (h.plus || h.find) return h;
         if (!g.vertical && g.hi > g.lo && (mx < g.lo || mx >= g.hi)) return h;  // scrolled-away part of the strip
         for (size_t i = 0; i < g.tabs.size(); ++i) {
             if (PtInRect(&g.tabs[i], p)) {
@@ -5988,6 +6103,39 @@ struct BrowserApp::Impl {
     }
 
     // ==================== CONTROL AND WINDOW PAINTING ====================
+    // The toolbar's line icons, the same drawings as on Linux (gtk_icons.hpp).
+    static const char* toolbar_icon(int id) {
+        switch (id) {
+            case kIdBack: return "arrow-left";
+            case kIdFwd: return "arrow-right";
+            case kIdReload: return "rotate-cw";
+            case kIdHome: return "house";
+            case kIdBookmark: return "bookmark";
+            case kIdSide: return "panel";
+            case kIdPasswords: return "key";
+            case kIdDl: return "download";
+            case kIdShare: return "share";
+            case kIdAiBtn: return "sparkles";
+            case kIdPrivacy: return "shield";
+            case kIdTheme: return "sliders";
+            case kIdExt: return "puzzle";
+            case kIdMenu: return "ellipsis-vertical";
+            case kIdNewTabBtn: return "plus";
+            default: return nullptr;
+        }
+    }
+    // Whether Back (-1) or Forward (1) leads anywhere: the tab's own list, and the engine's between two websites.
+    bool can_step(int step) {
+        if (!cur || !cur->webview) return false;
+        if ((step < 0 && cur->goudp_view) || !cur->trail.peek(step).empty()) return true;
+        BOOL can = FALSE;
+        if (is_web(cur)) {
+            if (step < 0) cur->webview->get_CanGoBack(&can);
+            else cur->webview->get_CanGoForward(&can);
+        }
+        return can != FALSE;
+    }
+
     void draw_item(const DRAWITEMSTRUCT* d) {
         HDC dc = d->hDC;
         RECT r = d->rcItem;
@@ -5998,14 +6146,41 @@ struct BrowserApp::Impl {
         // One neutral look: no fill at rest, card fill on hover, text/icon in the palette fg. Only the security
         // badge keeps a status colour (ok / danger, muted for local pages).
         COLORREF fill = hot ? col.card : col.bar, text = col.fg;
-        if (id == kIdSec) {
-            fill = col.bar;
-            text = sec_kind == 1 ? col.ok : (sec_kind == 2 ? col.danger : col.muted);
+        if (id == kIdSec) {  // a small pill, as on Linux: grey, red for "Not secure"
+            const int ph = std::min(px(22), static_cast<int>(r.bottom - r.top));
+            const RECT pill{r.left + px(4), (r.top + r.bottom - ph) / 2, r.right - px(2), (r.top + r.bottom + ph) / 2};
+            const COLORREF back = sec_kind == 2 ? col.danger : col.card;
+            fill_rc(dc, r, col.bar);
+            round_box(dc, pill, ph / 2, back, hot ? col.border : back, 1, col.bar);
+            draw_text_rc(dc, buf, pill, sec_kind == 2 ? col.on_danger : col.muted, menu_head_font, DT_CENTER | DT_VCENTER);
+            return;
         }
         const bool icon_btn = id == kIdBack || id == kIdFwd || id == kIdReload || id == kIdHome || id == kIdBookmark ||
                               id == kIdDl || id == kIdShare || id == kIdTheme || id == kIdMenu || id == kIdPrivacy || id == kIdExt ||
-                              id == kIdNewTabBtn || id == kIdAiBtn || id == kIdPasswords;
+                              id == kIdNewTabBtn || id == kIdAiBtn || id == kIdSide || id == kIdPasswords;
+        if ((id == kIdSide && sp_shown) || (id == kIdDl && dp_shown())) fill = col.card;  // open
         round_box(dc, r, icon_btn ? corners::native_radius(config.corner_style, r.bottom - r.top, corner_px()) : ctl_radius(r.bottom - r.top), fill, fill, 1, col.bar);
+        if (const char* icon = toolbar_icon(id)) {
+            const bool off = (id == kIdBack || id == kIdFwd) && !can_step(id == kIdFwd ? 1 : -1);
+            const bool saved = id == kIdBookmark && cur && bookmarks.find_equivalent(cur->url) != nullptr;
+            int running = 0;
+            if (id == kIdDl)
+                for (const auto& item : downloads) running += item.status == "downloading" ? 1 : 0;
+            const COLORREF ink = off ? mix_color(col.bar, col.fg, 0.4) : running ? col.accent : text;
+            RECT at = r;
+            if (id == kIdPrivacy && buf[0]) at.right = r.left + px(36);  // the tracker count stands beside the shield
+            if (draw_line_icon(dc, icon, at, px(18), ink, saved)) {
+                if (id == kIdPrivacy && buf[0])
+                    draw_text_rc(dc, buf, RECT{r.left + px(36), r.top, r.right - px(6), r.bottom}, col.muted, bold_font,
+                                 DT_LEFT | DT_VCENTER);
+                if (running) {  // how many are on their way
+                    const RECT badge{r.right - px(15), r.top + px(1), r.right - px(1), r.top + px(15)};
+                    round_box(dc, badge, px(7), col.border, col.border, 1, fill);
+                    draw_text_rc(dc, std::to_wstring(std::min(running, 9)), badge, col.fg, menu_key_font, DT_CENTER | DT_VCENTER);
+                }
+                return;
+            }
+        }
         HFONT font = bold_font;
         std::wstring label = buf;
         if (icon_btn) {
@@ -6361,9 +6536,11 @@ static LRESULT CALLBACK horeyeus_tabbar_proc(HWND h, UINT msg, WPARAM wp, LPARAM
                 TrackMouseEvent(&tme);
                 impl->tab_tracking = true;
             }
-            if (hit.tab != impl->hover_tab || hit.close != impl->hover_close || hit.speaker != impl->hover_speaker || hit.plus != impl->hover_plus) {
+            if (hit.tab != impl->hover_tab || hit.close != impl->hover_close || hit.speaker != impl->hover_speaker || hit.plus != impl->hover_plus ||
+                hit.find != impl->hover_find) {
                 const bool tab_changed = hit.tab != impl->hover_tab;
                 impl->hover_tab = hit.tab; impl->hover_close = hit.close; impl->hover_speaker = hit.speaker; impl->hover_plus = hit.plus;
+                impl->hover_find = hit.find;
                 if (tab_changed) impl->hover_card_arm(hit.tab >= 0 ? impl->tabs[static_cast<size_t>(hit.tab)].get() : nullptr);  // [tabs] A75: restarts the delay, or hides the card
                 InvalidateRect(h, nullptr, FALSE);
             }
@@ -6372,7 +6549,7 @@ static LRESULT CALLBACK horeyeus_tabbar_proc(HWND h, UINT msg, WPARAM wp, LPARAM
         case WM_MOUSELEAVE:
             impl->hover_card_hide();
             impl->tab_tracking = false;
-            impl->hover_tab = -1; impl->hover_close = false; impl->hover_speaker = false; impl->hover_plus = false;
+            impl->hover_tab = -1; impl->hover_close = false; impl->hover_speaker = false; impl->hover_plus = false; impl->hover_find = false;
             InvalidateRect(h, nullptr, FALSE);
             return 0;
         case WM_LBUTTONDOWN: {
@@ -6397,6 +6574,8 @@ static LRESULT CALLBACK horeyeus_tabbar_proc(HWND h, UINT msg, WPARAM wp, LPARAM
                 SetCapture(h);
             } else if (hit.plus) {
                 impl->open_tab(impl->config.new_tab_url(), true);
+            } else if (hit.find) {
+                impl->run_action("tab_search");
             } else {
                 impl->tab_strip_press(POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}, 1);  // [2.7.0 port, part 1] double click on the empty strip
             }
@@ -6425,7 +6604,7 @@ static LRESULT CALLBACK horeyeus_tabbar_proc(HWND h, UINT msg, WPARAM wp, LPARAM
             if (hit.tab >= 0) {
                 WinTab* t = impl->tabs[static_cast<size_t>(hit.tab)].get();
                 if (!t->pinned) impl->close_tab(t);  // a pinned tab is not closed by accident
-            } else if (!hit.plus) {
+            } else if (!hit.plus && !hit.find) {
                 impl->tab_strip_press(POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}, 2);  // [2.7.0 port, part 1] middle click on the empty strip
             }
             return 0;
@@ -6439,7 +6618,7 @@ static LRESULT CALLBACK horeyeus_tabbar_proc(HWND h, UINT msg, WPARAM wp, LPARAM
                 impl->show_tab_menu(impl->tabs[static_cast<size_t>(hit.tab)].get(), at);
             } else if (hit.plus) {
                 impl->p1_plus_right_click(POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});  // [2.7.0 port, part 1] recently closed tabs
-            } else {
+            } else if (!hit.find) {
                 impl->tab_strip_press(POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}, 3);   // [2.7.0 port, part 1] recently closed tabs
             }
             return 0;
@@ -6686,6 +6865,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             impl->pt_window_changed();
             impl->pw_ui.close_list();
             for (auto& tb : impl->tabs) if (tb->controller) tb->controller->NotifyParentWindowPositionChanged();
+            if (impl->sp_ctrl) impl->sp_ctrl->NotifyParentWindowPositionChanged();
             return 0;
         case WM_GETMINMAXINFO: {
             auto* mm = reinterpret_cast<MINMAXINFO*>(lp);
@@ -6747,11 +6927,12 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             else if (id == kIdReload) impl->p2_reload_clicked();  // [keys] B82: Shift+click reloads without the cache
             else if (id == kIdHome) impl->navigate(impl->config.homepage);
             else if (id == kIdBookmark) impl->toggle_bookmark();
+            else if (id == kIdSide) impl->sp_toggle();
             else if (id == kIdAiBtn) impl->toggle_ai_panel();
             else if (id == kIdPasswords) impl->pw_ui.key_clicked();
             else if (id == kIdPrivacy) impl->navigate("perow://settings/?tab=privacy");
             else if (id == kIdCmdBtn) { if (impl->config.vim_mode_enabled) SetFocus(impl->cmd_edit); }
-            else if (id == kIdDl) impl->navigate("perow://downloads/");
+            else if (id == kIdDl) impl->dp_toggle();
             else if (id == kIdShare) impl->share_current_url();  // [keys] A95: Copy link / Markdown link / QR code
             else if (id >= kIdMenuP0First && id <= kIdMenuP0Last) impl->menu_command_part0(id);
             else if (id == kIdTheme) impl->navigate("perow://settings/");
@@ -6863,7 +7044,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             return 0;
         case kMsgToast: {
             auto* s = reinterpret_cast<std::string*>(lp);
-            if (s) { SetWindowTextW(impl->toast_lbl, to_wide(*s).c_str()); delete s; }
+            if (s) { impl->status_line(*s); delete s; }
             return 0;
         }
         case kMsgLocalChatd: {
@@ -6894,6 +7075,7 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
             *impl->alive = false;
             KillTimer(hwnd, kIconFetchTimer);
             impl->close_ai_panel();
+            impl->sp_destroy();
             if (impl->ai_panel_ctrl) { impl->ai_panel_ctrl->Close(); impl->ai_panel_ctrl.Reset(); impl->ai_panel_view.Reset(); }
             if (impl->palette_visible()) ShowWindow(impl->palette_wnd, SW_HIDE);
             impl->clear_bm_icons();
@@ -7060,6 +7242,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     mkBtn(kIdNewTabBtn, L"+");
     mkBtn(kIdAiBtn, L"AI");
     mkBtn(kIdPasswords, L"Key");
+    mkBtn(kIdSide, L"|");
     CreateWindowW(L"STATIC", L"LOCAL", WS_CHILD | WS_VISIBLE | SS_OWNERDRAW, 0, 0, 60, 28,
                   impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdSec)), wc.hInstance, nullptr);
     CreateWindowW(L"BUTTON", L"", WS_CHILD | WS_VISIBLE | BS_OWNERDRAW, 0, 0, 100, 28,
@@ -7073,8 +7256,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     g_old_edit_proc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(impl_->url_edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(horeyeus_edit_proc)));
     impl_->cmd_edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
                                       0, 0, 400, 24, impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdCmd)), wc.hInstance, nullptr);
-    impl_->toast_lbl = CreateWindowW(L"STATIC", L"PEROW // 100% Free Native Browser (Privacy Controls Opt-In)",
-                                     WS_CHILD | WS_VISIBLE, 0, 0, 600, 18, impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdToast)), wc.hInstance, nullptr);
+    impl_->toast_lbl = CreateWindowW(L"STATIC", L"",
+                                     WS_CHILD, 0, 0, 600, 18, impl_->hwnd, reinterpret_cast<HMENU>(static_cast<intptr_t>(kIdToast)), wc.hInstance, nullptr);
     impl_->engine_lbl = CreateWindowW(L"STATIC", L"", WS_CHILD | SS_CENTER, 0, 0, 100, 100,
                                       impl_->hwnd, nullptr, wc.hInstance, nullptr);
     if (last.valid) {  // back to where the window was (maximized or its normal rectangle); never starts minimized

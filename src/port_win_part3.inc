@@ -38,7 +38,7 @@
         wchar_t file[MAX_PATH * 2] = {0};
         const std::wstring sug = to_wide(suggested);
         if (!sug.empty() && sug.size() < MAX_PATH) wcsncpy_s(file, sug.c_str(), _TRUNCATE);
-        const std::wstring wtitle = to_wide(title);
+        const std::wstring wtitle = say_w(std::string(title));
         static const wchar_t kHtmlFilter[] = L"Bookmark files (*.html;*.htm)\0*.html;*.htm\0All files\0*.*\0";
         static const wchar_t kAnyFilter[] = L"All files\0*.*\0";
         OPENFILENAMEW ofn;
@@ -808,7 +808,7 @@
     }
     // The page title changed: remembered for the history page (same conditions as recording the visit).
     void p3_on_title(WinTab* t) {
-        if (!t->goudp_view && !p3_private(t) && should_record_history(t->url, false)) p3win::g_history_titles.set(t->url, t->title);
+        if (!t->goudp_view && !p3_private(t) && should_record_history(t->url, false)) { p3win::g_history_titles.set(t->url, t->title); ++sp_titles; }
     }
     // Third-party hosts a page loaded (resources: message): per-tracker counts for the privacy report, memory only.
     void p3_note_blocked(WinTab* t, const std::vector<std::string>& hosts) {

@@ -192,7 +192,7 @@ void hover_card_show(WinTab* t) {
     RECT tr{};
     if (!t || !hwnd || tab_drag.pressed || tab_drag.active || tab_index(t) != hover_tab || !p2_tab_rect(t, tr)) return;
     const std::string title = !t->title.empty() ? t->title : t->url;
-    std::string host = t->url.rfind("file://", 0) == 0 ? std::string("Local file") : uitabs::hover_host(t->url);
+    std::string host = t->url.rfind("file://", 0) == 0 ? ui_i18n::say("Local file") : uitabs::hover_host(t->url);
     if (t->url.rfind("file://", 0) != 0) {
         const std::string addr = ui_gaps::tab_address_line(t->url);  // [gaps] B51: the address, middle-cut; a built-in page only by name
         if (!addr.empty()) host = addr;
@@ -242,7 +242,7 @@ void show_status_toast_action(const std::string& msg, const std::string& action_
     p2_toast_hide();
     p2_toast_data.app = this;
     p2_toast_data.kind = 1;
-    const std::wstring wm = to_wide(uitabs::plain_line(msg, 200)), wb = to_wide(action_label);
+    const std::wstring wm = say_w(uitabs::plain_line(msg, 200)), wb = say_w(action_label);
     if (!p2_toast_wnd) p2_toast_wnd = p2_make_popup(&p2_toast_data);
     if (!p2_toast_wnd) { set_toast(msg); return; }
     RECT mt{0, 0, 0, 0}, bt{0, 0, 0, 0};
@@ -401,7 +401,7 @@ void tab_group_new(WinTab* tab) {
     if (!p2_name_data.edit) { p2_name_finish(false); return; }
     SendMessageW(p2_name_data.edit, WM_SETFONT, reinterpret_cast<WPARAM>(menu_font), TRUE);
     SendMessageW(p2_name_data.edit, EM_LIMITTEXT, static_cast<WPARAM>(uitabs::kGroupNameChars), 0);
-    SendMessageW(p2_name_data.edit, 0x1501 /* EM_SETCUEBANNER */, FALSE, reinterpret_cast<LPARAM>(L"Group name"));
+    SendMessageW(p2_name_data.edit, 0x1501 /* EM_SETCUEBANNER */, FALSE, reinterpret_cast<LPARAM>(say_w(L"Group name").c_str()));
     SetWindowLongPtrW(p2_name_data.edit, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&p2_name_data));
     p2_name_data.old_edit_proc = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(p2_name_data.edit, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Impl::p2_name_edit_proc)));
@@ -585,12 +585,12 @@ bool p2_edit_hook(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         SendMessageW(h, EM_GETSEL, reinterpret_cast<WPARAM>(&s), reinterpret_cast<LPARAM>(&e));
         const bool has_sel = s != e;
         HMENU m = CreatePopupMenu();
-        AppendMenuW(m, MF_STRING | (has_sel ? 0 : MF_GRAYED), 1, L"Cu&t");
-        AppendMenuW(m, MF_STRING | (has_sel ? 0 : MF_GRAYED), 2, L"&Copy");
-        AppendMenuW(m, MF_STRING, 3, L"&Paste");
-        AppendMenuW(m, MF_STRING, 4, L"Paste and &go");
+        AppendMenuW(m, MF_STRING | (has_sel ? 0 : MF_GRAYED), 1, say_menu(L"Cu&t").c_str());
+        AppendMenuW(m, MF_STRING | (has_sel ? 0 : MF_GRAYED), 2, say_menu(L"&Copy").c_str());
+        AppendMenuW(m, MF_STRING, 3, say_menu(L"&Paste").c_str());
+        AppendMenuW(m, MF_STRING, 4, say_menu(L"Paste and &go").c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(m, MF_STRING, 5, L"Select &all");
+        AppendMenuW(m, MF_STRING, 5, say_menu(L"Select &all").c_str());
         const int pick = TrackPopupMenu(m, TPM_RETURNCMD | TPM_LEFTALIGN | TPM_TOPALIGN, at.x, at.y, 0, hwnd, nullptr);
         DestroyMenu(m);
         if (pick == 1) SendMessageW(h, WM_CUT, 0, 0);
@@ -953,7 +953,8 @@ bool p2_ask_download_path(fs::path& dest) {
     ofn.lpstrFile = file;
     ofn.nMaxFile = static_cast<DWORD>(cap);
     ofn.lpstrInitialDir = dir.c_str();
-    ofn.lpstrTitle = L"Save download";
+    const std::wstring save_title = say_w(L"Save download");
+    ofn.lpstrTitle = save_title.c_str();
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
     if (!GetSaveFileNameW(&ofn)) return false;
     dest = fs::path(std::wstring(file));
