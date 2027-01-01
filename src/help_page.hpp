@@ -81,6 +81,11 @@ inline const std::vector<Entry>& entries() {
          "Menu, Page, Reader mode", ""},
         {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Page, Find in page", ""},
 #if defined(__linux__)
+        {kPages, "Mini menu, quick search for selected text", "Tools for the selected text",
+         "A small bar beside selected text copies, searches or highlights it and works out a sum or measure.", "", "",
+         "Select text, or Quick find, Tools for the selected text", "selection popup convert units calculator"},
+#endif
+#if defined(__linux__)
         {kPages, "Zoom", "Zoom", "PEROW remembers the zoom of each website.", "perow://site-settings/", "zoom_in zoom_out",
          "Menu, Page, Zoom in", "per site"},
 #else
