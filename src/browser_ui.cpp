@@ -101,6 +101,7 @@
 #include "gtk_desktop_notify.hpp"
 #include "gtk_page_pictures.hpp"  // "Pictures on this page"
 #include "gtk_download_resume.hpp"  // Pause and Continue of downloads
+#include "gtk_downloads_panel_api.hpp"  // the list under the downloads button
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_find_list.hpp"
 #include "gtk_permission_prompts.hpp"
@@ -197,6 +198,25 @@ GtkWidget* make_wrapped_lbl(const std::string& text, const char* css_cls, int ma
 // Set by BrowserApp::init_ui: sends the current download list to every open downloads tab. force=false is
 // throttled to about 4 per second (progress); every state change passes force=true.
 std::function<void(bool)> g_downloads_push;
+
+// The list under the downloads button: what its buttons do. Set by BrowserApp::init_ui.
+gtk_downloads_panel::Host g_downloads_host;
+
+// Where the list hangs: the downloads button, or the menu button while that one is hidden for lack of room.
+GtkWidget* downloads_anchor(GtkWidget* button, GtkWidget* menu) {
+    if (button && gtk_widget_is_visible(button)) return button;
+    return menu && gtk_widget_is_visible(menu) ? menu : nullptr;
+}
+
+// Another popover of the window is open: a modal one holds the keyboard, the address suggestions never take it.
+bool popover_in_the_way(GtkWidget* window, GtkWidget* suggestions) {
+    if (suggestions && gtk_widget_is_visible(suggestions)) return true;
+    for (GtkWidget* w = window ? gtk_window_get_focus(reinterpret_cast<GtkWindow*>(window)) : nullptr; w; w = gtk_widget_get_parent(w)) {
+        const gchar* type = g_type_name_from_instance(w);
+        if (type && std::string_view(type).starts_with("GtkPopover")) return true;
+    }
+    return false;
+}
 
 // Total size and speed of the running downloads (id -> live numbers), for the downloads page. Memory only.
 DownloadLiveMap g_download_live;
@@ -3402,6 +3422,14 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             day.read.push_back({item->url, reading_page::shown_title(*item), reading_minutes(item->words)});
         return day;
     };
+    // A press in the list under the button goes the same way as a press on the downloads page.
+    g_downloads_host.act = [this, alive = app_alive_flag()](const std::string& message) {
+        if (alive->load() && current_tab_)
+            handle_page_message(this, current_tab_, "perow://downloads/", "@internal:" + config_.bridge_token + ":" + message);
+    };
+    g_downloads_host.all_downloads = [this, alive = app_alive_flag()]() {
+        if (alive->load()) open_downloads_page();
+    };
     g_downloads_push = [this, dl_log](bool force) {
         if (force) download_log::changed(*dl_log, config_, UserConfig::data_root_dir(), DownloadResume::instance().log_rows(downloads_), g_download_private);
         static gint64 last_push = 0;
@@ -3412,6 +3440,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         for (const auto& t : tabs_)
             if (t->web_view && t->uri.rfind("perow://downloads", 0) == 0)
                 webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+        gtk_downloads_panel::update(downloads_panel::rows(downloads_, &g_download_live));
     };
     wdm_ = webkit_website_data_manager_new(
         "base-data-directory", privacy_.data_dir().c_str(),
@@ -9679,7 +9708,9 @@ void BrowserApp::on_settings_btn_clicked(GtkButton*, gpointer data) {
 }
 
 void BrowserApp::on_downloads_btn_clicked(GtkButton*, gpointer data) {
-    static_cast<BrowserApp*>(data)->open_downloads_page();
+    auto* app = static_cast<BrowserApp*>(data);
+    if (app_window::active()) { app->open_downloads_page(); return; }
+    gtk_downloads_panel::toggle(app->downloads_btn_, g_downloads_host, downloads_panel::rows(app->downloads_, &g_download_live));
 }
 
 void BrowserApp::on_share_btn_clicked(GtkButton*, gpointer data) {
@@ -9714,6 +9745,19 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
     DownloadResume::instance().watch(download, item.id, from_ctx, from_ctx != app->web_ctx_);
     app->update_downloads_button();
     if (g_downloads_push) g_downloads_push(true);
+    {   // The list opens by itself for a moment, without taking the keyboard.
+        downloads_panel::When when;
+#if __has_include("downloads_panel.hpp")  // the setting comes with the list itself
+        when.setting = app->config_.downloads_popup;
+#endif
+        when.app_window = app_window::active();
+        when.full_screen = app->is_window_fullscreen_ || app->is_html_fullscreen_;
+        for (const BrowserTab* t : {app->current_tab_, app->split_tab_})
+            if (t && t->uri.rfind("perow://downloads", 0) == 0) when.page_in_front = true;
+        when.other_popover = !gtk_downloads_panel::is_open() && popover_in_the_way(app->window_, app->url_suggest_pop_);
+        if (GtkWidget* anchor = downloads_anchor(app->downloads_btn_, app->menu_btn_); anchor && downloads_panel::may_open_itself(when))
+            gtk_downloads_panel::started(anchor, g_downloads_host, downloads_panel::rows(app->downloads_, &g_download_live));
+    }
     // [fix] item 4: the "Downloading to ..." toast is shown from decide-destination, once the destination is known.
 
     struct DlCtx {
@@ -9875,11 +9919,11 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             c->app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
             // [gaps] B91: the toast gets an "Open" button; the same safe open as the notification button (see gaps_open_download)
-            if (completed && !dest.empty()) {
+            if (completed && !dest.empty() && !gtk_downloads_panel::is_open()) {  // the open list already says it
                 BrowserApp* tapp = c->app;
                 const std::string tdest = dest;
                 tapp->show_status_toast_action("DOWNLOADED: " + tdest, "Open", [tapp, tdest]() { gaps_open_download(tapp, tdest, false); }, 7000);
-            } else if (completed) c->app->show_status_toast("DOWNLOADED: " + name, 7000);
+            } else if (completed && !gtk_downloads_panel::is_open()) c->app->show_status_toast("DOWNLOADED: " + name, 7000);
             if (completed && c->app->window_ && !gtk_window_is_active(reinterpret_cast<GtkWindow*>(c->app->window_))) {
                 // [save] B91: a desktop notification (file name only) while the window is not focused. A download of an isolated or
                 // Tor tab only flags the window; so does a missing notification service. A click presents the window.
