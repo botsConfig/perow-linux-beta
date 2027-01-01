@@ -90,6 +90,7 @@
 #include "tab_groups.hpp"
 #include <ole2.h>
 #include "reading_list.hpp"
+#include "page_scroll.hpp"
 #include "port_win_part3.hpp"  // 2.7.0 port, part 3 (includes + pure helpers)
 
 #include <algorithm>
@@ -2994,6 +2995,7 @@ struct BrowserApp::Impl {
             id == "close_window" || id == "quit_app" || id == "hard_reload" || id == "clear_data" || id == "save_offline" ||
             id == "hide_element" || id == "copy_text_link" || id == "print_selection" || id == "copy_markdown" ||
             id == "add_search_keyword" || id == "fill_address") p2_run_action(id);
+        else if (id == "scroll_top" || id == "scroll_bottom") pt_run_action(id);
         else if (id == "tab_switcher") show_tab_switcher();
         else if (id == "new_tab") open_tab(config.new_tab_url(), true);
         else if (id == "new_iso_tab") open_tab("perow://home/", true, true);
@@ -5035,6 +5037,7 @@ struct BrowserApp::Impl {
 
     // ==================== 2.7.0 PORT, PART 3: MEMBERS ====================
 #include "port_win_part3.inc"
+#include "win_page_tools.hpp"  // tools inside pages: scroll, reading aids, pictures, list of finds, highlights, ...
 
     // ==================== 2.7.0 PORT, PART 3: PAGE-MESSAGE DISPATCH AND HOOKS ====================
     // The bodies are in port_win_part3.inc (Impl members, same file group); this is only the routing, so each message name

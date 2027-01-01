@@ -74,6 +74,8 @@ inline const std::vector<Action>& actions() {
         {"notes", "Notes", {}},
         {"tabs_page", "All open tabs", {}},
         {"recently_closed", "Recently closed tabs", {}},
+#endif
+#if defined(__linux__) || defined(_WIN32)
         {"scroll_top", "Go to the top of the page", {}},
         {"scroll_bottom", "Go to the end of the page", {}},
 #endif
