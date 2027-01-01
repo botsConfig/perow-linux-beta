@@ -214,7 +214,7 @@ inline bool load(const std::string& data_dir, std::vector<Line>& out) {
         if (!l.mark) l.raw = line;
         out.push_back(std::move(l));
     }
-    if (in.bad()) { out.clear(); return false; }
+    if (platform::read_failed(in, file)) { out.clear(); return false; }
     return true;
 }
 

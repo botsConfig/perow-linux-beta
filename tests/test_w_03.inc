@@ -39,7 +39,7 @@ static int run_w_03_tests() {
     // ---- a script for a page of the browser ----
     CHECK(horeyeus::builtin_answers::only_builtin("a()", horeyeus::builtin_answers::kOwnPageScheme) == "if(location.protocol==='perow:'){a()}",
           "an answer for a page of the browser's own scheme runs only there");
-    CHECK(horeyeus::builtin_answers::only_builtin("a()") == "if(location.protocol==='about:'){a()}",
+    CHECK(horeyeus::builtin_answers::only_builtin("a()", horeyeus::builtin_answers::kStringPageScheme) == "if(location.protocol==='about:'){a()}",
           "w-03: the script does nothing on a website that took the tab meanwhile");
 
     // ---- a user script as WebView2 gets it ----

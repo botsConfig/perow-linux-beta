@@ -70,9 +70,10 @@ static int f15_keys() {
     const std::string hl = horeyeus::highlights::page_html(horeyeus::UserConfig{}, {}, "", true);
     fs::remove(file, ec);
     fs::rename(kept, file, ec);
-    CHECK(f15_has(dl, "appear here (Ctrl+Shift+L).") && f15_has(dl, "data-keys=\"Ctrl+Shift+L\""), "fix15-3: the empty downloads page: " + dl);
-    CHECK(f15_has(bm, "Press Ctrl+Alt+B or click the star") && f15_has(bm, "data-keys=\"Ctrl+Alt+B\""), "fix15-3: the empty bookmarks page");
-    CHECK(f15_has(row, "progress (Ctrl+Shift+L)") && split == "View two tabs side by side" &&
+    CHECK(f15_has(dl, "appear here (" + horeyeus::shortcut_text("Ctrl+Shift+L") + ").") && (horeyeus::kShortcutsUseMacKeys || f15_has(dl, "data-keys=\"Ctrl+Shift+L\"")), "fix15-3: the empty downloads page: " + dl);
+    CHECK(f15_has(bm, "Press " + horeyeus::shortcut_text("Ctrl+Alt+B") + " or click the star") &&
+              (horeyeus::kShortcutsUseMacKeys || f15_has(bm, "data-keys=\"Ctrl+Alt+B\"")), "fix15-3: the empty bookmarks page");
+    CHECK(f15_has(row, "progress (" + horeyeus::shortcut_text("Ctrl+Shift+L") + ")") && split == "View two tabs side by side" &&
               bar == "Show your bookmarks in a row under the toolbar.",
           "fix15-3: the rows of Settings: " + row + " | " + split + " | " + bar);
     CHECK(f15_has(tools, "active tab (F8)") && no_tools == "Inspect DOM, network and console on the active tab",

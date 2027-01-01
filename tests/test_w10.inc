@@ -59,7 +59,9 @@ static int run_w10_tests() {
         for (const std::string& title : wn::missing_on_windows())
             CHECK(wn::without_entries(all, {title}) != wn::without_entries(all, {}) || std::string(horeyeus::kBetaRelease) != "2.11.0-1",
                   "w10: the left out title is one of the notes: " + title);
-#if !defined(_WIN32)
+#if defined(__APPLE__)
+        CHECK(wn::notes_here() == wn::notes_for_mac(all), "w10: macOS is promised only what it has");
+#elif !defined(_WIN32)
         CHECK(wn::notes_here() == all, "w10: nothing is left out here");
 #else
         CHECK(wn::notes_here().find("A clearer address bar") == std::string::npos &&

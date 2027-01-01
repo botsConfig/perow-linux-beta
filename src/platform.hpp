@@ -1,6 +1,8 @@
 #pragma once
 // Small cross-platform OS helpers: data and temp dirs, atomic file writes, env vars, download saving.
 
+#include <system_error>
+#include <cstdint>
 #include <cctype>
 #include <cerrno>
 #include <chrono>
@@ -59,6 +61,28 @@ inline bool ensure_private_dir(const std::filesystem::path& dir) {
     ::chmod(dir.c_str(), 0700);  // fails harmlessly on a directory owned by someone else
 #endif
     return true;
+}
+
+// Whether reading `file` through `in` ended in an error instead of at its end. libc++ (macOS) tells a failed read and the
+// end of the file apart nowhere: both just set eof. There, an end before the last byte counts as an error as well, so
+// that a file which could only be read in part never passes for a short or an empty one.
+inline bool read_failed(std::ifstream& in, const std::filesystem::path& file) {
+    if (in.bad()) return true;
+#if defined(_LIBCPP_VERSION)
+    std::error_code ec;
+    if (!in.is_open() || !in.eof()) return false;
+    if (!std::filesystem::is_regular_file(file, ec)) return std::filesystem::exists(file, ec);
+    const std::uintmax_t size = std::filesystem::file_size(file, ec);
+    if (ec) return true;
+    const auto state = in.rdstate();
+    in.clear();
+    const std::streamoff at = in.tellg();
+    in.clear(state);
+    return at < 0 || static_cast<std::uintmax_t>(at) < size;
+#else
+    (void)file;
+    return false;
+#endif
 }
 
 // Writes the bytes to `target` so that no other user can ever read them. Linux/macOS: a sibling temp file created

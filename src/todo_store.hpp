@@ -127,7 +127,7 @@ inline bool read(const std::string& data_root, std::vector<Entry>& out, bool may
             damaged = out.size() == kMaxEntries || !parse_line(line, e) || !ids.insert(e.id).second;
             if (!damaged) out.push_back(std::move(e));
         }
-        if (in.bad()) return false;
+        if (platform::read_failed(in, file)) return false;
     }
     if (!damaged) return true;
     out.clear();

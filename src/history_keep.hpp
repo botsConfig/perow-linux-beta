@@ -163,7 +163,7 @@ inline bool stray_times(const std::filesystem::path& dir) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         there.insert(migrate_legacy_scheme(line));
     }
-    if (in.bad()) return false;
+    if (platform::read_failed(in, dir / "history.txt")) return false;
     std::ifstream tin(dir / "history_times.txt", std::ios::binary);
     while (std::getline(tin, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();

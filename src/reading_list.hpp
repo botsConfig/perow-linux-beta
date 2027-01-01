@@ -279,7 +279,7 @@ private:
             if (item.title.empty()) item.title = item.url;
             out.push_back(std::move(item));
         }
-        if (in.bad()) return FileState::Unreadable;
+        if (platform::read_failed(in, file_path())) return FileState::Unreadable;
         load_words(out);
         load_offline(out);
         return FileState::Read;

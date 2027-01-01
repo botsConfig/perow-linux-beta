@@ -122,7 +122,7 @@ inline bool read_lines(const fs::path& file, std::vector<std::string>& out) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (!line.empty()) out.push_back(std::move(line));
     }
-    return !in.bad();
+    return !platform::read_failed(in, file);
 }
 
 struct Listed {

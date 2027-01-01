@@ -293,7 +293,7 @@ inline FileState read_state_file(const std::filesystem::path& file, std::string&
     out.clear();
     char buf[4096];
     while (in.read(buf, sizeof(buf)) || in.gcount() > 0) out.append(buf, static_cast<size_t>(in.gcount()));
-    if (in.bad()) return FileState::Unreadable;
+    if (platform::read_failed(in, file)) return FileState::Unreadable;
     // Every settings file read here is written with at least one line, so 0 bytes never means "all removed": something
     // else emptied it, and the copy in memory has to stay.
     return out.empty() ? FileState::Missing : FileState::Ok;

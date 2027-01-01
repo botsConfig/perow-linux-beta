@@ -172,7 +172,7 @@ static int run_n1_05a_tests() {
     horeyeus::UserConfig cfg;
     {
         const std::string none = hl::page_html(cfg, {}, "", true);
-        CHECK(has(none, "No highlights yet") && has(none, "press Ctrl+Alt+G") && !has(none, "id=\"hl-q\"") && !has(none, "id=\"hl-export\">"),
+        CHECK(has(none, "No highlights yet") && has(none, "press " + horeyeus::shortcut_text("Ctrl+Alt+G")) && !has(none, "id=\"hl-q\"") && !has(none, "id=\"hl-export\">"),
               "n1-05a: the empty page");
         const std::string broken = hl::page_html(cfg, {}, "", false);
         CHECK(has(broken, "Your highlights could not be read") && has(broken, "The file is still on this computer. Nothing was deleted.") &&

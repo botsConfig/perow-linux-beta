@@ -42,7 +42,7 @@ inline Read read_file(const std::filesystem::path& file, std::string& out) {
     if (!in) return Read::Failed;
     char buf[65536];
     while (in.read(buf, sizeof buf), in.gcount() > 0) out.append(buf, static_cast<size_t>(in.gcount()));
-    if (in.bad() || !in.eof()) {
+    if (platform::read_failed(in, file) || !in.eof()) {
         out.clear();
         return Read::Failed;
     }

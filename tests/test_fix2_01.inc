@@ -73,6 +73,14 @@ static int run_fix2_01_tests() {
         { std::ofstream(times) << "1700000000\thttps://maybe.example/\n"; }
         fs::create_directories(saved / "history.txt");  // opens, but cannot be read
         const bool left = hk::try_rewrite(saved, same) == std::optional<bool>(true) && fs::exists(times, ec);
+        {
+            std::ifstream folder(saved / "history.txt"), missing(saved / "none"), whole(times);
+            for (std::string line; std::getline(whole, line);) {}
+            for (std::string line; std::getline(folder, line);) {}
+            CHECK((!folder.is_open() || horeyeus::platform::read_failed(folder, saved / "history.txt")) &&
+                      !horeyeus::platform::read_failed(missing, saved / "none") && !horeyeus::platform::read_failed(whole, times) && whole.eof(),
+                  "fix2-01: a read that failed is told from the end of a file");
+        }
         CHECK(gone && left, "fix2-01: times without any address are deleted, but not for a history.txt that cannot be read");
     }
 

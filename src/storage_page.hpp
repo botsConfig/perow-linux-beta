@@ -246,7 +246,7 @@ inline bool count_lines(const std::filesystem::path& file, size_t min_tabs, bool
         if (static_cast<size_t>(std::count(line.begin(), line.end(), '\t')) < min_tabs) continue;
         ++out;
     }
-    return !in.bad();
+    return !platform::read_failed(in, file);
 }
 
 // How many entries the file stands for; false when it cannot be read.
