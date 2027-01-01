@@ -284,6 +284,9 @@ struct UserConfig {
     std::string email_links = "program";  // where email links open: program | gmail | custom (external_links.hpp)
     std::string email_links_url;          // the web mail address for "custom" (rule of the custom search address)
     bool mouse_gestures = false;      // hold the right button and drag: left back, right forward, up then down reload, down then right close tab (off by default)
+    bool side_panel_open = false;             // the side panel (side_panel.hpp) was open: it is again at the next start
+    std::string side_panel_section = "bookmarks";  // bookmarks | history | reading
+    int side_panel_width = 300;               // 240..480 px
     int unload_idle_tabs_minutes = 0; // memory saver: 0 = off, else 15, 30 or 60 minutes of not being used before a background tab is unloaded
     std::string bookmarks_bar_mode = "never";   // always | new_tab_only | never. Source of truth with bookmarks_bar_enabled (see bookmarks_bar_mode_effective)
     int min_font_size = 0;            // smallest text size on websites in px: 0 = off, otherwise 9..24 (Settings -> Appearance -> Text and motion)
@@ -1454,6 +1457,12 @@ struct UserConfig {
                 } catch (...) { unload_idle_tabs_minutes = 0; }
             } else if (k == "mouse_gestures") {
                 mouse_gestures = (v == "1" || v == "true" || v == "on");
+            } else if (k == "side_panel_open") {
+                side_panel_open = (v == "1" || v == "true" || v == "on");
+            } else if (k == "side_panel_section") {
+                side_panel_section = (v == "history" || v == "reading") ? v : "bookmarks";
+            } else if (k == "side_panel_width") {
+                try { side_panel_width = static_cast<int>(std::clamp(std::stoll(v), 240LL, 480LL)); } catch (...) { side_panel_width = 300; }
             } else if (k == "clear_cookies_on_exit") {
                 clear_cookies_on_exit = (v == "1" || v == "true" || v == "on");
             } else if (k == "cookie_keep_sites") {
@@ -1591,6 +1600,9 @@ private:
             << "bookmarks_bar_mode=" << bookmarks_bar_mode_effective() << "\n"
             << "unload_idle_tabs_minutes=" << unload_idle_tabs_minutes << "\n"
             << "mouse_gestures=" << (mouse_gestures ? "1" : "0") << "\n"
+            << "side_panel_open=" << (side_panel_open ? "1" : "0") << "\n"
+            << "side_panel_section=" << side_panel_section << "\n"
+            << "side_panel_width=" << std::to_string(side_panel_width) << "\n"
             << "clear_cookies_on_exit=" << (clear_cookies_on_exit ? "1" : "0") << "\n"
             << "cookie_keep_sites=" << cookie_keep_sites << "\n"
             << "email_links=" << email_links << "\n"

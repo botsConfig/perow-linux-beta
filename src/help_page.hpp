@@ -120,6 +120,8 @@ inline const std::vector<Entry>& entries() {
 #if defined(__linux__)
         {kLibrary, "Bookmarks bar, bookmarks toolbar", "Bookmarks bar", "Show it always, only on new tabs, or never.",
          "perow://settings/?tab=browsing", "bookmarks_bar", "Settings, Tabs and browsing, Bookmarks bar", ""},
+        {kLibrary, "Sidebar, bookmarks sidebar, history sidebar", "Side panel", "Bookmarks, history and reading list beside the page.",
+         "", "side_panel", "Menu, Side panel", ""},
         {kLibrary, "Reading list, Pocket", "Reading list", "Pages to read later, also without a network if you save a copy.",
          "perow://reading/", "read_later", "Menu, Page, Save to reading list", ""},
         {kLibrary, "History", "History", "It is kept until you close PEROW, unless you choose a longer time.",

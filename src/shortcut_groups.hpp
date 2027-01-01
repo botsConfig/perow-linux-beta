@@ -35,7 +35,7 @@ inline const std::vector<Group>& groups() {
                          "copy_clean_address", "copy_markdown", "hide_element", "caret_browsing", "reading_line", "view_source", "save_password", "sign_in"}},
         {"Library", {"bookmark", "bookmarks_bar", "bookmarks_page", "read_later", "reading_list", "history", "downloads", "notes",
                      "clear_data"}},
-        {"PEROW", {"palette", "settings", "menu", "ai_panel", "add_search_keyword", "devtools"}},
+        {"PEROW", {"palette", "settings", "menu", "ai_panel", "side_panel", "add_search_keyword", "devtools"}},
     };
     return k;
 }

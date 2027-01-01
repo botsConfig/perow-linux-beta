@@ -89,6 +89,8 @@ inline const std::vector<Message>& all() {
         {"storage-delete:", kLinux},
         {"feed-add:", kLinux}, {"feed-remove:", kLinux}, {"feed-read:", kLinux}, {"feed-read-all:", kLinux},
         {"feeds-refresh:", kLinux},
+        {"side-list:", kPending}, {"side-open:", kPending}, {"side-read:", kPending}, {"side-remove:", kPending},
+        {"side-save-page", kPending}, {"side-close", kPending},
         {"tabs-select:", kLinux}, {"tabs-close:", kLinux}, {"tabs-bookmark:", kLinux},
         {"download-open:", kAll}, {"download-show:", kAll}, {"download-copy-link:", kAll},
         {"download-pause:", kLinux}, {"download-resume:", kLinux},

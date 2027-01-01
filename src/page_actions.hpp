@@ -119,6 +119,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "cfg_startup_pages:", "startup-from-tabs",
         "cfg_email_links:",
         "feed-read:",
+        "side-",  // the side panel: its list is redrawn in place
         "cfg_release_seen:",
         "cfg_home_sites",  // both start page tile rows: the settings page keeps the chosen value
         "todo-", "home-article-",  // the start page cards change in place; a reload would take the typed text away
