@@ -44,11 +44,7 @@
 #include "vault.hpp"
 #include "password_gen.hpp"
 #include "mac_sign_in_logic.hpp"
-// Members of Impl that are defined in mac_sign_in_impl.hpp, which the checker does not read:
-// port-check: hidden passwords, pw_ui
-// The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below). The members and selectors below are
-// defined in those files, which the checker does not read:
-// port-check: hidden p0_closed_window_push, p0LinkHover:, p0RunAction:, p0LinkHover, p0RunAction, tab_groups_save, perm_drop_view, p0_share_menu, p0_reading_after_add, p0_fullscreen_hint, p0_find_show, p0_find_run
+// The 2.7.0 port lives in src/port_mac_part0.inc .. part3.inc (included below).
 #include "content_scripts.hpp"
 #include "closed_tabs_store.hpp"
 #include "find_options.hpp"
@@ -75,16 +71,9 @@
 #include "history_select.hpp"
 #include "kept_storage.hpp"
 #include "mac_data_rules.hpp"
-// The md_ members are defined in mac_data.hpp, included inside Impl:
-// port-check: hidden md_ask_again, md_attach, md_history_remove, md_hold, md_menu_row, md_page_loaded, md_page_message, md_quit, md_tab_closing, md_toggle
 #include "save_login.hpp"
 // Start page cards, feeds, "All open tabs", user scripts, profiles and website apps (bodies in mac_pages.inc)
 #include "mac_pages.hpp"
-// These messages are handled in mac_pages.inc and the headers it calls, which the checker does not read:
-// port-check: hidden app-create:, app-open:, app-remove:, bookmarks-bulk:, feed-add:, feed-read-all:, feed-read:, feed-remove:
-// port-check: hidden feeds-refresh:, home-article-read:, profile-create:, profile-delete:, profile-open:, profile-rename:
-// port-check: hidden script-add:, script-off:, script-on:, script-remove:, tabs-bookmark:, tabs-close:, tabs-select:
-// port-check: hidden todo-add:, todo-clear-done, todo-done:, todo-list, todo-remove:, todo-restore:
 #include "download_panel_rows.hpp"
 #include "mac_panels_logic.hpp"
 #include "toolbar_tips.hpp"
