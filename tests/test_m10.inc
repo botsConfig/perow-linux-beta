@@ -176,32 +176,9 @@ inline bool words_its_argument(const std::string& name) {
     return kWording.count(name) != 0;
 }
 
-// Texts that stay English until the translated list has them: what only macOS says, and a few Linux has in English too.
-inline const std::set<std::string>& english_for_now() {
-    static const std::set<std::string> kList = {
-        // names, the same in every language
-        "Tor", "PEROW AI",
-        // the name, and the menu bar's rows that Linux has no words for
-        "PEROW", "PEROW // 100% Free Native Browser (All Privacy Controls Opt-In)", "Hide PEROW", "Hide others", "File",
-        "Cut", "Paste", "View", "Window",
-        // menus and dialogs (the first two are English on Linux and Windows too)
-        "Lock passwords", "Market", "New group", "Extension", "Export passwords (plain text, keep the file safe)",
-        "Your choice is saved for this site. Change it any time in Settings, Privacy.",
-        "You will confirm with Touch ID or your Mac login password.", "Scan it with a phone",
-        // toasts
-        "Zoom text only on", "Zoom text only off", "Open a website first to mute it.", "Split screen off",
-        "Split screen on. Click the second tab to leave it.", "This tab stays in this window.", "This tab cannot be duplicated.",
-        "Right-click the page and choose Inspect Element.", "Shortcut not changed.",
-        "macOS uses that key itself. Press another one.", "Caret browsing is not available on macOS.",
-        "The offline copy is missing or was saved in a format this port cannot show.",
-        "Tor still blocked: no verified WKWebView SOCKS routing in this build",
-        "TOR BLOCKED (FAIL-CLOSED): this WKWebView build has no verified SOCKS routing",
-        "Tor blocked (fail-closed): no verified WKWebView SOCKS routing; disable Tor explicitly for clearnet.",
-        "PEROW is not running from an installed app, so the system default was not changed.",
-        "macOS did not accept the change. Choose PEROW under System Settings > Desktop & Dock > Default web browser.",
-        "Confirm the question from macOS to make PEROW your default browser.",
-        "Choose PEROW as the default web browser in System Preferences > General.",
-    };
+// Names, the same in every language.
+inline const std::set<std::string>& names() {
+    static const std::set<std::string> kList = {"Tor", "PEROW AI", "PEROW"};
     return kList;
 }
 }  // namespace m10_test
@@ -237,6 +214,21 @@ static int run_m10_tests() {
         CHECK(callee(s.code, s.literals[2]) == "toast", "m10: the scan names the function");
     }
 
+    // M-12: texts put together while the browser runs, and what a program shows line by line.
+    for (const char* built : {
+             "JavaScript of websites is off. Turn it on again in the menu under Privacy.",
+             "Every new tab is now isolated. Turn this off in the menu under Privacy.",
+             "Zoom 110% (remembered for this site)", "Filter list loaded: 12 rules", "Filter list loaded: 12 rules, 3 not supported",
+             "INSTALL EXTENSION: Notes (v1.2)", "create a passkey for example.org", "sign in to example.org with a passkey",
+             "Deleted the data of example.org", "Deleted the data of example.org (4 cookies). Reload the page to start fresh.",
+             "7 trackers seen, 3 cookies", "How should example.org open?", "Yes: apply to all sites",
+             "Page did not load: Connection timed out"}) {
+        for (const char* l : {"fr", "de", "ru", "es", "zh"})
+            CHECK(hi::plain(l, built) != built, std::string("m10: a built text stays English in ") + l + ": " + built);
+    }
+    CHECK(hi::plain("de", "Filter list loaded: 12 rules, 3 not supported") == "Filterliste geladen: 12 Regeln, 3 nicht unterst\xC3\xBCtzt",
+          "m10: the longer pattern wins");
+
     const fs::path src = fs::path(__FILE__).parent_path().parent_path() / "src";
     std::error_code ec;
     if (!fs::exists(src / "browser_ui_macos.mm", ec)) return 0;  // built outside the checkout
@@ -264,11 +256,11 @@ static int run_m10_tests() {
             }
             if (!words_its_argument(callee(s.code, lit))) continue;
             ++worded;
-            if (!translated(lit.text) && !english_for_now().count(lit.text)) untranslated += where;
+            if (!translated(lit.text) && !names().count(lit.text)) untranslated += where;
         }
     }
     CHECK(raw.empty(), "m10: a text is drawn without say (use hy_say / hy_mac_say): " + raw);
-    CHECK(untranslated.empty(), "m10: not in the translated list; use Linux's words or name it in english_for_now: " + untranslated);
+    CHECK(untranslated.empty(), "m10: not in the translated list (ui_i18n_more_<lang>.hpp): " + untranslated);
     CHECK(worded > 250, "m10: the scan finds the worded texts (" + std::to_string(worded) + ")");
     // The three places most texts pass through.
     for (const char* mark : {"NSString* ns = hy_mac_say(msg);", "title = hy_say(title);", "(as_is ? title : hy_say(title))",

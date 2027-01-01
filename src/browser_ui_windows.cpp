@@ -2684,7 +2684,7 @@ struct BrowserApp::Impl {
         } else if (cmd == "theme") {
             config.cycle_theme(); config.save();
             sync_theme_to_webview();
-            set_toast("Theme: " + config.theme_name());
+            set_toast("Theme: " + (config.theme_name() == "custom" ? config.theme_name() : ui_i18n::say(config.theme_name())));
             if (cur_url().rfind("perow://", 0) == 0) navigate(cur_url());
         } else if (cmd == "fs" || cmd == "fullscreen") {
             set_fullscreen(!is_fullscreen, false);
@@ -3625,7 +3625,7 @@ struct BrowserApp::Impl {
             if(msg.rfind("kb_record:",0)==0) {
                 if(const auto* a=keybinds::find_action(msg.substr(10))) {
                     kb_recording=a->id;
-                    set_toast(std::string("Press the new shortcut for \"")+a->label+"\" (Esc cancels). A quick tap on a single Shift or Ctrl also works.");
+                    set_toast(std::string("Press the new shortcut for \"")+ui_i18n::say(a->label)+"\" (Esc cancels). A quick tap on a single Shift or Ctrl also works.");
                 }
                 return;
             }
@@ -5328,7 +5328,7 @@ struct BrowserApp::Impl {
         t->pending_internal_doc = true;
         t->webview->NavigateToString(to_wide(html).c_str());
         if (t == cur) update_badges();  // the error page counts as "Not secure"
-        set_toast("Page did not load: " + reason);
+        set_toast("Page did not load: " + ui_i18n::say(reason));
     }
 
     // ==================== 2.7.0 PORT, PART 3: MEMBERS ====================

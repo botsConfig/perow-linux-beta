@@ -3242,7 +3242,7 @@ void BrowserApp::toggle_tab_isolation_mode() {
     }
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     show_status_toast(config_.isolate_tabs
-        ? "TAB ISOLATION ON: every new tab uses its own ephemeral isolated container (cookies/storage never shared). Click ISO again to turn OFF."
+        ? "Every new tab is now isolated. Turn this off in the menu under Privacy."
         : "TAB ISOLATION OFF: new tabs use the standard shared session (existing [ISO] tabs stay isolated until toggled/closed).");
 }
 
@@ -3357,7 +3357,7 @@ void BrowserApp::toggle_js_blocker() {
     }
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     show_status_toast(config_.js_blocker_enabled
-        ? "JS BLOCKER ON: external site JavaScript disabled (click JS:BLK again to turn OFF)."
+        ? "JavaScript of websites is off. Turn it on again in the menu under Privacy."
         : "JS BLOCKER OFF: JavaScript enabled normally.");
 }
 
