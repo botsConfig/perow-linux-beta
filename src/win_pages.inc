@@ -139,7 +139,11 @@
         if (what != "feed-add:" && !(what == "feeds-refresh:" && (value == "auto" || value == "now"))) return;
         feeds::fetch::Policy policy;
         policy.user_agent = build_user_agent();
-        policy.tor = config.tor_whole_browser || sender->tor;  // no Tor route on this system: nothing is loaded then
+        policy.tor = config.tor_whole_browser || sender->tor;
+        if (policy.tor) {  // through Tor or not at all
+            const TorStatus st = tor_check();
+            if (st.running) policy.tor_proxy = st.proxy_uri;
+        }
         policy.private_tab = policy.tor || sender->isolated;
         policy.rules = config;
         policy.stop = feeds::fetch::stop_flag();
@@ -152,7 +156,7 @@
             const int id = sender->id;
             std::thread([this, ia, to, id, root, value, policy, now, marked]() {
                 feeds::fetch::Added res;
-                if (!feeds::fetch::tor_ready(policy)) res.error = feeds::fetch::kTorNotReady;
+                if (policy.tor && policy.tor_proxy.empty()) res.error = feeds::fetch::kTorNotReady;
                 else res = feeds::fetch::add_address(root, value, policy, now, {}, marked);
                 wp_post(to, [this, ia, id, value, res]() {
                     if (!*ia || res.stopped) return;
@@ -177,7 +181,7 @@
                    urls.end());
         if (urls.empty()) return;
         if (!may_load) { wp_feeds_answer(sender, std::string(), feeds::fetch::kNormalTab, {}); return; }
-        if (!feeds::fetch::tor_ready(policy)) {  // nothing is loaded; a result page does not ask again by itself
+        if (policy.tor && policy.tor_proxy.empty()) {  // nothing is loaded; a result page does not ask again by itself
             wp_feeds_answer(sender, std::string(), feeds::fetch::kTorNotReady, {});
             return;
         }
@@ -207,7 +211,7 @@
                 if (text.size() > 16384 || !passkeys::json_parse(text, j, 2) || !j.is_string()) return S_OK;
                 const std::string link = feeds::fetch::clean_address(j.string);  // a public page may not name a local address
                 if (link.empty() || !feeds::fetch::redirect_allowed(t->url, link, false)) { set_toast(feeds::fetch::kNoFeed); return S_OK; }
-                open_tab("perow://feeds/?add=" + url_encode(link), true);
+                open_tab("perow://feeds/?add=" + url_encode(link), true, t->isolated, t->tor);
                 return S_OK;
             }).Get());
     }

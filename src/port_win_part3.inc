@@ -352,6 +352,7 @@
         if (at >= downloads.size()) return;
         const DownloadItemInfo old = downloads[at];
         if (old.status.rfind("failed", 0) != 0 || !is_web_uri(old.url) || old.url.size() > 8192) return;
+        if (private_downloads.count(old.id)) { set_toast("This download came from a private tab: open the link there again."); return; }
         downloads.erase(downloads.begin() + static_cast<std::ptrdiff_t>(at));  // the new attempt takes its place
         downloads_changed();
         open_tab(old.url, false);
@@ -707,6 +708,7 @@
         const bool tor_was_on = config.tor_whole_browser;
         config.reset_to_defaults();
         config.save();
+        config.tor_whole_browser = tor_was_on;  // until the restart, as the message says
         closed_tabs_save();
         sync_theme_to_webview();
         apply_scale();

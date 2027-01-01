@@ -177,7 +177,6 @@
             return true;
         }
         ws_sync(t);
-        if (t->tor || config.tor_whole_browser) return false;
         const bool private_tab = p3_private(t);
         std::string host;
         switch (win_settings::on_navigation(ws_tabs[t->id].https, config, private_tab, ws_https_session, u, redirected != FALSE,
@@ -273,7 +272,7 @@
     }
     // The mode's question, when the failed address was one it may ask about. True: the question page is shown.
     bool ws_https_question(WinTab* t, bool reachable_by_name) {
-        if (!config.https_only || t->tor || config.tor_whole_browser) return false;
+        if (!config.https_only) return false;
         const auto chosen = p3_https_chosen.find(t->id);
         const std::string asked = win_settings::question_after_failure(
             ws_tabs[t->id].https, config, p3_private(t), ws_https_session, t->url,

@@ -300,7 +300,7 @@ void sp_ensure_view() {
     if (sp_view || sp_creating || sp_failed || !env || !sp_wnd) return;
     sp_creating = true;
     std::shared_ptr<bool> ia = alive;
-    env->CreateCoreWebView2Controller(sp_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
+    own_view(sp_wnd, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>(
         [this, ia](HRESULT hr, ICoreWebView2Controller* ctrl) -> HRESULT {
             if (!*ia) { if (ctrl) ctrl->Close(); return S_OK; }
             sp_creating = false;

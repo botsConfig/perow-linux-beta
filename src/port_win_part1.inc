@@ -519,11 +519,12 @@
         WinTab* hit = nullptr;
         const TabHit h = hit_test(client.x, client.y);
         if (h.tab >= 0 && static_cast<size_t>(h.tab) < tabs.size()) hit = tabs[static_cast<size_t>(h.tab)].get();
-        if (hit && hit->webview && !hit->goudp_view) {  // a Driftline app tab keeps its page: the link opens beside it
+        const bool from_tor = cur && cur->tor;  // a link dragged off a Tor page stays on Tor
+        if (hit && hit->webview && !hit->goudp_view && (hit->tor || !from_tor)) {  // a Driftline app tab keeps its page: the link opens beside it
             select_tab(hit);
             navigate_tab(hit, target);
         } else {
-            open_tab(target, true);
+            open_tab(target, true, false, from_tor);
         }
     }
 
