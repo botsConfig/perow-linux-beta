@@ -38,3 +38,6 @@ TEST_FILE(run_fix2_08_tests)
 
 #include "test_n3_00b.inc"
 TEST_FILE(run_n3_00b_tests)
+
+#include "test_fix11_01.inc"
+TEST_FILE(run_fix11_01_tests)

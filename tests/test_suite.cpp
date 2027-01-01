@@ -180,6 +180,7 @@ static const char* const kRunOrder[] = {
     "run_fix_22_tests",
     "run_fix_23_tests",
     "run_n3_00b_tests",
+    "run_fix11_01_tests",
 };
 
 int main(int argc, char** argv) {
