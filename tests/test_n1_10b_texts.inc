@@ -2,6 +2,14 @@
 // Built-in pages: the flag is 1 where the French text already stands in ui_i18n_fr_extra.hpp.
 struct N1Text10b { const char* en; int in_french; };
 static const N1Text10b kN1Texts10b[] = {
+{R"N1(There is no address to show.)N1", 0},
+{R"N1(This address is too long for a QR code (up to 213 bytes).)N1", 0},
+{R"N1(Disk full or no permission to write)N1", 0},
+{R"N1(Network problem)N1", 0},
+{R"N1(Failed: Disk full or no permission to write)N1", 0},
+{R"N1(Failed: Network problem)N1", 0},
+{R"N1(Failed: Cancelled)N1", 0},
+{R"N1(Failed: Download failed)N1", 0},
 {R"N1(About PEROW)N1", 0},
 {R"N1(Version, system details and help)N1", 0},
 {R"N1(Copy details)N1", 0},
