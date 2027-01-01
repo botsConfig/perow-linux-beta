@@ -31,10 +31,12 @@ static int run_r211_02b_tests() {
               "r211-02b: the pointer over the list is asked of the window");
     }
 
+#if defined(__linux__)  // the help row is in the Linux build only
     bool listed = false;
     for (const auto& e : horeyeus::help_page::entries())
         if (std::string(e.ours) == "Downloads under the button") listed = true;
     CHECK(listed, "r211-02b: the help page names the list");
+#endif
 
 #if __has_include("../src/downloads_panel.hpp")  // may_open_itself comes with the list itself
     using horeyeus::downloads_panel::When;

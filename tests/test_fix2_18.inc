@@ -256,10 +256,16 @@ static int run_fix2_18_tests() {
               "fix2_18: two scripts");
         const test_fix2_18_detail::DataDir data(root);
         us::just_added() = first;
+#if defined(__linux__)
         const std::string page = us::page_html(horeyeus::UserConfig());
+#else  // only the Linux port moves the data folder (data_dir_override): the folder is handed over here
+        const std::string page = us::page_html(horeyeus::UserConfig(), root, "", us::just_added());
+#endif
         CHECK(has(page, "<div class=\"row\" data-id=\"" + first + "\" data-new>") &&
                   has(page, "<div class=\"row\" data-id=\"" + second + "\"><"), "fix2_18: the row just added from its page is marked");
+#if defined(__linux__)
         CHECK(us::just_added().empty() && !has(us::page_html(horeyeus::UserConfig()), "\" data-new>"), "fix2_18: once");
+#endif
         CHECK(has(page, horeyeus::tools_pages_detail::question_keys_js()), "fix2_18: the page has the keys of its question");
 
         // The page's own script with a marked row: the focus is on its switch and the line says what happened.

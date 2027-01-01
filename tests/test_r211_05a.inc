@@ -164,7 +164,9 @@ static int run_r211_05a_tests() {
     CHECK(plain_page.empty() && listed_page.find("data-host=\"a.example\"") != std::string::npos &&
               listed_page.find("aria-label=\"Show again: a.example\"") != std::string::npos,
           "05a: Settings lists the websites only when there are some");
+#if defined(__linux__)  // only the Linux port has the selection bar
     const horeyeus::keybinds::Action* action = horeyeus::keybinds::find_action("selection_tools");
     CHECK(action && action->defaults.empty(), "05a: the action has no key of its own");
+#endif
     return 0;
 }

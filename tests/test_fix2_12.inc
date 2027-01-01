@@ -90,7 +90,12 @@ static int run_fix2_12_tests() {
         cfg.remember_downloads = false;
         const std::string plain = build_downloads_page_html({}, cfg, "/d");
         cfg.tor_whole_browser = true;
-        CHECK(has(plain, "This list clears when PEROW closes. Paused downloads stay. Your files stay in ") &&
+#if defined(__linux__)
+        const char* note = "This list clears when PEROW closes. Paused downloads stay. Your files stay in ";
+#else  // paused downloads come back after a restart in the Linux port only
+        const char* note = "This list clears when PEROW closes. Your files stay in ";
+#endif
+        CHECK(has(plain, note) &&
                   !has(build_downloads_page_html({}, cfg, "/d"), "Paused downloads stay."),
               "fix2_12: the note says that paused downloads stay, not under Tor for the whole browser");
         CHECK(has(clear_data_form::things()[3].sentence, "paused or stopped downloads"), "fix2_12: the delete page names paused downloads");

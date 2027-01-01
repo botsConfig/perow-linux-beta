@@ -185,9 +185,11 @@ static int n2_03b_page() {
 }
 
 static int n2_03b_wiring() {
+#if defined(__linux__)  // only the Linux port has the feeds page
     bool listed = false;
     for (const auto& p : horeyeus::internal_pages()) listed = listed || std::string(p.host) == "feeds";
     CHECK(listed, "n2-03b: the page is in internal_pages");
+#endif
     for (const char* name : {"feed-add:", "feed-remove:", "feed-read:", "feed-read-all:", "feeds-refresh:"})
         CHECK(horeyeus::page_messages::find(name) != nullptr, std::string("n2-03b: listed message ") + name);
     std::vector<std::string> live;

@@ -298,7 +298,7 @@ static int fix2_11_small() {
         fd::add(root, url, "Two");
         const fs::path dir = fs::path(root) / "feeds", taken = dir / (horeyeus::favicon_cache::hash_name(url) + ".tsv");
         const std::string other = "@feed\thttps://other.example/\nx\t5\t5\t0\t\tsecret\t\n";
-        std::ofstream(taken) << other;
+        std::ofstream(taken, std::ios::binary) << other;  // compared byte for byte below
         CHECK(fd::saved_entries(root, url).empty(), "fix2_11: a file of another address is not read");
         fd::store(root, url, fix2_11::one_entry("mine", 100), "", 200);
         fd::mark_read(root, url, "");

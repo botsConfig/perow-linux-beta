@@ -1,7 +1,6 @@
 // Tests of item n2_01a. Included by tests/test_suite.cpp after the CHECK macro.
 #include "../src/ai_secrets.hpp"
 #include "../src/profiles.hpp"
-#include "test_crypto.hpp"
 
 static void n2_01a_put(const fs::path& file, const std::string& text) {
     std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
@@ -40,10 +39,11 @@ static void n2_01a_passkeys(const fs::path& dir, const std::string& secret) {
     n2_01a_put(dir / "passkeys.json", "{\"version\":1,\"osSecret\":{\"provider\":\"secret-service\",\"id\":\"" + secret + "\"},\"credentials\":[]}");
 }
 
+#if defined(__linux__)  // only the Linux port has profiles to open (profiles.hpp: exists)
 static int n2_01a_keyring_tests() {
     namespace pf = horeyeus::profiles;
     using Ids = std::set<std::string>;
-    test_crypto::PlatformCryptoBackend crypto;
+    horeyeus::passkeys::OpenSslCryptoBackend crypto;
     N2_01aKeyring keyring;
     pf::keyring_erase() = [&keyring](const std::string& id) { return keyring.erase(id); };
 
@@ -114,12 +114,15 @@ static int n2_01a_keyring_tests() {
     pf::keyring_erase() = nullptr;
     return 0;
 }
+#endif
 
 static int run_n2_01a_tests() {
     namespace pf = horeyeus::profiles;
     namespace hp = horeyeus::platform;
     pf::deactivate();
+#if defined(__linux__)
     if (n2_01a_keyring_tests() != 0) return 1;
+#endif
 
     // ---- the profile of a starting program, and of the windows it opens ----
 #if !defined(_WIN32)
@@ -132,6 +135,7 @@ static int run_n2_01a_tests() {
     CHECK((pf::window_args("/x/perow") == std::vector<std::string>{"/x/perow"}) &&
               pf::keyring_sign_ins_allowed(),
           "n2-01a: Main opens windows as before and may use remembered sign-ins");
+#if defined(__linux__)
     {
         const fs::path dir = test_tmp_path("n2_01a_windows");
         fs::create_directories(dir / "profiles" / "p1");
@@ -141,6 +145,7 @@ static int run_n2_01a_tests() {
         CHECK(!pf::keyring_sign_ins_allowed(), "n2-01a: the one keyring entry per server is Main's alone");
         pf::deactivate();
     }
+#endif
     {
         const std::string start = n2_01a_source("main.cpp");
         CHECK(start.find("take_env_profile()") < start.find("hand_over_to_launcher(argc, argv, ") &&
@@ -235,6 +240,7 @@ static int run_n2_01a_tests() {
           "n2-01a: and the old bytes are kept aside");
 
     // ---- activate, override, lock ----
+#if defined(__linux__)
     const std::string plain_perow = hp::user_data_dir("perow"), plain_other = hp::user_data_dir("other");
     CHECK(!pf::activate(root, "nothere").empty() && !pf::activate(root, "../x").empty() && !pf::activate(root, "").empty() &&
               !fs::exists(base / "profiles" / "nothere") && hp::data_dir_override().empty() && pf::active_id() == "main",
@@ -249,7 +255,7 @@ static int run_n2_01a_tests() {
 
     // ---- the keyring entry ----
     {
-        test_crypto::PlatformCryptoBackend crypto;
+        horeyeus::passkeys::OpenSslCryptoBackend crypto;
         N2_01aKeyring keyring;
         horeyeus::ai::SecretStore store(crypto, &keyring, base / "secrets");
         CHECK(store.set("anthropic", "k"), "n2-01a: stored");
@@ -260,15 +266,19 @@ static int run_n2_01a_tests() {
               "n2-01a: a keyring entry per profile, Main keeps its own");
     }
 
+#endif
+
     // ---- remove ----
     CHECK(pf::remove(root, "main") == "Your first profile. It cannot be deleted." && fs::exists(base / "bookmarks.tsv"),
           "n2-01a: Main cannot be deleted");
     CHECK(pf::remove(root, "..") == "This profile no longer exists." && pf::remove(root, "nothere") == "This profile no longer exists.",
           "n2-01a: remove of an unknown id");
+#if defined(__linux__)
     CHECK(pf::activate(root, work).empty() &&
               pf::remove(root, work) == "Close this window to delete this profile from another one." && fs::is_directory(base / "profiles" / work),
           "n2-01a: the active profile cannot be deleted");
     pf::deactivate();
+#endif
 #if defined(__linux__)
     {
         const int fd = ::open((base / "profiles" / abc / "in-use.lock").c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);

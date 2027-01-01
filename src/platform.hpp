@@ -65,15 +65,38 @@ inline bool ensure_private_dir(const std::filesystem::path& dir) {
 // 0600 (never a looser mode, even briefly), written through the descriptor, then renamed over `target`; an old 0644
 // file is replaced by a 0600 one and a crash mid-write leaves the previous file whole. durable: the temp file is also
 // on the disk before the rename, so that a power cut cannot leave an empty file. It can take a while: for small settings
-// files that are not written while the user types. Windows: a plain write.
+// files that are not written while the user types. Windows: a sibling temp file as well, then renamed over `target`; the
+// profile folder's access list keeps it from other users.
 inline bool write_private_file(const std::filesystem::path& target, const std::string& content, bool durable = false) {
 #if defined(_WIN32)
-    (void)durable;
-    std::ofstream out(target, std::ios::binary | std::ios::trunc);
-    if (!out) return false;
-    out.write(content.data(), static_cast<std::streamsize>(content.size()));
-    out.close();
-    return static_cast<bool>(out);
+    std::error_code ec;
+    std::filesystem::path tmp = target;
+    tmp += L".tmp";
+    std::filesystem::remove(tmp, ec);
+    const HANDLE file = ::CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    bool ok = true;
+    const char* p = content.data();
+    size_t left = content.size();
+    while (ok && left > 0) {
+        DWORD n = 0;
+        ok = ::WriteFile(file, p, static_cast<DWORD>(left < (1u << 30) ? left : (1u << 30)), &n, nullptr) && n > 0;
+        p += n;
+        left -= n;
+    }
+    if (ok && durable) ok = ::FlushFileBuffers(file) != 0;
+    if (!::CloseHandle(file)) ok = false;
+    if (ok) {
+        // Another window or a virus scanner may have the old file open for a moment: the rename is tried for a while.
+        for (int i = 0;; ++i) {
+            atomic_replace_file(tmp, target, ec);
+            if (i == 100 || (ec.value() != ERROR_ACCESS_DENIED && ec.value() != ERROR_SHARING_VIOLATION)) break;
+            ::Sleep(2);
+        }
+        ok = !ec;
+    }
+    if (!ok) std::filesystem::remove(tmp, ec);
+    return ok;
 #else
     std::error_code ec;
     const std::filesystem::path tmp = target.string() + ".tmp";

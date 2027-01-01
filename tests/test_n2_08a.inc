@@ -106,11 +106,13 @@ static int run_n2_08a_tests() {
           "n2-08a: an entry without the mark or a web address is not ours");
 
     // ---- where ----
+#if defined(__linux__)  // the program menu folder of a Linux desktop
     CHECK(sa::applications_dir("/x/data", "/h") == fs::path("/x/data/applications") &&
               sa::applications_dir("relative", "/h") == fs::path("/h/.local/share/applications") &&
               sa::applications_dir(nullptr, "/h") == fs::path("/h/.local/share/applications") &&
               sa::applications_dir("", "").empty() && sa::applications_dir(nullptr, nullptr).empty(),
           "n2-08a: XDG_DATA_HOME, else ~/.local/share");
+#endif
 
     // ---- files ----
     const fs::path base = test_tmp_path("n2-08a");

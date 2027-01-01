@@ -56,7 +56,9 @@ static int run_n1_04_tests() {
 
     // The new action: its key is free and it stands in a group.
     const horeyeus::keybinds::Keymap km;
+#if defined(__linux__)  // the question bar and its key are Linux only
     CHECK(km.match(true, true, false, false, "q") == "question_bar", "capture: Ctrl+Alt+Q goes to the bar");
+#endif
     int holders = 0;
     for (const auto& a : horeyeus::keybinds::actions())
         for (const auto& c : a.defaults)

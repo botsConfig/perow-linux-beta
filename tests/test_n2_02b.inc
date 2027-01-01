@@ -68,9 +68,11 @@ static int run_n2_02b_tests() {
         CHECK(dl_pause::part_name("/d/a.zip", "0a1b2c3d") == "/d/a.zip.0a1b2c3d.perow-part", "part names");
         CHECK(dl_pause::rest_name(part) == "/d/a.zip.perow-rest" && dl_pause::keep_name(part) == "/d/a.zip.perow-keep", "rest and second name");
         CHECK(dl_pause::rest_name("/d/a.zip").empty(), "only for part files");
-        const auto taken = [](const std::string& p) { return p == "/d/a.zip" || p == "/d/a (2).zip"; };
+        // generic_string: the same text on Linux; on Windows a joined path has a backslash.
+        const auto slashes = [](const std::string& p) { return sfs::path(p).generic_string(); };
+        const auto taken = [&slashes](const std::string& p) { return slashes(p) == "/d/a.zip" || slashes(p) == "/d/a (2).zip"; };
         CHECK(dl_pause::free_name("/d/b.zip", taken) == "/d/b.zip", "a free name stays");
-        CHECK(dl_pause::free_name("/d/a.zip", taken) == "/d/a (3).zip", "a taken name gets a number");
+        CHECK(slashes(dl_pause::free_name("/d/a.zip", taken)) == "/d/a (3).zip", "a taken name gets a number");
         const sfs::path dir = sfs::path(test_tmp_path("dl_pause_join"));
         sfs::remove_all(dir);
         sfs::create_directories(dir);

@@ -76,8 +76,10 @@ static int run_n1_07b_tests() {
           "n1-07b: the panel gets the words of the language");
     for (const std::string& text : pp::panel_texts())
         CHECK(js.find("t('" + text + "'") != std::string::npos, "n1-07b: the panel looks this text up: " + text);
+#if defined(__linux__)  // only the Linux port has the picture panel
     const auto* action = horeyeus::keybinds::find_action("pictures");
     CHECK(action && std::string(action->label) == "Pictures on this page" &&
           std::string(horeyeus::shortcut_groups::group_of("pictures")) == "On the page", "n1-07b: the action");
+#endif
     return 0;
 }
