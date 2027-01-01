@@ -115,6 +115,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "filter_hosts.hpp"
 #include "permission_defaults.hpp"
 #include "startup_pages.hpp"
+#include "menu_scroll.hpp"
 #include "tab_order.hpp"
 #include "win_settings.hpp"     // ... up to here
 
@@ -1646,6 +1647,7 @@ struct BrowserApp::Impl {
     int corner_px() const { const int r = reskin_control_radius(config); return r < 0 ? -1 : px(r); }
     int menu_radius(int h) const { return std::min(corners::native_radius(config.corner_style, h, corner_px()), px(12)); }
     int ctl_radius(int h) const { return std::min(corners::native_radius(config.corner_style, h, corner_px()), px(8)); }
+#include "win_menu.hpp"  // a menu taller than the screen scrolls; its keys
 
     // ==================== MENU ITEMS ====================
     void build_menu() {
@@ -1813,7 +1815,7 @@ struct BrowserApp::Impl {
             first[c] = false;
             const int h = m.header ? (m.label.empty() ? px(1) : menu_head_h()) : menu_item_h();
             const int x0 = menu_pad() + c * (menu_col_w() + menu_gap());
-            rects.push_back(RECT{x0, y[c], x0 + menu_col_w(), y[c] + h});
+            rects.push_back(RECT{x0, y[c] - menu_view.offset, x0 + menu_col_w(), y[c] + h - menu_view.offset});
             y[c] += h;
         }
         total_h = std::max(y[0], y[1]) + menu_pad();
@@ -1822,6 +1824,9 @@ struct BrowserApp::Impl {
     // `at`: a context menu whose rows were built by ctx_begin()/ctx_add() is shown at that screen point (one column).
     void show_menu(bool ext = false, const POINT* at = nullptr) {
         if (!menu_wnd || !hwnd) return;
+        // The Extensions popup is built again after a switch was flipped: it stays scrolled where it was.
+        const bool again = ext && menu_is_ext && IsWindowVisible(menu_wnd);
+        if (!again) menu_view.offset = 0;
         menu_is_ext = ext || at != nullptr;
         if (at) {}
         else if (ext) build_ext_menu();
@@ -1850,10 +1855,13 @@ struct BrowserApp::Impl {
             y = br.bottom + px(4);
         }
         MONITORINFO mi{sizeof(mi)};
+        const int content_h = h;
         if (GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi)) {
+            h = std::min<int>(h, mi.rcWork.bottom - mi.rcWork.top);  // never over the taskbar: the rest scrolls
             x = std::clamp<int>(x, mi.rcWork.left, std::max<int>(mi.rcWork.left, mi.rcWork.right - w));
             y = std::clamp<int>(y, mi.rcWork.top, std::max<int>(mi.rcWork.top, mi.rcWork.bottom - h));
         }
+        menu_view.set(content_h, h, menu_band_h());
         menu_hover = -1;
         hide_suggestions();
         SetWindowPos(menu_wnd, HWND_TOP, x, y, w, h, SWP_SHOWWINDOW);
@@ -1875,6 +1883,7 @@ struct BrowserApp::Impl {
         int h = 0;
         menu_layout(rr, h);
         const POINT pt{mx, my};
+        if (menu_view.band_at(my) != 0) return -1;  // the "there is more" strips cover the rows under them
         for (size_t i = 0; i < rr.size() && i < menu_rows.size(); ++i)
             if (!menu_rows[i].header && menu_rows[i].cmd != 0 && PtInRect(&rr[i], pt)) return static_cast<int>(i);
         return -1;
@@ -1886,6 +1895,8 @@ struct BrowserApp::Impl {
         std::vector<RECT> rr;
         int total = 0;
         menu_layout(rr, total);
+        const int saved_dc = SaveDC(dc);
+        IntersectClipRect(dc, rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1);  // scrolled rows never cover the border
         bool seen[2] = {false, false};
         for (size_t i = 0; i < menu_rows.size() && i < rr.size(); ++i) {
             const MenuItem& it = menu_rows[i];
@@ -1917,6 +1928,8 @@ struct BrowserApp::Impl {
                 draw_text_rc(dc, it.keys, RECT{r.right - check_w - px(8) - keys_w, r.top, r.right - check_w - px(8), r.bottom}, col.muted, menu_key_font,
                              DT_RIGHT | DT_VCENTER);
         }
+        RestoreDC(dc, saved_dc);
+        paint_menu_hints(dc, rc);
     }
 
     // ==================== THEME SYNC, FULLSCREEN AND LAYOUT ====================
@@ -5167,7 +5180,7 @@ struct BrowserApp::Impl {
                     args->get_WebErrorStatus(&status);
                     const std::string reason=web_error_text(status);
                     if(ws_https_failed(t,args))return S_OK;
-                    if(ws_no_answer(t,args) && p3_http_fallback(t,"Connection refused"))return S_OK;
+                    ws_no_answer(t,args);  // no HTTP answer: HTTP is offered later, when the error page says why
                     if(!reason.empty()) {if(!p3_http_fallback(t,reason))show_load_error(t, reason);return S_OK;}
                 }
                 t->internal_doc=t->pending_internal_doc && ok;
@@ -6352,7 +6365,9 @@ static LRESULT CALLBACK horeyeus_menu_proc(HWND h, UINT msg, WPARAM wp, LPARAM l
             impl->menu_hover = -1;
             InvalidateRect(h, nullptr, FALSE);
             return 0;
+        case WM_MOUSEWHEEL: impl->menu_wheel(GET_WHEEL_DELTA_WPARAM(wp)); return 0;
         case WM_LBUTTONUP: {
+            if (impl->menu_band_click(GET_Y_LPARAM(lp))) return 0;
             const int hit = impl->menu_hit(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
             if (hit >= 0 && static_cast<size_t>(hit) < impl->menu_rows.size()) {
                 const int cmd = impl->menu_rows[static_cast<size_t>(hit)].cmd;
@@ -7317,6 +7332,7 @@ void BrowserApp::run() {
                 continue;
             }
         }
+        if (msg.message == WM_KEYDOWN && msg.hwnd == impl_->menu_wnd && impl_->menu_key(msg.wParam)) continue;  // the open menu's keys
         if (msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN || msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP) {
             const bool down = msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN;
             if (impl_->handle_key(static_cast<unsigned>(msg.wParam), (msg.lParam >> 16) & 0xFF, (msg.lParam & (1 << 24)) != 0, down)) continue;

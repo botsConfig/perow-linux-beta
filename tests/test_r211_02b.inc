@@ -31,7 +31,7 @@ static int run_r211_02b_tests() {
               "r211-02b: the pointer over the list is asked of the window");
     }
 
-#if defined(__linux__)  // the help row is in the Linux build only
+#if defined(__linux__) || defined(_WIN32)  // the help row is not in the macOS build
     bool listed = false;
     for (const auto& e : horeyeus::help_page::entries())
         if (std::string(e.ours) == "Downloads under the button") listed = true;

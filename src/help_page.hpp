@@ -50,7 +50,8 @@ inline const std::vector<const char*>& groups() {
     return list;
 }
 
-// One row per feature, in the order of the page. Rows and sentences under #if are true of the Linux build only.
+// One row per feature, in the order of the page. A row or a sentence under #if is there only for the builds that have
+// the feature as it says.
 inline const std::vector<Entry>& entries() {
     static const std::vector<Entry> list = {
         // ==================== TABS AND WINDOWS ====================
@@ -59,7 +60,7 @@ inline const std::vector<Entry>& entries() {
          "Menu, New, New isolated tab", "inprivate"},
         {kTabs, "Reopen closed tab, undo close tab", "Reopen closed tab", "Brings back the tab you closed last.", "", "reopen_tab",
          "Menu, New, Reopen closed tab", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Tab groups", "Tab groups", "Right-click a tab and choose Add to new group.", "", "", "Right-click a tab", ""},
 #endif
         {kTabs, "Pin tab", "Pin tab", "Pinned tabs stay small, stand first and are not closed by accident.", "", "pin_tab",
@@ -72,12 +73,14 @@ inline const std::vector<Entry>& entries() {
         {kTabs, "Picture-in-picture, pop out video, floating video", "Video in the corner",
          "The video stays in a small box while you use other tabs.", "", "video_corner", "Quick find, Show the video in the corner",
          "mini player pip"},
+#endif
+#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "perow://tabs/",
          "tab_search", "Menu, Tabs, All open tabs", ""},
 #endif
         {kTabs, "Split view, side by side", "Split screen", "Shows two tabs beside each other.", "", "split", "Menu, Tabs, Split screen",
          ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Tor window", "Tor tab",
          "Opens websites through the Tor network. Tor has to be installed or running on this computer.", "", "new_tor_tab",
          "Menu, New, New Tor tab", ""},
@@ -86,7 +89,7 @@ inline const std::vector<Entry>& entries() {
         {kPages, "Reading mode, reader view", "Reader mode", "Shows only the text and pictures of an article.", "", "reader",
          "Menu, Page, Reader mode", ""},
         {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Page, Find in page", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kPages, "Mini menu, quick search for selected text", "Tools for the selected text",
          "A small bar beside selected text copies, searches or highlights it and calculates or converts units.", "", "selection_tools",
          "Select text, or Quick find, Tools for the selected text", "selection popup convert units calculator"},
@@ -101,7 +104,7 @@ inline const std::vector<Entry>& entries() {
          "Menu, Page, Print or save as PDF", ""},
         {kPages, "Screenshot, take a screenshot", "Screenshot", "Of the visible part or the whole page.", "",
          "screenshot screenshot_full", "Menu, Page, Screenshot", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kPages, "View page source", "View page source", "Shows the code of the page.", "", "view_source",
          "Menu, Page, View page source", ""},
 #endif
@@ -113,9 +116,14 @@ inline const std::vector<Entry>& entries() {
         {kPages, "Developer tools, inspect, web developer tools", "Developer tools", "For people who build websites.", "", "devtools",
          "Menu, Settings and help, Developer tools", ""},
 #endif
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kPages, "Site information, padlock", "Page info",
-         "Connection, cookies and permissions of the page. Click the word left of the address.", "", "", "Menu, Page, Page info", ""},
+#if defined(_WIN32)
+         "Connection, cookies and permissions of the page.",  // a click on the word left of the address does nothing here
+#else
+         "Connection, cookies and permissions of the page. Click the word left of the address.",
+#endif
+         "", "", "Menu, Page, Page info", ""},
         {kPages, "New tab page widgets, to-do list, tasks", "Your day on the start page",
          "The date, a to-do list, new articles from your feeds and what to read next.", "perow://home/", "", "",
          "todo today reminders"},
@@ -123,7 +131,7 @@ inline const std::vector<Entry>& entries() {
         // ==================== BOOKMARKS AND HISTORY ====================
         {kLibrary, "Bookmark manager, manage bookmarks, library", "Bookmarks", "All saved pages, in folders.", "perow://bookmarks/", "",
          "", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kLibrary, "Bookmarks bar, bookmarks toolbar", "Bookmarks bar", "Show it always, only on new tabs, or never.",
          "perow://settings/?tab=browsing", "bookmarks_bar", "Settings, Tabs and browsing, Bookmarks bar", ""},
         {kLibrary, "Sidebar, bookmarks sidebar, history sidebar", "Side panel", "Bookmarks, history and reading list beside the page.",
@@ -139,7 +147,7 @@ inline const std::vector<Entry>& entries() {
 #endif
         {kLibrary, "Downloads", "Downloads", "Files you downloaded and their progress.", "", "downloads", "Menu, Library, Downloads", ""},
         // ==================== PRIVACY ====================
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kPrivacy, "Site permissions, site settings", "Site settings", "Camera, location, pop-ups and zoom for single websites.",
          "perow://site-settings/", "", "", ""},
         {kPrivacy, "Notifications, permission requests", "What sites may ask for", "Refuse questions from all websites at once.",
@@ -150,7 +158,12 @@ inline const std::vector<Entry>& entries() {
          "Removes history, cookies and more for a time you choose.", "perow://clear-data/", "clear_data",
          "Menu, Privacy, Delete browsing data", ""},
         {kPrivacy, "Stay signed in, exceptions for cookies", "Privacy and security", "Choose there which sites remember you.",
-         "perow://settings/?tab=privacy#stay-signed-in", "", "", "staying"},
+#if defined(_WIN32)
+         "perow://settings/?tab=privacy#cfg-cookie-keep",  // the list of sites that keep their cookies
+#else
+         "perow://settings/?tab=privacy#stay-signed-in",
+#endif
+         "", "", "staying"},
         {kPrivacy, "Ad blocker, uBlock, enhanced tracking protection", "Block ads and trackers with a filter list",
          "Works with a list file that you download yourself.", "perow://settings/?tab=privacy#cfg-filter-list", "", "",
          "blocking own"},
@@ -170,7 +183,7 @@ inline const std::vector<Entry>& entries() {
          "perow://settings/?tab=general#search", "", "", ""},
         {kSettings, "Home button, homepage, new tab page", "Home page and new tabs", "Choose what new windows and new tabs show.",
          "perow://settings/?tab=general#search", "", "", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kSettings, "On startup, open previous windows and tabs", "When PEROW starts", "Reopen your tabs or open chosen pages.",
          "perow://settings/?tab=general#startup", "", "", "pages at start"},
 #else
@@ -179,7 +192,7 @@ inline const std::vector<Entry>& entries() {
 #endif
         {kSettings, "Default browser", "Make PEROW the default browser", "Links from other programs then open here.",
          "perow://settings/?tab=general#search", "", "", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kSettings, "Import bookmarks and settings, import data", "Import from another browser", "Brings your bookmarks and history over.",
          "perow://import/", "", "", ""},
 #endif
@@ -187,7 +200,7 @@ inline const std::vector<Entry>& entries() {
          "perow://settings/?tab=shortcuts#kb-sets", "", "", "from"},
         {kSettings, "Themes, appearance", "Theme", "Colours for the whole browser.", "perow://settings/?tab=appearance#themes", "", "",
          ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kSettings, "Download location", "Download folder", "Where files are saved, and whether PEROW asks each time.",
          "perow://settings/?tab=general#downloads", "", "", "downloads folder"},
         {kSettings, "Update, about Chrome, about Firefox", "About PEROW", "Version and details for a bug report.", "perow://about/", "",
@@ -207,7 +220,7 @@ inline const std::vector<Entry>& entries() {
         {kMissing, "Sync, Chrome sync, Firefox account", "Export and import",
          "Bookmarks and history are not copied between your computers. Export your bookmarks on one and import the file on the other.",
          "perow://bookmarks/", "", "", ""},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kMissing, "Chrome Web Store, Firefox add-ons", "Extensions market",
          "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "perow://market/", "", "", ""},
 #else
@@ -216,24 +229,27 @@ inline const std::vector<Entry>& entries() {
 #endif
         // Nothing here replaces it, so there is no way to show.
         {kMissing, "Translate this page, Google Translate", "Not available", "PEROW does not translate websites.", "", "", "", ""},
-#if !defined(__linux__)
+#if !defined(__linux__) && !defined(_WIN32)
         {kMissing, "Profiles, people, guest window, containers", "Isolated tabs",
          "There are no profiles. An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
          "Menu, New, New isolated tab", ""},
 #endif
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {kTabs, "Profiles, people", "Profiles", "Each profile has its own bookmarks, history, passwords and sign-ins.",
          "perow://profiles/", "", "Menu, New, Profiles", "users accounts"},
         {kTabs, "Guest window, containers", "Isolated tabs",
          "An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
          "Menu, New, New isolated tab", "multi-account"},
+#if defined(__linux__)
         {kTabs, "Auto refresh, reload every few seconds, tab reloader", "Reload by itself", "Loads a page again after a time you choose.",
          "", "", "Right-click a tab, Reload by itself", "automatically"},
+#endif
         {kPages, "Scroll to top, go to bottom of page", "Go to the top or end of the page", "Jumps to the start or the end of a long page.",
          "", "scroll_top scroll_bottom", "Quick find, Go to the top of the page", "scroll up down"},
         {kPages, "Install site as app, create shortcut, web app, PWA", "Website apps",
          "A website gets its own window and its own icon among your programs.", "perow://apps/", "",
          "Menu, Tabs, Make this website an app", "desktop"},
+#if defined(__linux__)
         {kLibrary, "Delete address suggestion, remove autocomplete entry", "Remove from suggestions",
          "Takes a page or a search you no longer want out of the history.", "", "",
          "In the address bar, Shift+Delete while it is marked", "omnibox awesome bar url"},
@@ -242,6 +258,7 @@ inline const std::vector<Entry>& entries() {
         {kLibrary, "One-off search buttons, search with another search engine", "Search with another engine",
          "Buttons below the address bar list search your words once with one of your search keywords.",
          "", "", "In the address bar, below the suggestions", ""},
+#endif
         {kLibrary, "RSS reader, follow websites, live bookmarks", "Feeds", "New articles from the websites you follow, in one place.",
          "perow://feeds/", "", "Menu, Library, Feeds", "subscribe atom"},
         {kLibrary, "Pause download, resume download", "Pause a download",
@@ -250,8 +267,10 @@ inline const std::vector<Entry>& entries() {
         {kLibrary, "Downloads panel, download bubble", "Downloads under the button",
          "The download button shows the newest downloads in a small list, where you can pause or open them.",
          "", "", "Download button in the toolbar", "popup popover list"},
+#if defined(__linux__)
         {kLibrary, "Bookmark tags, labels", "Tags",
          "Add words to a bookmark when you edit it, then find it by them in the address bar.", "perow://bookmarks/", "", "", ""},
+#endif
         {kLibrary, "Delete several history entries, select history", "Select pages in History",
          "Choose Select on the History page, tick the pages and choose Delete.", "perow://history/", "history",
          "Menu, Library, History", "remove many"},

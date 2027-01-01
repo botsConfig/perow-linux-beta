@@ -104,6 +104,16 @@ inline std::string question_after_failure(HttpsTab& tab, const UserConfig& cfg, 
     return asked;
 }
 
+// A failed load that got no HTTP answer: what the engine's error page says. It names its error, never translated. True
+// only for a connection that was never made; a failed TLS handshake, which WebView2 reports the same way, and anything
+// else is false, so HTTP is not offered.
+inline bool never_connected(const std::string& error_page_text) {
+    auto names = [&](const char* code) { return error_page_text.find(code) != std::string::npos; };
+    if (names("ERR_SSL") || names("ERR_CERT")) return false;
+    return names("ERR_CONNECTION_REFUSED") || names("ERR_CONNECTION_TIMED_OUT") || names("ERR_TIMED_OUT") ||
+           names("ERR_ADDRESS_UNREACHABLE") || names("ERR_CONNECTION_FAILED");
+}
+
 // A website really loaded: the attempt is over.
 inline void on_loaded(HttpsTab& tab) {
     tab.upgrades = 0;

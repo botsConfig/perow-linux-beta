@@ -3,6 +3,7 @@
 // after an update. Strings only: nothing here reads a file, saves a setting or uses the network.
 
 #include "config.hpp"
+#include "keybinds.hpp"
 #include "page_art.hpp"
 #include "release_info.hpp"
 #include "text_util.hpp"
@@ -76,6 +77,37 @@ inline std::vector<NoteGroup> parse_notes(const std::string& text) {
     return groups;
 }
 
+// The notes without the entries of these titles: what a release brought to another system only.
+inline std::string without_entries(const std::string& notes, const std::vector<std::string>& titles) {
+    std::istringstream in(notes);
+    std::string out;
+    for (std::string line; std::getline(in, line);) {
+        bool drop = false;
+        for (const std::string& title : titles) drop = drop || line.rfind("- " + title + ":", 0) == 0;
+        if (!drop) out += line + "\n";
+    }
+    return out;
+}
+
+// The entries of this release that promise something the Windows build does not have.
+inline std::vector<std::string> missing_on_windows() {
+    // The address bar's list there shows no icons or "Search with" line, and it has no offline message and no "How
+    // should this site open?" question.
+    std::vector<std::string> titles = {"A clearer address bar", "Questions and messages"};
+    // The list of tabs that make sound and the corner video: there once the build has the corner's action.
+    if (!keybinds::find_action("video_corner")) titles.push_back("What is playing");
+    return titles;
+}
+
+// What the cards of this build say.
+inline std::string notes_here() {
+#if defined(_WIN32)
+    return without_entries(kReleaseNotes, missing_on_windows());
+#else
+    return kReleaseNotes;
+#endif
+}
+
 // "2026-12-27" -> "27 December 2026"; "" for anything that is not a date.
 inline std::string date_text(const std::string& iso) {
     if (iso.size() != 10 || iso[4] != '-' || iso[7] != '-') return "";
@@ -137,7 +169,7 @@ inline std::string about_card_for(const std::string& id, const std::string& note
     return out.str();
 }
 
-inline std::string about_card_html(const UserConfig&) { return about_card_for(kBetaRelease, kReleaseNotes, false); }
+inline std::string about_card_html(const UserConfig&) { return about_card_for(kBetaRelease, notes_here(), false); }
 
 // The About page's part of the script: "Show all", and once it has loaded the note that this release was seen.
 inline std::string about_script(const UserConfig& cfg) {
@@ -176,7 +208,7 @@ inline std::string home_card_for(const std::string& id, const std::string& notes
 
 // "" when the card is not due.
 inline std::string home_card_html(const UserConfig& cfg) {
-    return should_announce(cfg) ? home_card_for(kBetaRelease, kReleaseNotes, false) : std::string();
+    return should_announce(cfg) ? home_card_for(kBetaRelease, notes_here(), false) : std::string();
 }
 
 }  // namespace horeyeus::whats_new

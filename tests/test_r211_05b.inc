@@ -92,7 +92,7 @@ static int run_r211_05b_tests() {
                                    "else copy_text_to_clipboard(text);", "case selection_bar::Do::Result:"}),
           "r211-05b: a selection longer than what was read is copied by the engine");
 
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
     const horeyeus::help_page::Entry* row = nullptr;
     for (const auto& e : horeyeus::help_page::entries())
         if (std::string(e.ours) == "Tools for the selected text") row = &e;
