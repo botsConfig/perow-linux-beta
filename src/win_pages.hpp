@@ -6,6 +6,8 @@
 #include <string>
 
 #include "builtin_pages.hpp"
+#include "content_scripts.hpp"
+#include "feed_fetch.hpp"
 #include "home_day_api.hpp"
 
 namespace horeyeus::winpages {

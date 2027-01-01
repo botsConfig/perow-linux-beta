@@ -25,7 +25,18 @@
             return day;
         };
     }
-    void wp_stop() { home_day::source() = nullptr; }
+    void wp_stop() {
+        home_day::source() = nullptr;
+        feeds::fetch::stop_all();  // running loads end with the window
+    }
+
+    // Hands `fn` to the window's thread, from any thread. The window handle is taken before the thread starts, so
+    // nothing of this object is read on the worker.
+    static void wp_post(HWND to, std::function<void()> fn) {
+        auto* f = new std::function<void()>(std::move(fn));
+        if (!PostMessageW(to, kMsgRunFn, 0, reinterpret_cast<LPARAM>(f))) delete f;  // window gone
+    }
+    bool wp_shows(const WinTab* t, const char* prefix) const { return t && t->internal_doc && t->url.rfind(prefix, 0) == 0; }
 
     // A message of a built-in page that this part handles. True = used up.
     bool wp_message(WinTab* tab, const std::string& msg) {
@@ -38,5 +49,129 @@
             if (!answer.script.empty()) p3_run(tab, winpages::only_builtin(answer.script));
             return true;
         }
+        if ((starts("feed-") || starts("feeds-")) && on("perow://feeds")) { wp_feeds_message(tab, msg); return true; }
         return false;
     }
+
+    // ==================== FEEDS ====================
+    // The page's own reload keeps filter and scroll position and waits while something is typed into the address field.
+    void wp_feeds_reload(const WinTab* except) {
+        for (auto& t : tabs)
+            if (t.get() != except && wp_shows(t.get(), "perow://feeds"))
+                p3_run(t.get(), winpages::only_builtin("window.__feedsReload?window.__feedsReload():location.reload()"));
+    }
+    // Why nothing was added, or the feeds to choose from: the page reads it from its address (feeds_page.hpp).
+    void wp_feeds_answer(WinTab* t, const std::string& typed, const std::string& error,
+                         const std::vector<std::pair<std::string, std::string>>& choices) {
+        navigate_tab(t, feeds::result_address(typed, error, choices));
+    }
+
+    // perow://feeds (feed_fetch.hpp): feeds are loaded on a worker thread; afterwards every open feeds page is loaded
+    // again. Everything the page posts is checked again here.
+    void wp_feeds_message(WinTab* sender, const std::string& msg) {
+        const std::string root = UserConfig::data_root_dir();
+        const size_t colon = msg.find(':');
+        if (colon == std::string::npos) return;
+        const std::string what = msg.substr(0, colon + 1);
+        std::string value = msg.substr(colon + 1);
+        const bool marked = what == "feed-add:" && feeds::fetch::take_mark(value);  // not typed by the user
+        const bool address = !feeds::fetch::clean_address(value).empty();
+        if (what == "feed-remove:") {
+            if (!address) return;
+            const std::string error = feeds::remove(root, value);
+            if (!error.empty()) set_toast(error);
+            wp_feeds_reload(nullptr);
+            return;
+        }
+        if (what == "feed-read:") {  // {"url":..,"id":..}
+            std::map<std::string, std::string> f;
+            if (value.size() > 16384 || !p3win::json_string_members(value, f)) return;
+            const std::string url = f["url"], id = f["id"];
+            if (feeds::fetch::clean_address(url).empty() || id.empty() || id.size() > 2048) return;
+            feeds::mark_read(root, url, id);
+            return;
+        }
+        if (what == "feed-read-all:") {  // one feed's address, or nothing for all feeds
+            if (!value.empty() && !address) return;
+            feeds::mark_read(root, value, std::string());
+            wp_feeds_reload(nullptr);
+            return;
+        }
+        if (what != "feed-add:" && !(what == "feeds-refresh:" && (value == "auto" || value == "now"))) return;
+        feeds::fetch::Policy policy;
+        policy.user_agent = build_user_agent();
+        policy.tor = config.tor_whole_browser || sender->tor;  // no Tor route on this system: nothing is loaded then
+        policy.private_tab = policy.tor || sender->isolated;
+        policy.rules = config;
+        policy.stop = feeds::fetch::stop_flag();
+        const bool may_load = feeds::fetch::tab_may_load(config.tor_whole_browser, sender->isolated, sender->tor);
+        const int64_t now = static_cast<int64_t>(std::time(nullptr));
+        const std::shared_ptr<bool> ia = alive;
+        const HWND to = hwnd;
+        if (what == "feed-add:") {
+            if (!may_load) { wp_feeds_answer(sender, value, feeds::fetch::kNormalTab, {}); return; }
+            const int id = sender->id;
+            std::thread([this, ia, to, id, root, value, policy, now, marked]() {
+                feeds::fetch::Added res;
+                if (!feeds::fetch::tor_ready(policy)) res.error = feeds::fetch::kTorNotReady;
+                else res = feeds::fetch::add_address(root, value, policy, now, {}, marked);
+                wp_post(to, [this, ia, id, value, res]() {
+                    if (!*ia || res.stopped) return;
+                    // The asking tab gets an answer only while it still shows the feeds page.
+                    WinTab* t = find_tab_id(id);
+                    if (!wp_shows(t, "perow://feeds")) t = nullptr;
+                    if (!res.error.empty() || !res.choices.empty()) {
+                        if (t) wp_feeds_answer(t, value, res.error, res.choices);
+                        return;
+                    }
+                    wp_feeds_reload(t);
+                    if (t)  // the field still holds what was just added: no waiting for it to lose the focus
+                        p3_run(t, winpages::only_builtin("var q=document.getElementById('fd-url');if(q&&q.value.trim()===" +
+                               content_scripts_detail::js_literal(value) +
+                               ")location.reload();else window.__feedsReload?window.__feedsReload():location.reload()"));
+                });
+            }).detach();
+            return;
+        }
+        std::vector<std::string> urls = feeds::fetch::wanted(feeds::feeds(root), wp_feed_tried, value == "auto", now);
+        urls.erase(std::remove_if(urls.begin(), urls.end(), [this](const std::string& u) { return wp_feed_in_flight.count(u) != 0; }),
+                   urls.end());
+        if (urls.empty()) return;
+        if (!may_load) { wp_feeds_answer(sender, std::string(), feeds::fetch::kNormalTab, {}); return; }
+        if (!feeds::fetch::tor_ready(policy)) {  // nothing is loaded; a result page does not ask again by itself
+            wp_feeds_answer(sender, std::string(), feeds::fetch::kTorNotReady, {});
+            return;
+        }
+        for (const std::string& u : urls) { wp_feed_tried[u] = now; wp_feed_in_flight.insert(u); }
+        std::thread([this, ia, to, root, urls, policy]() {
+            const std::vector<std::string> left = feeds::fetch::refresh(root, urls, policy);
+            wp_post(to, [this, ia, urls, left]() {
+                if (!*ia) return;
+                for (const std::string& u : urls) wp_feed_in_flight.erase(u);
+                for (const std::string& u : left) wp_feed_tried.erase(u);  // stopped: still due
+                wp_feeds_reload(nullptr);
+            });
+        }).detach();
+    }
+
+    // "Add this page's feed" (Quick find): the feed the website on screen names.
+    void wp_add_page_feed() {
+        if (!is_web(cur) || p3_private(cur)) return;
+        const std::shared_ptr<bool> ia = alive, ta = cur->alive;
+        WinTab* t = cur;
+        t->webview->ExecuteScript(to_wide(feeds::fetch::page_feed_script()).c_str(),
+            Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, ia, ta, t](HRESULT hr, LPCWSTR json) -> HRESULT {
+                if (!*ia || !*ta || t != cur || !is_web(t) || FAILED(hr) || !json) return S_OK;
+                // The page that answered is the one shown now; its link counts only while it is still shown.
+                passkeys::Json j;
+                const std::string text = to_utf8(json);
+                if (text.size() > 16384 || !passkeys::json_parse(text, j, 2) || !j.is_string()) return S_OK;
+                const std::string link = feeds::fetch::clean_address(j.string);  // a public page may not name a local address
+                if (link.empty() || !feeds::fetch::redirect_allowed(t->url, link, false)) { set_toast(feeds::fetch::kNoFeed); return S_OK; }
+                open_tab("perow://feeds/?add=" + url_encode(link), true);
+                return S_OK;
+            }).Get());
+    }
+
+    std::map<std::string, int64_t> wp_feed_tried;  // both used on the window's thread only
+    std::set<std::string> wp_feed_in_flight;

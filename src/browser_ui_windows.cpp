@@ -1690,6 +1690,7 @@ struct BrowserApp::Impl {
         group(L"Library", 0);
         add(L"Bookmarks", false, kIdMenuBm, L"\xE734");
         add(L"Reading list", false, kIdMenuReading, L"\xE8F1");
+        p1_menu_row(column, L"Feeds", [this]() { open_tab("perow://feeds/", true); }, L"\xE8A5");
         add(L"History", false, kIdMenuHistory, L"\xE81C");
         add(L"Set up PEROW", false, kIdMenuSetup, L"\xE713");
         add(L"Import data", false, kIdMenuImport, L"\xE896");
@@ -4532,6 +4533,7 @@ struct BrowserApp::Impl {
             for (const char* id : kFirst) bound(id);
             extra("Bookmarks page", [this]() { open_tab("perow://bookmarks/", true); });
             extra("Reading list", [this]() { open_reading_list(); });
+            if (is_web(cur) && !p3_private(cur)) extra("Add this page's feed", [this]() { wp_add_page_feed(); });
             extra("Notes", [this]() { open_tab("perow://notes/", true); });
             extra("Reader mode", [this]() { toggle_reader_mode(); });
             extra("Extensions", [this]() { open_tab("perow://extensions/", true); });
