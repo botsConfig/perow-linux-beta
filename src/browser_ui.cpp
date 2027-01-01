@@ -390,13 +390,7 @@ peek::Place peek_place(const BrowserTab& t, bool split_open, GtkWidget* area) {
     return {t.udp != nullptr || is_go_url(t.uri) || is_goudp_url(t.uri), app_window::active(), split_open,
             gtk_widget_get_allocated_width(area), gtk_widget_get_allocated_height(area)};
 }
-// "field" when what has the keyboard in the page is a text field or a list: Escape is then its own.
-const char* peek_field_js() {
-    return "(function(){var e=document.activeElement;while(e){if(e.shadowRoot&&e.shadowRoot.activeElement){e=e.shadowRoot.activeElement;continue;}"
-           "if(e.tagName==='IFRAME'){var d=null;try{d=e.contentDocument&&e.contentDocument.activeElement;}catch(x){}if(d){e=d;continue;}}break;}"
-           "return e&&(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='SELECT'||e.tagName==='INPUT'&&"
-           "!/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(e.type))?'field':'';})()";
-}
+const char* peek_field_js() { return peek::field_js(); }
 // Something else is to load in the tab behind the card: the card and its tab go first.
 void peek_dismiss() {
     if (WebKitWebView* card = gtk_peek::view()) g_peek.close(card);

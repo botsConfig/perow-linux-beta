@@ -80,6 +80,15 @@ inline bool tab_key(unsigned keyval, unsigned state) {
     return (keyval == 0xff09 || keyval == 0xfe20) && (state & 0x0cu) == 0;
 }
 
+// ==================== ESCAPE ====================
+// "field" when what has the keyboard in the page is a text field or a list: Escape is then its own.
+inline const char* field_js() {
+    return "(function(){var e=document.activeElement;while(e){if(e.shadowRoot&&e.shadowRoot.activeElement){e=e.shadowRoot.activeElement;continue;}"
+           "if(e.tagName==='IFRAME'){var d=null;try{d=e.contentDocument&&e.contentDocument.activeElement;}catch(x){}if(d){e=d;continue;}}break;}"
+           "return e&&(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='SELECT'||e.tagName==='INPUT'&&"
+           "!/^(button|submit|reset|checkbox|radio|range|color|file|image)$/.test(e.type))?'field':'';})()";
+}
+
 // ==================== THE CARD'S LINE ====================
 struct Line {
     std::string title;    // plain text, never markup; empty while `waiting`

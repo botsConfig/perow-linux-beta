@@ -56,6 +56,8 @@ inline const std::vector<Action>& actions() {
 #if defined(__linux__)  // only the Linux port runs these two
         {"find_next", "Find next", {"f3", "ctrl+g"}},
         {"find_prev", "Find previous", {"shift+f3", "ctrl+shift+g"}},
+#endif
+#if defined(__linux__) || defined(_WIN32)
         {"find_list", "List all matches", {"ctrl+alt+j"}},
 #endif
 #if defined(__linux__)  // everyday commands, only the Linux port runs them
@@ -74,6 +76,8 @@ inline const std::vector<Action>& actions() {
         {"notes", "Notes", {}},
         {"tabs_page", "All open tabs", {}},
         {"recently_closed", "Recently closed tabs", {}},
+#endif
+#if defined(__linux__) || defined(_WIN32)
         {"scroll_top", "Go to the top of the page", {}},
         {"scroll_bottom", "Go to the end of the page", {}},
 #endif
@@ -94,7 +98,7 @@ inline const std::vector<Action>& actions() {
         {"print", "Print / save PDF", {"ctrl+p"}},
         {"save_page", "Save page as", {"ctrl+s"}},
         {"save_pdf", "Save page as PDF", {}},
-#if defined(__linux__)  // only the Linux port has the picture panel
+#if defined(__linux__) || defined(_WIN32)
         {"pictures", "Pictures on this page", {}},
 #endif
         {"screenshot", "Screenshot of the visible page", {"ctrl+shift+s"}},
@@ -117,14 +121,14 @@ inline const std::vector<Action>& actions() {
         {"zoom_reset", "Reset zoom", {"ctrl+0"}},
         // [keys] A85: caret browsing (session only)
         {"caret_browsing", "Caret browsing on/off", {"f7"}},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {"reading_line", "Reading line", {"ctrl+alt+n"}},
 #endif
         {"fullscreen", "Full screen", {"f11"}},
         {"devtools", "Developer tools", {"f12", "ctrl+shift+i"}},
         {"copy_text_link", "Copy link to selected text", {"ctrl+alt+c"}},
         {"highlight", "Highlight the selected text", {"ctrl+alt+g"}},
-#if defined(__linux__)
+#if defined(__linux__) || defined(_WIN32)
         {"selection_tools", "Tools for the selected text", {}},
 #endif
         {"print_selection", "Print selection", {"ctrl+alt+p"}},

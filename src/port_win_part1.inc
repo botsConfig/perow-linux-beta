@@ -178,13 +178,14 @@
         if (site.empty()) { set_toast("Open a website first: this tab has no site to forget."); return; }
         const int id = tab->id;
         if (!p1_confirm(hwnd, "Forget this site",
-                        "Forget " + site + "?\nIts history, cookies and stored data, its site settings and its recently closed tabs are deleted. Bookmarks stay.",
+                        ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay."),
                         "Forget this site"))
             return;
         tab = find_tab_id(id);  // the question is modal: the tab may be gone
         if (!tab) return;
         const size_t history_removed = privacy.remove_history_for_host(site);
         p3win::g_history_titles.keep_only(privacy.history());  // [fix4] 3
+        hl_forget(site);
         // Also subdomains only another window stored.
         if (!g_site_prefs_path.empty()) g_site_prefs.refresh(UserConfig::path_from_utf8(g_site_prefs_path));
         for (const auto& h : ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
@@ -796,6 +797,8 @@
                 open_tab(link_uri, false, m.isolated, m.tor);
                 set_toast("Link opened in a new tab.");
             });
+            if (pk_offered(src, link_uri))
+                add_item(to_wide(ui_i18n::say("Preview Link")), [this, link_uri](WinTab* x) { pk_open(x, link_uri); });
             add_item(L"Open Link in Isolated Tab", [this, link_uri](WinTab* x) {
                 const ui_life::TabMode m = ui_life::inherited_tab_mode(x->isolated, x->tor, config.tor_whole_browser);
                 if (!is_web_uri(link_uri)) return;
@@ -816,6 +819,7 @@
                     open_tab(config.search_url_for(url_encode(q)), true, mm.isolated, mm.tor);
                 });
             });
+            hl_menu(src, editable != FALSE, add_item);
         }
         if (bare) {
             add_item(L"View Page Source", [this](WinTab* x) { select_tab(x); run_action("view_source"); });

@@ -8,6 +8,7 @@
 #include "gtk_icons.hpp"
 #include "gtk_theme_css.hpp"
 #include "page_js.hpp"
+#include "page_scroll.hpp"
 #include "tab_reload.hpp"
 
 #include <dlfcn.h>
@@ -50,17 +51,7 @@ inline BrowserTab* tab_of(WebKitWebView* view) {
 }
 
 // ==================== SCRIPTS ====================
-// The element that moves when "the page" is scrolled: the page itself, or its largest scrolling part.
-inline std::string pick_js() {
-    return "var page=document.scrollingElement||document.documentElement;"
-           "function pick(){var a=getComputedStyle(document.documentElement).overflowY,"
-           "b=document.body?getComputedStyle(document.body).overflowY:'';"
-           "if(page.scrollHeight>page.clientHeight+1&&a!=='hidden'&&b!=='hidden')return page;"
-           "var best=page,area=0,all=document.querySelectorAll('*'),n=Math.min(all.length,20000);"
-           "for(var i=0;i<n;i++){var e=all[i];if(e===page||e.scrollHeight<=e.clientHeight+1)continue;"
-           "var o=getComputedStyle(e).overflowY;if(o!=='auto'&&o!=='scroll')continue;"
-           "var s=e.clientWidth*e.clientHeight;if(s>area){area=s;best=e;}}return best;}";
-}
+using page_scroll::pick_js;
 
 // The answer tab_reload::parse_answer reads: state, scroll position and check value of the visible text in one number.
 inline std::string ask_js(const std::string& found) {
@@ -90,8 +81,7 @@ inline void run(WebKitWebView* view, const std::string& js) {
 // "Go to the top / the end of the page". goudp tabs get no scripts.
 inline void go_to(BrowserTab* tab, bool end) {
     if (!tab || !tab->web_view || tab->udp) return;
-    run(tab->web_view, "(function(){try{" + pick_js() + "var p=pick();p.scrollTo({top:" + (end ? "p.scrollHeight" : "0") +
-                           ",behavior:'" + (animations_enabled() ? "smooth" : "instant") + "'});}catch(_){}})()");
+    run(tab->web_view, page_scroll::go_js(end, animations_enabled()));
 }
 
 // ==================== THE TIMER ====================
