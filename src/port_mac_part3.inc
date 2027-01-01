@@ -224,6 +224,7 @@ static void delete_cookies(Impl* impl, const std::string& site_arg, bool one, co
             [store deleteCookie:ck completionHandler:^{}];
             ++removed;
         }
+        if (removed) impl->md_store();  // a deleted sign-in leaves the disk too
         impl->update_toolbar_state();
         reload_pages(impl, "perow://cookies");
         impl->show_toast(removed ? "Deleted " + std::to_string(removed) + (removed == 1 ? " cookie" : " cookies") + " of " + site
@@ -887,6 +888,7 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
             if (!hit) hit = impl->tabs[i];
         }
         if (!hit) { toast("Open " + host + " in a tab first, then delete its data."); return true; }
+        if (impl->md_shared(hit)) impl->md_forget_site(site_modes::base_domain(host));
         clear_site_data(impl, hit, host);
         return true;
     }
@@ -907,6 +909,7 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
         else if (range->string == "week") span_s = 7 * 86400;
         const int64_t now_s = static_cast<int64_t>(std::time(nullptr));
         const int64_t since = span_s > 0 ? now_s - span_s : 0;
+        if (what.count("cookies")) impl->md_forget_all(true);  // what is stored on disk, at once
         if (what.count("history")) {
             impl->privacy.clear_history_since(since);
             history_cleared(impl);  // [fix4] 3
@@ -1161,8 +1164,7 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
     }
     if (is("cfg_cookie_keep:")) {
         if (msg.size() > 16 + 8192) return true;
-        cfg.cookie_keep_sites = UserConfig::sanitize_cookie_keep_sites(msg.substr(16));
-        cfg.save();
+        impl->md_replace_list(msg.substr(16));
         if (starts(url_of(from), "perow://settings")) [from loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"perow://settings/?tab=privacy"]]];  // the field shows the cleaned list
         toast(cfg.cookie_keep_sites.empty() ? "KEPT COOKIE SITES -> NONE" : "KEPT COOKIE SITES SAVED");
         return true;

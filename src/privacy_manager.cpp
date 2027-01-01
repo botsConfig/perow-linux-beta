@@ -124,6 +124,14 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     } else {
         kept_storage::seed_cookies(saved_dir_, data_dir_);
     }
+#elif defined(__APPLE__)
+    // WebKit keeps no sign-in in the data folder here, so a copy an earlier version made of it holds none: it goes.
+    if (kept_storage::copy_kind(saved_dir_) == kept_storage::Copy::Old) {
+        kept_storage::remove_copy(saved_dir_);
+    } else if (fs::exists(saved_webkit_data, ec)) {
+        copy_dir_recursive_safe(saved_webkit_data, data_dir_);
+        stats_.session_saved = true;
+    }
 #else
     if (fs::exists(saved_webkit_data, ec)) {
         copy_dir_recursive_safe(saved_webkit_data, data_dir_);
@@ -837,13 +845,7 @@ bool PrivacyManager::save_site_domain(const std::string& domain_in) {
     if (domain.empty() || domain.find('.') == std::string::npos || saved_dir_.empty()) return false;
     std::error_code ec;
     fs::create_directories(saved_dir_, ec);
-    if (!change_saved_sites([this, domain]() { saved_sites_.insert("*." + domain); }, {}, false)) return false;
-#if defined(__APPLE__)  // Linux and Windows keep the cookies of the chosen sites only (kept_cookies.hpp)
-    if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
-        copy_dir_recursive_safe(data_dir_, fs::path(saved_dir_) / "webkit_data");
-    }
-#endif
-    return true;
+    return change_saved_sites([this, domain]() { saved_sites_.insert("*." + domain); }, {}, false);
 }
 
 bool PrivacyManager::remove_saved_domain(const std::string& domain_in) {
@@ -932,14 +934,7 @@ bool PrivacyManager::save_site_data(const std::string& host_or_url, const std::s
         fs::create_directories(fs::path(saved_dir_) / "sites" / host, made);
         if (!local_storage_json.empty()) save_site_storage_snapshot(host, local_storage_json);
     };
-    if (!change_saved_sites([this, host]() { saved_sites_.insert(host); }, snapshot, false)) return false;
-#if defined(__APPLE__)  // Linux and Windows keep the cookies of the chosen sites only (kept_cookies.hpp)
-    if (!data_dir_.empty() && fs::exists(data_dir_, ec)) {
-        fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
-        copy_dir_recursive_safe(data_dir_, dst_webkit);
-    }
-#endif
-    return true;
+    return change_saved_sites([this, host]() { saved_sites_.insert(host); }, snapshot, false);
 }
 
 bool PrivacyManager::remove_saved_site(const std::string& host_or_url) {

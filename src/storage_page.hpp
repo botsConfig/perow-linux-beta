@@ -467,7 +467,7 @@ inline Deleted delete_kind(const std::string& data_root, const std::string& id) 
 
 // ==================== THE PAGE ====================
 inline bool is_request(const std::string& url) {
-#if defined(__linux__) || defined(_WIN32)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     std::string low = url.substr(0, 16);
     for (char& c : low) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return low.rfind("perow://storage", 0) == 0 && (low.size() == 15 || low[15] == '/' || low[15] == '?' || low[15] == '#');
