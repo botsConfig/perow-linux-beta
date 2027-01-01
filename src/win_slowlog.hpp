@@ -40,13 +40,25 @@ inline void page(const std::string& msg) {
     const size_t n = (std::min<size_t>)((std::min)(msg.find(':'), msg.size()), 40);
     std::snprintf(last_page(), 64, "%.*s", static_cast<int>(n), msg.c_str());
 }
+inline std::atomic<ULONGLONG>& busy_since() { static std::atomic<ULONGLONG> v{0}; return v; }
+struct Span {
+    const char* what;
+    std::string info;
+    ULONGLONG t0 = GetTickCount64();
+    Span(const char* w, const std::string& i) : what(w), info(i) {}
+    ~Span() {
+        const ULONGLONG dt = GetTickCount64() - t0;
+        if (dt >= 100) log("span %s %llu ms %.120s", what, dt, info.c_str());
+    }
+};
 struct Scope {
     const MSG& m;
     ULONGLONG t0 = GetTickCount64();
-    explicit Scope(const MSG& msg) : m(msg) { cur() = msg.message; wp() = static_cast<unsigned>(msg.wParam); }
+    explicit Scope(const MSG& msg) : m(msg) { cur() = msg.message; wp() = static_cast<unsigned>(msg.wParam); busy_since() = t0; }
     static std::atomic<unsigned>& cur() { static std::atomic<unsigned> v{0}; return v; }
     static std::atomic<unsigned>& wp() { static std::atomic<unsigned> v{0}; return v; }
     ~Scope() {
+        busy_since() = 0;
         const ULONGLONG dt = GetTickCount64() - t0;
         if (dt < 200) return;
         wchar_t cls[64] = L"";
@@ -103,14 +115,26 @@ inline void watch(HWND wnd) {
     HANDLE thread = nullptr;
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &thread, 0, FALSE, DUPLICATE_SAME_ACCESS);
     log("window; priority class 0x%lx", GetPriorityClass(GetCurrentProcess()));
+    // One message that runs long, whether the thread pumps meanwhile or not: where is it?
     std::thread([wnd, thread] {
+        ULONGLONG seen = 0, next = 700;
+        int samples = 0;
+        while (IsWindow(wnd)) {
+            const ULONGLONG since = busy_since().load(), now = GetTickCount64();
+            if (since != seen) { seen = since; next = 700; samples = 0; }
+            if (since && now - since >= next && samples < 4) { log("running %llu ms msg=0x%04x", now - since, Scope::cur().load()); stack(thread); ++samples; next += 900; }
+            Sleep(50);
+        }
+    }).detach();
+    std::thread([wnd, thread] {
+        log("watching");
         while (IsWindow(wnd)) {
             const ULONGLONG t0 = GetTickCount64();
             DWORD_PTR r = 0;
             int samples = 0;
             ULONGLONG next = 1000;
             while (!SendMessageTimeoutW(wnd, WM_NULL, 0, 0, SMTO_NORMAL, 250, &r) && IsWindow(wnd)) {
-                if (GetTickCount64() - t0 >= next && samples < 6) { stack(thread); ++samples; next += next < 3000 ? 1000 : 3000; }
+                if (GetTickCount64() - t0 >= next && samples < 6) { log("no answer"); stack(thread); ++samples; next += next < 3000 ? 1000 : 3000; }
             }
             const ULONGLONG dt = GetTickCount64() - t0;
             if (dt >= 200) log("wait %llu ms msg=0x%04x wp=%u page=%s", dt, Scope::cur().load(), Scope::wp().load(), last_page());

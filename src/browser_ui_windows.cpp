@@ -2191,6 +2191,7 @@ struct BrowserApp::Impl {
 
     void navigate_tab(WinTab* t, std::string raw) {
         if (!t) return;
+        w09::Span w09_span("navigate", raw);  // W09TMP
         if (t == cur && is_auto_media_fs) set_fullscreen(false, false);
         std::string u = raw=="perow://tor-blocked/"?raw:normalize_url(raw, config);
         p3_note_typed(t, raw, u, p3_from_bar);  // 2.7.0: what the user typed (error page search link, https offer)
@@ -4917,6 +4918,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
                 if (!*ta) return S_OK;
                 LPWSTR raw=nullptr;args->get_Uri(&raw);std::string u=raw?to_utf8(raw):"";CoTaskMemFree(raw);
+                w09::log("starting %.80s", u.c_str());  // W09TMP
                 if(!t->goudp_view && wp_app_leaves(t, u, false)) { args->put_Cancel(TRUE); return S_OK; }
                 wp_scripts_follow();  // another window may have changed the user scripts
                 if(t==cur && is_auto_media_fs)set_fullscreen(false,false);
@@ -5051,6 +5053,7 @@ struct BrowserApp::Impl {
             [this, t, ta](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
                 if (!*ta || !t->webview) return S_OK;
                 BOOL ok=FALSE;args->get_IsSuccess(&ok);if(!ok)debuglog::log("load","load failed");
+                { COREWEBVIEW2_WEB_ERROR_STATUS w09st{}; args->get_WebErrorStatus(&w09st); w09::log("completed ok=%d status=%d %.80s", ok, (int)w09st, t->url.c_str()); }  // W09TMP
                 { static bool w09_first = true; if (w09_first) { w09_first = false; w09::log("first picture ok=%d", ok); if (w09::autoclose()) SetTimer(hwnd, 990, 1500, [](HWND h, UINT, UINT_PTR id, DWORD) { KillTimer(h, id); w09::log("autoclose"); PostMessageW(h, WM_CLOSE, 0, 0); }); } }  // W09TMP
                 if(ok)wp_scripts_ask(t);  // a ".user.js" page: offered to the user scripts
                 if(!ok && !t->pending_internal_doc && !t->internal_doc && !t->goudp_view && is_history_web_url(t->url)) {
