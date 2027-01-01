@@ -57,7 +57,7 @@ void start_failed(const std::string& why) {
 #if defined(_WIN32)
     wchar_t text[1024] = L"";
     MultiByteToWideChar(CP_UTF8, 0, why.c_str(), -1, text, 1023);
-    MessageBoxW(nullptr, text, L"PEROW", MB_OK | MB_ICONERROR);
+    MessageBoxW(nullptr, text, L"PEROW", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 #endif
 }
 
