@@ -821,6 +821,11 @@ void BrowserApp::fit_tabs_to_window() {
             } else {
                 room = room * 28 / 100;
             }
+            if (GtkWidget* ws = workspaces_gtk::detail::g.button; ws && gtk_widget_get_visible(ws)) {  // [ws] stands before the tabs
+                gint min_w = 0, nat_w = 0;
+                gtk_widget_get_preferred_width(ws, &min_w, &nat_w);
+                room -= nat_w + 4;
+            }
             avail = gtk_widget_get_allocated_width(bar_w) > 1 ? std::clamp(room, px(140), px(560)) : 0;
         }
         if (avail <= 1) return;  // not laid out yet; the first size-allocate comes back here
@@ -6206,12 +6211,6 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     }
     playing_update();  // its row goes with it, also while no timer runs
     const auto [first, last] = ws_block(ws);
-    if (ws == ws_doomed_ && first == last && ws != ws_.current()) {  // [ws] "Close the tabs" of a deleted workspace
-        ws_doomed_ = 0;
-        ws_.remove(ws);
-        ws_sort();
-        ws_changed();
-    }
     if (was_current && first < last) {
         select_tab(tabs_[first + tab_order::after_close(tab_order_refs(ws), idx - begin, opener, config_.tab_after_close)].get());
     } else if (ws == ws_.current() && first == last) {
@@ -6220,6 +6219,14 @@ void BrowserApp::close_tab(BrowserTab* tab) {
         select_tab(tabs_.front().get());
     } else {
         update_tab_styles();
+    }
+    // [ws] "Close the tabs" of a deleted workspace. Last: a tab that asked about unsent text had brought it to the front.
+    if (ws == ws_doomed_ && first == last && ws != ws_.current()) {
+        ws_doomed_ = 0;
+        ws_.remove(ws);
+        ws_sort();
+        update_tab_styles();
+        ws_changed();
     }
 }
 
@@ -14269,9 +14276,9 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
             const ui_life::LinkOpen lo = ui_life::link_open_mode(
                 webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED,
                 true, webkit_navigation_action_get_mouse_button(action), webkit_navigation_action_get_modifiers(action));
-            app->ws_from(view);  // [ws]
             for (const auto& t : app->tabs_) {
                 if (t->web_view != view) continue;
+                if (new_window || lo != ui_life::LinkOpen::Normal) app->ws_from(view);  // [ws] only where a tab is opened
                 if (app_window::goes_out(action, to, new_window)) app->open_tab(to, true);
                 else if (lo != ui_life::LinkOpen::Normal)
                     app->open_link_tab(t.get(), to, lo == ui_life::LinkOpen::Foreground, t->isolated, t->tor_enabled);
