@@ -599,6 +599,9 @@ private:
     void ws_sort();                                     // restores the blocks after workspaces or pins changed
     int ws_doomed_ = 0;  // "Close the tabs": this workspace goes with its last tab
     void ws_from(WebKitWebView* view);                  // before open_tab for a page's own request
+    int ws_named(const std::string& name, int colour);  // for the tabs of a crash file
+    void ws_save();                                     // beside the saved session (open-workspaces.txt)
+    void ws_load(const std::vector<uint64_t>& new_tab_ids_in_session_order);
     std::string ws_name(int id) const;
     int ws_other(int id) const;
     void ws_changed();                                  // colour, recovery file, button

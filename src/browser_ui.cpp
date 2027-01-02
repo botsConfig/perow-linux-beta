@@ -2072,6 +2072,54 @@ void BrowserApp::ws_delete_answer(int id, int answer) {
     ws_changed();
 }
 
+// The workspace of that name, made when there is none; the current one when there is no room.
+int BrowserApp::ws_named(const std::string& name, int colour) {
+    const std::string clean = workspaces::clean_name(name);
+    for (const auto& w : ws_.list())
+        if (w.name == clean) return w.id;
+    const int id = ws_.add(clean);
+    if (!id) return ws_.current();
+    ws_.set_colour(id, colour);
+    return id;
+}
+
+// open-workspaces.txt beside the saved session, under the same rules; tabs stand for their place in it.
+void BrowserApp::ws_save() {
+    const fs::path path = fs::path(UserConfig::data_root_dir()) / "open-workspaces.txt";
+    std::vector<uitabs::SessionTabInfo> strip;
+    for (const auto& t : tabs_)
+        strip.push_back({t->tab_id, t->pinned, !t->isolated && !t->tor_enabled && !t->udp && port::reopenable_url(life_session_address(t.get()))});
+    const std::vector<uint64_t> order = uitabs::session_order(strip);
+    if (!config_.restore_tabs || config_.tor_whole_browser || ws_.count() < 2 || order.empty()) {
+        std::error_code ec;
+        fs::remove(path, ec);
+        return;
+    }
+    platform::write_private_file(path, ws_.serialize_by_position(order), true);
+}
+
+// Every tab is open and in Main at this point; a missing or unfitting file leaves it so.
+void BrowserApp::ws_load(const std::vector<uint64_t>& new_tab_ids_in_session_order) {
+    if (app_window::active() || !config_.restore_tabs || config_.tor_whole_browser) return;
+    std::ifstream in(fs::path(UserConfig::data_root_dir()) / "open-workspaces.txt", std::ios::binary);
+    if (!in) return;
+    std::string text(256 * 1024 + 1, '\0');
+    in.read(text.data(), static_cast<std::streamsize>(text.size()));
+    text.resize(static_cast<size_t>(in.gcount()));
+    const workspaces::Workspaces read = workspaces::Workspaces::parse_by_position(text, new_tab_ids_in_session_order);
+    std::vector<std::pair<uint64_t, int>> places;
+    for (const auto& t : tabs_) places.emplace_back(t->tab_id, read.of(t->tab_id));
+    ws_ = read;
+    for (const auto& [tab, ws] : places) ws_.assign(tab, ws);  // also the ones the file does not name
+    if (current_tab_) {
+        ws_.set_current(ws_.of(current_tab_->tab_id));
+        ws_.set_selected(ws_.current(), current_tab_->tab_id);
+    }
+    ws_sort();
+    ws_changed();
+    update_tab_styles();
+}
+
 // ==================== PINNED TABS ====================
 std::vector<bool> BrowserApp::pinned_flags() const {
     std::vector<bool> flags;
@@ -3958,6 +4006,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     if (!config_.restore_tabs && !app_window::active()) {  // [fix] item 9: with "reopen my tabs" off, no saved tab groups are left behind
         std::error_code gec;
         fs::remove(fs::path(UserConfig::data_root_dir()) / "open-tab-groups.txt", gec);
+        fs::remove(fs::path(UserConfig::data_root_dir()) / "open-workspaces.txt", gec);
     }
     const std::vector<port::SavedTab> session = port::load_open_session(config_, UserConfig::data_root_dir());
     std::vector<std::string> reopen;
@@ -3994,6 +4043,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         if (sel_tab && sel_tab != current_tab_ && tab_alive(sel_tab)) select_tab(sel_tab);
         life_lazy_open_ = false;
         tab_groups_load(restored_ids);
+        ws_load(restored_ids);
     } else if (!privacy_.restored_tabs().empty()) {
         bool first = true;
         life_lazy_open_ = true;  // [life] A76
@@ -6226,6 +6276,11 @@ void BrowserApp::life_recovery_write(bool force) {
     for (const auto& t : tabs_) {
         if (t->isolated || t->tor_enabled || t->udp) continue;
         tabs.push_back({life_session_address(t.get()), t->pinned});
+        if (const auto* w = ws_.count() > 1 ? ws_.find(ws_.of(t->tab_id)) : nullptr) {
+            tabs.back().ws = true;
+            tabs.back().ws_name = w->name;
+            tabs.back().ws_colour = w->colour;
+        }
     }
     const long long pid = static_cast<long long>(::getpid());
     const std::string text = ui_life::serialize_recovery_lock(pid, life_proc_start(pid), tabs);
@@ -6276,12 +6331,16 @@ void BrowserApp::life_recovery_start() {
     ask_bar_show(root_box_, site_bar_, ui_life::recovery_offer_text(offer.size()), "Restore", [this, offer]() {
         life_lazy_open_ = true;  // the first tab loads, the others when first selected
         bool first = true;
+        const int here = ws_.current();
         for (const auto& t : offer) {
+            ws_next_ = t.ws ? ws_named(t.ws_name, t.ws_colour) : here;  // [ws]
             BrowserTab* nt = open_tab(t.url, first);
             if (nt && t.pinned) set_tab_pinned(nt, true, false);
             first = false;
         }
         life_lazy_open_ = false;
+        update_tab_styles();
+        ws_changed();
         show_status_toast("Restored " + std::to_string(offer.size()) + (offer.size() == 1 ? " tab" : " tabs"), 4000);
     });
 }
@@ -7587,7 +7646,7 @@ void BrowserApp::tab_groups_save() {
     std::error_code ec;
     std::vector<uitabs::SessionTabInfo> strip;
     for (const auto& t : tabs_)
-        strip.push_back({t->tab_id, t->pinned, !t->isolated && !t->tor_enabled && !t->udp && port::reopenable_url(t->uri)});
+        strip.push_back({t->tab_id, t->pinned, !t->isolated && !t->tor_enabled && !t->udp && port::reopenable_url(life_session_address(t.get()))});
     const std::string text = tab_groups_.serialize_by_position(uitabs::session_order(strip));
     if (!config_.restore_tabs || config_.tor_whole_browser || text.find("\nt ") == std::string::npos) {
         fs::remove(path, ec);
@@ -10355,6 +10414,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
                     fix3::append_selected(port::open_tabs_path(UserConfig::data_root_dir()), *at);
         }
         app->tab_groups_save();  // [tabs] A55: groups only through the same path and under the same rules
+        app->ws_save();
     }
     app->life_recovery_end();  // [life] B92: a clean exit leaves no lock and no addresses
     if (app_alive_flag()) app_alive_flag()->store(false);
@@ -12715,6 +12775,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (what.count("history") && span_s == 0) {  // [fix] item 9: the saved tab groups go with the history of everything
             std::error_code gec;
             fs::remove(fs::path(UserConfig::data_root_dir()) / "open-tab-groups.txt", gec);
+            fs::remove(fs::path(UserConfig::data_root_dir()) / "open-workspaces.txt", gec);
         }
         if (what.count("history")) clear_autosaves(sessions_dir());  // [gaps] A59: the autosaves hold open-tab addresses: they go with history
         if (what.count("closed_tabs")) {

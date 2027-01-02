@@ -776,7 +776,7 @@ static int run_logic_c_tests() {
             CHECK(hostile.valid && hostile.tabs.size() == 1 && hostile.tabs[0].url == "https://ok.org/", "life: a hand-edited lock only yields web addresses");
             std::vector<ul::RecoveryTab> many;
             for (int i = 0; i < 300; ++i) many.push_back({"https://h" + std::to_string(i) + ".org/", false});
-            CHECK(ul::parse_recovery_lock(ul::serialize_recovery_lock(1, 1, many)).tabs.size() == ul::kMaxRecoveryTabs, "life: lock holds at most 100 tabs");
+            CHECK(ul::parse_recovery_lock(ul::serialize_recovery_lock(1, 1, many)).tabs.size() == ul::kMaxRecoveryTabs, "life: lock holds at most 200 tabs");
             CHECK(ul::serialize_recovery_lock(1, 1, {}) == "PWLOCK 1\npid 1\nstart 1\n", "life: an empty lock holds no address");
         }
         CHECK(ul::parse_proc_start_time("1234 (bash) S 1 1234 1234 34816 1234 4194304 100 0 0 0 1 2 0 0 20 0 1 0 987654 12345 600 18446744073709551615 0 0")

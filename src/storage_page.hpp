@@ -180,7 +180,7 @@ inline const char* kind_of(const std::string& rel) {
         std::string n = rel;
         if (ends_with(n, ".tmp")) n.resize(n.size() - 4);
         if (n == "closed_tabs.txt") return "closed-tabs";
-        if (n == "open-tabs.txt" || n == "open-tab-groups.txt" || (n.rfind("running-", 0) == 0 && ends_with(n, ".lock"))) return "next-tabs";
+        if (n == "open-tabs.txt" || n == "open-tab-groups.txt" || n == "open-workspaces.txt" || (n.rfind("running-", 0) == 0 && ends_with(n, ".lock"))) return "next-tabs";
         if (n == "downloads.tsv" || n == "downloads-paused.tsv" || n == "downloads-paused.cleared") return "downloads";
         if (n.rfind("bookmarks.tsv", 0) == 0) return "bookmarks";
         if (n == "reading_list.tsv" || n == "reading_words.tsv") return "reading";
