@@ -247,6 +247,103 @@ func TestPublicAddressesRefused(t *testing.T) {
 	}
 }
 
+// feed is a listener that the test hands its connections.
+type feed chan net.Conn
+
+func (f feed) Accept() (net.Conn, error) {
+	if c, ok := <-f; ok {
+		return c, nil
+	}
+	return nil, net.ErrClosed
+}
+func (f feed) Close() error   { return nil }
+func (f feed) Addr() net.Addr { return &net.TCPAddr{} }
+
+// silent connects to n from a faked address and says nothing. closed reports
+// that the node has dropped it at once.
+func silent(t *testing.T, f feed, from string) (closed bool) {
+	t.Helper()
+	ours, theirs := net.Pipe()
+	t.Cleanup(func() { theirs.Close() })
+	f <- remoteConn{ours, &net.TCPAddr{IP: net.ParseIP(from), Port: 5}}
+	theirs.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
+	_, err := theirs.Read(make([]byte, 1))
+	return err == io.EOF
+}
+
+func TestSilentConnectionsOfOneAddress(t *testing.T) {
+	a, b := newTestNode(t, "a"), newTestNode(t, "b")
+	pairTwo(t, a, b)
+	f := make(feed)
+	defer close(f)
+	go a.Serve(f, nil)
+	for i := range 20 { // the same address, however it is written
+		from := "192.168.1.9"
+		if i%2 == 1 {
+			from = "::ffff:192.168.1.9"
+		}
+		if closed := silent(t, f, from); closed != (i >= setupPerAddr) {
+			t.Fatal(i, closed)
+		}
+	}
+	c, err := b.Dial(bg, a.ID(), a.addr)
+	if err != nil {
+		t.Fatal("another address:", err)
+	}
+	c.Close()
+	if _, err := b.Join(bg, a.show().Code(), a.addr); err != nil {
+		t.Fatal("join from another address:", err)
+	}
+}
+
+func TestSetupSlotsInAll(t *testing.T) {
+	a := newTestNode(t, "a")
+	f := make(feed)
+	defer close(f)
+	go a.Serve(f, nil)
+	for i := range setupSlots + 1 {
+		from := netip.AddrFrom4([4]byte{10, 0, 0, byte(i / setupPerAddr)}).String()
+		if closed := silent(t, f, from); closed != (i == setupSlots) {
+			t.Fatal(i, closed)
+		}
+	}
+}
+
+// A connection closed during setup is busy, not refused, and the slots come back.
+func TestSlotsComeBack(t *testing.T) {
+	a, b := newTestNode(t, "a"), newTestNode(t, "b")
+	pairTwo(t, a, b)
+	code := a.show().Code()
+	start := time.Now()
+	for range setupPerAddr {
+		c, err := net.Dial("tcp", a.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+	}
+	if _, err := b.Dial(bg, a.ID(), a.addr); !errors.Is(err, ErrBusy) {
+		t.Fatal("dial:", err)
+	}
+	if _, err := b.Join(bg, code, a.addr); !errors.Is(err, ErrBusy) {
+		t.Fatal("join:", err)
+	}
+	for {
+		c, err := b.Dial(bg, a.ID(), a.addr)
+		if err == nil {
+			c.Close()
+			break
+		}
+		if !errors.Is(err, ErrBusy) || time.Since(start) > 2*firstTimeout {
+			t.Fatal(err, time.Since(start))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if d := time.Since(start); d < firstTimeout {
+		t.Fatal("free before the time limit:", d)
+	}
+}
+
 func TestNothingThere(t *testing.T) {
 	a, b := newTestNode(t, "a"), newTestNode(t, "b")
 	pairTwo(t, a, b)

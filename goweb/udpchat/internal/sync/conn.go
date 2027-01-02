@@ -51,7 +51,9 @@ const (
 	setupTimeout = 10 * time.Second
 	replyTimeout = 20 * time.Second
 	idleTimeout  = 30 * time.Second
-	setupSlots   = 8 // connections that may be in setup at once
+	firstTimeout = 3 * time.Second // an accepted connection: handshake and first frame
+	setupSlots   = 32              // connections that may be in setup at once
+	setupPerAddr = 2               // of them from one source address
 )
 
 // ErrFrame: a frame outside the limits. The connection is closed.
@@ -201,11 +203,12 @@ type Node struct {
 	cfg     Config
 	self    *identity
 	devices *deviceList
-	setup   chan struct{}
 
-	mu    sync.Mutex
-	offer *Offer
-	open  map[*Conn]struct{}
+	mu     sync.Mutex
+	offer  *Offer
+	open   map[*Conn]struct{}
+	setups map[netip.Addr]int // connections in setup, by source address
+	inUse  int                // their sum
 }
 
 // NewNode reads or makes the device key and reads the paired devices.
@@ -232,7 +235,7 @@ func NewNode(cfg Config) (*Node, error) {
 		return nil, err
 	}
 	return &Node{cfg: cfg, self: self, devices: devices,
-		setup: make(chan struct{}, setupSlots), open: map[*Conn]struct{}{}}, nil
+		open: map[*Conn]struct{}{}, setups: map[netip.Addr]int{}}, nil
 }
 
 // SetName changes the name this device gives at a pairing.
@@ -415,22 +418,51 @@ func (n *Node) Serve(l net.Listener, handle func(*Conn)) error {
 			raw.Close()
 			continue
 		}
-		select {
-		case n.setup <- struct{}{}:
-			go n.serve(raw, handle)
-		default:
+		if free, ok := n.takeSlot(a.AddrPort().Addr()); ok {
+			go n.serve(raw, free, handle)
+		} else {
 			raw.Close()
 		}
 	}
 }
 
-func (n *Node) serve(raw net.Conn, handle func(*Conn)) {
-	free := sync.OnceFunc(func() { <-n.setup })
+// takeSlot reserves a place for a connection in setup; free gives it back, once.
+func (n *Node) takeSlot(from netip.Addr) (free func(), ok bool) {
+	from = from.Unmap().WithZone("")
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.inUse >= setupSlots || n.setups[from] >= setupPerAddr {
+		return nil, false
+	}
+	n.inUse++
+	n.setups[from]++
+	return sync.OnceFunc(func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		n.inUse--
+		if n.setups[from]--; n.setups[from] == 0 {
+			delete(n.setups, from)
+		}
+	}), true
+}
+
+// linger lets an alert arrive: closing with unread data resets the connection,
+// and the other side would see only that. The deadline of raw bounds it.
+func linger(raw net.Conn) {
+	if w, ok := raw.(interface{ CloseWrite() error }); ok && w.CloseWrite() == nil {
+		io.Copy(io.Discard, io.LimitReader(raw, frameMaxSetup))
+	}
+}
+
+// serve gives the slot back before each last answer, so that it is free when
+// the other side reads it.
+func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 	defer free()
-	raw.SetDeadline(time.Now().Add(setupTimeout))
+	raw.SetDeadline(time.Now().Add(firstTimeout))
 	t := tls.Server(raw, n.serverConfig())
 	defer t.Close()
 	if t.Handshake() != nil {
+		linger(raw)
 		return
 	}
 	fp, err := peerKey(t.ConnectionState())
@@ -442,36 +474,44 @@ func (n *Node) serve(raw net.Conn, handle func(*Conn)) {
 	if err != nil {
 		return
 	}
+	t.SetDeadline(time.Now().Add(setupTimeout))
+	turnAway := func(why Answer) {
+		free()
+		frames.Write(pairMessage{Do: string(why)})
+	}
 	switch first.Do {
 	case "pair":
-		n.showPairing(t, frames, fp, first.Proof)
+		n.showPairing(t, frames, fp, first.Proof, free)
 	case "sync":
 		dev, ok := n.devices.lookup(fp)
 		if !ok || handle == nil {
-			return // nothing is sent to a device that is not paired
+			turnAway(ErrRefused)
+			return
 		}
 		if n.cfg.Admit != nil && !n.cfg.Admit(dev) {
-			frames.Write(pairMessage{Do: string(ErrBusy)})
+			turnAway(ErrBusy)
 			return
 		}
 		c, ok := n.register(t, fp, false)
 		if !ok {
+			turnAway(ErrRefused)
 			return
 		}
 		defer c.Close()
+		free()
 		if frames.Write(pairMessage{Do: "ok"}) != nil {
 			return
 		}
 		raw.SetDeadline(time.Time{})
-		free()
 		handle(c)
 	}
 }
 
 // showPairing is the showing side: check the joiner's proof, only then answer with ours.
-func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte, proof []byte) {
+func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte, proof []byte, free func()) {
 	o := n.currentOffer()
 	if o == nil {
+		free()
 		frames.Write(pairMessage{Do: string(ErrExpired)})
 		return
 	}
@@ -493,6 +533,7 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 	if err != nil {
 		var wrong *WrongCode
 		var answer Answer
+		free()
 		switch {
 		case errors.As(err, &wrong):
 			frames.Write(pairMessage{Do: string(ErrWrongCode), Left: wrong.Left})
@@ -515,6 +556,7 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 		}
 		return n.store(joiner, theirs, exported)
 	}()
+	free()
 	if err == nil {
 		frames.Write(pairMessage{Do: "ok"})
 	}
@@ -556,7 +598,7 @@ func (n *Node) connect(ctx context.Context, address string, trusted func([sha256
 	if err := t.HandshakeContext(ctx); err != nil {
 		stop()
 		raw.Close()
-		return nil, nil, noReply(err, ErrRefused)
+		return nil, nil, noAnswer(err, ErrRefused)
 	}
 	return t, stop, nil
 }
@@ -568,6 +610,24 @@ func noReply(err error, closed Answer) Answer {
 		return ErrNotFound
 	}
 	return closed
+}
+
+// noAnswer is noReply while nothing has been answered yet: a door that is only
+// shut (EOF, reset) is one that is too full. An alert, our own check of the key
+// and anything else stay closed.
+func noAnswer(err error, closed Answer) Answer {
+	var answer Answer
+	var op *net.OpError
+	switch {
+	case errors.As(err, &answer):
+		return closed
+	case errors.Is(err, net.ErrClosed): // closed here: ctx ended
+		return ErrNotFound
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF),
+		errors.As(err, &op) && (op.Op == "read" || op.Op == "write"):
+		closed = ErrBusy
+	}
+	return noReply(err, closed)
 }
 
 // Dial connects to a paired device. Nothing of ours but the wish to sync is sent
@@ -595,7 +655,7 @@ func (n *Node) Dial(ctx context.Context, id, address string) (*Conn, error) {
 	}
 	switch {
 	case err != nil:
-		err = noReply(err, ErrRefused)
+		err = noAnswer(err, ErrRefused)
 	case reply.Do == string(ErrBusy):
 		err = ErrBusy
 	case reply.Do != "ok":
@@ -650,11 +710,11 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 	}
 	frames := setupFrames(t)
 	if err := frames.Write(pairMessage{Do: "pair", Proof: pairProof(key, "join", n.self.fp, shower)}); err != nil {
-		return Device{}, noReply(err, ErrExpired)
+		return Device{}, noAnswer(err, ErrExpired)
 	}
 	theirs, err := readMessage(frames)
 	if err != nil {
-		return Device{}, noReply(err, ErrExpired)
+		return Device{}, noAnswer(err, ErrExpired)
 	}
 	switch theirs.Do {
 	case "paired":

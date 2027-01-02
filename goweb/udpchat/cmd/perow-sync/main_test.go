@@ -525,6 +525,26 @@ func TestOneTryPerShower(t *testing.T) {
 	}
 }
 
+// Silent connections hold the shower's places for this address for a while: busy
+// is no answer, so the address is tried again.
+func TestBusyShowerTriedAgain(t *testing.T) {
+	network := &hub{}
+	long := func(o *options) { o.search = 10 * time.Second }
+	a, b := inside(t, on(network, false)), inside(t, on(network, false), long)
+	a.send(message{"cmd": "pair-show"})
+	code := a.next("code")["code"]
+	for range 2 {
+		c, err := net.Dial("tcp", a.address())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+	}
+	b.send(message{"cmd": "pair-join", "code": code})
+	b.next("paired")
+	a.next("paired")
+}
+
 func TestBothAtOnce(t *testing.T) {
 	network := &hub{}
 	a, b := inside(t, on(network, false)), inside(t, on(network, false))

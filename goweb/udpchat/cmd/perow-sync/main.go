@@ -58,7 +58,8 @@ const (
 	incomingHold  = 3 * time.Second  // an admitted connection is on its way
 	otherShowers  = 2500 * time.Millisecond
 	maxShowers    = 8
-	codeFailed    = "failed" // something of our own: a bad command, a file that cannot be written
+	busyGap       = time.Second // before a busy shower is tried again
+	codeFailed    = "failed"    // something of our own: a bad command, a file that cannot be written
 	defaultPrefix = "PEROW on "
 )
 
@@ -586,7 +587,7 @@ func (h *helper) findAndJoin(ctx context.Context, code, address string, found <-
 	}
 	searching, stop := context.WithTimeout(ctx, h.options.search)
 	defer stop()
-	tried := map[string]bool{}
+	tried := map[string]time.Time{} // zero: not to be tried again
 	// One device has several addresses but one port. Once it has answered, its
 	// other addresses are left alone: each would cost one of its five tries.
 	answered := map[string]bool{}
@@ -596,13 +597,22 @@ func (h *helper) findAndJoin(ctx context.Context, code, address string, found <-
 		select {
 		case at := <-found:
 			_, port, err := net.SplitHostPort(at)
-			if err != nil || tried[at] || answered[port] || len(tried) >= maxShowers {
+			last, known := tried[at]
+			if err != nil || answered[port] || known && (last.IsZero() || time.Since(last) < busyGap) ||
+				!known && len(tried) >= maxShowers {
 				continue
 			}
-			tried[at] = true
+			tried[at] = time.Time{}
 			d, err := h.node.Join(searching, code, at)
 			if err == nil {
 				return d, at, nil
+			}
+			if errors.Is(err, psync.ErrBusy) { // no answer of the shower
+				tried[at] = time.Now()
+				if answer == psync.ErrNotFound {
+					answer = err
+				}
+				continue
 			}
 			if !errors.Is(err, psync.ErrNotFound) {
 				answered[port] = true
