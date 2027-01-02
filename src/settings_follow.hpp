@@ -85,7 +85,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"password_manager_enabled", kPasswords | kScripts | kPages},
         // privacy
         {"strip_tracking_params", kNone}, {"https_only", kNone}, {"https_only_sites", kNone}, {"copycat_warning", kScripts}, {"gpc_enabled", kMedia},
-        {"adblock_enabled", kFilter}, {"filter_list_path", kFilter}, {"hide_cookie_banners", kScripts},
+        {"adblock_enabled", kFilter}, {"filter_list_path", kFilter}, {"adblock_source", kFilter}, {"adblock_asked", kPages}, {"hide_cookie_banners", kScripts},
         {"strict_tracker_block_on_start", kButtons}, {"permission_defaults", kNone},
         {"clear_cookies_on_exit", kNone}, {"cookie_keep_sites", kNone},
         {"isolate_tabs", kButtons | kPages}, {"js_blocker_enabled", kJs | kButtons | kPages},

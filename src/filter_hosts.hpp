@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,7 @@ public:
     // block_limit: how many block rules of the list WebKit has, counted in file order as the converter does.
     static HostIndex from_list(const std::string& abp, size_t block_limit = SIZE_MAX) {
         namespace d = filter_list_detail;
-        HostIndex index;
+        std::vector<std::string> blocked, excepted;
         size_t blocks = 0;
         for (size_t start = 0; start < abp.size();) {
             size_t end = abp.find('\n', start);
@@ -30,15 +31,41 @@ public:
             start = end + 1;
             if (d::starts_with(line, "@@")) {
                 std::string host = exception_host(line.substr(2));
-                if (!host.empty()) index.excepted_.push_back(std::move(host));
+                if (!host.empty()) excepted.push_back(std::move(host));
             } else if (blocks < block_limit && block_rule(raw) && ++blocks && line.size() > 3 && d::starts_with(line, "||") &&
-                       line.back() == '^' && index.blocked_.size() < kMaxHosts) {
+                       line.back() == '^' && blocked.size() < kMaxHosts) {
                 std::string host = line.substr(2, line.size() - 3);
-                if (d::valid_domain(host)) index.blocked_.push_back(std::move(host));
+                if (d::valid_domain(host)) blocked.push_back(std::move(host));
             }
         }
-        std::sort(index.blocked_.begin(), index.blocked_.end());
-        std::sort(index.excepted_.begin(), index.excepted_.end());
+        HostIndex index;
+        index.blocked_ = joined(blocked);
+        index.excepted_ = joined(excepted);
+        return index;
+    }
+
+    // One header line (sizes and hash of what follows), then both sets.
+    std::string serialized() const {
+        const std::string body = blocked_ + excepted_;
+        return std::string(kHead) + std::to_string(blocked_.size()) + " " + std::to_string(excepted_.size()) + " " +
+               filter_list_detail::fnv1a_hex(body) + "\n" + body;
+    }
+
+    // What serialized() wrote; anything else gives an empty index.
+    static HostIndex from_serialized(std::string data) {
+        const size_t nl = data.find('\n');
+        if (nl == std::string::npos || nl > 100 || data.compare(0, sizeof(kHead) - 1, kHead) != 0) return {};
+        const std::string head = data.substr(0, nl + 1);
+        data.erase(0, nl + 1);
+        const size_t first = std::strtoull(head.c_str() + sizeof(kHead) - 1, nullptr, 10);
+        if (first > data.size()) return {};
+        HostIndex index;
+        index.blocked_ = data.substr(0, first);
+        index.excepted_ = data.substr(first);
+        for (const std::string* set : {&index.blocked_, &index.excepted_})
+            if (!set->empty() && set->back() != '\n') return {};
+        const std::string written = index.serialized();
+        if (written.compare(0, head.size(), head) != 0) return {};
         return index;
     }
 
@@ -49,8 +76,8 @@ public:
         bool stopped = false;
         for (size_t at = 0; at < host.size();) {
             const std::string tail = host.substr(at);
-            if (std::binary_search(excepted_.begin(), excepted_.end(), tail)) return false;
-            if (std::binary_search(blocked_.begin(), blocked_.end(), tail)) stopped = true;
+            if (has_line(excepted_, tail)) return false;
+            if (has_line(blocked_, tail)) stopped = true;
             const size_t dot = host.find('.', at);
             if (dot == std::string::npos) break;
             at = dot + 1;
@@ -59,6 +86,32 @@ public:
     }
 
 private:
+    static constexpr char kHead[] = "hosts1 ";
+
+    static std::string joined(std::vector<std::string>& hosts) {
+        std::sort(hosts.begin(), hosts.end());
+        std::string out;
+        for (const auto& h : hosts)
+            if (!h.empty()) out += h, out.push_back('\n');
+        out.shrink_to_fit();
+        return out;
+    }
+
+    // Binary search in sorted lines, each ended by '\n'.
+    static bool has_line(const std::string& lines, const std::string& want) {
+        size_t lo = 0, hi = lines.size();  // both always at the start of a line
+        while (lo < hi) {
+            size_t start = lo + (hi - lo) / 2;
+            while (start > lo && lines[start - 1] != '\n') --start;
+            const size_t end = lines.find('\n', start);
+            const int order = lines.compare(start, end - start, want);
+            if (order == 0) return true;
+            if (order < 0) lo = end + 1;
+            else hi = start;
+        }
+        return false;
+    }
+
     // True when the converter turns the line (not an "@@" one) into a block rule.
     static bool block_rule(const std::string& line) {
         namespace d = filter_list_detail;
@@ -83,7 +136,7 @@ private:
         return rule.substr(at, end - at);
     }
 
-    std::vector<std::string> blocked_, excepted_;  // sorted
+    std::string blocked_, excepted_;  // sorted hosts, each ended by a newline
 };
 
 }  // namespace horeyeus

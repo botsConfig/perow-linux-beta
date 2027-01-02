@@ -333,6 +333,8 @@ struct UserConfig {
     std::string autofill_profile;     // the saved address as one JSON object (the passwords page, Addresses); "" = none
     bool adblock_enabled = false;     // block ads and trackers with the filter list below (never downloads a list itself)
     std::string filter_list_path;     // "" or the absolute path of an EasyList-format file the user downloaded
+    std::string adblock_source;       // "" | "own" (filter_list_path) | "auto" (lists PEROW keeps up to date, ad_lists.hpp)
+    bool adblock_asked = false;       // the question "Block ads and trackers?" was answered
     bool spell_check = true;                  // check spelling in text fields with dictionaries installed on this computer
     std::string spell_check_languages;        // "" = the interface language; else a comma list like "en_US,de_DE" (see sanitize_spell_languages)
     bool selection_bar = true;                // show tools when text is selected on a website (selection_bar.hpp)
@@ -1493,6 +1495,10 @@ struct UserConfig {
                 adblock_enabled = (v == "1" || v == "true" || v == "on");
             } else if (k == "filter_list_path") {
                 filter_list_path = valid_filter_list_path(v) ? v : "";
+            } else if (k == "adblock_source") {
+                adblock_source = v == "own" || v == "auto" ? v : "";
+            } else if (k == "adblock_asked") {
+                adblock_asked = (v == "1" || v == "true" || v == "on");
             } else if (k == "autofill_enabled") {
                 autofill_enabled = (v == "1" || v == "true" || v == "on");
             } else if (k == "autofill_profile") {
@@ -1655,6 +1661,8 @@ private:
             << "selection_bar_never_sites=" << selection_bar_never_sites << "\n"
             << "adblock_enabled=" << (adblock_enabled ? "1" : "0") << "\n"
             << "filter_list_path=" << filter_list_path << "\n"
+            << "adblock_source=" << adblock_source << "\n"
+            << "adblock_asked=" << (adblock_asked ? "1" : "0") << "\n"
             << "autofill_enabled=" << (autofill_enabled ? "1" : "0") << "\n"
             << "autofill_profile=" << escape_config_line(autofill_profile) << "\n"
             << "smooth_scrolling=" << (smooth_scrolling ? "1" : "0") << "\n"

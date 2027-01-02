@@ -226,6 +226,8 @@ inline const std::set<std::string>& not_listed() {
         "bookmarks_bar_enabled",  // "Bookmarks bar"
         "startup_url",            // "Open these pages"
         "https_only_sites",       // "Open websites only over a secure connection"
+        "adblock_source",         // "Block ads and trackers"
+        "adblock_asked",          // the question about it was answered
         "email_links_url",        // "Open email links in"
         "ai_mode", "ai_onboarded_version", "ai_autoopen_shown", "ai_local_model", "ai_idle_unload_min",  // the AI page
         "release_seen", "hidden_home_cards", "hidden_top_sites",

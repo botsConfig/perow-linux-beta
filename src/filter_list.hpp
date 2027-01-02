@@ -383,16 +383,31 @@ inline bool hide_rule(const std::string& domains_text, const std::string& select
     return true;
 }
 
+// 64-bit FNV-1a in hex: tells whether a stored text is still the same one.
+inline std::string fnv1a_hex(const std::string& text) {
+    uint64_t h = 14695981039346656037ull;
+    for (unsigned char c : text) h = (h ^ c) * 1099511628211ull;
+    std::string out(16, '0');
+    for (int i = 15; i >= 0; --i, h >>= 4) out[static_cast<size_t>(i)] = "0123456789abcdef"[h & 15];
+    return out;
+}
+
 }  // namespace filter_list_detail
 
 // The number of rules WebKit gets from one list.
 inline constexpr size_t kMaxContentRules = 50000;
+// What one filter of WebKitGTK takes.
+inline constexpr size_t kWebKitMaxRules = 150000;
+// Raised whenever the rules made from the same list change, so that compiled filters are made again.
+inline constexpr int kConverterVersion = 1;
 
 // Converts ABP text to a WebKit content-blocker JSON array. At most max_rules rules are emitted (exceptions are kept
 // first, then block rules, then hide rules). *skipped counts unsupported or over-cap rules (not comments or blanks).
 // *blocks_taken is the number of block rules emitted: the first ones of the list in file order.
+// *left_out counts only the supported rules that did not fit.
 inline std::string abp_to_content_rules_json(const std::string& abp_text, size_t max_rules = kMaxContentRules,
-                                             size_t* skipped = nullptr, size_t* blocks_taken = nullptr) {
+                                             size_t* skipped = nullptr, size_t* blocks_taken = nullptr,
+                                             size_t* left_out = nullptr) {
     using namespace filter_list_detail;
     std::vector<std::string> blocks, hides, exceptions;
     size_t skip = 0;
@@ -428,7 +443,9 @@ inline std::string abp_to_content_rules_json(const std::string& abp_text, size_t
     size_t n_blk = blocks.size() < room ? blocks.size() : room;
     room -= n_blk;
     size_t n_hide = hides.size() < room ? hides.size() : room;
-    skip += (exceptions.size() - n_exc) + (blocks.size() - n_blk) + (hides.size() - n_hide);
+    const size_t over = (exceptions.size() - n_exc) + (blocks.size() - n_blk) + (hides.size() - n_hide);
+    skip += over;
+    if (left_out) *left_out = over;
     if (skipped) *skipped = skip;
     if (blocks_taken) *blocks_taken = n_blk;
 
