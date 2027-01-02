@@ -71,7 +71,7 @@ inline const std::vector<Entry>& entries() {
         {"bookmarks", P::First, "", "Bookmarks", "bookmark", "bookmarks_page", "", K::Tile},
         {"history", P::First, "", "History", "clock", "history", "", K::Tile},
         {"downloads", P::First, "", "Downloads", "download", "downloads", "", K::Tile},
-        {"passwords", P::First, "", "Passwords", "lock", "", "", K::Tile, pm},
+        {"passwords", P::First, "", "Passwords", "key", "", "", K::Tile, pm},
         {"reading_list", P::First, "", "Reading list", "book-open", "reading_list", "", K::Tile},
         {"notes", P::First, "", "Notes", "file-text", "notes", "", K::Tile},
 
@@ -102,11 +102,11 @@ inline const std::vector<Entry>& entries() {
         {"new_workspace", P::Tabs, "", "New workspace", "layers", "", "", K::Row, not_app},
         {"make_app", P::Tabs, "", "Make this website an app", "globe", "", "", K::Row, {kAppAddable, 0, 0}},
         {"split", P::Tabs, "", "Split screen", "layout-grid", "split", "", K::Switch},
-        {"mute", P::Tabs, "", "Mute tab", "", "mute", "", K::Switch},
+        {"mute", P::Tabs, "", "Mute tab", "volume-x", "mute", "", K::Switch},
         {"playing", P::Tabs, "", "What is playing", "music", "", "", K::Row, {kPlayingNoRoom, 0, 0}},
         {"close_tab", P::Tabs, "", "Close tab", "x", "close_tab", ""},
-        {"saved_sessions", P::Tabs, "", "Saved sessions", "", "", ""},
-        {"restore_session", P::Tabs, "", "Restore previous session", "", "", "", K::Row, {kPreviousSession, kAppWindow, 0}},
+        {"saved_sessions", P::Tabs, "", "Saved sessions", "layers", "", ""},
+        {"restore_session", P::Tabs, "", "Restore previous session", "undo", "", "", K::Row, {kPreviousSession, kAppWindow, 0}},
 
         // ---- Page tools ----
         {"forward", P::Tools, here, "Forward", "arrow-right", "forward", "", K::Row, {kToolbarHidesNav, 0, 0}},
@@ -117,20 +117,20 @@ inline const std::vector<Entry>& entries() {
         {"stay_signed_in", P::Tools, here, "Stay signed in", "lock", "", "", K::Switch, always, true},
         {"reader", P::Tools, here, "Reader mode", "book-open", "reader", "", K::Switch},
         {"quick_find", P::Tools, here, "Quick find", "search", "palette", ""},
-        {"fullscreen", P::Tools, here, "Full screen", "", "", "F11"},
-        {"zoom_text_only", P::Tools, here, "Zoom text only", "", "", "", K::Switch},
+        {"fullscreen", P::Tools, here, "Full screen", "frame", "", "F11"},
+        {"zoom_text_only", P::Tools, here, "Zoom text only", "text", "", "", K::Switch},
         {"page_info", P::Tools, here, "Page info", "shield", "page_info", "", K::Row, not_app},
         {"view_source", P::Tools, here, "View page source", "code", "view_source", "", K::Row, not_app},
-        {"autoplay", P::Tools, here, "Block autoplay on this site", "", "", "", K::Row, {kAutoplaySite, 0, 0}, true},
-        {"hide_element", P::Tools, here, "Hide an element on this page", "", "hide_element", ""},
+        {"autoplay", P::Tools, here, "Block autoplay on this site", "play", "", "", K::Row, {kAutoplaySite, 0, 0}, true},
+        {"hide_element", P::Tools, here, "Hide an element on this page", "x", "hide_element", ""},
 
         {"print", P::Tools, share, "Print or save as PDF", "printer", "print", ""},
-        {"save_page", P::Tools, share, "Save page as\xE2\x80\xA6", "", "save_page", ""},
-        {"save_pdf", P::Tools, share, "Save as PDF\xE2\x80\xA6", "", "save_pdf", ""},
-        {"pdf_tools", P::Tools, share, "PDF tools", "", "", "", K::Row, {kPdfInFront, 0, 0}, true},
+        {"save_page", P::Tools, share, "Save page as\xE2\x80\xA6", "download", "save_page", ""},
+        {"save_pdf", P::Tools, share, "Save as PDF\xE2\x80\xA6", "file-text", "save_pdf", ""},
+        {"pdf_tools", P::Tools, share, "PDF tools", "marker", "", "", K::Row, {kPdfInFront, 0, 0}, true},
         {"screenshot_full", P::Tools, share, "Screenshot of the whole page", "camera", "screenshot_full", ""},
         {"screenshot_part", P::Tools, share, "Screenshot of a part", "part", "screenshot_part", ""},
-        {"save_offline", P::Tools, share, "Save page for offline reading", "", "", ""},
+        {"save_offline", P::Tools, share, "Save page for offline reading", "book-open", "", ""},
         {"share_page", P::Tools, share, "Share page\xE2\x80\xA6", "share", "", ""},
 
         {"fill_password", P::Tools, fill, "Fill password on this page", "key", "", "", K::Row, pm, true},
@@ -138,50 +138,50 @@ inline const std::vector<Entry>& entries() {
         {"copy_text_link", P::Tools, fill, "Copy link to selected text", "copy", "copy_text_link", ""},
         {"print_selection", P::Tools, fill, "Print selection", "printer", "print_selection", ""},
         {"copy_markdown", P::Tools, fill, "Copy page as Markdown", "copy", "copy_markdown", ""},
-        {"add_search_keyword", P::Tools, fill, "Add search keyword from the focused search box", "", "add_search_keyword", ""},
+        {"add_search_keyword", P::Tools, fill, "Add search keyword from the focused search box", "search", "add_search_keyword", ""},
 
         // ---- Library ----
         {"feeds", P::Library, "", "Feeds", "file-text", "", ""},
         {"ai", P::Library, "", "PEROW AI", "sparkles", "ai_panel", ""},
         {"passkeys", P::Library, "", "Passkeys", "key", "", ""},
         {"extensions", P::Library, "", "Extensions", "layout-grid", "", ""},  // a tile without the password manager
-        {"market", P::Library, "", "Extensions and themes market", "", "", ""},
-        {"forum", P::Library, "", "Forum", "", "", ""},
+        {"market", P::Library, "", "Extensions and themes market", "puzzle", "", ""},
+        {"forum", P::Library, "", "Forum", "comment", "", ""},
         {"open_file", P::Library, "", "Open file\xE2\x80\xA6", "file-text", "open_file", ""},
-        {"account", P::Library, "", "Account (sign in)", "", "", "", K::Row, always, true},
+        {"account", P::Library, "", "Account (sign in)", "user", "", "", K::Row, always, true},
 
         // ---- Privacy ----
         {"privacy_panel", P::Privacy, "", "Privacy panel", "shield", "", "", K::Switch},
         {"tor_whole", P::Privacy, "", "Tor for the whole browser", "globe", "", "", K::Switch, not_app},
         {"isolate_tabs", P::Privacy, "", "Isolate every new tab", "shield", "", "", K::Switch},
         {"js_blocker", P::Privacy, "", "JavaScript blocker", "terminal", "", "", K::Switch},
-        {"site_modes", P::Privacy, "", "Site modes (isolated, Tor, standard)\xE2\x80\xA6", "", "", ""},
+        {"site_modes", P::Privacy, "", "Site modes (isolated, Tor, standard)\xE2\x80\xA6", "layers", "", ""},
         {"site_settings", P::Privacy, "", "Site settings (zoom, permissions, user agent)", "sliders", "", ""},
-        {"cookies", P::Privacy, "", "Cookie manager", "", "", ""},
-        {"privacy_report", P::Privacy, "", "Privacy report", "", "", ""},
+        {"cookies", P::Privacy, "", "Cookie manager", "lock", "", ""},
+        {"privacy_report", P::Privacy, "", "Privacy report", "file-text", "", ""},
         {"forget_site", P::Privacy, "", "Forget this site (open a site first)", "trash", "", "", K::Row, always, true},
         {"clear_data", P::Privacy, "", "Delete browsing data\xE2\x80\xA6", "trash", "clear_data", ""},
 
         // ---- Appearance ----
         {"side_panel", P::Appearance, "", "Side panel", "panel", "", "", K::Switch, not_app},
         {"themes", P::Appearance, "", "Themes and corners", "contrast", "", ""},
-        {"toolbar_buttons", P::Appearance, "", "Toolbar buttons", "", "", ""},  // opens Settings at #toolbar
-        {"reskin", P::Appearance, "", "", "", "", "", K::Check, always, true},  // one row per installed reskin
-        {"choose_reskins", P::Appearance, "", "Choose reskins\xE2\x80\xA6", "", "", ""},
-        {"interface_size", P::Appearance, "", "Interface size", "", "", ""},  // the percentage stands where a key would
-        {"language", P::Appearance, "", "Language", "", "", ""},
-        {"dev_beta", P::Appearance, "", "Developer beta layouts", "", "", "", K::Switch, {kDevBeta, 0, 0}},
+        {"toolbar_buttons", P::Appearance, "", "Toolbar buttons", "panel", "", ""},  // opens Settings at #toolbar
+        {"reskin", P::Appearance, "", "", "cover", "", "", K::Check, always, true},  // one row per installed reskin
+        {"choose_reskins", P::Appearance, "", "Choose reskins\xE2\x80\xA6", "cover", "", ""},
+        {"interface_size", P::Appearance, "", "Interface size", "zoom-in", "", ""},  // the percentage stands where a key would
+        {"language", P::Appearance, "", "Language", "globe", "", ""},
+        {"dev_beta", P::Appearance, "", "Developer beta layouts", "warning", "", "", K::Switch, {kDevBeta, 0, 0}},
 
         // ---- Help ----
-        {"shortcuts", P::Help, "", "Keyboard shortcuts", "", "", ""},
+        {"shortcuts", P::Help, "", "Keyboard shortcuts", "keyboard", "", ""},
         {"onboarding", P::Help, "", "Set up PEROW", "sliders", "", ""},
         {"updates", P::Help, "", "Check for updates", "rotate-cw", "", ""},
         {"documentation", P::Help, "", "Documentation", "circle-help", "", "", K::Row, not_stays},
-        {"contact", P::Help, "", "Contact and support", "", "", "", K::Row, not_stays},
+        {"contact", P::Help, "", "Contact and support", "comment", "", "", K::Row, not_stays},
         {"devtools", P::Help, "", "Developer tools", "terminal", "devtools", ""},
-        {"config", P::Help, "", "View or edit config", "", "", ""},
-        {"pext", P::Help, "", "Extensions (.pext)", "", "", ""},
-        {"about", P::Help, "", "About PEROW", "", "", "", K::Row, always, true},
+        {"config", P::Help, "", "View or edit config", "sliders", "", ""},
+        {"pext", P::Help, "", "Extensions (.pext)", "puzzle", "", ""},
+        {"about", P::Help, "", "About PEROW", "circle-help", "", "", K::Row, always, true},
     };
     return all;
 }

@@ -518,8 +518,9 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".bm-active { background-color: " << accent << "; color: " << accent_fg << "; border-color: " << accent << "; }\n"
         // Generic popover (touch text bubble, emoji picker): first, so the menu-popover rule below keeps its own look.
         << "popover { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << panel << "; }\n"
-        << "popover.menu-popover { background-color: " << panel << "; color: " << fg << "; border: " << px(1) << "px solid " << panel << "; border-radius: "
-        << px(12) << "px; padding: " << px(8) << "px; }\n"
+        // The edge: a small shadow, and in light themes a line, or the popup would end nowhere on a white page.
+        << "popover.menu-popover { background-color: " << panel << "; color: " << fg << "; border: " << px(1) << "px solid " << (pal.is_light ? border : panel)
+        << "; border-radius: " << px(12) << "px; padding: " << px(8) << "px; box-shadow: 0px " << px(2) << "px " << px(6) << "px rgba(0,0,0,.35); }\n"
         << "popover.menu-popover combobox button { background-color: " << bg << "; background-image: none; color: " << fg << "; border: 1px solid " << border << "; padding: 0px " << px(12) << "px; min-height: " << px(34) << "px; }\n"
         // The AI drop-down: the web view fills the popover, a thin frame keeps its square corners inside the rounded border.
         << "popover.ai-popover { padding: " << px(5) << "px; }\n"
@@ -626,6 +627,10 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".panel-meta { color: " << muted << "; font-size: " << px(12) << "px; }\n"
         << ".theme-pill { background-color: " << card << "; background-image: none; color: " << fg << "; border: 1px solid " << border << "; border-radius: 999px; padding: " << px(4) << "px " << px(8) << "px; font-size: " << px(12) << "px; font-weight: 500; }\n"
         << ".theme-pill:hover, .theme-pill.theme-active { background-color: " << accent << "; color: " << accent_fg << "; border-color: " << accent << "; }\n"
+        // Tick boxes (find bar, bars that ask, dialogs): not the system's white ones.
+        << "checkbutton check { min-width: " << px(16) << "px; min-height: " << px(16) << "px; background-color: " << pal.field
+        << "; background-image: none; border: 1px solid " << muted << "; border-radius: " << px(4) << "px; color: " << accent_fg << "; }\n"
+        << "checkbutton check:checked { background-color: " << accent << "; border-color: " << accent << "; color: " << accent_fg << "; }\n"
         << "#find-bar { background-color: " << bar << "; border: none; padding: " << px(4) << "px " << px(8) << "px; min-height: " << px(36) << "px; }\n"
         << "#find-entry { background-color: " << pal.field << "; background-image: none; color: " << fg << "; border: none; border-radius: 999px; padding: 0px " << px(12) << "px; min-height: " << px(36) << "px; }\n"
         // Every GTK menu (page and address-bar right-click menus, tab menu, submenus) and the drop-down list of <select>: the look of the menu popovers.
@@ -633,11 +638,13 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "window.popup { background-color: " << panel << "; }\n"
         << "window.popup.csd { background-color: transparent; }\n"
         << "window.popup.csd decoration { background-color: transparent; border: none; box-shadow: none; }\n"
-        << "menu { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << panel << "; border-radius: " << px(12) << "px; padding: " << px(8) << "px; }\n"
+        << "menu { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << (pal.is_light ? border : panel) << "; border-radius: " << px(12) << "px; padding: " << px(8) << "px; }\n"
         // A submenu must overlap its menu: GTK places it (menu padding left + right + offset) from the row's end, and GNOME's
         // compositor (mutter) closes the whole menu when a popup does not touch its parent. 2 px over, at every interface size.
         << "menu { -GtkMenu-horizontal-offset: -" << (px(8) + 2) << "; }\n"
         << "menu menuitem { background-color: transparent; background-image: none; color: " << fg << "; padding: 0px " << px(12) << "px; min-height: " << px(38) << "px; border: none; border-radius: " << px(8) << "px; }\n"
+        // A menu takes the font of the widget it hangs on (the tab's button is 600): its own here.
+        << "menu, menu menuitem, menu menuitem label { font-size: " << px(13) << "px; font-weight: 400; }\n"
         << "menu menuitem:hover { background-color: " << card << "; color: " << fg << "; }\n"
         << "menu menuitem:disabled, menu menuitem:disabled:hover { background-color: transparent; color: alpha(" << muted << ", 0.6); }\n"
         << "menu menuitem accelerator { color: " << muted << "; font-size: " << px(12) << "px; }\n"
@@ -652,7 +659,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#side-paned > separator { min-width: " << px(1) << "px; margin: 0px -" << px(7) << "px 0px 0px; padding: 0px " << px(7)
         << "px 0px 0px; border: none; box-shadow: none; background-color: transparent; background-image: linear-gradient(" << border << ", "
         << border << "); background-repeat: no-repeat; background-position: left; background-size: " << px(1) << "px 100%; }\n"
-        << "menu > arrow { background-color: " << panel << "; color: " << muted << "; min-height: " << px(16) << "px; }\n"
+        << "menu > arrow { background-color: " << panel << "; color: " << muted << "; border: none; min-height: " << px(16) << "px; }\n"
         << "window:not(.dialog) treeview.view { background-color: " << panel << "; color: " << fg << "; padding: " << px(8) << "px " << px(12) << "px; border: none; border-radius: 0px; }\n"
         << "window:not(.dialog) treeview.view:hover, window:not(.dialog) treeview.view:selected { background-color: " << card << "; color: " << fg << "; }\n"
         << "window:not(.dialog) treeview.view:disabled { color: alpha(" << muted << ", 0.6); }\n"

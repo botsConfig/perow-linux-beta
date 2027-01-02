@@ -44,6 +44,7 @@ struct Model {
     std::function<void()> to_button;  // the keyboard back to the menu button
     double scale = 1.0;
     int window_height = 0;
+    int button_bottom = 0;  // the menu button's lower edge, from the top of the window
     bool developer = false;  // say which ids have no action
 };
 
@@ -311,6 +312,28 @@ inline void focus(int index) {
     if (index >= 0 && index < static_cast<int>(g.stops.size())) gtk_widget_grab_focus(g.stops[static_cast<std::size_t>(index)].widget);
 }
 
+// Scrolls the page so that the row with the keyboard is in view.
+inline void into_view(GtkWidget* content, GtkAdjustment* adjustment, GtkWidget* row_widget) {
+    static const auto clamp = reinterpret_cast<void (*)(GtkAdjustment*, double, double)>(dlsym(RTLD_DEFAULT, "gtk_adjustment_clamp_page"));
+    gint x = 0, y = 0;
+    if (!clamp || !gtk_widget_translate_coordinates(row_widget, content, 0, 0, &x, &y) || y < 0) return;
+    clamp(adjustment, y - px(2), y + gtk_widget_get_allocated_height(row_widget) + px(2));
+}
+
+// Every stop of the page, however it got the keyboard (arrows, Tab, letters, the way back). Run later: a page that
+// was just built has no places yet.
+inline void follow_focus(GtkWidget* content, GtkAdjustment* adjustment) {
+    struct Follow { GtkWidget* content; GtkAdjustment* adjustment; };
+    for (const Stop& stop : g.stops) {
+        if (!gtk_widget_is_ancestor(stop.widget, content)) continue;
+        g_signal_connect_data(stop.widget, "focus-in-event", reinterpret_cast<GCallback>(+[](GtkWidget* w, GdkEvent*, gpointer d) -> gboolean {
+            const Follow f = *static_cast<Follow*>(d);
+            later([f, w]() { into_view(f.content, f.adjustment, w); });
+            return 0;
+        }), new Follow{content, adjustment}, +[](gpointer d, void*) { delete static_cast<Follow*>(d); }, 0);
+    }
+}
+
 // Fills the box with the page of g.page.
 inline void build() {
     using menu_pages::Page;
@@ -376,11 +399,12 @@ inline void build() {
     auto* sw = reinterpret_cast<GtkScrolledWindow*>(scroller);
     gtk_scrolled_window_set_policy(sw, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(sw, 1);
-    // At most the window's height minus 96, the popup's padding of 8 included.
-    gtk_scrolled_window_set_max_content_height(sw, std::max(px(100), g.m.window_height - px(96) - px(16) - head_height));
+    // Only the room below the menu button, so that the popup always hangs under it and never goes beside it: the
+    // window minus the button's lower edge, the arrow (12), 16 of space, the popup's padding and line, and the header.
+    const int room = g.m.window_height - g.m.button_bottom - 12 - px(16) - px(16) - 2 * px(1) - head_height - (head_height ? px(8) : 0);
+    gtk_scrolled_window_set_max_content_height(sw, std::max(px(100), room));
     gtk_container_add(as_container(scroller), content);
-    static const auto follow = reinterpret_cast<void (*)(GtkWidget*, GtkAdjustment*)>(dlsym(RTLD_DEFAULT, "gtk_container_set_focus_vadjustment"));
-    if (follow) follow(content, gtk_scrolled_window_get_vadjustment(sw));
+    follow_focus(content, gtk_scrolled_window_get_vadjustment(sw));
     if (head_height) gtk_widget_set_margin_top(scroller, px(8));
     gtk_box_pack_start(as_box(g.box), scroller, 1, 1, 0);
     gtk_widget_show_all(g.box);
@@ -421,6 +445,20 @@ inline void report_unbound() {
         if (!g.m.items.count(part.id)) debuglog::log("menu", std::string("no action for menu entry ") + part.id);
 }
 
+inline int handle_key(guint keyval, bool modified);
+
+// A popup takes Escape for itself and closes, before the window's key handler sees it: here it goes back first.
+inline void take_escape(GtkWidget* popover) {
+    static GtkWidget* taken = nullptr;
+    if (taken == popover) return;
+    taken = popover;
+    g_signal_connect_data(popover, "key-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, GdkEvent* event, gpointer) -> gboolean {
+        guint keyval = 0;
+        if (!gdk_event_get_keyval(event, &keyval) || keyval != 0xff1b) return 0;
+        return handle_key(keyval, false) == 1;
+    }), nullptr, nullptr, 0);
+}
+
 }  // namespace detail
 
 // Fills `box` (inside `popover`) with the first page.
@@ -430,6 +468,7 @@ inline void open(GtkWidget* popover, GtkWidget* box, Model model) {
     g.box = box;
     g.m = std::move(model);
     g.page = menu_pages::Page::First;
+    take_escape(popover);
     if (g.m.developer) report_unbound();
     build();
 }
@@ -438,8 +477,10 @@ inline void open(GtkWidget* popover, GtkWidget* box, Model model) {
 inline void focus_first() { detail::focus(0); }
 
 // A key of the window while the menu is open. 1: used; 0: for GTK (Tab, Space, Enter on the header); -1: not the menu's.
-inline int key(guint keyval, bool modified) {
-    using namespace detail;
+inline int key(guint keyval, bool modified) { return detail::handle_key(keyval, modified); }
+
+namespace detail {
+inline int handle_key(guint keyval, bool modified) {
     using menu_pages::Act;
     using menu_pages::Key;
     if (!g.popover || !gtk_widget_get_visible(g.popover) || modified) return -1;
@@ -497,5 +538,6 @@ inline int key(guint keyval, bool modified) {
     }
     return 1;
 }
+}  // namespace detail
 
 }  // namespace horeyeus::menu_pages_gtk

@@ -218,7 +218,7 @@ static void load_note_drop(GtkWidget* bar, GtkWidget* label) {
 }
 
 // The message that comes with the split screen and goes with it.
-constexpr const char* kSplitOnNote = "SPLIT-SCREEN ON (click SPLIT or [UNSPLIT] to restore single pane)";
+constexpr const char* kSplitOnNote = "Split screen is on. End it with \"End split\".";
 
 // The tab that the bar "How should ... open?" asks for. Only compared, never followed: the tab may be gone.
 const BrowserTab* g_site_bar_tab = nullptr;
@@ -3101,6 +3101,8 @@ void BrowserApp::rebuild_three_dots_menu() {
     m.to_button = [this]() { if (menu_btn_) gtk_widget_grab_focus(menu_btn_); };
     m.scale = std::clamp(config_.ui_scale, 0.75, 2.0);
     m.window_height = window_ ? gtk_widget_get_allocated_height(window_) : 0;
+    if (gint x = 0, y = 0; window_ && menu_btn_ && gtk_widget_translate_coordinates(menu_btn_, window_, 0, 0, &x, &y))
+        m.button_bottom = y + gtk_widget_get_allocated_height(menu_btn_);
     m.developer = beta::dev_enabled();
     menu_pages_gtk::open(menu_popover_, menu_box_, std::move(m));
 }
@@ -3303,9 +3305,9 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
     }
     if (!app_window::active()) {
         sep(menu);
-        item(menu, tab->tor_enabled ? "Tor for this tab: turn OFF" : "Tor for this tab: turn ON [TOR]",
+        item(menu, tab->tor_enabled ? "Tor for this tab: turn off" : "Tor for this tab: turn on",
              [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_tor(); });
-        item(menu, tab->isolated ? "Isolation for this tab: turn OFF" : "Isolation for this tab: turn ON [ISO]",
+        item(menu, tab->isolated ? "Isolation for this tab: turn off" : "Isolation for this tab: turn on",
              [](BrowserApp* app, BrowserTab* t) { app->select_tab(t); app->toggle_active_tab_isolation(); });
     }
     if (!host.empty()) {
@@ -3339,7 +3341,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
         }
         GtkWidget* modes = submenu("Always open " + domain);
         const std::string cur = site_rules_.mode_for(host);
-        for (const auto& [m, lbl] : {std::pair<std::string, std::string>{"iso", "Isolated [ISO]"}, {"tor", "Over Tor [TOR]"}, {"std", "Standard"}}) {
+        for (const auto& [m, lbl] : {std::pair<std::string, std::string>{"iso", "Isolated"}, {"tor", "Over Tor"}, {"std", "Standard"}}) {
             item(modes, (cur == m ? "\xE2\x97\x8F " : "\xE2\x97\x8B ") + ui_i18n::say(lbl), [domain, m](BrowserApp* app, BrowserTab* t) {
                 app->site_rules_.set(domain, m);
                 app->site_rules_.save(UserConfig::data_root_dir());
@@ -3778,7 +3780,7 @@ void BrowserApp::toggle_js_blocker() {
     if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
     show_status_toast(config_.js_blocker_enabled
         ? "JavaScript of websites is off. Turn it on again in the menu under Privacy."
-        : "JS BLOCKER OFF: JavaScript enabled normally.");
+        : "JavaScript of websites is on again.");
 }
 
 void BrowserApp::update_privacy_control_buttons() {
@@ -10656,8 +10658,8 @@ void BrowserApp::open_tab_switcher() {
         GtkWidget* img = t->thumb ? gtk_image_new_from_pixbuf(t->thumb) : gtk_image_new();
         gtk_widget_set_size_request(img, 260, 146);
         std::string label = t->custom_title.empty() ? tab_page_name(*t) : t->custom_title;
-        if (t->tor_enabled) label = "[TOR] " + label;
-        else if (t->isolated) label = "[ISO] " + label;
+        if (t->tor_enabled) label = ui_i18n::say("Over Tor") + " \xC2\xB7 " + label;
+        else if (t->isolated) label = ui_i18n::say("Isolated") + " \xC2\xB7 " + label;
         GtkWidget* lbl = gtk_label_new(label.c_str());
         gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);
         gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 30);

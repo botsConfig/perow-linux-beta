@@ -46,8 +46,8 @@ static int run_r12_13c_tests() {
             "\n#page-question { background-color: " + p.panel + "; color: " + p.fg + "; border: none; border-radius: 12px; padding: 16px; "
                 "margin: 16px; box-shadow: 0px 8px 24px rgba(0,0,0,0.35); }",
             "#page-question-title { font-weight: 700; font-size: 14px; }",
-            "\npopover.menu-popover { background-color: " + p.panel + "; color: " + p.fg + "; border: 1px solid " + p.panel +
-                "; border-radius: 12px; padding: 8px; }",
+            "\npopover.menu-popover { background-color: " + p.panel + "; color: " + p.fg + "; border: 1px solid " + (p.is_light ? p.border : p.panel) +
+                "; border-radius: 12px; padding: 8px; box-shadow: 0px 2px 6px rgba(0,0,0,.35); }",
             "\n.menu-row { background-color: transparent; background-image: none; color: " + p.fg +
                 "; border: none; border-radius: 8px; padding: 0px 12px; min-height: 38px; }",
             ".menu-row:hover { background-color: " + p.card + "; }",
