@@ -74,7 +74,9 @@ static const CGFloat kHySuggestRow = 30, kHySuggestEdge = 4;
         words.textColor = text;
         words.font = [NSFont systemFontOfSize:14];
         words.lineBreakMode = NSLineBreakByTruncatingTail;
-        // A long address is cut off; it never widens the list, the address box or the window.
+        // A long address is cut off; it never widens the list, the address box or the window, and a short one never
+        // pulls them together (a label holds on to its own width unless told otherwise).
+        [words setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
         [words setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
                                         forOrientation:NSLayoutConstraintOrientationHorizontal];
         [row addSubview:words];

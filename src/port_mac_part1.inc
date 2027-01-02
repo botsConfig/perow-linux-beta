@@ -166,6 +166,22 @@ static NSColor* p1_group_color(int idx) {
 // The hovered-link script (A31) is added in makeWebViewIsolated:tor:; it posts `link_hover:<href>`.
 
 static void* const kHoreyeusUrlContext = (void*)&kHoreyeusUrlContext;
+static void* const kHoreyeusTitleContext = (void*)&kHoreyeusTitleContext;
+
+// A page's title often arrives after the load is reported, and pages change it later. Changes that come close together
+// draw the tab strip once, and never while a mouse button is down on it (a tab may be dragged).
+static void p1_title_changed(HoreyeusBaseMacController* c, bool again = false) {
+    static bool waiting = false;
+    if (!c || !c.impl || (waiting && !again)) return;
+    waiting = true;
+    __weak HoreyeusBaseMacController* weak = c;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        HoreyeusBaseMacController* me = weak;
+        if (me && me.impl && NSEvent.pressedMouseButtons != 0) { p1_title_changed(me, true); return; }
+        waiting = false;
+        if (me && me.impl) [me rebuildTabStrip];
+    });
+}
 
 @implementation HoreyeusP1WebView {
     double _wheelAcc;
@@ -173,14 +189,22 @@ static void* const kHoreyeusUrlContext = (void*)&kHoreyeusUrlContext;
 // The view watches its own address: a page that changes it without loading (pushState, #fragments) calls no
 // navigation delegate, and the address field must follow it all the same. Added and removed with the view.
 - (instancetype)initWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration*)configuration {
-    if ((self = [super initWithFrame:frame configuration:configuration]))
+    if ((self = [super initWithFrame:frame configuration:configuration])) {
         [self addObserver:self forKeyPath:@"URL" options:0 context:kHoreyeusUrlContext];
+        [self addObserver:self forKeyPath:@"title" options:0 context:kHoreyeusTitleContext];
+    }
     return self;
 }
 - (void)dealloc {
     [self removeObserver:self forKeyPath:@"URL" context:kHoreyeusUrlContext];
+    [self removeObserver:self forKeyPath:@"title" context:kHoreyeusTitleContext];
 }
 - (void)observeValueForKeyPath:(NSString*)keyPath ofObject:(id)object change:(NSDictionary<NSString*, id>*)change context:(void*)context {
+    if (context == kHoreyeusTitleContext) {
+        HoreyeusBaseMacController* owner = self.controller;
+        if (owner && owner.impl && owner.impl->index_of(self) < owner.impl->tabs.size()) p1_title_changed(owner);
+        return;
+    }
     if (context != kHoreyeusUrlContext) {
         [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
         return;
