@@ -196,10 +196,7 @@ inline void end_rename(bool save) {
         workspaces::Workspaces& model = g.host.model();
         const auto* w = model.find(id);
         // Unchanged "Main" is not written down: it goes on following the language.
-        if (w && !text.empty() && text != label(*w)) {
-            model.rename(id, text);
-            changed = true;
-        }
+        if (w && !text.empty() && text != label(*w)) changed = model.rename(id, text);
     }
     const Stop want{nullptr, Kind::Row, id, 0};
     rebuild(&want);
