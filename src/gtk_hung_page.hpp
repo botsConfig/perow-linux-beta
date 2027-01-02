@@ -299,6 +299,8 @@ inline void stop_pressed(GtkButton*, gpointer) {
             Info other;
             if (v != view && g_object_get_data(v, kGroup) == group && u.host.info(v, other)) state_of(v).tab.stopped_with_another();
         }
+    // To the page now: a disabled button loses the keyboard, and "Load again" is to have it.
+    if (has_keyboard() && u.host.focus_page) u.host.focus_page();
     sync();  // both buttons disabled
     engine().terminate(view);
 }
