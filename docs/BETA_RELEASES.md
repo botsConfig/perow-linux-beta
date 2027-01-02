@@ -1,5 +1,43 @@
 # PEROW Linux beta releases
 
+## beta-2.12.0-8 (2027-01-02)
+
+New
+- Your devices: sync bookmarks and open tabs between your own computers, directly over your home or office network, with no server and no PEROW account. Open it from the menu or from the card in Settings, show a code on one computer and type it on the other. PEROW must be open on both. For now this is on Linux only.
+- What is synced: bookmarks of web pages with their folders and tags, and the titles and addresses of your open tabs, never of isolated, Tor or Driftline tabs. A few settings such as theme, search engine, zoom and reader sync only if you switch them on. Passwords, cookies, history and downloads stay on each computer.
+- Languages: the new texts of 2.12.0 are now in German, Spanish, French, Russian and Chinese.
+- New look everywhere: the toolbar, the tab strip with the window buttons in it, the three-dot menu with tiles and submenus, one address field with a list for the site, popups, questions, bars, the privacy panel, the start page, Settings and the side panel.
+- Two new looks: "Ink Night" and "Ink Day", calm colours with one tinted strip. Choose them in Settings under Appearance.
+- Short toolbar: a new profile starts with Ink and only a few toolbar buttons. The card "Toolbar" in Settings lets you choose them, and "Reset settings" now gives this look too.
+- Your look stays: older themes and reskins keep their colours, tabs and button order, and the start page offers the new look. Only the drawing behind a reskin's start page is gone.
+- Tab strip: a double click on its free space now maximizes the window. Before, it opened a new tab.
+- Copycat warning: a bar warns you when a page that asks for a password has nearly the same name as a website you use. The switch is in Settings under Privacy and security.
+- Screenshot of a part: press Ctrl+Alt+X and drag over the page, then use Mark, Arrow, Cover, Copy or Save.
+- Ad blocker: PEROW can now block ads itself. It asks before it downloads its block lists, and you can switch it off for one website in the shield panel.
+- Typed text: PEROW asks before it closes a tab or window with text you typed but have not sent.
+- Hanging pages: when a page stops answering, a bar lets you stop it or load it again.
+- Settings safety: PEROW keeps a last good copy of your settings and uses it if the settings file is missing or damaged.
+- Workspaces: keep your tabs in groups with their own names and colours, and switch between them with Ctrl+Alt+Page Up or Page Down.
+- PDF tools: mark, write, comment, draw, add a picture or sign a PDF in a tab, then save it with your entries. PEROW asks before unsaved entries are lost.
+- Quieter when idle: the browser wakes your computer far less often when you are not using it.
+- Sleeping tabs: a tab that is asleep now really frees its memory.
+- Low memory: when your computer runs short of memory, PEROW puts idle tabs to sleep.
+- Battery saving: on battery, moving pages are drawn at 60 pictures a second. The switch is in Settings and is on by default.
+
+Fixed
+- Menus: pointing at an entry with an arrow opens its choices on GNOME. It closed the whole menu before.
+- Certificate errors: PEROW no longer offers to open the page without encryption afterwards.
+- Forget this site: it now also removes the website from the lists in Settings.
+- Certificate page and side panel: the certificate page works in Tor tabs, and you can bookmark PEROW pages in the side panel.
+- Start page: a long tile name now takes two lines before it is cut.
+- Full screen: the hint about how to leave it goes away when you leave.
+- Tabs: restored tabs show their titles before they load, and a closed start page tab can be reopened.
+- Help: searching for "cut" or "crop" finds the screenshot of a part.
+- Your settings: they are no longer overwritten when the file could not be read.
+- Save all data: the copy you saved before is kept until the new one is complete.
+- Unsaved PDF entries: PEROW now asks about them also before a go:// or goudp:// address, and before you switch tab isolation, Tor or site mode. With Tor for the whole browser it asks again about a PDF you changed after saving.
+- Restore bar: after a crash it no longer offers tabs that are already open.
+
 ## beta-2.12.0-7 (2027-01-02)
 
 New

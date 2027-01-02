@@ -7,13 +7,16 @@
 namespace horeyeus {
 
 // "2.12.0-1". Empty means "not a beta build": no beta line and no "What is new" anywhere.
-inline constexpr const char* kBetaRelease = "2.12.0-7";
+inline constexpr const char* kBetaRelease = "2.12.0-8";
 // The day of the release, YYYY-MM-DD.
 inline constexpr const char* kBetaDate = "2027-01-02";
 // The notes of this release as plain text, in the form of docs/BETA_RELEASES.md: a line with the name of the group
 // ("New", "Easier to use", "Fixed"), then one line "- Title: sentence." per entry.
 inline constexpr const char* kReleaseNotes =
     "New\n"
+    "- Your devices: sync bookmarks and open tabs between your own computers, directly over your home or office network, with no server and no PEROW account. Open it from the menu or from the card in Settings, show a code on one computer and type it on the other. PEROW must be open on both. For now this is on Linux only.\n"
+    "- What is synced: bookmarks of web pages with their folders and tags, and the titles and addresses of your open tabs, never of isolated, Tor or Driftline tabs. A few settings such as theme, search engine, zoom and reader sync only if you switch them on. Passwords, cookies, history and downloads stay on each computer.\n"
+    "- Languages: the new texts of 2.12.0 are now in German, Spanish, French, Russian and Chinese.\n"
     "- New look everywhere: the toolbar, the tab strip with the window buttons in it, the three-dot menu with tiles and submenus, one address field with a list for the site, popups, questions, bars, the privacy panel, the start page, Settings and the side panel.\n"
     "- Two new looks: \"Ink Night\" and \"Ink Day\", calm colours with one tinted strip. Choose them in Settings under Appearance.\n"
     "- Short toolbar: a new profile starts with Ink and only a few toolbar buttons. The card \"Toolbar\" in Settings lets you choose them, and \"Reset settings\" now gives this look too.\n"
