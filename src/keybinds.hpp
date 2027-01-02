@@ -46,6 +46,11 @@ inline const std::vector<Action>& actions() {
         {"prev_tab", "Previous tab", {"ctrl+shift+tab", "ctrl+page_up"}},
         {"move_tab_right", "Move tab right", {"ctrl+shift+page_down"}},
         {"move_tab_left", "Move tab left", {"ctrl+shift+page_up"}},
+#if defined(__linux__)  // the port that has workspaces
+        {"next_workspace", "Next workspace", {"ctrl+alt+page_down"}},
+        {"prev_workspace", "Previous workspace", {"ctrl+alt+page_up"}},
+        {"workspaces", "List of workspaces", {}},
+#endif
         {"focus_url", "Focus address bar", {"ctrl+l", "alt+d", "f6", "ctrl+e"}},
         {"reload", "Reload", {"ctrl+r", "f5"}},
         // [keys] B82: reload without the cache

@@ -792,6 +792,7 @@ void BrowserApp::fit_tabs_to_window() {
         if (on) gtk_style_context_add_class(bar, cls); else gtk_style_context_remove_class(bar, cls);
     };
     set_class("tabs-close-always", close == "always");
+    if (const int width = gtk_widget_get_allocated_width(window_); width > 1) workspaces_gtk::fit(width, sc, vertical);  // [ws]
 
     chrome::TabFit fit;
     int speakers = 0, speaker_extra = 0;
@@ -1923,6 +1924,7 @@ void BrowserApp::ws_changed() {
                 !tab_extra(t->web_view).lazy && !tab_extra(t->web_view).sleeping)
                 load_uri_in_tab(t.get(), t->uri);
     }
+    workspaces_gtk::refresh();
     life_recovery_write(false);
 }
 
@@ -2028,12 +2030,18 @@ void BrowserApp::ws_delete(int id) {
     if (ws_.count() < 2 || !ws_.find(id)) return;
     std::vector<uint64_t> ids;
     bool blank = true;
+    size_t privates = 0;
     for (const auto& t : tabs_) {
         if (ws_.of(t->tab_id) != id) continue;
         ids.push_back(t->tab_id);
+        if (t->isolated || t->tor_enabled) ++privates;
         blank = blank && (t->uri.rfind("perow://home", 0) == 0 || t->uri == config_.new_tab_url());
     }
-    if (!blank) return;
+    if (!blank) {
+        workspaces_gtk::ask_delete(gtk_widget_get_parent(notebook_), ws_name(id), ids.size(), privates, ws_name(ws_other(id)),
+                                   [this, id](int answer) { if (app_alive_flag() && app_alive_flag()->load()) ws_delete_answer(id, answer); });
+        return;
+    }
     const workspaces::Workspace gone = *ws_.find(id);
     const size_t at = ws_.index_of(id);
     const std::string name = ws_name(id);
@@ -2817,6 +2825,11 @@ void BrowserApp::rebuild_three_dots_menu() {
         add(menu_entry("All open tabs", key("tabs_page"), "layout-grid"), false, [this]() { show_tabs_page(this, tabs_); });
     if (!stays)
         add(menu_entry("Duplicate tab", key("duplicate_tab"), "copy"), false, [this]() { duplicate_current_tab(); });
+    if (!app_window::active())
+        add(menu_entry("New workspace", "", "layers"), false, [this]() {
+            // The list opens from an idle: the menu is closing now.
+            if (const int id = ws_new(true)) defer_ui([id]() { workspaces_gtk::open_list(id); });
+        });
     if (const std::string app_add = current_tab_ ? app_window::add_address(current_tab_->uri, current_tab_->title, current_tab_->isolated || current_tab_->tor_enabled || current_tab_->udp) : std::string(); !app_add.empty())
         add(menu_entry("Make this website an app", "", "globe"), false, [this, app_add]() { open_tab(app_add, true); });
     add(menu_entry("Split screen", key("split"), "layout-grid", "s"), split_tab_ != nullptr, [this]() { toggle_split_screen(); });
@@ -3254,6 +3267,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
             if (a->app->tab_alive(a->tab) && a->fn) a->fn(a->app, a->tab);
         }), new MAct{this, tab, std::move(fn)}, +[](gpointer d, void*) { delete static_cast<MAct*>(d); }, 0);
         gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(parent), mi);
+        return mi;
     };
     auto sep = [&](GtkWidget* parent) { gtk_menu_shell_append(reinterpret_cast<GtkMenuShell*>(parent), gtk_separator_menu_item_new()); };
     auto submenu = [&](const std::string& label) {
@@ -3372,7 +3386,10 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
     if (!tab->pinned) {
         sep(menu);
         item(menu, "Add to new group...", [](BrowserApp* app, BrowserTab* t) { app->tab_group_new(t); });
-        const std::vector<int> group_ids = tab_groups_.groups();
+        std::vector<int> group_ids;  // [ws] only groups with tabs in this workspace
+        for (const int g : tab_groups_.groups())
+            for (size_t i = 0, here = here_count(); i < here; ++i)
+                if (tab_groups_.group_of(tabs_[i]->tab_id) == g) { group_ids.push_back(g); break; }
         if (!group_ids.empty()) {
             GtkWidget* sub = submenu("Add to group");
             size_t shown = 0;
@@ -3383,6 +3400,19 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
         }
         if (tab_groups_.group_of(tab->tab_id))
             item(menu, "Remove from group", [](BrowserApp* app, BrowserTab* t) { app->tab_groups_.unassign(t->tab_id); app->tab_groups_refresh(); });
+    }
+    if (!app_window::active()) {  // [ws]
+        const auto to_new = [](BrowserApp* app, BrowserTab* t) { app->ws_move({t}, app->ws_new(false)); };
+        if (ws_.count() < 2) item(menu, "Move to a new workspace", to_new);
+        else {
+            GtkWidget* sub = submenu("Move to workspace");
+            for (const auto& w : ws_.list())
+                if (w.id != ws_.of(tab->tab_id))
+                    item(sub, ws_name(w.id), [id = w.id](BrowserApp* app, BrowserTab* t) { app->ws_move({t}, id); }, true);
+            sep(sub);
+            GtkWidget* fresh = item(sub, "New workspace", to_new);
+            gtk_widget_set_sensitive(fresh, ws_.can_add() ? 1 : 0);
+        }
     }
     sep(menu);
     item(menu, "Close tab", [](BrowserApp* app, BrowserTab* t) { app->request_close_tab(t); });
@@ -4254,7 +4284,10 @@ void BrowserApp::build_window() {
         gtk_window_set_destroy_with_parent(reinterpret_cast<GtkWindow*>(dlg), 1);  // or it keeps the program running after a signal
         gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
         GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-        GtkWidget* lbl = gtk_label_new(ui_i18n::say("Close " + std::to_string(app->tabs_.size()) + " tabs?").c_str());
+        std::set<int> used;  // [ws]
+        for (const auto& t : app->tabs_) used.insert(app->ws_.of(t->tab_id));
+        const std::string in = used.size() > 1 ? " in " + std::to_string(used.size()) + " workspaces" : std::string();
+        GtkWidget* lbl = gtk_label_new(ui_i18n::say("Close " + std::to_string(app->tabs_.size()) + " tabs" + in + "?").c_str());
         GtkWidget* again = gtk_check_button_new_with_label(ui_i18n::say("Don't ask again").c_str());
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), again, 0, 0, 6);
@@ -4423,6 +4456,11 @@ void BrowserApp::build_window() {
 
     gtk_container_add(reinterpret_cast<GtkContainer*>(tab_scroll_), tab_row_);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_bar_), tab_scroll_, 1, 1, 0);
+    if (!app_window::active())  // [ws] first in the bar; shows itself from two workspaces on
+        workspaces_gtk::build(tab_bar_, {[this]() -> workspaces::Workspaces& { return ws_; },
+                                         [this](int id) { const auto [first, last] = ws_block(id); return last - first; },
+                                         [this](int id) { ws_show(id); }, [this]() { return ws_new(true); },
+                                         [this](int id) { ws_delete(id); }, [this]() { ws_changed(); }});
 
     // Thin row above the tabs (always present, so the window can be dragged and maximized by its
     // double-click). The three window buttons inside it only when linux_window_buttons is on.
@@ -7873,6 +7911,7 @@ void BrowserApp::update_tab_styles() {
         }
     }
     tab_groups_refresh();  // [tabs] A55
+    workspaces_gtk::refresh();  // [ws] its numbers
     fit_tabs_to_window();
 }
 
@@ -9698,6 +9737,15 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         return 1;
     }
 
+    // [ws] The workspace list and the question before deleting one take their own keys.
+    if (!app->switcher_win_) {
+        if (workspaces_gtk::list_open()) { app->tap_pending_.clear(); return 0; }
+        if (const auto* ask = workspaces_gtk::detail::g_ask; ask && !ctrl && !alt) {
+            GtkWidget* focused = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(app->window_));
+            if (focused && gtk_widget_is_ancestor(focused, ask->card)) return 0;
+        }
+    }
+
     // Quick find open: it owns the keyboard. Its own keys are handled, everything else goes to its entry and no
     // browser shortcut fires underneath.
     if (app->palette_open()) {
@@ -10049,6 +10097,10 @@ void BrowserApp::run_action(const std::string& id) {
         open_tab("perow://clear-data/", true);
     }
     else if (id == "close_tab") close_current_tab_guarded();
+    else if (id == "next_workspace" || id == "prev_workspace") {
+        if (ws_.count() > 1) ws_show(ws_.neighbour(id == "next_workspace" ? 1 : -1));
+    }
+    else if (id == "workspaces") { if (ws_.count() > 1) workspaces_gtk::open_list(); }
     else if (id == "next_tab") cycle_tab(1);
     else if (id == "prev_tab") cycle_tab(-1);
     else if (id == "move_tab_right" || id == "move_tab_left") {
@@ -10421,6 +10473,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     DownloadResume::instance().shutdown();  // parts of downloads that cannot come back are removed
     if(app->toast_source_id_) {g_source_remove(app->toast_source_id_);app->toast_source_id_=0;}
     app->toast_bar_=nullptr;
+    workspaces_gtk::destroy();
     app->tab_dnd_reset();
     app->tab_drag_.active = false;
     app->tab_drag_.tab = nullptr;
