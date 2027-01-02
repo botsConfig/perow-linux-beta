@@ -37,10 +37,6 @@ static int run_m16_tests() {
     CHECK(bar::enter_opens(true, false, false) && !bar::enter_opens(true, true, false) && !bar::enter_opens(true, false, true) &&
               !bar::enter_opens(false, false, false),
           "m16: Return opens what the field reads");
-    const std::vector<std::string> rows = {"http://a.test/two", "words"};
-    CHECK(bar::list_opens("words", rows, true) && !bar::list_opens("wor", rows, true) && !bar::list_opens("words", rows, false) &&
-              !bar::list_opens("", rows, true),
-          "m16: a chosen row of the list opens");
 
     // Reader mode: "closed" is not "no article".
     CHECK(view::reader_answer("closed") == view::Reader::Closed && view::reader_answer("true") == view::Reader::Opened &&
@@ -93,8 +89,7 @@ static int run_m16_tests() {
     CHECK(has(mac, "mac_fullscreen_key(cmd, ctl, opt, shift, key)") && has(mac, "@selector(onFullScreen:)") &&
               has(mac, "NSFullScreenMenuItemEverywhere") && !has(mac, "@selector(toggleFullScreen:)"),
           "m16: one full screen item, in the window's language");
-    CHECK(has(keys, "enter_opens(true, composing, modified)") && has(mac, "comboBoxWillDismiss:"),
-          "m16: a chosen suggestion is opened");
+    CHECK(has(keys, "enter_opens(true, composing, modified)"), "m16: Return in the address field is taken by the window");
     CHECK(has(mac, "[impl->window makeFirstResponder:field];\n    [field selectText:nil];"), "m16: a new tab starts in the address bar");
     CHECK(has(source("mac_media.hpp"), "video_tools::hide_bars_script()") && has(source("mac_media.hpp"), "video_tools::show_bars_script()"),
           "m16: the corner box uses it");

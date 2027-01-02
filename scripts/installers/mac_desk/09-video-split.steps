@@ -1,7 +1,7 @@
 # A playing video in the corner box, "What is playing", and split screen.
 url http://127.0.0.1:8765/video.html
 sleep:3
-click:250,480
+click:70,484
 sleep:1
 shot:video-page
 key:cmd+k

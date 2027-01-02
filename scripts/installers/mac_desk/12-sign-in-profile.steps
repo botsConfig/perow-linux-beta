@@ -12,7 +12,7 @@ type:perow://profiles/
 key:ret
 sleep:4
 shot:profiles
-click:900,600
+click:400,369
 key:tab
 type:Work
 key:ret

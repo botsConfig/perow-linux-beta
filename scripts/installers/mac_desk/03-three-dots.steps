@@ -21,3 +21,7 @@ shot:privacy-button
 move:706,119
 sleep:3
 shot:tooltip
+# the side panel's bookmarks hold the page saved above
+key:cmd+shift+l
+sleep:3
+shot:side-panel-bookmarks

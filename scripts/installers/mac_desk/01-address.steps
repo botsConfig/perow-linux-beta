@@ -21,6 +21,25 @@ key:down
 key:ret
 sleep:3
 shot:suggestion-opened
+# a row chosen by a click: the first one stands just under the address field
+key:cmd+l
+type:127.0.0.1:8765/in
+sleep:2
+shot:suggestion-to-click
+click:459,174
+sleep:3
+shot:suggestion-clicked
+# Down twice and Return: the second row's address stands in the field, and that page opens
+key:cmd+l
+type:127.0.0.1:8765/
+sleep:2
+key:down
+key:down
+sleep:1
+shot:second-row-chosen
+key:ret
+sleep:3
+shot:second-row-opened
 key:cmd+l
 type:desk
 sleep:2

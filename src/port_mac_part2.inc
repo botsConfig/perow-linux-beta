@@ -262,7 +262,7 @@ inline void eval_js_bool(WKWebView* wv, const std::string& js, std::shared_ptr<s
 - (void)moveTabFrom:(size_t)from to:(size_t)to animate:(BOOL)animate;
 - (void)printPage;
 - (void)onReload:(id)sender;
-- (void)showSuggestions:(BOOL)show;
+- (void)closeSuggestions;
 - (WKWebView*)createTabWithUrl:(NSString*)urlStr isolated:(BOOL)iso tor:(BOOL)useTor;
 - (NSInteger)indexOfTabView:(WKWebView*)wv;
 @end
@@ -570,27 +570,40 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
 
 // ---------------------------------------------------------------- address bar: Cmd+Enter and Option+Enter
 // [keys] B40 / B41: Cmd+Enter (Ctrl on Linux) completes "word" to https://www.word.com; Option+Enter (Alt) opens the typed
-// address or search in a new foreground tab. Plain Enter is the field's own action. Called from handleKey: for every key
-// down in the window; YES = handled here (the field's action does not run).
+// address or search in a new foreground tab. Plain Enter is the field's own action. Up, Down and Escape work the open list
+// of suggestions (mac_address_rules.hpp). Called from handleKey: for every key down in the window; YES = handled here (the
+// field's action does not run).
 - (BOOL)p2HandleUrlKey:(NSEvent*)event {
     auto* impl = self.impl;
-    if (event.type != NSEventTypeKeyDown || (event.keyCode != 36 && event.keyCode != 76)) return NO;  // Return / keypad Enter
+    if (event.type != NSEventTypeKeyDown) return NO;
     NSTextField* field = impl->url_field;
     if (!field || !field.currentEditor || impl->window.firstResponder != field.currentEditor) return NO;
     const NSEventModifierFlags f = event.modifierFlags;
-    const bool ctrlOnly = (f & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) && !(f & NSEventModifierFlagOption);
-    const bool altOnly = (f & NSEventModifierFlagOption) && !(f & (NSEventModifierFlagCommand | NSEventModifierFlagControl));
-    // Return alone opens what the field reads, also a row the arrows chose in the open list (the list would take the
-    // key for itself and the field's action would not run).
     const bool modified = f & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
     const bool composing = [[(NSObject*)field.currentEditor valueForKey:@"hasMarkedText"] boolValue];  // an input method's word
+    using horeyeus::mac_address::ListKey;
+    const ListKey list = horeyeus::mac_address::list_key(event.keyCode, impl->suggest.open(), composing, modified);
+    if (list == ListKey::Next || list == ListKey::Previous) {  // the field reads the row's address
+        impl->address_preview(impl->suggest.move(list == ListKey::Next ? 1 : -1));
+        [impl->suggest_list mark:impl->suggest.row];
+        return YES;
+    }
+    if (list == ListKey::Close) {  // back to what was typed
+        impl->address_preview(impl->suggest.typed);
+        [self closeSuggestions];
+        return YES;
+    }
+    if (event.keyCode != 36 && event.keyCode != 76) return NO;  // Return / keypad Enter
+    const bool ctrlOnly = (f & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) && !(f & NSEventModifierFlagOption);
+    const bool altOnly = (f & NSEventModifierFlagOption) && !(f & (NSEventModifierFlagCommand | NSEventModifierFlagControl));
+    // Return alone opens the row the arrows chose, without one what the field reads.
     if (horeyeus::mac_address::enter_opens(true, composing, modified)) {
         [self onUrlEnter:field];
         return YES;
     }
     if (!ctrlOnly && !altOnly) return NO;
-    std::string text = field.stringValue.UTF8String ?: "";
-    [self showSuggestions:NO];
+    std::string text = impl->suggest.opens(field.stringValue.UTF8String ?: "");
+    [self closeSuggestions];
     if (ctrlOnly) {
         const std::string done = horeyeus::complete_dotcom(text);
         if (!done.empty()) text = done;

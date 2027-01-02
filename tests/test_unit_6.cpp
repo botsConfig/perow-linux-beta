@@ -158,3 +158,5 @@ TEST_FILE(run_m13_tests)
 TEST_FILE(run_m14_tests)
 #include "test_m16.inc"
 TEST_FILE(run_m16_tests)
+#include "test_m17.inc"
+TEST_FILE(run_m17_tests)
