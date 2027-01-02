@@ -50,9 +50,14 @@ static int run_n1_10b_native_tests() {
     CHECK(plain("de", "Stay signed in on TAB PINNED") == "Auf TAB PINNED angemeldet bleiben" &&
               plain("de", "Stay signed in on <2/>&amp;.example") == "Auf <2/>&amp;.example angemeldet bleiben",
           "n1_10b: a name is carried over as it is, never looked up or read as a pattern");
-    CHECK(plain("de", "<1/> tabs") == "<1/> tabs" && plain("de", "My <1/> of <2/>") == "My <1/> of <2/>" &&
+    CHECK(plain("de", "<1/> things") == "<1/> things" && plain("de", "My <1/> of <2/>") == "My <1/> of <2/>" &&
               plain("de", "Open Downloads") == "Open Downloads",
           "n1_10b: a title that looks like a pattern stays; page placeholders are no patterns");
+    CHECK(plain("de", "Close this tab?") == "Diesen Tab schließen?" && plain("de", "The text you typed on \"TAB PINNED\" is not sent or saved.") ==
+              "Der Text, den Sie auf „TAB PINNED“ eingegeben haben, ist nicht gesendet oder gespeichert." && plain("ru", "Close this tab?") != "Close this tab?",
+          "n1_10b: the question before a tab closes");
+    CHECK(plain("de", "Renewed " + plain("de", "2 January, 14:05") + ".") == "Erneuert: 2. Januar, 14:05." && plain("de", "5 tabs") == "5 Tabs",
+          "n1_10b: a date inside a text, a number of tabs");
     CHECK(plain("de", "PEROW is up to date.\nunknown line") == "PEROW ist aktuell.\nunknown line", "n1_10b: looked up line by line");
 
     std::string lang = "en";

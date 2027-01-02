@@ -57,12 +57,11 @@ func (s *store) save() error {
 	return psync.StoreFile(s.path, raw)
 }
 
-// entry gives the notes of this pairing; those of an earlier one are gone.
-func (s *store) entry(d psync.Device) *peer {
+// notes gives those of this pairing; those of an earlier one do not count.
+func (s *store) notes(d psync.Device) *peer {
 	p := s.data.Peers[d.ID]
 	if p == nil || p.Added != d.Added {
 		p = &peer{Added: d.Added, Ask: true}
-		s.data.Peers[d.ID] = p
 	}
 	if p.Synced == nil {
 		p.Synced = map[string]int64{}
@@ -70,11 +69,11 @@ func (s *store) entry(d psync.Device) *peer {
 	return p
 }
 
-// peer returns a copy of the notes.
+// peer returns a copy of the notes. It makes no entry: the device may be gone.
 func (s *store) peer(d psync.Device) peer {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p := *s.entry(d)
+	p := *s.notes(d)
 	p.Synced = maps.Clone(p.Synced)
 	return p
 }
@@ -82,7 +81,9 @@ func (s *store) peer(d psync.Device) peer {
 func (s *store) update(d psync.Device, change func(*peer)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	change(s.entry(d))
+	p := s.notes(d)
+	change(p)
+	s.data.Peers[d.ID] = p
 	return s.save()
 }
 

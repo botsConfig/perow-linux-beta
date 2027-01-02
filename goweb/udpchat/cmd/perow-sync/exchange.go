@@ -213,7 +213,12 @@ func (h *helper) exchange(c *psync.Conn, dialed string) (r result, err error) {
 	if err != nil {
 		return r, err
 	}
-	h.apply(records, c.Peer.ID, ok, unite, &r)
+	if err := h.whileTrusted(c.Peer, func() error {
+		h.apply(records, c.Peer.ID, ok, unite, &r)
+		return nil
+	}); err != nil {
+		return r, err
+	}
 	if !c.Dialed {
 		if err := h.send(c, ok); err != nil {
 			return r, err
@@ -230,7 +235,7 @@ func (h *helper) exchange(c *psync.Conn, dialed string) (r result, err error) {
 		return r, errExchange
 	}
 	r.out = max(end.Changed, 0)
-	if err := h.complete(c, dialed, mine, theirs, ok); err != nil {
+	if err := h.whileTrusted(c.Peer, func() error { return h.complete(c, dialed, mine, theirs, ok) }); err != nil {
 		return r, err
 	}
 	for _, kind := range kindGroups {
@@ -242,6 +247,17 @@ func (h *helper) exchange(c *psync.Conn, dialed string) (r result, err error) {
 		return r, c.Write(done{true, r.in})
 	}
 	return r, nil
+}
+
+// whileTrusted runs store only if the device has not been removed meanwhile,
+// and keeps it from being removed until store is done.
+func (h *helper) whileTrusted(d psync.Device, store func() error) error {
+	h.trust.Lock()
+	defer h.trust.Unlock()
+	if !h.node.Trusted(d) {
+		return psync.ErrRefused
+	}
+	return store()
 }
 
 // complete notes an exchange that went through.

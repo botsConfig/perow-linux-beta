@@ -51,7 +51,7 @@ func (n *Node) takeName(name string) bool {
 	if err1 != nil || err2 != nil || len(nonce) != nonceLen || len(mac) != sha256.Size {
 		return false
 	}
-	now, devices := n.slot(), n.devices.all()
+	now, devices := n.slot(), n.devices.trusted()
 	for _, d := range devices {
 		if len(d.FindKey) != sha256.Size {
 			continue

@@ -187,6 +187,7 @@ type deviceList struct {
 	path string
 	mu   sync.Mutex
 	list []Device
+	dead map[string]bool // removed, but the file could not be written
 }
 
 type devicesJSON struct {
@@ -241,7 +242,7 @@ func (d *deviceList) lookup(fp [sha256.Size]byte) (found Device, ok bool) {
 	defer d.mu.Unlock()
 	for _, dev := range d.list {
 		stored, good := fingerprintOf(dev.ID)
-		if subtle.ConstantTimeCompare(stored[:], fp[:]) == 1 && good {
+		if subtle.ConstantTimeCompare(stored[:], fp[:]) == 1 && good && !d.dead[dev.ID] {
 			found, ok = copyDevice(dev), true
 		}
 	}
@@ -258,6 +259,24 @@ func (d *deviceList) all() []Device {
 	return out
 }
 
+// trusted is all() without the removed devices that are still in the file.
+func (d *deviceList) trusted() []Device {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	out := []Device{}
+	for _, dev := range d.list {
+		if !d.dead[dev.ID] {
+			out = append(out, copyDevice(dev))
+		}
+	}
+	return out
+}
+
+// without is a copy of the list without this device and the dead ones.
+func (d *deviceList) without(id string) []Device {
+	return slices.DeleteFunc(slices.Clone(d.list), func(o Device) bool { return o.ID == id || d.dead[o.ID] })
+}
+
 func (d *deviceList) save(list []Device) error {
 	raw, err := json.Marshal(devicesJSON{Devices: list})
 	if err != nil {
@@ -270,21 +289,31 @@ func (d *deviceList) save(list []Device) error {
 func (d *deviceList) add(dev Device) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	list := slices.DeleteFunc(slices.Clone(d.list), func(o Device) bool { return o.ID == dev.ID })
-	list = append(list, copyDevice(dev))
+	list := append(d.without(dev.ID), copyDevice(dev))
 	if err := d.save(list); err != nil {
 		return err
 	}
-	d.list = list
+	d.list, d.dead = list, nil
 	return nil
 }
 
-// remove drops a device. It is gone for this run even if the file cannot be written.
+// remove drops a device. If the file cannot be written it stays in the list, so
+// that it can be removed again, but is not trusted for the rest of this run.
 func (d *deviceList) remove(id string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.list = slices.DeleteFunc(slices.Clone(d.list), func(o Device) bool { return o.ID == id })
-	return d.save(d.list)
+	list := d.without(id)
+	if err := d.save(list); err != nil {
+		if slices.ContainsFunc(d.list, func(o Device) bool { return o.ID == id }) {
+			if d.dead == nil {
+				d.dead = map[string]bool{}
+			}
+			d.dead[id] = true
+		}
+		return err
+	}
+	d.list, d.dead = list, nil
+	return nil
 }
 
 // cleanName makes a name from outside fit to show: one line, no controls, at most 40 characters.

@@ -272,6 +272,16 @@ func (n *Node) ID() string { return n.self.id }
 // Devices lists the paired devices.
 func (n *Node) Devices() []Device { return n.devices.all() }
 
+// TrustedDevices are the Devices without those whose removal could not be written.
+func (n *Node) TrustedDevices() []Device { return n.devices.trusted() }
+
+// Trusted reports whether this pairing of the device still counts.
+func (n *Node) Trusted(d Device) bool {
+	fp, good := fingerprintOf(d.ID)
+	now, ok := n.devices.lookup(fp)
+	return good && ok && now.Added == d.Added
+}
+
 // Forget deletes a device's key and ends its connections.
 func (n *Node) Forget(id string) error {
 	err := n.devices.remove(id)

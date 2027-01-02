@@ -423,7 +423,7 @@ inline View view(const UserConfig& cfg, const Live& now, const std::string& lang
     }
     v.lists_line = say(german(language) ? "EasyList, EasyList Germany and EasyPrivacy." : "EasyList and EasyPrivacy.");
     if (now.state.renewed > 0) {
-        const std::string when = detail::day_and_time(now.state.renewed);
+        const std::string when = say(detail::day_and_time(now.state.renewed));
         if (!when.empty()) v.lists_line += " " + say("Renewed " + when + ".");
     }
     if (now.state.rules > 0) v.lists_line += " " + say(detail::grouped(now.state.rules) + " rules.");
