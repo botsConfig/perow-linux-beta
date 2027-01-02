@@ -1319,6 +1319,70 @@ inline std::string home_search_placeholder(const std::string& engine_label, bool
     return "Search with " + engine_label + " or type an address";
 }
 
+// The classic start page (body without "hl") on the calm base: one left column, a circle with the octopus at the lower right
+// and the navigation at the bottom. The reskins never get these rules. It stands before the artwork rules, which win.
+inline const char* home_classic_css() {
+    return R"CSS(
+body{overflow-x:hidden}
+.home{position:relative}
+.home-art{position:absolute;top:0;left:0;right:0;height:100vh;overflow:hidden;pointer-events:none}
+.home-circle,.home-halo{position:absolute;border-radius:50%}
+.home-circle{width:620px;height:620px;right:-120px;bottom:-200px;background:var(--circle)}
+.home-halo{width:322px;height:300px;right:49px;bottom:17px;background:var(--halo)}
+.home-art .art{position:absolute;right:30px;bottom:20px;width:360px}
+@media(max-width:1099px),(max-height:639px){.home-art{display:none}}
+.home-main,.home-foot{position:relative;z-index:1}
+.home-main{max-width:none;margin:0;padding:0 96px 32px}
+.hero{display:flex;flex-direction:column;max-width:720px;padding-top:max(48px,16vh);text-align:left}
+.hero h1{font-size:64px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
+.home #home-date{order:-1;margin:0 0 4px;font-size:14px}
+.searchpill{margin:24px 0 0;border:0;background:var(--field)}
+.searchpill:focus-within{box-shadow:0 0 0 2px var(--focus)}
+.searchpill input{order:1;font-size:14px}
+.pill-ico{display:flex;padding-left:12px;color:var(--muted)}
+.eng{order:2}.go{order:3}
+.eng-badge{background:transparent;padding:0 8px}
+.eng-menu{left:auto;right:8px;border:0;box-shadow:var(--e2)}
+.hint{font-size:13px}
+.hero .hint{margin-left:0;margin-right:auto}
+.hero .keys{visibility:hidden}
+.searchpill:focus-within~.keys{visibility:visible}
+.tiles{justify-content:flex-start;gap:32px;margin:32px 0 0}
+.tile{width:72px}
+.tile-icon{width:72px;height:72px}
+.tile-label{color:var(--fg)}
+.tile-x,.tile-btn{border:0;background:var(--card);box-shadow:var(--e1)}
+.tile-add{font:400 13px/1.5 var(--font)}.tile-add .tile-icon{background:var(--card);color:var(--muted)}
+.sites-none{max-width:720px;text-align:left}
+.sites-none .tiles-empty{margin:0}
+.site-form .card{margin:0}
+.home-cards{max-width:960px;margin-top:48px}
+.home .prog{max-width:960px;margin-top:16px;padding:24px;border:0;box-shadow:none}
+.home-cards+.prog{margin-top:16px}
+.badges{border-top:0;padding-top:0}
+.bdg{border:0;background:var(--card)}
+.bdg.got{background:var(--tile)}
+.bdg .new{border:0;background:var(--card);color:var(--fg)}
+.row-ico{background:var(--tile);color:var(--tile-fg)}
+.home .todo-row{border-bottom:0}
+.home-foot{flex-direction:column;align-items:flex-start;align-self:flex-start;gap:12px;width:auto;margin:0;padding:16px 96px 32px;border-top:0;font-size:13px}
+.home-foot .home-nav{gap:24px}
+.home-nav a{display:inline-flex;align-items:center;min-height:32px;color:var(--muted);text-decoration:none}
+.home-nav a:hover{color:var(--accent-text)}
+.home-about{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.home-brand{display:inline-flex}
+@media(max-width:1000px){.home-main{padding-left:48px;padding-right:48px}.home-foot{padding-left:48px;padding-right:48px}}
+@media(max-width:640px){.home-main,.home-foot{padding-left:16px;padding-right:16px}}
+@media(max-width:480px){.hero h1{font-size:40px}.tiles{gap:16px}.tile,.tile-icon{width:64px}.tile-icon{height:64px}}
+)CSS";
+}
+
+// The circle behind the classic start page with the octopus of this time of day; decoration only.
+inline std::string home_art_html(const char* mascot, bool light) {
+    return "<div class=\"home-art\" aria-hidden=\"true\"><div class=\"home-circle\"></div><div class=\"home-halo\"></div>" +
+           art::img(mascot, light, 360, 293) + "</div>";
+}
+
 inline std::string build_home_page_html(const BookmarkManager& bm,
                                         const UserConfig& cfg,
                                         const PrivacyManager* pm = nullptr,
@@ -1326,10 +1390,12 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
                                         const std::vector<HoreyeusExtension>* exts = nullptr,
                                         const EngagementStats* eng = nullptr,
                                         const std::set<std::string>* icon_hosts = nullptr,
-                                        const std::vector<std::string>* import_browsers = nullptr) {
+                                        const std::vector<std::string>* import_browsers = nullptr,
+                                        bool offer_new_look = false) {  // a profile from before the new look, not asked yet
     // Start page layout of the reskin ("" for the classic page).
     const std::string layout_css = home_layout_css(cfg.beta.get(beta::kHome));
     const std::string layout = layout_css.empty() ? std::string() : cfg.beta.get(beta::kHome);
+    const bool classic = layout.empty();
     const char* card_open = layout == "stage" ? "" : " open";  // the one-column page starts with quiet, closed cards
     const auto pal = cfg.palette();
     const bool day = static_cast<bool>(home_day::source());  // the date and the cards of your day (home_day.hpp)
@@ -1394,7 +1460,9 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
 @media(max-width:640px){.home-top,.home-main,.home-foot{padding-left:16px;padding-right:16px}.hero h1{font-size:28px}}
 @media (prefers-reduced-motion:no-preference){.eng-menu{animation:eng-in var(--ease-pop) ease-out}@keyframes eng-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.eng-opt,.go,.eng-badge{transition:background-color var(--ease-hover) ease-out,color var(--ease-hover) ease-out,filter var(--ease-hover) ease-out}}
 )HOME"
-        << home_suggest_css() << home_progress_css() << bookmark_icon_css() << layout_css << home_background_css(cfg) << (day ? home_day::style() : "") << "</style><script>"
+        << home_suggest_css() << home_progress_css() << bookmark_icon_css() << layout_css
+        << (classic ? home_classic_css() : "") << (classic && pal.is_light ? ".home .prog{box-shadow:0 1px 3px rgba(27,24,48,.08)}" : "")
+        << home_background_css(cfg) << (day ? home_day::style() : "") << "</style><script>"
         << "let engine=" << ExtensionsManager::js_string_literal(cfg.search_engine == "wiki" ? "wikipedia" : cfg.search_engine) << ";"
         << "const CUSTOM_SEARCH=" << ExtensionsManager::js_string_literal(UserConfig::valid_custom_search_url(cfg.custom_search_url) ? cfg.custom_search_url : std::string()) << ";"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
@@ -1439,28 +1507,37 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.shi
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const x=e.target&&e.target.classList&&e.target.classList.contains('tile-x')?e.target:null;if(x){e.preventDefault();e.stopPropagation();tsHide(x);}},true);
 </script></head>)HOME"
         << (layout.empty() ? std::string("<body>") : "<body class=\"hl layout-" + layout + "\">")
-        << R"HOME(<div class="home"><header class="home-top"><a class="home-brand" href="perow://home/" aria-label="PEROW home">)HOME"
-        << build_horeyeus_mark_svg(32, cfg.brand_logo)
-        << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="perow://bookmarks/">)HOME"
-        << page_icon("bookmark") << "Bookmarks"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://history/">)HOME" << page_icon("clock") << "History"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://downloads/">)HOME" << page_icon("download") << "Downloads"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://account/">)HOME" << page_icon("user")
-        << (acc.is_signed_in() ? ("<span translate=\"no\">@" + html_escape(acc.username) + "</span>") : std::string("Sign in"))
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://settings/">)HOME" << page_icon("sliders") << "Settings"
-        << R"HOME(</a></nav></header>
-<main class="home-main"><section class="hero" )HOME"
+        << "<div class=\"home\">";
+    const std::string account = acc.is_signed_in() ? ("<span translate=\"no\">@" + html_escape(acc.username) + "</span>") : std::string("Sign in");
+    if (!classic) {
+        out << R"HOME(<header class="home-top"><a class="home-brand" href="perow://home/" aria-label="PEROW home">)HOME"
+            << build_horeyeus_mark_svg(32, cfg.brand_logo)
+            << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="perow://bookmarks/">)HOME"
+            << page_icon("bookmark") << "Bookmarks"
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://history/">)HOME" << page_icon("clock") << "History"
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://downloads/">)HOME" << page_icon("download") << "Downloads"
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://account/">)HOME" << page_icon("user") << account
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://settings/">)HOME" << page_icon("sliders") << "Settings"
+            << R"HOME(</a></nav></header>)HOME";
+    }
+    std::time_t now = std::time(nullptr);
+    std::tm lt{};
+#if defined(_WIN32)
+    localtime_s(&lt, &now);
+#else
+    localtime_r(&now, &lt);
+#endif
+    // Nothing is drawn with an own picture, artwork or colour behind the page, or with the greeting off.
+    if (classic && cfg.home_show_greeting && cfg.home_art.empty() && !cfg.home_background_image && cfg.home_background.empty()) {
+        const char* mascot = today.is_private ? "mascot/private" : lt.tm_hour < 5 ? "mascot/asleep" : lt.tm_hour < 12 ? "mascot/welcome"
+                             : lt.tm_hour < 18 ? "mascot/browsing" : "mascot/listening";
+        out << home_art_html(mascot, pal.is_light);
+    }
+    out << R"HOME(<main class="home-main"><section class="hero" )HOME"
         << (cfg.home_show_greeting ? "aria-labelledby=\"greet\">" : "aria-label=\"Search\">");
     if (cfg.home_show_greeting) {
-        std::time_t now = std::time(nullptr);
-        std::tm lt{};
-#if defined(_WIN32)
-        localtime_s(&lt, &now);
-#else
-        localtime_r(&now, &lt);
-#endif
         const char* greeting = lt.tm_hour < 5 ? "Good evening" : lt.tm_hour < 12 ? "Good morning" : lt.tm_hour < 18 ? "Good afternoon" : "Good evening";
-        if (cfg.home_art.empty() && !cfg.home_background_image) {
+        if (!classic && cfg.home_art.empty() && !cfg.home_background_image) {
             const char* mascot = lt.tm_hour < 5 ? "mascot/asleep" : lt.tm_hour < 12 ? "mascot/welcome" : lt.tm_hour < 18 ? "mascot/browsing" : "mascot/listening";
             out << "<div class=\"hero-art\">" << art::img(mascot, pal.is_light, 128, 104) << "</div>";
         }
@@ -1474,18 +1551,21 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     std::vector<std::pair<std::string, std::string>> engine_list = engines;
     if (UserConfig::valid_custom_search_url(cfg.custom_search_url)) engine_list.push_back({"custom", search_presets::label_for(cfg.custom_search_url, "Custom")});
     for (const auto& [k, l] : engine_list) if (k == cur_engine) engine_label = l;
-    out << "<form class=\"searchpill\" role=\"search\" onsubmit=\"return goSearch();\">"
-        << "<details class=\"eng\" id=\"eng\"><summary class=\"eng-badge\" id=\"eng-badge\" aria-label=\"Search engine\">" << engine_label << "</summary><div class=\"eng-menu\" role=\"group\" aria-label=\"Search with\">";
+    std::ostringstream eng_out;  // the engine button: before the input on the reskins, after it on the classic page
+    eng_out << "<details class=\"eng\" id=\"eng\"><summary class=\"eng-badge\" id=\"eng-badge\" aria-label=\"Search engine\">" << engine_label << "</summary><div class=\"eng-menu\" role=\"group\" aria-label=\"Search with\">";
     for (const auto& [key, label] : engine_list) {
         const bool active = cur_engine == key;
-        out << "<button type=\"button\" class=\"eng-opt" << (active ? " active" : "") << "\" data-eng=\"" << key
+        eng_out << "<button type=\"button\" class=\"eng-opt" << (active ? " active" : "") << "\" data-eng=\"" << key
             << "\" aria-pressed=\"" << (active ? "true" : "false") << "\" onclick=\"pickEngine('" << key << "','" << label << "')\">" << label << "</button>";
     }
-    out << "</div></details>"
+    eng_out << "</div></details>";
+    out << "<form class=\"searchpill\" role=\"search\" onsubmit=\"return goSearch();\">"
+        << (classic ? "<span class=\"pill-ico\" aria-hidden=\"true\">" + page_icon("search") + "</span>" : eng_out.str())
         << "<label class=\"sr-only\" for=\"q\">Search the web or enter a web address</label>"
         << "<input id=\"q\" type=\"text\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"" << html_escape(home_search_placeholder(engine_label, cur_engine == "custom" && engine_label == "Custom")) << "\">"
+        << (classic ? eng_out.str() : std::string())
         << "<button class=\"go\" type=\"submit\" aria-label=\"Search\" title=\"Search\">&rarr;</button>" << home_suggest_markup(cfg.suggestion_animation_enabled) << "</form>"
-        << "<p class=\"hint\"><kbd>/</kbd> Focus search &nbsp;&middot;&nbsp; <kbd>?w</kbd> Wikipedia &nbsp; <kbd>?s</kbd> Scholar &nbsp; <kbd>?b</kbd> Brave &nbsp; <kbd>?sp</kbd> Startpage</p>"
+        << (classic ? "<p class=\"hint keys\">" : "<p class=\"hint\">") << "<kbd>/</kbd> Focus search &nbsp;&middot;&nbsp; <kbd>?w</kbd> Wikipedia &nbsp; <kbd>?s</kbd> Scholar &nbsp; <kbd>?b</kbd> Brave &nbsp; <kbd>?sp</kbd> Startpage</p>"
         << home_tip_html(cfg, home_next_tip_index()) << "</section>";
 
     // Top sites: the user's own tiles, then bookmarks and visited sites as chosen in Settings (top_sites.hpp).
@@ -1546,6 +1626,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
 
     const std::string progress = ((eng && cfg.engagement_badges_enabled && !cfg.is_home_card_hidden("progress")) ? home_progress_html(*eng, engagement_day_key(std::time(nullptr)), bm.page_bookmarks().size(), home_enabled_ext_count(exts), !cfg.theme_follows_reskin) : std::string());
     std::ostringstream cards;
+    if (offer_new_look) cards << whats_new::new_look_card_html();
     cards << whats_new::home_card_html(cfg);  // after an update: "PEROW was updated", the first card
 #if defined(__linux__)
     cards << ad_lists_page::home_card_html(cfg);  // the ad blocker's question, until it is answered
@@ -1593,10 +1674,16 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     // The reskins place the progress card among the other cards; the classic page prints it under its home cards.
     if (!cards.str().empty()) out << "<div class=\"home-cards\">" << (layout.empty() ? std::string() : progress) << cards.str() << "</div>";
     if (layout.empty()) out << progress;
-    out << "</main>"
-        << "<footer class=\"home-foot\"><span>PEROW &middot; Free desktop browser &middot; no built-in AI</span>"
+    out << "</main><footer class=\"home-foot\">";
+    if (classic) {
+        out << "<nav class=\"home-nav\" aria-label=\"Workspace\"><a href=\"perow://bookmarks/\">Bookmarks</a><a href=\"perow://history/\">History</a>"
+            << "<a href=\"perow://downloads/\">Downloads</a><a href=\"perow://settings/\">Settings</a><a href=\"perow://account/\">" << account << "</a></nav>"
+            << "<div class=\"home-about\"><a class=\"home-brand\" href=\"perow://home/\" aria-label=\"PEROW home\">" << build_horeyeus_mark_svg(24, cfg.brand_logo) << "</a>";
+    }
+    out << "<span>PEROW &middot; Free desktop browser &middot; no built-in AI</span>"
         << build_creator_arch_svg(pal.fg)
-        << "<span>Copyright &copy; 2026 Roman A. S. Arco &middot; by roman a. s. arco &middot; All rights reserved</span></footer></div>"
+        << "<span>Copyright &copy; 2026 Roman A. S. Arco &middot; by roman a. s. arco &middot; All rights reserved</span>"
+        << (classic ? "</div>" : "") << "</footer></div>"
         << driftline_panel_html() << "</body></html>";
     return out.str();
 }
