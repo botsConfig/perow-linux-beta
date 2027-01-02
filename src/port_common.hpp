@@ -82,7 +82,24 @@ inline std::string open_tabs_path(const std::string& data_root) {
 struct SavedTab {
     std::string url;
     bool pinned = false;
+    std::string title;  // "" = none: written as its own line "title <text>" after the address
 };
+// A title as the session file keeps it: one line without control characters, at most 200 bytes, cut between characters.
+inline std::string session_title(const std::string& in) {
+    std::string out;
+    for (size_t i = 0; i < in.size(); ++i) {
+        const unsigned char c = static_cast<unsigned char>(in[i]);
+        if (c < 0x20 || c == 0x7f) continue;
+        if (c == 0xC2 && i + 1 < in.size() && static_cast<unsigned char>(in[i + 1]) < 0xA0) { ++i; continue; }  // U+0080-U+009F
+        out.push_back(in[i]);
+    }
+    if (out.size() > 200) {
+        size_t end = 200;
+        while (end > 0 && (static_cast<unsigned char>(out[end]) & 0xC0) == 0x80) --end;
+        out.resize(end);
+    }
+    return out;
+}
 // Saves the tabs (callers leave out Tor and isolated tabs). Off, or nothing to keep: the file goes away.
 inline void save_open_session(const UserConfig& cfg, const std::vector<SavedTab>& tabs, const std::string& data_root) {
     std::error_code ec;
@@ -93,7 +110,11 @@ inline void save_open_session(const UserConfig& cfg, const std::vector<SavedTab>
     if (keep.empty()) { std::filesystem::remove(path, ec); return; }
     // The file lists what the user browses: owner-only from creation, replaced atomically.
     std::string body;
-    for (const auto& t : keep) body += std::string(t.pinned ? "pin " : "") + t.url + "\n";
+    for (const auto& t : keep) {
+        body += std::string(t.pinned ? "pin " : "") + t.url + "\n";
+        const std::string title = session_title(t.title);
+        if (!title.empty()) body += "title " + title + "\n";
+    }
     platform::write_private_file(path, body, true);
 }
 inline void save_open_tabs(const UserConfig& cfg, const std::vector<std::string>& urls, const std::string& data_root) {
@@ -108,12 +129,21 @@ inline std::vector<SavedTab> load_open_session(const UserConfig& cfg, const std:
     if (!cfg.restore_tabs || cfg.tor_whole_browser) return pinned;
     std::ifstream in(open_tabs_path(data_root), std::ios::binary);
     std::string line;
-    while (std::getline(in, line) && pinned.size() + plain.size() < 100) {
+    std::vector<SavedTab>* last = nullptr;  // where the tab of the line before went: a title line belongs to it
+    while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("title ", 0) == 0) {
+            if (last) last->back().title = session_title(line.substr(6));
+            last = nullptr;
+            continue;
+        }
+        last = nullptr;
+        if (pinned.size() + plain.size() >= 100) break;
         const bool pin = line.rfind("pin ", 0) == 0;
         if (pin) line.erase(0, 4);
         if (!reopenable_url(line)) continue;
-        (pin ? pinned : plain).push_back({line, pin});
+        last = pin ? &pinned : &plain;
+        last->push_back({line, pin, {}});
     }
     pinned.insert(pinned.end(), plain.begin(), plain.end());
     return pinned;

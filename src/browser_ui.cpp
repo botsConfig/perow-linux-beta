@@ -3703,6 +3703,13 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             BrowserTab* t = open_tab(reopen[i], i == want_sel);
             if (i == want_sel) sel_tab = t;
             if (t && session[i].pinned) set_tab_pinned(t, true, false);
+            if (t && !session[i].title.empty()) {  // the stored title stands until the page reports its own
+                t->title = session[i].title;
+                update_tab_label(t);
+                if (t == current_tab_)
+                    gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_),
+                                         profiles_gtk::window_title(tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
+            }
             restored_ids.push_back(t ? t->tab_id : 0);
         }
         g_restore_defer_shown = false;
@@ -9917,7 +9924,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     }
     if (!app_window::active()) {
         std::vector<port::SavedTab> saved;  // never Tor or isolated tabs
-        for (const auto& t : app->tabs_) if (!t->isolated && !t->tor_enabled && !t->udp) saved.push_back({life_session_address(t.get()), t->pinned});  // [life] A76: pending address of an unloaded tab
+        for (const auto& t : app->tabs_) if (!t->isolated && !t->tor_enabled && !t->udp) saved.push_back({life_session_address(t.get()), t->pinned, t->title == "New Tab" ? std::string() : t->title});  // [life] A76: pending address of an unloaded tab
         port::save_open_session(app->config_, saved, UserConfig::data_root_dir());
         {   // [fix3] 4: the selected tab, as its position in the saved order (one extra line at the end of the file; no file, no line)
             std::vector<uitabs::SessionTabInfo> strip;
