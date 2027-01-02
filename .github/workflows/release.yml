@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   build-linux:
-    if: inputs.desk_run == ''
+    # Releases only. Started by hand, this workflow builds and checks macOS; the others are checked on our own machines.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -143,7 +144,8 @@ jobs:
           path: release-assets/*
 
   build-windows:
-    if: inputs.desk_run == ''
+    # Releases only. Started by hand, this workflow builds and checks macOS; the others are checked on our own machines.
+    if: github.event_name == 'push'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -200,7 +202,8 @@ jobs:
           path: dist/installers/*.exe
 
   smoke-windows:
-    if: inputs.desk_run == ''
+    # Releases only. Started by hand, this workflow builds and checks macOS; the others are checked on our own machines.
+    if: github.event_name == 'push'
     needs: build-windows
     runs-on: windows-latest
     timeout-minutes: 25
