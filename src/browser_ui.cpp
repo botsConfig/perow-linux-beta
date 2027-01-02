@@ -2861,6 +2861,7 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     for (const auto& h : ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
     perm_end_once(site, true);
     site_prefs_save();
+    site_rules_.forget_stored(site, UserConfig::data_root_dir());
     rebuild_user_scripts();  // the site's exception from hiding cookie banners is gone too
     g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);
     closed_tabs_save();

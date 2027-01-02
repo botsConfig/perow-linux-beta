@@ -70,6 +70,18 @@ function askDelete(b){var r=rowOf(b);asking(r,true);r.querySelector('.p-no').foc
 function cancelDelete(e){var r=rowOf(e);asking(r,false);r.querySelector('.p-del').focus();}
 function confirmDelete(b){var r=rowOf(b),d=r.querySelector('.p-del');asking(r,false);d.disabled=true;d.textContent='Deleting\u2026';
 noteRow(r,'del');livepost('profile-delete:'+JSON.stringify({id:r.dataset.id,name:r.dataset.name}));again(800);}
+// A window of another profile may close while this page is shown. It is drawn again then, unless something is being
+// typed or asked here: when it gets the focus, and where the browser watches the profiles (__profilesHeld).
+var born=Date.now();
+function held(){return rows().filter(function(r){return r.dataset.held;}).map(function(r){return r.dataset.id;}).join(',');}
+function idle(){return !trim(field().value)&&rows().every(function(r){var f=r.querySelector('.p-edit');
+return !r.classList.contains('asking')&&(!f||f.hidden);});}
+function draw(){if(!document.hidden&&idle())location.reload();}
+// Not right after loading (no loop), and a moment later: the click that brought the focus comes first.
+function back(){if(held()&&Date.now()-born>1000)setTimeout(draw,300);}
+window.addEventListener('focus',back);
+document.addEventListener('visibilitychange',back);
+window.__profilesHeld=function(now){if(now!==held())draw();};
 document.addEventListener('DOMContentLoaded',function(){var q;
 try{q=new URLSearchParams(location.search||window.__pageQuery||'');}catch(_){return;}
 var made=q.get('new'),at=q.get('at'),what=q.get('do'),f=field();
@@ -87,6 +99,17 @@ else if(rows().length<2)f.focus();});
 )JS";
 }
 
+// A row that offers no Delete only because another window has the profile open.
+inline bool held_elsewhere(const profiles::Profile& p) { return p.id != profiles::kMainId && !p.active && p.in_use; }
+
+// The ids of those rows, as the page's own held() words them.
+inline std::string held_ids(const std::vector<profiles::Profile>& list) {
+    std::string out;
+    for (const auto& p : list)
+        if (held_elsewhere(p)) out += (out.empty() ? "" : ",") + p.id;
+    return out;
+}
+
 inline std::string row_html(const profiles::Profile& p) {
     const bool main = p.id == profiles::kMainId;
     const std::string name = extra_html_escape(p.name);
@@ -95,7 +118,8 @@ inline std::string row_html(const profiles::Profile& p) {
                       : p.in_use ? "Open in another window. Close it to delete this profile."
                                  : "";
     std::ostringstream r;
-    r << "<div class=\"row p-row\" data-profile data-id=\"" << extra_html_escape(p.id) << "\" data-name=\"" << name << "\">"
+    r << "<div class=\"row p-row\" data-profile data-id=\"" << extra_html_escape(p.id) << "\" data-name=\"" << name << "\""
+      << (held_elsewhere(p) ? " data-held=\"1\"" : "") << ">"
       << "<div><div class=\"p-head\"><strong class=\"row-title\"" << (main && p.name == profiles::kMainName ? "" : " translate=\"no\"") << ">" << name << "</strong>"
       << (p.active ? "<span class=\"badge badge-acc\">This window</span>" : "") << "</div>";
     if (*why) r << "<span class=\"row-desc\">" << why << "</span>";

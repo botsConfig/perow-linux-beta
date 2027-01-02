@@ -92,6 +92,16 @@
         return true;
     }
 
+    // ==================== PROFILES ====================
+    // perow://profiles says which profiles other windows hold; such a window may close (or open) without this page
+    // getting the focus. Asked every two seconds while the page is shown; it draws itself again when the answer differs.
+    void wp_profiles_watch() {
+        if (!wp_shows(cur, "perow://profiles")) return;
+        const std::string ids = profiles_page::held_ids(profiles::list(profiles::base_root()));
+        if (ids.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789,-_") != std::string::npos) return;
+        p3_run(cur, builtin_answers::only_builtin("window.__profilesHeld&&window.__profilesHeld('" + ids + "')"));
+    }
+
     // ==================== FEEDS ====================
     // The page's own reload keeps filter and scroll position and waits while something is typed into the address field.
     void wp_feeds_reload(const WinTab* except) {

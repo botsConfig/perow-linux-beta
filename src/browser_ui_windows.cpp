@@ -274,6 +274,7 @@ constexpr UINT kMsgToast = WM_APP + 11;
 constexpr UINT kMsgRunFn = WM_APP + 19;  // LPARAM: std::function<void()>* (heap, owned by the receiver); AI bridge callbacks
 constexpr UINT_PTR kEngineTimer = 1;
 constexpr UINT_PTR kKeptTimer = 44;  // win_kept.hpp: how long the first page waits for the kept cookies
+constexpr UINT_PTR kProfilesTimer = 45;  // perow://profiles follows windows that open or close (win_pages.inc)
 constexpr UINT_PTR kIconFetchTimer = 2;  // a few seconds after start: fetch the icons bookmarks still lack
 constexpr UINT_PTR kTabAnimTimer = 2;      // on the tab bar: new-tab grow + fade (kTabAnimMs)
 constexpr UINT_PTR kSuggestAnimTimer = 3;  // on the suggestion popup: open fade (kSuggestAnimMs)
@@ -3133,6 +3134,17 @@ struct BrowserApp::Impl {
         if (!cur || !cur->controller) return;
         cur->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
         native_find = true;
+        // Keys of the shortcut that are still down come up first: the injected press must be a new one, without Shift.
+        std::vector<INPUT> up;
+        for (const int held : {VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LCONTROL, VK_RCONTROL, static_cast<int>('F')}) {
+            if (!(GetAsyncKeyState(held) & 0x8000)) continue;
+            INPUT e = {};
+            e.type = INPUT_KEYBOARD;
+            e.ki.wVk = static_cast<WORD>(held);
+            e.ki.dwFlags = KEYEVENTF_KEYUP | (held == VK_RCONTROL || held == VK_RMENU ? KEYEVENTF_EXTENDEDKEY : 0);
+            up.push_back(e);
+        }
+        if (!up.empty()) SendInput(static_cast<UINT>(up.size()), up.data(), sizeof(INPUT));
         INPUT in[4] = {};
         const WORD vk[4] = {VK_CONTROL, 'F', 'F', VK_CONTROL};
         for (int i = 0; i < 4; ++i) {
@@ -3296,7 +3308,7 @@ struct BrowserApp::Impl {
 
     // Every key press in the window or in a page. True = used up. The action itself runs from the message queue, never
     // inside the page's own key handler (closing a tab there would free the handler that is running).
-    bool handle_key(unsigned vk, unsigned scan, bool extended, bool down) {
+    bool handle_key(unsigned vk, unsigned scan, bool extended, bool down, bool from_page = false) {
         const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0, alt = (GetKeyState(VK_MENU) & 0x8000) != 0;
         const bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         const bool right_alt = (GetKeyState(VK_RMENU) & 0x8000) != 0, altgr = port::is_altgr(ctrl, right_alt);
@@ -3333,6 +3345,7 @@ struct BrowserApp::Impl {
         if (pt_key(vk, ctrl, alt, shift)) return true;
         const std::string action = keymap.match(ctrl, alt, shift, win, key);
         if (action.empty()) return false;
+        if (from_page && !palette_visible() && port::webview2_own_key(action, ctrl, alt, shift, win, key)) return false;
         run(action);
         return true;
     }
@@ -5275,7 +5288,7 @@ struct BrowserApp::Impl {
                 UINT key=0;COREWEBVIEW2_KEY_EVENT_KIND kind{};args->get_VirtualKey(&key);args->get_KeyEventKind(&kind);
                 COREWEBVIEW2_PHYSICAL_KEY_STATUS phys{};args->get_PhysicalKeyStatus(&phys);
                 const bool down=kind==COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind==COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
-                if(handle_key(key,phys.ScanCode,phys.IsExtendedKey==TRUE,down))args->put_Handled(TRUE);
+                if(handle_key(key,phys.ScanCode,phys.IsExtendedKey==TRUE,down,true))args->put_Handled(TRUE);
                 return S_OK;
             }).Get(),&token);
         wvp->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>(
@@ -5631,6 +5644,7 @@ struct BrowserApp::Impl {
                     prune_bookmark_icons();
                     SetTimer(hwnd, kIconFetchTimer, 6000, nullptr);  // not while the first page is loading
                     p1_after_start();  // [2.7.0 port, part 1] data files, crash recovery, timers
+                    SetTimer(hwnd, kProfilesTimer, 2000, nullptr);
                     return S_OK;
                 }).Get());
         if (FAILED(started)) engine_failed(started);
@@ -7037,6 +7051,10 @@ static LRESULT CALLBACK horeyeus_priv_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, L
         }
         case WM_TIMER:
             if (impl->p1_timer(wp)) return 0;  // [2.7.0 port, part 1] crash recovery, autosave, memory saver
+            if (wp == kProfilesTimer) {
+                impl->wp_profiles_watch();
+                return 0;
+            }
             if (wp == kIconFetchTimer) {
                 KillTimer(hwnd, kIconFetchTimer);
                 impl->fetch_missing_bookmark_icons();

@@ -208,6 +208,7 @@
         if (!g_site_prefs_path.empty()) g_site_prefs.refresh(UserConfig::path_from_utf8(g_site_prefs_path));
         for (const auto& h : ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
         site_prefs_save();
+        site_rules.forget_stored(site, UserConfig::data_root_dir());
         g_closed_tabs = ui_data::closed_tabs_without_host(g_closed_tabs, site);
         closed_tabs_save();
         for (const auto& t : tabs)
