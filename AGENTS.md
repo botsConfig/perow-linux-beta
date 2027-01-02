@@ -47,13 +47,9 @@ Brand `by roman a. s. arco`. Precedence: source code > this file > LAUNCH_TODO.m
 - Phone: only via adb when the owner asks; otherwise emulator. Never type into the owner's desktop windows (no wtype/xdotool on the live session).
 - Design/restyle requests go to the `ui-designer` agent (ask first).
 - Tracker: `marketing/horeyeus_tracker.csv` + `python3 scripts/tracker.py render`; never `push-sheet`.
-- Launch Todo: read `LAUNCH_TODO.md`; while `- [ ]` items remain, end replies with **"Horeyeus Launch Todo Reminder"** listing them.
 
 ## Live state (refreshed 2026-12-16 by the launcher)
 - `/home/noxer/cloudwork/horeyeus/horeyeus`: branch `feat/hysai-pro`, last tag `v1.0.0`
 - `/home/noxer/cloudwork/horeyeus/horeyeus/horeyeus-base`: branch `release/2.2.5`, last tag `v2.2.5`
 - `/home/noxer/.cache/horeyeus-dlcheck/site`: branch `codex/website-downloads-remove-hysai`, last tag `v1.0.0`
 - Browser version in source: 2.2.5
-- Open launch todos: 2
-  - 🔴 **[RED — MANUAL ONLY, NOT AUTOMATIC]** Import `marketing/horeyeus_tracker.csv` into Google Sheets (and optionally paste `marketing/google_
-  - *(Optional)* Run one small real Solana test payment on `https://horeyeus.com`
