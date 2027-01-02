@@ -85,6 +85,7 @@ inline void forget(UserConfig& cfg, PrivacyManager& pm, const std::string& confi
         cfg.selection_bar_never_sites = left.selection_bar_never_sites;
         cfg.save(config_path);
     }
+    cfg.refresh_good_copy(config_path);  // always: another window may have taken the site off already
     pm.refresh_saved_sites();
     for (const std::string& entry : pm.saved_sites()) {
         const bool whole = entry.rfind("*.", 0) == 0;

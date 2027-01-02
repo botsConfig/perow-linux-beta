@@ -3877,6 +3877,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     update_privacy_badge();
     update_privacy_control_buttons();
     ui_ready_ = true;
+    if (config_.restored_from_copy)
+        show_status_toast(ui_i18n::say("Your settings were lost and have been restored from the last good copy."), 9000);
 }
 
 // ==================== WINDOW CONSTRUCTION ====================
@@ -13006,10 +13008,12 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (!UserConfig::valid_autofill_profile(json)) return;
         app->config_.autofill_profile = json;
         app->config_.save();
+        app->config_.refresh_good_copy();
         app->show_status_toast(kept ? "ADDRESS SAVED" : "ADDRESS CLEARED");
     } else if (trusted && (msg == "autofill-delete" || msg == "autofill-delete:") && source_uri.rfind("perow://passwords", 0) == 0) {
         app->config_.autofill_profile.clear();
         app->config_.save();
+        app->config_.refresh_good_copy();
         app->show_status_toast("ADDRESS DELETED");
     } else if (msg.rfind("cfg_smooth_scroll:", 0) == 0) {
         const std::string v = msg.substr(18);
@@ -13197,6 +13201,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const bool tor_was_on = app->config_.tor_whole_browser;
         app->config_.reset_to_defaults();
         app->config_.save();
+        app->config_.refresh_good_copy();
         app->apply_theme_css();
         app->rebuild_user_scripts();
         app->sync_theme_to_webviews();

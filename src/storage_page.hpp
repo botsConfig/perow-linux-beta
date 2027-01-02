@@ -191,7 +191,7 @@ inline const char* kind_of(const std::string& rel) {
         if (n == "vault.bin") return "passwords";
         if (n == "passkeys.json") return "passkeys";
         if (n == "account.ini") return "account";
-        if (n == "config.ini" || n == "window-state.ini" || n == "engagement.ini") return "settings";
+        if (n == "config.ini" || n == "config.ini.good" || n == "window-state.ini" || n == "engagement.ini") return "settings";
         if (n == "keybinds.ini") return "shortcuts";
         if (n == "site_prefs.ini" || n == "site_modes.ini") return "sites";
         if (n == "home-background.txt") return "picture";
