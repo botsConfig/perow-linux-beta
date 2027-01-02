@@ -399,6 +399,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".menu-row switch, .switch-row switch { min-height: " << px(20) << "px; min-width: " << px(36) << "px; border-radius: 999px; background-color: " << border << "; border: 1px solid " << border << "; }\n"
         << ".menu-row switch:checked, .switch-row switch:checked { background-color: " << fg << "; border-color: " << fg << "; }\n"
         << ".menu-row switch slider, .switch-row switch slider { background-color: " << bg << "; border-radius: 999px; min-width: " << px(16) << "px; min-height: " << px(16) << "px; margin: 1px; border: none; }\n"
+        << ".switch-row switch:disabled { opacity: 0.55; }\n"
         << ".toggle-on { background-color: " << ok << "; color: " << on_ok << "; border-color: " << ok << "; }\n"
         << ".toggle-tor { background-color: " << tor << "; color: " << on_tor << "; border-color: " << tor << "; }\n"
         << ".toggle-warn { background-color: " << danger << "; color: " << on_danger << "; border-color: " << danger << "; }\n"
