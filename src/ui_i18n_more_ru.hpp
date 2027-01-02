@@ -3110,6 +3110,9 @@ R"HXI18N(
 "Screenshot of a part of the page":"Снимок части страницы",
 "Choose a part, cover what nobody should see, then copy or save it.":"Выберите часть, закройте то, что никто не должен видеть, затем скопируйте или сохраните.",
 "Makes pages larger or smaller.":"Увеличивает или уменьшает страницы.",
+"Open tabs":"Открытые вкладки",
+"Your devices":"Ваши устройства",
+"Screenshot of a part":"Снимок области",
 )HXI18N",
 nullptr};
 

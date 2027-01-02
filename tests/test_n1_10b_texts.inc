@@ -2965,6 +2965,9 @@ static const N1Text10b kN1Texts10b[] = {
 {R"N1(Screenshot of a part of the page)N1", 0},
 {R"N1(Choose a part, cover what nobody should see, then copy or save it.)N1", 0},
 {R"N1(Makes pages larger or smaller.)N1", 0},
+{R"N1(Open tabs)N1", 0},
+{R"N1(Your devices)N1", 0},
+{R"N1(Screenshot of a part)N1", 0},
 };
 // Drawn by the browser itself (kNative_<lang>).
 static const char* const kN1Native10b[] = {

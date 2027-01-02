@@ -3077,6 +3077,9 @@ R"HXI18N(
 "Screenshot of a part of the page":"网页局部截图",
 "Choose a part, cover what nobody should see, then copy or save it.":"选择一个区域，遮盖不想让人看到的内容，然后复制或保存。",
 "Makes pages larger or smaller.":"放大或缩小网页。",
+"Open tabs":"打开的标签页",
+"Your devices":"您的设备",
+"Screenshot of a part":"截取部分页面",
 )HXI18N",
 nullptr};
 

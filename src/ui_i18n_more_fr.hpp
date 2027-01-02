@@ -2991,6 +2991,9 @@ R"HXI18N(
 "Screenshot of a part of the page":"Capture d’une partie de la page",
 "Choose a part, cover what nobody should see, then copy or save it.":"Choisissez une zone, masquez ce que personne ne doit voir, puis copiez-la ou enregistrez-la.",
 "Makes pages larger or smaller.":"Agrandit ou réduit les pages.",
+"Open tabs":"Onglets ouverts",
+"Your devices":"Vos appareils",
+"Screenshot of a part":"Capture d’une zone",
 )HXI18N",
 nullptr};
 

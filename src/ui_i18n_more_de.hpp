@@ -3097,6 +3097,9 @@ R"HXI18N(
 "Screenshot of a part of the page":"Screenshot eines Teils der Seite",
 "Choose a part, cover what nobody should see, then copy or save it.":"Wählen Sie einen Bereich, verdecken Sie, was niemand sehen soll, und kopieren oder speichern Sie ihn dann.",
 "Makes pages larger or smaller.":"Vergrößert oder verkleinert Seiten.",
+"Open tabs":"Offene Tabs",
+"Your devices":"Ihre Geräte",
+"Screenshot of a part":"Screenshot eines Ausschnitts",
 )HXI18N",
 nullptr};
 
