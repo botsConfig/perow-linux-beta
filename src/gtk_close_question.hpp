@@ -417,7 +417,7 @@ inline int pdf_key(const Box& b, GtkWidget* focus, guint keyval, bool ctrl_or_al
 // The frame of a box about one tab: title, text and `row` of buttons; over the page area while its tab is on screen.
 inline void place_box(std::unique_ptr<Box> b, const std::string& title, const std::string& words, GtkWidget* row) {
     using page_question_gtk::wrapped;
-    b->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    b->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     g_object_ref(b->box);
     gtk_widget_set_name(b->box, "page-question");
     GtkWidget* head = gtk_label_new(title.c_str());
@@ -651,7 +651,7 @@ inline void show_several(const std::vector<Row>& rows, std::size_t closing, Seve
     auto s = std::make_unique<detail::Several>();
     s->answers = std::move(answers);
     const std::string title = ui_i18n::say(close_question::several_title(rows.size(), closing));
-    s->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    s->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     g_object_ref(s->box);
     gtk_widget_set_name(s->box, "page-question");
     GtkWidget* head = gtk_label_new(title.c_str());

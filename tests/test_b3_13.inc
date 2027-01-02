@@ -137,7 +137,7 @@ static int run_b3_13_tests() {
         CHECK(rp::empty_text(rp::read_later_combo(keys)) == "Press " + horeyeus::shortcut_kbd("Ctrl+Alt+L") + " on a page to save it here.",
               "b3-13: a changed shortcut");
         keys.overrides["read_later"] = {};
-        CHECK(rp::empty_text(rp::read_later_combo(keys)) == "Open the menu on a page and choose Save to reading list, under Page.",
+        CHECK(rp::empty_text(rp::read_later_combo(keys)) == "Open the menu on a page and choose Save to reading list, under Page tools.",
               "b3-13: no shortcut");
 
         // The page reads the saved shortcuts (the profile of this test run is a throwaway one).

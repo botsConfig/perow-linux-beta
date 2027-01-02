@@ -634,6 +634,7 @@ inline void load_css(const ThemePalette& pal, double ui_scale) {
         "; border-radius: " + px(8) + "; }\n"
         "#cut-bar .icon-btn:checked { background-color: " + pal.accent + "; color: " + pal.accent_fg + "; }\n"
         "#cut-bar button:focus { outline: " + px(2) + " solid " + pal.focus + "; outline-offset: 1px; }\n"
+        "#cut-bar button.main-btn:focus { outline-color: " + pal.accent_fg + "; outline-offset: -" + px(4) + "; }\n"
         "#cut-size, #cut-hint { background-color: rgba(0,0,0,0.8); color: #FFFFFF; border-radius: " + px(8) + "; padding: " +
         px(4) + " " + px(8) + "; font-weight: 600; font-size: " + px(12) + "; }\n"
         "#cut-hint { font-size: " + px(14) + "; }\n";

@@ -130,6 +130,7 @@
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
+#include "gtk_menu_pages.hpp"  // the three-dot menu
 #include "gtk_workspaces.hpp"  // the workspace button, its list and the question before deleting one
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "gtk_close_question.hpp"  // closing a tab with something unsent in it
@@ -543,6 +544,7 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
         for (const bool yes_btn : {true, false}) {
             GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(yes_btn ? yes_label : "Cancel").c_str());
             gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+            gtk_style_context_add_class(gtk_widget_get_style_context(b), yes_btn ? "main-btn" : "soft-btn");
             g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                 if (!app_alive_flag() || !app_alive_flag()->load()) return;
                 std::function<void()> go = d ? g_ask_yes : nullptr;
@@ -552,12 +554,8 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
             gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_ask_bar), b, 0, 0, 0);
             if (yes_btn) g_object_set_data(reinterpret_cast<GObject*>(g_ask_bar), "yes-btn", b);
         }
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box), g_ask_bar, 0, 1, 0);
-        gint pos = 0, i = 0;
-        GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(root_box));
-        for (GList* it = kids; it; it = it->next, ++i) if (it->data == after) pos = i + 1;
-        g_list_free(kids);
-        gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box), g_ask_bar, pos);
+        bar_stack::add(bar_stack::kAsk, g_ask_bar, 1);
+        (void)after;  // the order is the stack's
         gtk_widget_set_no_show_all(g_ask_bar, 1);
     }
     if (GtkWidget* yb = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<GObject*>(g_ask_bar), "yes-btn")))
@@ -2739,6 +2737,7 @@ void BrowserApp::open_three_dots_menu() {
     if (!menu_popover_ || !menu_box_) return;
     rebuild_three_dots_menu();
     gtk_popover_popup(reinterpret_cast<GtkPopover*>(menu_popover_));
+    menu_pages_gtk::focus_first();
 }
 
 // Puzzle-piece button: a small popover with every installed extension and an on/off switch (the same
@@ -2861,71 +2860,74 @@ void defer_ui(std::function<void()> fn) {
 
 void BrowserApp::rebuild_three_dots_menu() {
     if (!menu_box_) return;
-    clear_container(menu_box_);
-    menu_cats_.clear();
-    menu_cat_btns_.clear();
-    menu_items_box_ = nullptr;
-
-    auto cat = [&](const char* title) { menu_cats_.push_back({title, {}}); };
-    auto add = [&](const std::string& enc, bool active, std::function<void()> fn) {
-        menu_cats_.back().second.push_back({enc, active, std::move(fn)});
-    };
-    // Current shortcut for an action, shown right-aligned in its own label (follows Settings > Shortcuts).
-    auto key = [&](const char* action) {
-        const auto list = keymap_.combos(action);
-        return list.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(list.front()));
+    menu_pages_gtk::Model m;
+    // Every id of menu_pages.hpp gets its rows here, also while it is hidden: the conditions are the table's.
+    auto add = [&](const char* id, std::function<void()> fn, const std::string& label = "", bool on = false) {
+        m.items[id].push_back({std::move(fn), label, "", "", on});
     };
     const std::string cur_host = current_tab_ ? PrivacyManager::extract_site_host(current_tab_->uri) : "";
-    const bool stays = app_links_stay(config_, current_tab_);  // an app window whose web links are refused
+    uint32_t flags = 0;
+    auto flag = [&flags](uint32_t bit, bool on) { if (on) flags |= bit; };
+    flag(menu_pages::kAppWindow, app_window::active());  // an app window has no closed tabs and reopens no window
+    flag(menu_pages::kAppLinksStay, app_links_stay(config_, current_tab_));  // an app window whose web links are refused
+    flag(menu_pages::kPasswordManager, config_.password_manager_enabled);
+    // Minimal toolbar or a narrow window: every button hidden from the bar stays one click away in the menu.
+    flag(menu_pages::kToolbarHidesNav, config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ > 1);
+    flag(menu_pages::kHomeButtonOff, !toolbar_choice::shown(config_.toolbar_buttons, "home"));
+    flag(menu_pages::kVimMode, config_.vim_mode_enabled);
+    flag(menu_pages::kDevBeta, beta::dev_enabled());
 
-    cat("New");
-    add(menu_entry("New tab", key("new_tab"), "plus"), false, [this]() { open_new_tab(); });
-    add(menu_entry("New Window", key("new_window"), "plus"), false, [this]() { run_action("new_window"); });
-    add(menu_entry(profiles_gtk::menu_label(), "", "user"), false, [this]() { open_tab("perow://profiles/", true); });
-    if (!app_window::active()) {  // an app window opens neither
-        add(menu_entry("New isolated tab", key("new_iso_tab"), "shield"), false, [this]() { open_tab("perow://home/", true, true, false); });
-        add(menu_entry("New Tor tab", key("new_tor_tab"), "globe"), false, [this]() { open_tab("perow://home/", true, true, true); });
-    }
-    if (!app_window::active()) {  // an app window has no closed tabs and reopens no window
-        add(menu_entry("Reopen closed tab", key("reopen_tab"), "rotate-cw"), false, [this]() { reopen_closed_tab(); });
-        add(menu_entry("Reopen closed window", key("reopen_window"), "rotate-cw"), false, [this]() { run_action("reopen_window"); });
-    }
-    add(menu_entry("Recently closed", key("recently_closed"), "clock"), false, [this]() { open_tab("perow://recently-closed/", true); });
+    add("new_tab", [this]() { open_new_tab(); });
+    add("new_window", [this]() { run_action("new_window"); });
+    add("profiles", [this]() { open_tab("perow://profiles/", true); }, profiles_gtk::menu_label());
+    add("isolated_tab", [this]() { open_tab("perow://home/", true, true, false); });
+    add("tor_tab", [this]() { open_tab("perow://home/", true, true, true); });
+    add("reopen_tab", [this]() { reopen_closed_tab(); });
+    add("reopen_window", [this]() { run_action("reopen_window"); });
+    add("recently_closed", [this]() { open_tab("perow://recently-closed/", true); });
 
-    cat("Tabs");
-    add(menu_entry("Tab switcher", key("tab_switcher"), "layout-grid"), false, [this]() { open_tab_switcher(); });
-    if (!app_window::active())  // the list would open empty in another window
-        add(menu_entry("All open tabs", key("tabs_page"), "layout-grid"), false, [this]() { show_tabs_page(this, tabs_); });
-    if (!stays)
-        add(menu_entry("Duplicate tab", key("duplicate_tab"), "copy"), false, [this]() { duplicate_current_tab(); });
-    if (!app_window::active())
-        add(menu_entry("New workspace", "", "layers"), false, [this]() {
-            // The list opens from an idle: the menu is closing now.
-            if (const int id = ws_new(true)) defer_ui([id]() { workspaces_gtk::open_list(id); });
-        });
-    if (const std::string app_add = current_tab_ ? app_window::add_address(current_tab_->uri, current_tab_->title, current_tab_->isolated || current_tab_->tor_enabled || current_tab_->udp) : std::string(); !app_add.empty())
-        add(menu_entry("Make this website an app", "", "globe"), false, [this, app_add]() { open_tab(app_add, true); });
-    add(menu_entry("Split screen", key("split"), "layout-grid", "s"), split_tab_ != nullptr, [this]() { toggle_split_screen(); });
-    const bool is_muted = current_tab_ && current_tab_->muted;
-    add(menu_entry("Mute tab", key("mute"), "", "s"), is_muted, [this]() { toggle_mute_current_tab(); });
-    if (playing_btn_ && !gtk_widget_get_visible(playing_btn_) && !playing_rows().empty())  // the window has no room for the button
-        add(menu_entry("What is playing", "", "music"), false, [this]() { defer_ui([this]() { gtk_playing::toggle_list(menu_btn_, playing_host()); }); });
-    add(menu_entry("Close tab", key("close_tab"), "x"), false, [this]() { close_current_tab_guarded(); });
-
-    cat("Page");
-    if (config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ > 1) {
-        // Minimal toolbar or a narrow window: every button hidden from the bar stays one click away here.
-        add(menu_entry("Forward", key("forward"), "arrow-right"), false, [this]() { on_forward_clicked(nullptr, this); });
-        add(menu_entry("Home", key("home"), "house"), false, [this]() { navigate_active("perow://home/"); });
-        if (config_.vim_mode_enabled) {
-            const bool cmd_on = cmd_bar_ && gtk_widget_is_visible(cmd_bar_);
-            add(menu_entry("Command bar", "", "terminal", "s"), cmd_on, [this]() { on_cmd_btn_clicked(nullptr, this); });
+    add("tab_switcher", [this]() { open_tab_switcher(); });
+    add("all_tabs", [this]() { show_tabs_page(this, tabs_); });
+    add("your_devices", {});  // no such page yet: kHasDevices is never set
+    add("duplicate_tab", [this]() { duplicate_current_tab(); });
+    add("new_workspace", [this]() {
+        // The list opens from an idle: the menu is closing now.
+        if (const int id = ws_new(true)) defer_ui([id]() { workspaces_gtk::open_list(id); });
+    });
+    const std::string app_add = current_tab_ ? app_window::add_address(current_tab_->uri, current_tab_->title, current_tab_->isolated || current_tab_->tor_enabled || current_tab_->udp) : std::string();
+    flag(menu_pages::kAppAddable, !app_add.empty());
+    add("make_app", [this, app_add]() { open_tab(app_add, true); });
+    add("split", [this]() { toggle_split_screen(); }, "", split_tab_ != nullptr);
+    add("mute", [this]() { toggle_mute_current_tab(); }, "", current_tab_ && current_tab_->muted);
+    flag(menu_pages::kPlayingNoRoom, playing_btn_ && !gtk_widget_get_visible(playing_btn_) && !playing_rows().empty());  // the window has no room for the button
+    add("playing", [this]() { defer_ui([this]() { gtk_playing::toggle_list(menu_btn_, playing_host()); }); });
+    add("close_tab", [this]() { close_current_tab_guarded(); });
+    add("saved_sessions", [this]() { open_tab("perow://sessions/", true); });
+    // [gaps] A59: "Restore previous session" opens the newest autosave (written only while "Reopen tabs from last time" is on).
+    flag(menu_pages::kPreviousSession, !app_window::active() && last_autosave(sessions_dir()));  // an app window has one page: it restores no session
+    add("restore_session", [this]() {
+        const auto prev = last_autosave(sessions_dir());
+        if (!prev) { show_status_toast("No previous session saved.", 3500); return; }
+        size_t opened = 0;
+        life_lazy_open_ = true;  // [life] A76: opened in the background, each tab loads when first selected
+        for (const auto& st : *prev) {
+            if (opened >= 100) break;
+            if (!session_url_ok(st.url)) continue;
+            BrowserTab* nt = open_tab(st.url, false);
+            if (nt && st.pinned) set_tab_pinned(nt, true, false);
+            ++opened;
         }
-    }
-    else if (!toolbar_choice::shown(config_.toolbar_buttons, "home"))
-        add(menu_entry("Home", key("home"), "house"), false, [this]() { navigate_active("perow://home/"); });
+        life_lazy_open_ = false;
+        if (opened) show_status_toast("Restored previous session (" + bookmarks_bulk::tabs_text(opened) + ")", 4000);
+        else show_status_toast("The previous session has no tabs to open.", 3500);
+    });
+
+    add("forward", [this]() { on_forward_clicked(nullptr, this); });
+    add("home", [this]() { navigate_active("perow://home/"); });
+    const bool cmd_on = cmd_bar_ && gtk_widget_is_visible(cmd_bar_);
+    add("command_bar", [this]() { on_cmd_btn_clicked(nullptr, this); }, "", cmd_on);
     const bool bm_on = current_tab_ && bookmarks_.find_equivalent(current_tab_->uri) != nullptr;
-    add(menu_entry(bm_on ? "Edit bookmark" : "Bookmark this page", key("bookmark"), "bookmark"), false, [this]() { toggle_bookmark_current_page(); });
+    add("bookmark_page", [this]() { toggle_bookmark_current_page(); }, bm_on ? "Edit bookmark" : "Bookmark this page");
     // "Stay signed in": the switch of the open website; otherwise the reason why there is none.
     const bool keep_tor = config_.tor_whole_browser || (current_tab_ && current_tab_->tor_enabled);
     const bool keep_iso = current_tab_ && current_tab_->isolated;
@@ -2934,30 +2936,28 @@ void BrowserApp::rebuild_three_dots_menu() {
                                  : keep_iso ? "Stay signed in (not in isolated tabs)"
                                  : keep_site.empty() ? "Stay signed in (open a website first)"
                                                      : "Stay signed in on " + keep_site;
-    add(menu_entry(keep_label, "", "lock", "s"), !keep_site.empty() && gtk_kept::is_on(config_, privacy_, keep_site),
-        [this]() { toggle_save_current_site(); });
-    const bool is_reader = current_tab_ && current_tab_->reader_mode;
-    if (!app_window::active()) {  // both are pages another window would show empty
-        add(menu_entry("View page source", key("view_source"), "code"), false, [this]() { run_action("view_source"); });
-        add(menu_entry("Page info", key("page_info"), "shield"), false, [this]() { run_action("page_info"); });
-    }
-    add(menu_entry("Reader mode", key("reader"), "book-open", "s"), is_reader, [this]() { toggle_reader_mode(); });
-    add(menu_entry("Save to reading list", key("read_later"), "list-plus"), false, [this]() { save_current_to_reading_list(); });
-    add(menu_entry("Find in page", key("find"), "search"), false, [this]() { open_find_bar(); });
-    add(menu_entry("Quick find", key("palette"), "search"), false, [this]() { defer_ui([this]() { toggle_palette(); }); });
-    add(menu_entry("Full screen", "F11"), false, [this]() { toggle_browser_fullscreen(); });
-    add(menu_entry("Zoom in", key("zoom_in"), "zoom-in"), false, [this]() { adjust_zoom(0.1, false); });
-    add(menu_entry("Zoom out", key("zoom_out")), false, [this]() { adjust_zoom(-0.1, false); });
-    add(menu_entry("Reset zoom", key("zoom_reset")), false, [this]() { adjust_zoom(0.0, true); });
-    add(menu_entry("Zoom text only", "", "", "s"), g_zoom_text_only, [this]() { run_action("zoom_text_only"); });  // [keys] A87
-    add(menu_entry("Print or save as PDF", key("print"), "printer"), false, [this]() { print_current_page(); });
-    add(menu_entry("Save page as\xE2\x80\xA6", key("save_page")), false, [this]() { save_page_as(); });
-    add(menu_entry("Save as PDF\xE2\x80\xA6", key("save_pdf")), false, [this]() { save_page_pdf(); });
+    add("stay_signed_in", [this]() { toggle_save_current_site(); }, keep_label, !keep_site.empty() && gtk_kept::is_on(config_, privacy_, keep_site));
+    add("view_source", [this]() { run_action("view_source"); });
+    add("page_info", [this]() { run_action("page_info"); });
+    add("reader", [this]() { toggle_reader_mode(); }, "", current_tab_ && current_tab_->reader_mode);
+    add("save_reading_list", [this]() { save_current_to_reading_list(); });
+    add("find", [this]() { open_find_bar(); });
+    add("quick_find", [this]() { defer_ui([this]() { toggle_palette(); }); });
+    add("fullscreen", [this]() { toggle_browser_fullscreen(); });
+    add("zoom_in", [this]() { adjust_zoom(0.1, false); });
+    add("zoom_out", [this]() { adjust_zoom(-0.1, false); });
+    add("zoom_reset", [this]() { adjust_zoom(0.0, true); });
+    add("zoom_text_only", [this]() { run_action("zoom_text_only"); }, "", g_zoom_text_only);  // [keys] A87
+    add("print", [this]() { print_current_page(); });
+    add("save_page", [this]() { save_page_as(); });
+    add("save_pdf", [this]() { save_page_pdf(); });
+    m.items["pdf_tools"];  // bound; no rows without a PDF in front
     if (current_tab_ && current_tab_->web_view) {  // a PDF in front: the tools of its viewer (gtk_pdf_tools.hpp)
         const std::vector<std::string> found = gtk_pdf_tools::tools(current_tab_->web_view);
         for (const pdf_tools::MenuRow& row : pdf_tools::menu_rows()) {
             if (std::find(found.begin(), found.end(), row.tool) == found.end()) continue;
-            add(menu_entry(row.label, "", row.icon), false, [this, tool = std::string(row.tool)]() {
+            flags |= menu_pages::kPdfInFront;
+            m.items["pdf_tools"].push_back({[this, tool = std::string(row.tool)]() {
                 if (!current_tab_ || !current_tab_->web_view) return;
                 static bool signed_said = false;  // once per start
                 if (tool == "sign" && !signed_said) {
@@ -2966,15 +2966,17 @@ void BrowserApp::rebuild_three_dots_menu() {
                 }
                 gtk_pdf_tools::run(current_tab_->web_view, tool);
                 gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
-            });
+            }, row.label, "", row.icon, false});
         }
     }
+    m.items["autoplay"];
     if (current_tab_ && !current_tab_->udp && !current_tab_->isolated && !current_tab_->tor_enabled && !config_.tor_whole_browser &&
         is_web_uri(current_tab_->uri) && !SitePrefs::host_of(current_tab_->uri).empty()) {
         // [save] A86: autoplay per site (the same switch as in Site settings); a blocked site needs a click before media plays.
         const std::string host = SitePrefs::host_of(current_tab_->uri);
         const bool blocked = g_site_prefs.permission(host, "autoplay") == Perm::Block;
-        add(menu_entry(blocked ? "Allow autoplay on this site" : "Block autoplay on this site"), false, [this, host, blocked]() {
+        flags |= menu_pages::kAutoplaySite;
+        add("autoplay", [this, host, blocked]() {
             g_site_prefs.set_permission(host, "autoplay", blocked ? Perm::Allow : Perm::Block);  // [gaps] A86: Allow, not Ask: autoplay has no Ask
             site_prefs_save();
             for (const auto& t : tabs_) {
@@ -2982,211 +2984,130 @@ void BrowserApp::rebuild_three_dots_menu() {
                 apply_site_view_settings(t->web_view, t->uri, false, false, build_user_agent(), config_.allow_popups);
             }
             show_status_toast(blocked ? "Autoplay allowed on " + host : "Autoplay blocked on " + host + " (media starts after a click; reload the page)", 4500);
-        });
+        }, blocked ? "Allow autoplay on this site" : "Block autoplay on this site");
     }
-    add(menu_entry("Screenshot of the whole page", key("screenshot_full"), "camera"), false, [this]() { take_screenshot(true); });
-    add(menu_entry("Screenshot of a part", key("screenshot_part"), "part"), false, [this]() { take_screenshot_part(); });
-    add(menu_entry("Share page\xE2\x80\xA6", "", "share"), false, [this]() { share_current_url(); });
+    add("screenshot_full", [this]() { take_screenshot(true); });
+    add("screenshot_part", [this]() { take_screenshot_part(); });
+    add("share_page", [this]() { share_current_url(); });
+    m.items["fill_password"];
     if (config_.password_manager_enabled) {
         // Password fill is user-initiated only; several accounts for this host get one item each.
         std::vector<VaultEntry> fills;
         if (current_tab_ && vault_ && vault_->unlocked() && current_tab_->uri.rfind("https://", 0) == 0)
             fills = vault_->for_host(Vault::normalize_host(current_tab_->uri));
         if (fills.size() < 2) {
-            add(menu_entry("Fill password on this page", "", "key"), false, [this]() { fill_password(""); });
+            add("fill_password", [this]() { fill_password(""); }, "Fill password on this page");
         } else {
             for (const auto& e : fills) {
-                add(menu_entry("Fill password: " + (e.username.empty() ? std::string("(no username)") : passkeys::sanitize_display_text(e.username, 40)), "", "key"),
-                    false, [this, id = e.id]() { fill_password(id); });
+                add("fill_password", [this, id = e.id]() { fill_password(id); },
+                    "Fill password: " + (e.username.empty() ? std::string("(no username)") : passkeys::sanitize_display_text(e.username, 40)));
             }
         }
         Vault::wipe(fills);
     }
 
-    if (config_.autofill_enabled && !config_.autofill_profile.empty() && current_tab_ && is_web_uri(current_tab_->uri))
-        add(menu_entry("Fill address form", "", "file-text"), false, [this]() { run_action("fill_address"); });
-    add(menu_entry("Save page for offline reading", ""), false, [this]() { run_action("save_offline"); });
-    add(menu_entry("Hide an element on this page", key("hide_element")), false, [this]() { run_action("hide_element"); });
-    add(menu_entry("Copy link to selected text", key("copy_text_link"), "copy"), false, [this]() { run_action("copy_text_link"); });
-    add(menu_entry("Print selection", key("print_selection"), "printer"), false, [this]() { run_action("print_selection"); });
-    add(menu_entry("Copy page as Markdown", key("copy_markdown"), "copy"), false, [this]() { run_action("copy_markdown"); });
-    add(menu_entry("Add search keyword from the focused search box", key("add_search_keyword")), false, [this]() { run_action("add_search_keyword"); });
+    flag(menu_pages::kAutofillReady, config_.autofill_enabled && !config_.autofill_profile.empty() && current_tab_ && is_web_uri(current_tab_->uri));
+    add("fill_address", [this]() { run_action("fill_address"); });
+    add("save_offline", [this]() { run_action("save_offline"); });
+    add("hide_element", [this]() { run_action("hide_element"); });
+    add("copy_text_link", [this]() { run_action("copy_text_link"); });
+    add("print_selection", [this]() { run_action("print_selection"); });
+    add("copy_markdown", [this]() { run_action("copy_markdown"); });
+    add("add_search_keyword", [this]() { run_action("add_search_keyword"); });
 
-    cat("Library");
-    add(menu_entry("Bookmarks", key("bookmarks_page"), "bookmark"), false, [this]() { open_tab("perow://bookmarks/", true); });
-    add(menu_entry("Reading list", key("reading_list"), "book-open"), false, [this]() { open_reading_list(); });
-    add(menu_entry("Feeds", "", "file-text"), false, [this]() { open_tab("perow://feeds/", true); });
-    add(menu_entry("History", key("history"), "clock"), false, [this]() { open_history_page(); });
-    add(menu_entry("Downloads", key("downloads"), "download"), false, [this]() { open_downloads_page(); });
-    add(menu_entry("Notes", key("notes"), "file-text"), false, [this]() { open_tab("perow://notes/", true); });
-    add(menu_entry("Extensions", "", "layout-grid"), false, [this]() { open_tab("perow://extensions/", true); });
-    add(menu_entry("Extensions and themes market"), false, [this]() { open_tab("perow://market/", true); });
-    add(menu_entry("Forum"), false, [this]() { open_tab("perow://forum/", true); });
-    add(menu_entry("PEROW AI", key("ai_panel"), "sparkles"), false, [this]() { open_ai_panel(); });
-    add(menu_entry("Passkeys", "", "key"), false, [this]() { open_tab("perow://passkeys/", true); });
-    if (config_.password_manager_enabled)
-        add(menu_entry("Passwords", "", "lock"), false, [this]() { open_tab("perow://passwords/", true); });
-    add(menu_entry("Open file\xE2\x80\xA6", key("open_file"), "file-text"), false, [this]() { open_file_dialog(); });
-    add(menu_entry(account_.is_signed_in() ? ("Account (@" + account_.username + ")") : "Account (sign in)"), false,
-        [this]() { open_settings("account"); });
+    add("bookmarks", [this]() { open_tab("perow://bookmarks/", true); });
+    add("reading_list", [this]() { open_reading_list(); });
+    add("feeds", [this]() { open_tab("perow://feeds/", true); });
+    add("history", [this]() { open_history_page(); });
+    add("downloads", [this]() { open_downloads_page(); });
+    add("notes", [this]() { open_tab("perow://notes/", true); });
+    add("extensions", [this]() { open_tab("perow://extensions/", true); });
+    add("market", [this]() { open_tab("perow://market/", true); });
+    add("forum", [this]() { open_tab("perow://forum/", true); });
+    add("ai", [this]() { open_ai_panel(); });
+    add("passkeys", [this]() { open_tab("perow://passkeys/", true); });
+    add("passwords", [this]() { open_tab("perow://passwords/", true); });
+    add("open_file", [this]() { open_file_dialog(); });
+    add("account", [this]() { open_settings("account"); }, account_.is_signed_in() ? ("Account (@" + account_.username + ")") : "Account (sign in)");
 
-    cat("Privacy");
-    if (!app_window::active())
-        add(menu_entry("Tor for the whole browser", "", "globe", "s"), config_.tor_whole_browser, [this]() { toggle_tor_whole_browser(); });
-    add(menu_entry("Isolate every new tab", "", "shield", "s"), config_.isolate_tabs, [this]() { toggle_tab_isolation_mode(); });
-    add(menu_entry("JavaScript blocker", "", "terminal", "s"), config_.js_blocker_enabled, [this]() { toggle_js_blocker(); });
-    const bool panel_on = privacy_panel_ && gtk_widget_is_visible(privacy_panel_);
-    add(menu_entry("Privacy panel", "", "shield", "s"), panel_on, [this]() { toggle_privacy_panel(); });
-    if (!app_window::active())
-        add(menu_entry("Side panel", "", "panel", "s"), side_panel_gtk::visible(), []() { side_panel_gtk::toggle(); });
-    add(menu_entry("Site modes (isolated, Tor, standard)\xE2\x80\xA6"), false, [this]() { open_settings("privacy"); });
-    add(menu_entry("Site settings (zoom, permissions, user agent)", "", "sliders"), false, [this]() { open_tab("perow://site-settings/", true); });
-    add(menu_entry("Cookie manager"), false, [this]() { open_tab("perow://cookies/", true); });
-    add(menu_entry("Privacy report"), false, [this]() { open_tab("perow://privacy-report/", true); });  // [data] A61
-    add(menu_entry("Forget this site" + std::string(cur_host.empty() ? " (open a site first)" : (": " + cur_host)), "", "trash"), false,
-        [this]() { if (current_tab_) forget_site_for_tab(current_tab_); });  // [data] A49
-    add(menu_entry("Delete browsing data\xE2\x80\xA6", key("clear_data"), "trash"), false, [this]() { run_action("clear_data"); });
+    add("tor_whole", [this]() { toggle_tor_whole_browser(); }, "", config_.tor_whole_browser);
+    add("isolate_tabs", [this]() { toggle_tab_isolation_mode(); }, "", config_.isolate_tabs);
+    add("js_blocker", [this]() { toggle_js_blocker(); }, "", config_.js_blocker_enabled);
+    add("privacy_panel", [this]() { toggle_privacy_panel(); }, "", privacy_panel_ && gtk_widget_is_visible(privacy_panel_));
+    add("side_panel", []() { side_panel_gtk::toggle(); }, "", side_panel_gtk::visible());
+    add("site_modes", [this]() { open_settings("privacy"); });
+    add("site_settings", [this]() { open_tab("perow://site-settings/", true); });
+    add("cookies", [this]() { open_tab("perow://cookies/", true); });
+    add("privacy_report", [this]() { open_tab("perow://privacy-report/", true); });  // [data] A61
+    add("forget_site", [this]() { if (current_tab_) forget_site_for_tab(current_tab_); },  // [data] A49
+        "Forget this site" + std::string(cur_host.empty() ? " (open a site first)" : (": " + cur_host)));
+    add("clear_data", [this]() { run_action("clear_data"); });
 
-    cat("Appearance");
-    add(menu_entry("Themes and corners", "", "contrast"), false, [this]() { open_settings("appearance"); });
+    add("themes", [this]() { open_settings("appearance"); });
+    add("toolbar_buttons", [this]() {  // Settings, Appearance, at "Toolbar"
+        const std::string at = "perow://settings/?tab=appearance#toolbar";
+        for (const auto& t : tabs_) {
+            if (t->uri.rfind("perow://settings", 0) == 0) { select_tab(t.get()); load_uri_in_tab(t.get(), at); return; }
+        }
+        open_tab(at, true);
+    });
+    m.items["reskin"];
     for (const auto& id : config_.beta.installed) {
         const bool on = config_.beta.preset == id || (id == "classic" && !config_.beta.active());
-        add(menu_entry(reskin::display_name(id), "", "", "c"), on, [this, id]() { switch_reskin(id); });
+        add("reskin", [this, id]() { switch_reskin(id); }, reskin::display_name(id), on);
     }
-    add(menu_entry("Choose reskins\xE2\x80\xA6"), false, [this]() {
+    add("choose_reskins", [this]() {
         for (const auto& t : tabs_) {
             if (t->uri.rfind("perow://reskins", 0) == 0) { select_tab(t.get()); load_uri_in_tab(t.get(), "perow://reskins/"); return; }
         }
         open_tab("perow://reskins/", true);
     });
-    const int scale_pct = static_cast<int>(std::round(config_.ui_scale * 100.0));
-    add(menu_entry("Interface size", std::to_string(scale_pct) + "%"), false, [this]() { on_scale_btn_clicked(nullptr, this); });
-    add(menu_entry("Language"), false, [this]() { open_settings("general"); });
-    if (beta::dev_enabled()) add(menu_entry("Developer beta layouts", "", "", "s"), config_.beta.active(), [this]() { open_settings("beta"); });
+    add("interface_size", [this]() { on_scale_btn_clicked(nullptr, this); });
+    m.items["interface_size"].front().key = std::to_string(static_cast<int>(std::round(config_.ui_scale * 100.0))) + "%";
+    add("language", [this]() { open_settings("general"); });
+    add("dev_beta", [this]() { open_settings("beta"); }, "", config_.beta.active());
 
-    cat("Settings and help");
-    add(menu_entry("All settings", key("settings"), "sliders"), false, [this]() { open_settings("general"); });
-    add(menu_entry("Set up PEROW", "", "sliders"), false, [this]() { open_tab("perow://onboarding/", true); });
-    add(menu_entry("View or edit config"), false, [this]() { open_settings("advanced"); });
-    add(menu_entry("Extensions (.pext)"), false, [this]() { open_settings("extensions"); });
-    add(menu_entry("Check for updates", "", "rotate-cw"), false, [this]() { check_for_updates_now(); });
-    add(menu_entry("Saved sessions"), false, [this]() { open_tab("perow://sessions/", true); });
-    // [gaps] A59: "Restore previous session" opens the newest autosave (written only while "Reopen tabs from last time" is on).
-    if (!app_window::active() && last_autosave(sessions_dir())) {  // an app window has one page: it restores no session
-        add(menu_entry("Restore previous session"), false, [this]() {
-            const auto prev = last_autosave(sessions_dir());
-            if (!prev) { show_status_toast("No previous session saved.", 3500); return; }
-            size_t opened = 0;
-            life_lazy_open_ = true;  // [life] A76: opened in the background, each tab loads when first selected
-            for (const auto& st : *prev) {
-                if (opened >= 100) break;
-                if (!session_url_ok(st.url)) continue;
-                BrowserTab* nt = open_tab(st.url, false);
-                if (nt && st.pinned) set_tab_pinned(nt, true, false);
-                ++opened;
-            }
-            life_lazy_open_ = false;
-            if (opened) show_status_toast("Restored previous session (" + bookmarks_bulk::tabs_text(opened) + ")", 4000);
-            else show_status_toast("The previous session has no tabs to open.", 3500);
-        });
-    }
-    add(menu_entry("Keyboard shortcuts"), false, [this]() { open_tab("perow://shortcuts/", true); });
-    if (!stays) {
-        add(menu_entry("Documentation", "", "circle-help"), false, [this]() { open_tab("https://horeyeus.com/#docs", true); });
-        add(menu_entry("Contact and support"), false, [this]() { open_tab("https://horeyeus.com/contact.html", true); });
-    }
-    add(menu_entry("Developer tools", key("devtools"), "terminal"), false, [this]() { execute_command("devtools"); });
-    add(menu_entry("About PEROW " + shown_version(updater::kHorEyeUsVersion, kBetaRelease)), false, [this]() {
+    add("settings", [this]() { open_settings("general"); });
+    add("onboarding", [this]() { open_tab("perow://onboarding/", true); });
+    add("config", [this]() { open_settings("advanced"); });
+    add("pext", [this]() { open_settings("extensions"); });
+    add("updates", [this]() { check_for_updates_now(); });
+    add("shortcuts", [this]() { open_tab("perow://shortcuts/", true); });
+    add("documentation", [this]() { open_tab("https://horeyeus.com/#docs", true); });
+    add("contact", [this]() { open_tab("https://horeyeus.com/contact.html", true); });
+    add("devtools", [this]() { execute_command("devtools"); });
+    add("about", [this]() {
         for (const auto& t : tabs_) {
             if (t->uri.rfind("perow://about", 0) == 0) { select_tab(t.get()); return; }
         }
         open_tab("perow://about/", true);
-    });
+    }, "About PEROW " + shown_version(updater::kHorEyeUsVersion, kBetaRelease));
 
-    render_menu_items();
-}
-
-void BrowserApp::render_menu_items() {
-    if (!menu_box_) return;
-    const double sc = std::clamp(config_.ui_scale, 0.75, 2.0);
-    const gint width = static_cast<gint>(std::lround(320 * sc));
-    GtkWidget* list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    menu_items_box_ = list;
-    struct ItemAct { BrowserApp* app; size_t cat; size_t item; };
-    auto run_item = [](ItemAct* a) {
-        BrowserApp* app = a->app;
-        if (a->cat >= app->menu_cats_.size() || a->item >= app->menu_cats_[a->cat].second.size()) return;
-        std::function<void()> fn = app->menu_cats_[a->cat].second[a->item].fn;  // copy: the menu may be rebuilt
-        if (app->menu_popover_) gtk_popover_popdown(reinterpret_cast<GtkPopover*>(app->menu_popover_));
-        if (fn) fn();
-    };
-    static auto run_item_static = run_item;  // captureless: usable from the C callbacks below
-    for (size_t c = 0; c < menu_cats_.size(); ++c) {
-        const auto& items = menu_cats_[c].second;
-        if (items.empty()) continue;
-        GtkWidget* title = gtk_label_new(ui_i18n::say(menu_cats_[c].first).c_str());
-        gtk_style_context_add_class(gtk_widget_get_style_context(title), "menu-group-lbl");
-        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(list), title, 0, 1, 0);
-        for (size_t i = 0; i < items.size(); ++i) {
-            const MenuParts mp = menu_parts(items[i].label);
-            GtkWidget* b = gtk_button_new();
-            gtk_style_context_add_class(gtk_widget_get_style_context(b), "menu-row");
-            GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-            // 18px icon slot (blank spacer when the row has no icon) keeps every label aligned.
-            if (!mp.icon.empty()) {
-                GtkWidget* ic = gtk_icons::make(mp.icon.c_str(), false, 18);
-                gtk_style_context_add_class(gtk_widget_get_style_context(ic), "icon-sm");
-                gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), ic, 0, 0, 0);
-            } else {
-                GtkWidget* sp = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-                gtk_widget_set_size_request(sp, 18, 18);
-                gtk_style_context_add_class(gtk_widget_get_style_context(sp), "icon-sm");
-                gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), sp, 0, 0, 0);
-            }
-            GtkWidget* lbl = gtk_label_new(ui_i18n::say(mp.label).c_str());
-            gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(lbl), 0.0f);
-            gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);
-            gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 30);
-            gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
-            if (mp.kind == "s") {
-                GtkWidget* sw = gtk_switch_new();
-                gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
-                gtk_switch_set_active(reinterpret_cast<GtkSwitch*>(sw), items[i].active ? 1 : 0);  // before connecting: no callback
-                g_signal_connect_data(sw, "notify::active", reinterpret_cast<GCallback>(+[](gpointer, gpointer, gpointer d) {
-                    run_item_static(static_cast<ItemAct*>(d));
-                }), new ItemAct{this, c, i}, +[](gpointer d, void*) { delete static_cast<ItemAct*>(d); }, 0);
-                gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), sw, 0, 0, 0);
-            } else if (mp.kind == "c") {
-                GtkWidget* ck = gtk_icons::make("check", false, 18);
-                gtk_style_context_add_class(gtk_widget_get_style_context(ck), "icon-sm");
-                if (!items[i].active) gtk_widget_set_opacity(ck, 0.0);
-                gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), ck, 0, 0, 0);
-            } else if (!mp.key.empty()) {
-                GtkWidget* kl = gtk_label_new(mp.key.c_str());
-                gtk_style_context_add_class(gtk_widget_get_style_context(kl), "menu-key");
-                gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(kl), 1.0f);
-                gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), kl, 0, 0, 0);
-            }
-            gtk_container_add(reinterpret_cast<GtkContainer*>(b), row);
-            g_signal_connect_data(
-                b, "clicked",
-                reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) { run_item_static(static_cast<ItemAct*>(d)); }),
-                new ItemAct{this, c, i}, +[](gpointer d, void*) { delete static_cast<ItemAct*>(d); }, 0);
-            gtk_box_pack_start(reinterpret_cast<GtkBox*>(list), b, 0, 1, 0);
+    m.flags = flags;
+    if (!app_window::active()) {
+        for (const auto& w : ws_.list()) {
+            const auto [first, last] = ws_block(w.id);
+            m.spaces.push_back({w.id, w.colour, workspaces_gtk::label(w), static_cast<std::size_t>(last - first)});
         }
     }
-    GtkWidget* scroller = gtk_scrolled_window_new(nullptr, nullptr);
-    auto* sw = reinterpret_cast<GtkScrolledWindow*>(scroller);
-    gtk_scrolled_window_set_policy(sw, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_min_content_width(sw, width);
-    gtk_scrolled_window_set_max_content_width(sw, width);
-    gtk_scrolled_window_set_propagate_natural_height(sw, 1);
-    gtk_scrolled_window_set_max_content_height(sw, static_cast<gint>(std::lround(540 * sc)));
-    gtk_widget_set_size_request(list, width, -1);
-    gtk_container_add(reinterpret_cast<GtkContainer*>(scroller), list);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(menu_box_), scroller, 1, 1, 0);
-    gtk_widget_show_all(menu_box_);
+    m.current_space = ws_.current();
+    // Current shortcut for an action (follows Settings > Shortcuts).
+    m.key_of = [this](const char* action) {
+        const auto list = keymap_.combos(action);
+        return list.empty() ? std::string() : ui_i18n::say_keys(keybinds::display(list.front()));
+    };
+    m.zoom_text = [this]() {
+        const double zoom = current_tab_ ? current_tab_->zoom_level : config_.default_zoom;
+        return std::to_string(static_cast<int>(std::round(zoom * 100.0))) + " %";
+    };
+    m.show_space = [this](int id) { ws_show(id); };
+    m.all_spaces = [this]() { defer_ui([]() { workspaces_gtk::open_list(); }); };
+    m.close = [this]() { if (menu_popover_) gtk_popover_popdown(reinterpret_cast<GtkPopover*>(menu_popover_)); };
+    m.to_button = [this]() { if (menu_btn_) gtk_widget_grab_focus(menu_btn_); };
+    m.scale = std::clamp(config_.ui_scale, 0.75, 2.0);
+    m.window_height = window_ ? gtk_widget_get_allocated_height(window_) : 0;
+    m.developer = beta::dev_enabled();
+    menu_pages_gtk::open(menu_popover_, menu_box_, std::move(m));
 }
 
 // ==================== TAB CONTEXT MENU AND EXTENSION PROMPT ====================
@@ -3637,7 +3558,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
 
     split_tab_ = tab;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(split_title_lbl_),
-                       ui_i18n::say("SPLIT: " + tab_page_name(*tab)).c_str());
+                       (ui_i18n::say("Split screen") + ": " + tab_page_name(*tab)).c_str());
     gtk_widget_show_all(split_container_);
     g_object_set_data(split_container_, "even-split", split_container_);  // see build_window
     gint w = gtk_widget_get_allocated_width(workspace_paned_);
@@ -4816,11 +4737,8 @@ void BrowserApp::build_window() {
     menu_popover_ = gtk_popover_new(menu_btn_);
     gtk_style_context_add_class(gtk_widget_get_style_context(menu_popover_), "menu-popover");
     gtk_popover_set_position(reinterpret_cast<GtkPopover*>(menu_popover_), GTK_POS_BOTTOM);
-    menu_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-    gtk_widget_set_margin_start(menu_box_, 6);
-    gtk_widget_set_margin_end(menu_box_, 6);
-    gtk_widget_set_margin_top(menu_box_, 6);
-    gtk_widget_set_margin_bottom(menu_box_, 6);
+    gtk_widget_set_name(menu_popover_, "menu-pop");
+    menu_box_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(menu_popover_), menu_box_);
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), back_btn_, 0, 0, 0);
@@ -4903,11 +4821,12 @@ void BrowserApp::build_window() {
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(site_bar_lbl_), 3);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_bar_lbl_, 1, 1, 0);
     struct SiteBtn { BrowserApp* app; const char* mode; };
-    for (auto [label, mode, tip] : {std::tuple<const char*, const char*, const char*>{"Always isolated", "iso", "Open this site in its own isolated container, now and every time (1)"},
-                                    {"Always Tor", "tor", "Open this site over Tor, now and every time (2)"},
-                                    {"Neither (standard)", "std", "Open normally and remember it as a standard site (Enter)"}}) {
+    for (auto [label, mode, tip] : {std::tuple<const char*, const char*, const char*>{"Isolated", "iso", "Open this site in its own isolated container, now and every time (1)"},
+                                    {"Over Tor", "tor", "Open this site over Tor, now and every time (2)"},
+                                    {"Normal", "std", "Open normally and remember it as a standard site (Enter)"}}) {
         GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(label).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), std::strcmp(mode, "std") == 0 ? "main-btn" : "soft-btn");
         gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
         g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             auto* sb = static_cast<SiteBtn*>(d);
@@ -4919,14 +4838,14 @@ void BrowserApp::build_window() {
     site_bar_noask_ = gtk_check_button_new_with_label(ui_i18n::say("Don't ask again").c_str());
     gtk_widget_set_name(site_bar_noask_, "site-bar-noask");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_bar_noask_, 0, 0, 0);
-    GtkWidget* site_x = gtk_button_new_with_label("x");
-    gtk_style_context_add_class(gtk_widget_get_style_context(site_x), "plain-btn");
+    GtkWidget* site_x = bar_stack::close_button();
     gtk_widget_set_tooltip_text(site_x, ui_i18n::say("Cancel (Esc)").c_str());
     horeyeus_signal_connect(site_x, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         static_cast<BrowserApp*>(d)->answer_site_mode_bar("cancel");
     }), this);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_x, 0, 0, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), site_bar_, 0, 1, 0);
+    bar_stack::create(root_box_, config_.ui_scale);  // all bars under the toolbar stand here (gtk_bar_stack.hpp)
+    bar_stack::add(bar_stack::kSiteMode, site_bar_, 1);
     build_copycat_bar();  // directly above the page; the bars made later go in above it
     {  // A page that does not answer (gtk_hung_page.hpp): the last bar, under the copycat warning.
         gtk_hung_page::Host host;
@@ -5092,15 +5011,15 @@ void BrowserApp::build_window() {
     gtk_widget_set_name(split_container_, "split-container");
     split_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_name(split_bar_, "split-bar");
-    split_title_lbl_ = gtk_label_new(ui_i18n::say("SPLIT VIEW").c_str());
+    split_title_lbl_ = gtk_label_new(ui_i18n::say("Split screen").c_str());
     gtk_widget_set_name(split_title_lbl_, "split-title");
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(split_title_lbl_), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(split_title_lbl_), 0.0f);
-    GtkWidget* swap_btn = make_plain("#SWAP", "Swap split tabs",
+    GtkWidget* swap_btn = make_plain("#Swap sides", "Swap split tabs",
                                      reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                          static_cast<BrowserApp*>(d)->swap_split_tabs();
                                      }), this);
-    GtkWidget* unsplit_btn = make_plain("#UNSPLIT", "Exit split-screen mode",
+    GtkWidget* unsplit_btn = make_plain("#End split", "Exit split-screen mode",
                                         reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                             static_cast<BrowserApp*>(d)->close_split_screen();
                                         }), this);
@@ -5171,27 +5090,28 @@ void BrowserApp::build_window() {
     // ==================== FIND, TOAST AND COMMAND BARS ====================
     find_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
     gtk_widget_set_name(find_bar_, "find-bar");
-    GtkWidget* flbl = gtk_label_new(ui_i18n::say("FIND:").c_str());
     find_entry_ = gtk_entry_new();
     gtk_widget_set_name(find_entry_, "find-entry");
     gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(find_entry_),
-                                   ui_i18n::say("Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...").c_str());
+                                   ui_i18n::say("Find in page").c_str());
     horeyeus_signal_connect(find_entry_, "changed", reinterpret_cast<GCallback>(on_find_changed), this);
     horeyeus_signal_connect(find_entry_, "key-press-event", reinterpret_cast<GCallback>(on_find_key_press), this);
-    GtkWidget* fprev = make_plain("PREV", "Previous match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+    GtkWidget* fprev = make_plain("chevron-up", "Previous match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         auto* app = static_cast<BrowserApp*>(d);
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(app->find_entry_));
         app->find_in_page(t ? t : "", false, true);
     }), this);
-    GtkWidget* fnext = make_plain("NEXT", "Next match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+    GtkWidget* fnext = make_plain("chevron-down", "Next match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         auto* app = static_cast<BrowserApp*>(d);
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(app->find_entry_));
         app->find_in_page(t ? t : "", true, false);
     }), this);
-    GtkWidget* fcls = make_plain("X", "Close find bar", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+    GtkWidget* fcls = make_plain("x", "Close find bar", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         static_cast<BrowserApp*>(d)->close_find_bar();
     }), this);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), flbl, 0, 0, 0);
+    // Icon buttons: their names for screen readers.
+    for (const auto& [button, name] : {std::pair<GtkWidget*, const char*>{fprev, "Previous match"}, {fnext, "Next match"}, {fcls, "Close"}})
+        bar_stack::set_name(button, ui_i18n::say(name));
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), find_entry_, 1, 1, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), fprev, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), fnext, 0, 0, 0);
@@ -10109,6 +10029,12 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         }
     }
 
+    // The three-dot menu: arrows, Enter, Escape and letters are its own (gtk_menu_pages.hpp).
+    if (!app->switcher_win_) {
+        const int used = menu_pages_gtk::key(keyval, ctrl || alt);
+        if (used >= 0) { app->tap_pending_.clear(); return used; }
+    }
+
     // Quick find open: it owns the keyboard. Its own keys are handled, everything else goes to its entry and no
     // browser shortcut fires underneath.
     if (app->palette_open()) {
@@ -10756,7 +10682,7 @@ void BrowserApp::open_tab_switcher() {
 
     GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_container_add(reinterpret_cast<GtkContainer*>(switcher_win_), outer);
-    GtkWidget* title = gtk_label_new(ui_i18n::say("TABS (" + std::to_string(here_count()) + ")   Arrows/Tab move · Enter opens · Esc closes").c_str());
+    GtkWidget* title = gtk_label_new(ui_i18n::say("Open tabs").c_str());
     gtk_widget_set_name(title, "switch-title");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(outer), title, 0, 0, 0);
@@ -14483,7 +14409,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
             if (tab == app->current_tab_)
                 gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_), profiles_gtk::window_title(name + " \xE2\x80\x94 PEROW").c_str());
             if (tab == app->split_tab_ && app->split_title_lbl_)
-                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + name).c_str());
+                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), (ui_i18n::say("Split screen") + ": " + name).c_str());
         }
         if (ev == WEBKIT_LOAD_FINISHED && !tab->udp && !tab->isolated && !tab->tor_enabled && !tab->own_wdm && app->wdm_ && is_web_uri(tab->uri))
             gtk_kept::page_loaded(webkit_website_data_manager_get_cookie_manager(app->wdm_), app->config_, app->privacy_.saved_dir(), tab->uri);
@@ -14580,7 +14506,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
                                      profiles_gtk::window_title(tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
             }
             if (t.get() == app->split_tab_ && app->split_title_lbl_) {
-                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + t->title).c_str());
+                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), (ui_i18n::say("Split screen") + ": " + t->title).c_str());
             }
             break;
         }

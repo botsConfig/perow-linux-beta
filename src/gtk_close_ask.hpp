@@ -2,6 +2,7 @@
 // The Linux (GTK3) question before a window with running downloads closes. The texts come from close_guard.hpp.
 
 #include <string>
+#include <utility>
 
 namespace horeyeus {
 
@@ -44,8 +45,13 @@ inline bool close_anyway(GtkWidget* window, const std::string& heading, const st
     add_label(horeyeus::ui_i18n::say(heading), "panel-title", 12);
     const size_t last = detail.rfind('\n') + 1;  // above the last line stands the file's name: never looked up
     add_label(detail.substr(0, last) + horeyeus::ui_i18n::say(detail.substr(last)), nullptr, 6);
+    // The button that cuts the downloads off stands first and quiet; the one that keeps them is the main one, last.
+    GtkWidget* drop = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), horeyeus::ui_i18n::say("Close anyway").c_str(), 2);
     GtkWidget* keep = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), horeyeus::ui_i18n::say("Keep downloading").c_str(), 1);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), horeyeus::ui_i18n::say("Close anyway").c_str(), 2);
+    for (const auto& [button, look] : {std::pair<GtkWidget*, const char*>{drop, "ask-danger"}, {keep, "main-btn"}}) {
+        gtk_style_context_add_class(gtk_widget_get_style_context(button), "plain-btn");
+        gtk_style_context_add_class(gtk_widget_get_style_context(button), look);
+    }
     gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
     gtk_widget_grab_focus(keep);
     gtk_widget_show_all(box);

@@ -724,7 +724,7 @@ inline void ask_delete(GtkWidget* overlay, const std::string& name, std::size_t 
     auto* ask = new Ask;
     ask->answer = std::move(answer);
     ask->overlay = overlay;
-    ask->card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    ask->card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     g_ask = ask;
     gtk_widget_set_name(ask->card, "page-question");
 

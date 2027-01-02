@@ -221,7 +221,7 @@ inline void build(Question& q, bool own_window) {
     const std::string title = ui_i18n::say(q.title);
     // The page's own words go in as they are: never markup, never through say().
     const std::string words = q.kind == page_question::Kind::BeforeUnload ? ui_i18n::say(q.message) : q.message;
-    q.box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    q.box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
     g_object_ref(q.box);
     gtk_widget_set_name(q.box, "page-question");
     GtkWidget* head = gtk_label_new(title.c_str());

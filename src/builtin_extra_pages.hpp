@@ -1654,7 +1654,7 @@ inline std::string build_passwords_page_html(bool exists, bool unlocked, const s
             << "<script>addrFill(" << extra_json_string(addresses_json) << ");</script></section>";
     }
     out << "<section class=\"card\"><h2>About</h2><p class=\"muted\">"
-        << "Nothing is filled or saved automatically. On an https page use the menu: Page &rarr; Fill password on this page "
+        << "Nothing is filled or saved automatically. On an https page use the menu: Page tools &rarr; Fill password on this page "
         << "(exact site name only). The vault stays unlocked until you press Lock or close the browser.</p>"
 #if defined(__linux__)  // only the Linux port notices sign-ins
         << "<p class=\"muted\">After a sign-in PEROW asks whether to save the password. Sign-ins that never send a form "

@@ -70,7 +70,7 @@ inline std::string read_later_combo(const keybinds::Keymap& keys) {
 
 // The sentence of the empty list (markup).
 inline std::string empty_text(const std::string& combo) {
-    if (combo.empty()) return "Open the menu on a page and choose Save to reading list, under Page.";
+    if (combo.empty()) return "Open the menu on a page and choose Save to reading list, under Page tools.";
     return "Press " + shortcut_kbd(keybinds::display(combo)) + " on a page to save it here.";
 }
 

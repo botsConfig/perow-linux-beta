@@ -335,6 +335,7 @@ GtkWidget* gtk_label_new(const gchar* str);
 void gtk_label_set_text(GtkLabel* label, const gchar* str);
 void gtk_label_set_line_wrap(GtkLabel* label, gboolean wrap);
 void gtk_label_set_line_wrap_mode(GtkLabel* label, int pango_wrap_mode);
+void gtk_label_set_lines(GtkLabel* label, gint lines);
 void gtk_label_set_xalign(GtkLabel* label, float xalign);
 void gtk_label_set_mnemonic_widget(GtkLabel* label, GtkWidget* widget);
 void gtk_label_set_selectable(GtkLabel* label, gboolean setting);
