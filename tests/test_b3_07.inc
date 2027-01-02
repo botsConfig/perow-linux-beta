@@ -115,7 +115,11 @@ static int b3_07_test_table() {
 
     for (const char* q : {"incognito", "private window", "inprivate"})
         CHECK(b3_07_found(q, "Isolated tab"), std::string("b3-07: finds the isolated tab: ") + q);
+#if defined(__linux__)
+    CHECK(b3_07_found("sync", "Your devices"), "b3-07: sync leads to Your devices");
+#else
     CHECK(b3_07_found("sync", "Export and import"), "b3-07: sync is under what is missing");
+#endif
     CHECK(b3_07_search("xyzzy").empty(), "b3-07: nothing for nonsense");
     CHECK(b3_07_found("cookies", "Cookies"), "b3-07: cookies");
     CHECK(b3_07_found("staying signed in", "Privacy and security"), "b3-07: staying signed in");

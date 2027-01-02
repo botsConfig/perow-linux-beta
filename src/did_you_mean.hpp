@@ -45,6 +45,9 @@ inline const std::vector<InternalPage>& internal_pages() {
             {"sessions", "Saved sessions", "Groups of tabs you saved to open again."},
             {"recently-closed", "Recently closed tabs", "Tabs you closed, ready to open again."},
             {"tabs", "All open tabs", "Search, close and save the tabs of this window."},
+#if defined(__linux__) && !defined(__APPLE__)
+            {"devices", "Your devices", "Bookmarks and open tabs on two computers, without an account."},
+#endif
             {"apps", "Website apps", "Websites that open in a window of their own."},
 #endif
             {"settings", "Settings", "Everything you can change in PEROW."},
@@ -121,6 +124,7 @@ inline std::string page_for_other_name(const std::string& name) {
         {"preferences", "settings"},  {"options", "settings"},     {"addons", "extensions"},
         {"add-ons", "extensions"},    {"plugins", "extensions"},   {"bookmark", "bookmarks"},
         {"favorites", "bookmarks"},   {"closed-tabs", "recently-closed"},
+        {"sync", "devices"},          {"your-devices", "devices"},  // only Linux has the page
     };
     for (const auto& [other, host] : kOther)
         if (name == other) return host;

@@ -240,6 +240,7 @@ inline const std::set<std::string>& not_listed() {
         "ai_mode", "ai_onboarded_version", "ai_autoopen_shown", "ai_local_model", "ai_idle_unload_min",  // the AI page
         "release_seen", "new_look_asked", "hidden_home_cards", "hidden_top_sites",
         "side_panel_open", "side_panel_section", "side_panel_width",  // how the side panel was left
+        "sync_bookmarks", "sync_tabs", "sync_settings", "sync_auto",  // the switches of "Your devices"
         "home_pins", "autofill_profile",  // data, not settings
         "password_never_sites",           // data, shown on the passwords page
         "selection_bar_never_sites",      // data, listed under the switch "Show tools when I select text"

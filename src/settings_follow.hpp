@@ -70,6 +70,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"restore_tabs", kClosedTabs}, {"startup_url", kNone}, {"startup_pages", kNone},
         {"unload_idle_tabs_minutes", kNone}, {"mouse_gestures", kNone},
         {"side_panel_open", kNone}, {"side_panel_section", kNone}, {"side_panel_width", kNone},
+        {"sync_bookmarks", kNone}, {"sync_tabs", kNone}, {"sync_settings", kNone}, {"sync_auto", kNone},  // read at each sync
         // read where they are used
         {"download_dir", kNone}, {"ask_download_location", kNone}, {"remember_downloads", kDownloads},
         {"downloads_popup", kNone}, {"battery_less_drawing", kNone},
