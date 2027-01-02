@@ -282,7 +282,7 @@ inline std::string pages_html(const UserConfig& cfg) {
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
         << "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         << "<title>All PEROW pages // PEROW</title><style>" << page_base_css(pal)
-        << ".pg-row{color:var(--fg);text-decoration:none}.pg-row:hover .row-title{color:var(--accent)}.pg-row code{flex:none}"
+        << ".pg-row{color:var(--fg);text-decoration:none}.pg-row:hover .row-title{color:var(--accent-text)}.pg-row code{flex:none}"
         << "</style></head><body><main class=\"wrap\">"
         << "<header class=\"top\"><div class=\"brand\">" << art::img("mascot/exploring", pal.is_light, 112, 91)
         << "<div><h1>All PEROW pages</h1>"

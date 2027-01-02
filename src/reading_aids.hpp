@@ -211,7 +211,7 @@ inline std::string sample_html(const UserConfig& cfg, bool dark) {
         if (cfg.*a.on) classes += std::string(" aid-") + a.name;
     return std::string("<style>.aid-sample{margin-top:var(--s4);padding:var(--s4);border:1px solid var(--border);"
                        "border-radius:var(--r-card);color:var(--muted);line-height:1.3}.aid-sample p{margin:0 0 8px}"
-                       ".aid-sample a{color:var(--accent);text-decoration:none}") +
+                       ".aid-sample a{color:var(--accent-text);text-decoration:none}") +
            ".aid-sample.aid-contrast{background:" + c.paper + ";color:" + c.text + "}"
            ".aid-sample.aid-contrast a{color:" + c.link + ";text-decoration:underline}"
            ".aid-sample.aid-links a{text-decoration:underline}"

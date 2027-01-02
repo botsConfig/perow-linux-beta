@@ -207,7 +207,7 @@ body{background:var(--panel)}
 .side-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;height:44px;padding:2px 4px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:500 12px/1.2 var(--font);cursor:pointer}
 .side-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .side-tab[aria-selected=true]{background:var(--card);color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
-.side-tab[aria-selected=true] svg{color:var(--accent)}
+.side-tab[aria-selected=true] svg{color:var(--accent-text)}
 .side-body{padding:8px}
 #save{width:100%;margin-bottom:8px}
 .side-group{margin:0;padding:12px 8px 4px;color:var(--muted);font-size:12px;font-weight:600}

@@ -687,7 +687,7 @@ inline std::string sessions_html(const std::vector<std::string>& names, const Us
     std::ostringstream body;
     body << "<style>.s-row{border-bottom:0}.s-one{border-bottom:1px solid var(--border)}.s-one:last-child{border-bottom:0}"
             ".s-box{padding:0 0 12px 16px}.s-box .row{padding:8px 0}.s-box a.row-title{color:var(--fg);text-decoration:none}"
-            ".s-box a.row-title:hover{color:var(--accent)}.s-box .row-title,.s-box .row-desc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+            ".s-box a.row-title:hover{color:var(--accent-text)}.s-box .row-title,.s-box .row-desc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
             ".s-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0}.s-ask[hidden],.s-edit[hidden]{display:none}"
             ".s-edit{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.s-edit input{flex:1 1 200px;width:auto}"
             "@media(max-width:640px){.s-row{flex-wrap:wrap}}</style>"

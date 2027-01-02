@@ -389,13 +389,13 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
     auto pal_json = [](const ThemePalette& tp) {
         return "{\"bg\":\"" + tp.bg + "\",\"bar\":\"" + tp.bar + "\",\"panel\":\"" + tp.panel + "\",\"card\":\"" + tp.card + "\",\"fg\":\"" + tp.fg +
                "\",\"muted\":\"" + tp.muted + "\",\"border\":\"" + tp.border + "\",\"strong\":\"" + tp.strong + "\",\"accent\":\"" + tp.accent +
-               "\",\"accent-fg\":\"" + tp.accent_fg + "\",\"ok\":\"" + tp.ok + "\"}";
+               "\",\"accent-fg\":\"" + tp.accent_fg + "\",\"accent-text\":\"" + tp.accent_text + "\",\"ok\":\"" + tp.ok + "\"}";
     };
     UserConfig light_cfg = cfg;
     light_cfg.set_theme_by_name("light");
     UserConfig dark_cfg = cfg;
     dark_cfg.set_theme_by_name("obsidian");
-    const bool is_light = cfg.theme_name() == "light";
+    const bool is_light = pal.is_light;
     const std::string engine = cfg.search_engine == "wiki" ? "wikipedia" : cfg.search_engine;
     struct Eng { const char* key; const char* label; const char* note; };
     const std::vector<Eng> engines = {{"ddg", "DuckDuckGo", "Private by default"},
@@ -722,7 +722,7 @@ inline std::string build_reskins_page_html(const UserConfig& cfg, bool first_run
         o << "<label><input type=\"radio\" name=\"colors\" value=\"" << tk << "\"" << (on ? " checked" : "")
           << " data-pal='{\"bg\":\"" << tp.bg << "\",\"bar\":\"" << tp.bar << "\",\"card\":\"" << tp.card << "\",\"fg\":\"" << tp.fg
           << "\",\"muted\":\"" << tp.muted << "\",\"border\":\"" << tp.border << "\",\"strong\":\"" << tp.strong << "\",\"accent\":\""
-          << tp.accent << "\",\"afg\":\"" << tp.accent_fg << "\",\"ok\":\"" << tp.ok << "\"}'> "
+          << tp.accent << "\",\"accent-text\":\"" << tp.accent_text << "\",\"afg\":\"" << tp.accent_fg << "\",\"ok\":\"" << tp.ok << "\"}'> "
           << "<span class=\"rk-sw\" style=\"width:46px;height:12px;display:inline-flex\"><i style=\"background:" << tp.bg << "\"></i><i style=\"background:"
           << tp.fg << "\"></i><i style=\"background:" << tp.accent << "\"></i></span> " << html_escape(tl) << "</label>";
     }
@@ -763,7 +763,7 @@ function refresh(){
  $$('[data-card]').forEach(c=>c.classList.toggle('on',c.dataset.card===use));
  if(!favTouched){const f=$('[data-fav="'+use+'"]');if(f)f.checked=true;}
 }
-const ORIG=getComputedStyle(document.documentElement);const BASE={};['bg','bar','card','fg','muted','border','strong','accent','afg','ok'].forEach(k=>BASE[k]=ORIG.getPropertyValue('--'+k));
+const ORIG=getComputedStyle(document.documentElement);const BASE={};['bg','bar','card','fg','muted','border','strong','accent','accent-text','afg','ok'].forEach(k=>BASE[k]=ORIG.getPropertyValue('--'+k));
 function previewColors(){const c=$('input[name=colors]:checked');let pal=BASE;if(c&&c.dataset.pal){try{pal=JSON.parse(c.dataset.pal);}catch(_){}}
  Object.keys(pal).forEach(k=>document.documentElement.style.setProperty('--'+k,pal[k]));}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;
@@ -879,7 +879,7 @@ inline const char* home_suggest_css() {
 .hy-sg::marker{content:none}
 .hy-sg:hover,.hy-sg.active{background:var(--card)}
 .hy-sg-i{flex:none;width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.hy-sg.active .hy-sg-i{stroke:var(--accent)}
+.hy-sg.active .hy-sg-i{stroke:var(--accent-text)}
 .hy-sg-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hy-sg-k{flex:none;font-size:12px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.hy-sugg{transition:none;transform:none}}
@@ -1012,7 +1012,7 @@ inline std::string driftline_panel_html() {
 </form></div>
 <style>button.theme-link{background:transparent;cursor:pointer;font-family:inherit}.dlp{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(0,0,0,.6)}.dlp[hidden]{display:none}
 .dlp-card{width:min(460px,92vw);max-height:90vh;overflow-y:auto;background:var(--panel);color:var(--fg);border:1px solid var(--border);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px;font:400 13px/1.5 Inter,Cantarell,'Noto Sans','DejaVu Sans',system-ui,sans-serif}
-.dlp-card h2{margin:0;font-size:18px;font-weight:600}.dlp-card p{margin:0;font-size:13px;color:var(--muted)}.dlp-card a{color:var(--accent)}
+.dlp-card h2{margin:0;font-size:18px;font-weight:600}.dlp-card p{margin:0;font-size:13px;color:var(--muted)}.dlp-card a{color:var(--accent-text)}
 .dlp-card input{background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:8px;min-height:36px;padding:8px 12px;font:400 13px ui-monospace,'DejaVu Sans Mono',monospace}
 .dlp-card input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
 .dlp-row{display:flex;gap:8px}.dlp-row button{min-height:36px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font:500 13px Inter,Cantarell,'Noto Sans','DejaVu Sans',system-ui,sans-serif;cursor:pointer}
@@ -1055,7 +1055,7 @@ inline const char* home_progress_css() {
 .prog-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:0 0 var(--s3)}
 .prog-head h2{margin:0;font-size:var(--t-lead);line-height:1.25;font-weight:600;color:var(--fg);display:flex;align-items:center;gap:8px}
 .prog-head a{display:inline-flex;align-items:center;min-height:44px;padding:0 var(--s3);font-size:var(--t-cap);color:var(--muted);border-radius:var(--r-sm);text-decoration:none}
-.prog-head a:hover{color:var(--accent)}
+.prog-head a:hover{color:var(--accent-text)}
 .rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s4)}
 .ring-item{display:flex;align-items:center;gap:var(--s3);min-width:0}
 .ring{--p:0;flex:none;position:relative;display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p) * 1%),var(--border) 0)}
@@ -1308,7 +1308,7 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
 .eng[open] .eng-badge{color:var(--fg)}
 .eng-menu{position:absolute;left:8px;top:calc(100% + 8px);z-index:10;min-width:200px;padding:8px;display:grid;gap:2px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:0 8px 24px rgba(0,0,0,.28);text-align:left}
 .eng-opt{display:flex;justify-content:space-between;align-items:center;min-height:36px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--fg);font:500 13px var(--font);cursor:pointer}
-.eng-opt:hover{background:var(--bar)}.eng-opt.active{color:var(--accent)}.eng-opt.active::after{content:"\2713"}
+.eng-opt:hover{background:var(--bar)}.eng-opt.active{color:var(--accent-text)}.eng-opt.active::after{content:"\2713"}
 .go{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:999px;background:var(--accent);color:var(--accent-fg);font-size:18px;cursor:pointer}
 .go:hover{filter:brightness(1.08)}
 .hint{margin:12px 0 0;font-size:12px;color:var(--muted)}
@@ -1327,14 +1327,14 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
 .sites-none{margin-top:24px;text-align:center}.hl .sites-none{margin-top:0;text-align:left}.sites-none .btn{margin-top:12px}
 .site-form{flex:0 0 100%;grid-column:1/-1;width:100%;margin-top:8px;text-align:left}.site-form .card{max-width:480px;margin:0 auto}.hl .site-form .card{margin:0}
 .site-form label{display:block;margin:12px 0 4px}.site-form p{margin:4px 0 0}.site-form .actions{margin-top:16px}.site-err{color:var(--danger);font-size:13px}.site-err:empty{display:none}
-.toast a{color:var(--accent);font-weight:600;cursor:pointer}
+.toast a{color:var(--accent-text);font-weight:600;cursor:pointer}
 .home-cards{display:grid;grid-template-columns:1fr;gap:16px;margin-top:40px;align-items:start}
 @media(min-width:960px){.home-cards{grid-template-columns:1fr 1fr}}
 .home-cards .card{margin:0}
-.row-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-ctl);background:var(--bar);color:var(--accent)}
+.row-ico{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:var(--r-ctl);background:var(--bar);color:var(--accent-text)}
 .home-cards .row>.grow{flex:1 1 160px;min-width:0}.home-cards .row>.art{flex:none}
 .home-link{color:var(--fg);text-decoration:none;cursor:pointer}
-.home-link:hover .row-title{color:var(--accent)}
+.home-link:hover .row-title{color:var(--accent-text)}
 .home-link .go-arrow{color:var(--muted);font-size:15px}
 .home-foot{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;max-width:960px;width:100%;margin:0 auto;padding:16px 32px 32px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
 .home-foot .creator-arch{width:150px}
@@ -1583,7 +1583,7 @@ inline std::string build_bookmarks_page_html(const std::vector<BookmarkPageRow>&
 .tools input[type=search]{flex:1;min-width:200px}.tools select{width:auto}
 .item{display:flex;align-items:center;gap:16px;margin-bottom:8px;padding:12px 16px}.item[hidden]{display:none}
 .item .tile-icon{width:40px;height:40px;font-size:15px;flex:none;border-radius:var(--r-ctl)}
-.copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent)}
+.copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent-text)}
 .url{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}.meta{font-size:12px;color:var(--muted)}
 .folder{margin:0 0 16px}.folder[hidden]{display:none}.folder>summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--fg)}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
@@ -1718,7 +1718,7 @@ inline const char* beta_settings_css() {
 .bt-card.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .bt-card h3{margin:0;font-size:15px}.bt-card p{margin:0;font-size:12px;flex:1}
 .bt-sw{display:flex;height:16px;border:1px solid var(--border);border-radius:999px;overflow:hidden}.bt-sw i{flex:1}
-.bt-badge{font-size:12px;font-weight:600;color:var(--accent)}
+.bt-badge{font-size:12px;font-weight:600;color:var(--accent-text)}
 .bt-group{padding:12px 0;border-bottom:1px solid var(--border)}.bt-group:last-child{border-bottom:0}
 .bt-group fieldset{border:0;margin:0;padding:0;min-width:0}.bt-group legend{padding:0;font-weight:500;margin-bottom:8px}
 .bt-seg{display:flex;flex-wrap:wrap;gap:8px}
@@ -1985,7 +1985,7 @@ inline const char* settings_page_css() {
 .navlink{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--fg);font:500 14px var(--font);text-align:left;cursor:pointer}
 .navlink:hover{background:var(--bar)}
 .navlink[aria-current=page]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--fg);font-weight:600}
-.navlink .ni{color:var(--muted)}.navlink[aria-current=page] .ni{color:var(--accent)}
+.navlink .ni{color:var(--muted)}.navlink[aria-current=page] .ni{color:var(--accent-text)}
 .side-links{display:flex;flex-wrap:wrap;gap:4px}
 .row>.row-ctl:has(>input[type=text]),.row>.row-ctl:has(>input[type=url]){flex:1 1 380px;flex-wrap:nowrap}.row>.row-ctl>input[type=text],.row>.row-ctl>input[type=url]{flex:0 1 260px;min-width:0}
 @media(max-width:640px){.row{flex-wrap:wrap}}

@@ -71,3 +71,6 @@ TEST_FILE(run_fix2_25_tests)
 TEST_FILE(run_r12_13b_tests)
 #include "test_r12_13a.inc"
 TEST_FILE(run_r12_13a_tests)
+
+#include "test_r12_13d.inc"
+TEST_FILE(run_r12_13d_tests)
