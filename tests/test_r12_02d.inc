@@ -14,6 +14,7 @@ struct Fake {
     std::map<std::string, std::string> settings{{"theme", "ink"}, {"show_tips", "1"}}, defaults = settings;
     std::set<std::string> listed_settings;
     std::vector<std::pair<std::string, std::string>> applied_settings;
+    std::string tabs = "[{\"url\":\"https://open.example/\",\"title\":\"Open\"}]";
     int backups = 0, applies = 0, stores = 0;
     int64_t now = 1000000;
 
@@ -35,7 +36,7 @@ struct Fake {
             return true;
         };
         h.backup = [this] { ++backups; };
-        h.tabs = [] { return std::string("[{\"url\":\"https://open.example/\",\"title\":\"Open\"}]"); };
+        h.tabs = [this] { return tabs; };
         h.settings = [this] { return settings; };
         h.setting_defaults = [this] { return defaults; };
         h.apply_settings = [this](const std::vector<std::pair<std::string, std::string>>& v) {
@@ -270,6 +271,12 @@ static int run_r12_02d_tests() {
         d.action("sync-what:tabs=1");
         CHECK(f.count("\"cmd\":\"set\"") == 1 && f.count("open.example") == 1 && f.count("\"cmd\":\"sync\"") == 1,
               "r12-02d: on again: list and sync");
+        f.sent.clear();
+        d.refresh_tabs();
+        CHECK(f.sent.empty(), "r12-02d: unchanged tabs are not sent again");
+        f.tabs = "[{\"url\":\"https://next.example/\",\"title\":\"Next\"}]";
+        d.refresh_tabs();
+        CHECK(f.sent.size() == 1 && f.count("next.example") == 1, "r12-02d: changed tabs go to the helper, without a sync");
         d.action("sync-what:nothing=1");
         d.action("sync-what:tabs=2");
         CHECK(f.stores == 2, "r12-02d: malformed switches do nothing");

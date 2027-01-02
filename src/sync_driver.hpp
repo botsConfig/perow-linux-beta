@@ -106,6 +106,12 @@ public:
         host_.changed();
     }
 
+    // Every few seconds: the helper keeps the open tabs of this window as they are, so that a sync another device starts
+    // carries them too. Goes to the helper only, and only when they changed.
+    void refresh_tabs() {
+        if (alive_ && view_.tabs && !view_.devices.empty() && host_.tabs() != tabs_sent_) send_tabs();
+    }
+
     void tick() {
         begin();
         if (alive_ && view_.by_itself) sync_all(false);
@@ -152,6 +158,7 @@ private:
         alive_ = show_wanted_ = settings_seen_ = listed_once_ = unsynced_ = report_ = any_ok_ = false;
         first_sync_ = sync_after_take_ = tabs_leaving_ = false;
         listed_.clear();
+        tabs_sent_.clear();
         lists_.clear();
         queued_.clear();
         waiting_.clear();
@@ -220,7 +227,8 @@ private:
     void send_tabs() {
         if (!view_.tabs && !tabs_leaving_) return;
         lists_.push_back({"tabs", 0});
-        host_.send("{\"cmd\":\"tabs\",\"tabs\":" + (view_.tabs ? host_.tabs() : std::string("[]")) + "}");
+        tabs_sent_ = view_.tabs ? host_.tabs() : std::string("[]");
+        host_.send("{\"cmd\":\"tabs\",\"tabs\":" + tabs_sent_ + "}");
     }
 
     void send_changes() {
@@ -334,7 +342,10 @@ private:
         others.erase(std::remove_if(others.begin(), others.end(),
                                     [this](const sync_view::OtherTabs& o) { return !device(o.id); }),
                      others.end());
-        for (auto& o : others) o.name = device(o.id)->name;
+        for (auto& o : others) {
+            o.name = device(o.id)->name;
+            o.time_ms = std::max(o.time_ms, device(o.id)->synced_ms);  // unchanged tabs are as new as the last sync
+        }
         std::vector<std::string> gone;
         for (const auto& w : waiting_)
             if (!device(w.first)) gone.push_back(w.first);
@@ -455,7 +466,7 @@ private:
             sync_view::OtherTabs tabs = sync_model::tabs_from(r);
             tabs.id = d->id;
             tabs.name = d->name;
-            if (!tabs.time_ms) tabs.time_ms = millis(r, "time");
+            tabs.time_ms = std::max(tabs.time_ms ? tabs.time_ms : millis(r, "time"), d->synced_ms);
             next.push_back(std::move(tabs));
         }
         std::stable_sort(next.begin(), next.end(),
@@ -713,7 +724,7 @@ private:
     bool tabs_leaving_ = false;     // the empty tab list is on its way
 
     Map listed_;  // address -> data, as last sent
-    std::string settings_sent_, removing_;
+    std::string settings_sent_, tabs_sent_, removing_;
     std::vector<std::pair<std::string, int>> lists_;  // lists not yet answered: kind, batch
     int batches_ = 0, synced_batch_ = 0;
     std::vector<std::string> queued_, held_;

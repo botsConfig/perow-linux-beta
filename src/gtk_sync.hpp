@@ -73,7 +73,7 @@ struct State {
     SessionPtr session;
     void* data_monitor = nullptr;
     void* sync_monitor = nullptr;
-    guint redraw = 0, idle_stop = 0, files = 0, late = 0, ticker = 0, retry = 0, take = 0;
+    guint redraw = 0, idle_stop = 0, files = 0, late = 0, ticker = 0, retry = 0, take = 0, fresh_tabs = 0;
     bool stopped = false;
     bool page_wants = false;   // sync-show, sync-join, sync-name or "Use it here"
     bool following = false;    // the switches are being read from the config: nothing is stored back
@@ -563,6 +563,10 @@ inline void start(Host host) {
             detail::g_state->driver->tick();
         return 1;
     }, nullptr);
+    state.fresh_tabs = g_timeout_add(20000, +[](gpointer) -> gboolean {
+        if (detail::alive() && detail::g_state->session) detail::g_state->driver->refresh_tabs();
+        return 1;
+    }, nullptr);
     // Another window had the sync, or the helper died: try again.
     state.retry = g_timeout_add(60000, +[](gpointer) -> gboolean {
         if (detail::alive() && !detail::g_state->session && detail::now_ms() >= detail::g_state->no_retry_until &&
@@ -580,7 +584,7 @@ inline void stop() {
     s->stopped = true;
     if (s->session) detail::end_process(s->session, true);
     s->session.reset();
-    for (guint* timer : {&s->redraw, &s->idle_stop, &s->files, &s->late, &s->ticker, &s->retry, &s->take}) detail::remove_timer(*timer);
+    for (guint* timer : {&s->redraw, &s->idle_stop, &s->files, &s->late, &s->ticker, &s->retry, &s->take, &s->fresh_tabs}) detail::remove_timer(*timer);
     for (void** monitor : {&s->data_monitor, &s->sync_monitor}) {
         if (*monitor) g_object_unref(*monitor);
         *monitor = nullptr;
