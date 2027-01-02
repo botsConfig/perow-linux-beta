@@ -107,6 +107,7 @@ inline const std::vector<Message>& all() {
         {"totp-refresh:", kAll}, {"totp-set:", kAll}, {"history-export:", kAll}, {"download-retry:", kAll},
         {"hide-element:", kAll}, {"gesture:", kPending},  // [fix] item 1: no page posts it and no port handles it; Linux recognises mouse gestures in the host
         {"blocked-hosts:", kLinux | kMac},  // the script of blocked_report.hpp: hosts of elements that failed to load
+        {"pdf-state:", kPending},  // the script of pdf_tools.hpp: what is on a PDF in a tab; the window has no handler yet
         {"highlight-note:", kHighlightPorts}, {"highlight-color:", kHighlightPorts}, {"highlight-delete:", kHighlightPorts},
         {"highlight-undo:", kHighlightPorts}, {"highlight-show:", kHighlightPorts}, {"highlight-export", kHighlightPorts},
         {"highlight-delete-all", kHighlightPorts},
