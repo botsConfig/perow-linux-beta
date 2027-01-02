@@ -7,7 +7,7 @@
 namespace horeyeus {
 
 // "2.12.0-1". Empty means "not a beta build": no beta line and no "What is new" anywhere.
-inline constexpr const char* kBetaRelease = "2.12.0-3";
+inline constexpr const char* kBetaRelease = "2.12.0-4";
 // The day of the release, YYYY-MM-DD.
 inline constexpr const char* kBetaDate = "2027-01-02";
 // The notes of this release as plain text, in the form of docs/BETA_RELEASES.md: a line with the name of the group
@@ -17,6 +17,10 @@ inline constexpr const char* kReleaseNotes =
     "- Two new looks: \"Ink Night\" and \"Ink Day\", calm colours with one tinted strip. Choose them in Settings under Appearance. More of the new look follows.\n"
     "- Copycat warning: a bar warns you when a page that asks for a password has nearly the same name as a website you use. The switch is in Settings under Privacy and security.\n"
     "- Screenshot of a part: press Ctrl+Alt+X and drag over the page, then use Mark, Arrow, Cover, Copy or Save.\n"
+    "- Ad blocker: PEROW can now block ads itself. It asks before it downloads its block lists, and you can switch it off for one website in the shield panel.\n"
+    "- Typed text: PEROW asks before it closes a tab or window with text you typed but have not sent.\n"
+    "- Hanging pages: when a page stops answering, a bar lets you stop it or load it again.\n"
+    "- Settings safety: PEROW keeps a last good copy of your settings and uses it if the settings file is missing or damaged.\n"
     "\n"
     "Fixed\n"
     "- Menus: pointing at an entry with an arrow opens its choices on GNOME. It closed the whole menu before.\n"
