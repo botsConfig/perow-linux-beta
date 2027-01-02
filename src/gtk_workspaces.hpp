@@ -130,7 +130,7 @@ inline void update_button() {
     const std::size_t n = g.host.tabs ? g.host.tabs(now->id) : 0;
     const std::string words = ui_i18n::say("Workspace " + name + ", " + (n == 1 ? std::string("1 tab") : std::to_string(n) + " tabs") +
                                            ". Change workspace");
-    gtk_widget_set_tooltip_text(g.button, words.c_str());
+    gtk_widget_set_tooltip_text(g.button, g.pop ? nullptr : words.c_str());  // it would cover the open list
     set_accessible_name(g.button, words);
     gtk_widget_show(g.button);
 }
@@ -547,6 +547,7 @@ inline void close_list_now() {
     if (!g.pop) return;
     GtkWidget* pop = g.pop;
     forget_list();
+    update_button();
     g_object_ref(pop);
     gtk_popover_popdown(reinterpret_cast<GtkPopover*>(pop));
     g_timeout_add(0, +[](gpointer p) -> gboolean {
@@ -575,7 +576,9 @@ inline void open_now(int rename_id) {
     gtk_scrolled_window_set_policy(scroller, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(scroller, 1);
     g.box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-    gtk_widget_set_size_request(g.box, scaled(304), -1);  // 320 with the popover's padding
+    gtk_widget_set_size_request(g.box, scaled(304) - 8, -1);  // 320 with the popover's padding
+    for (const auto set : {gtk_widget_set_margin_start, gtk_widget_set_margin_end, gtk_widget_set_margin_top, gtk_widget_set_margin_bottom})
+        set(g.box, 4);  // the focus ring stands outside its row, and the scroller cuts there
     gtk_container_add(as_container(g.scroller), g.box);
     static const auto follow = reinterpret_cast<void (*)(GtkWidget*, GtkAdjustment*)>(dlsym(RTLD_DEFAULT, "gtk_container_set_focus_vadjustment"));
     if (follow) follow(g.box, gtk_scrolled_window_get_vadjustment(scroller));
@@ -588,6 +591,7 @@ inline void open_now(int rename_id) {
     const Stop nothing{nullptr, Kind::None, 0, 0};
     rebuild(&nothing);
     fit_height();
+    update_button();
 
     horeyeus_signal_connect(g.pop, "key-press-event", reinterpret_cast<GCallback>(on_key), nullptr);
     for (const char* signal : {"closed", "hide"})
