@@ -130,6 +130,7 @@ inline const std::vector<Message>& all() {
         {"cfg_perm_default:", kAll},
         {"cfg_https_only:", kAll}, {"cfg_https_only_remove:", kAll},
         {"cfg_copycat:", kLinux}, {"cfg_copycat_remove:", kLinux},
+        {"hung-reload", kLinux},  // "Load again" of the stopped page (hung_page.hpp)
     };
     return list;
 }
