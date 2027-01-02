@@ -114,7 +114,7 @@ inline const char* style_css() {
 .tools input[type=search]{flex:1;min-width:200px}
 .item{display:flex;align-items:flex-start;gap:16px;margin-bottom:8px;padding:12px 16px}.item[hidden]{display:none}
 .item .tile-icon{width:40px;height:40px;font-size:15px;flex:none;border-radius:var(--r-ctl)}
-.copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent)}
+.copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent-text)}
 .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:2px}
 .row-btns{display:flex;align-items:flex-start;gap:8px;flex:none}
 .rd-more{width:152px}.rd-more>summary{list-style:none;width:100%}.rd-more>summary::-webkit-details-marker{display:none}

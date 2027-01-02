@@ -519,7 +519,7 @@ inline std::string reader_mode_script(const ThemePalette& pal, bool on, const re
     const reader_look::Paper& paper = reader_look::paper(look.colors);
     const std::string bg = own_paper ? std::string(paper.paper) : pal.bg;
     const std::string fg = own_paper ? std::string(paper.text) : pal.fg;
-    const std::string link = own_paper ? std::string(paper.link) : pal.accent;
+    const std::string link = own_paper ? std::string(paper.link) : pal.accent_text.empty() ? pal.accent : pal.accent_text;
     const std::string family = look.font == "serif" ? "Georgia,'Times New Roman',serif" : reader_look::font_stack(look.font);
     const std::string width = std::to_string(reader_look::kPageWidths[look.width]) + "ch";
     const std::string size = std::to_string(reader_look::kSizes[look.size]) + "px";

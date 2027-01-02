@@ -189,7 +189,7 @@ inline const char* css() {
            ".sel-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:48px;padding:8px 0;background:var(--panel);border-bottom:1px solid var(--border)}"
            ".sel-all{display:flex;align-items:center;gap:8px;min-height:32px;padding-left:8px;margin-right:8px;cursor:pointer}"
            ".pick-row{gap:8px;padding:8px 0}.pick-c{display:grid;place-items:center;flex:none;width:32px;height:32px;cursor:pointer}"
-           ".pick-go{flex:1;min-width:0;color:var(--fg);text-decoration:none}.pick-go:hover .row-title{color:var(--accent)}"
+           ".pick-go{flex:1;min-width:0;color:var(--fg);text-decoration:none}.pick-go:hover .row-title{color:var(--accent-text)}"
            ".pick-go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pick-marks{display:flex;flex-wrap:wrap;gap:4px;flex:none;max-width:50%;justify-content:flex-end}"
            "#tb-search{flex-wrap:wrap}#tb-q{flex:1 1 200px;width:auto}"
            ".tb-gh{display:flex;align-items:center;gap:var(--s2);min-height:40px;margin-top:var(--s4)}"

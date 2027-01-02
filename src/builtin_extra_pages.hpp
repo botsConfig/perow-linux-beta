@@ -756,7 +756,7 @@ inline std::string build_downloads_page_html(const std::vector<DownloadItemInfo>
 .dl-row{align-items:flex-start}
 .dl-row>.actions{flex:none;flex-wrap:nowrap;align-items:flex-start}
 .dl-name{display:block;font-size:14px;font-weight:500;color:var(--fg);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-a.dl-name:hover{color:var(--accent)}
+a.dl-name:hover{color:var(--accent-text)}
 .dl-line{overflow-wrap:anywhere}
 .dl-bad{color:var(--danger);font-weight:500}
 .dl-still>.pfill{background:var(--muted)}
@@ -970,8 +970,8 @@ inline std::string build_history_page_dated_html(const std::vector<HistoryEntry>
         << build_extra_page_css(pal)
         << R"HCSS(
 .hist-row{gap:12px;padding:8px 0}.hist-t{flex:none;width:40px;font-variant-numeric:tabular-nums}
-.hist-m{min-width:0;flex:1}.hist-a{display:block;color:var(--fg);font-weight:500;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist-a:hover{color:var(--accent)}
-.hist-s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist-s a:hover{color:var(--accent)}
+.hist-m{min-width:0;flex:1}.hist-a{display:block;color:var(--fg);font-weight:500;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist-a:hover{color:var(--accent-text)}
+.hist-s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist-s a:hover{color:var(--accent-text)}
 .hist-row>.badge,.hist-row>.btn{flex:none;white-space:nowrap}
 .hist-menu{position:relative}.hist-menu>summary{list-style:none}.hist-menu>summary::-webkit-details-marker{display:none}.hist-menu>summary::after{content:"";width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
 .hist-list{position:absolute;right:0;top:calc(100% + 4px);z-index:6;display:grid;gap:4px;min-width:176px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:var(--e2)}.hist-list .btn{justify-content:flex-start}
@@ -1037,7 +1037,7 @@ document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var m
         << "<div class=\"muted\">Isolated and Tor tabs are never recorded. <span>"
         << history_keep::keep_text(history_keep::shown(cfg.history_keep, cfg.synced_history_keep(), cfg.config_path())).header << "</span>"
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
-        << " <a href=\"perow://settings/?tab=general#downloads\" style=\"color:var(--accent)\" aria-label=\"Change how long history is kept\">Change</a>"
+        << " <a href=\"perow://settings/?tab=general#downloads\" style=\"color:var(--accent-text)\" aria-label=\"Change how long history is kept\">Change</a>"
 #endif
         << "</div></div></div>"
         << "<div class=\"actions\"><a class=\"btn\" href=\"perow://home/\">Start page</a>"
