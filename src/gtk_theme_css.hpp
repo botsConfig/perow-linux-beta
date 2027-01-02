@@ -214,6 +214,20 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
       << ".ws-pill:focus" << ring(pal.on_strip)
       << ".ws-dot:focus" << ring_inside("#FFFFFF")
       << "entry:focus { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.focus << "; }\n";
+    // Switch rows (gtk_switch_row.hpp). The switch is 36 by 20: off, a muted outline and knob; on, filled with the accent.
+    c << ".switch-line { background-color: transparent; background-image: none; color: " << pal.fg << "; border: none; border-radius: "
+      << px(8) << "px; -gtk-outline-radius: " << px(8) << "px; padding: 0px " << px(8) << "px; min-height: " << px(38) << "px; }\n"
+      << ".switch-line:checked, .switch-line:active { background-color: transparent; background-image: none; color: " << pal.fg << "; }\n"
+      << ".switch-line:hover { background-color: " << pal.card << "; }\n"
+      << ".switch-line label { font-size: " << px(13) << "px; font-weight: 400; }\n"
+      << ".switch-line:focus" << ring_inside(pal.focus)
+      << ".switch-track { min-width: " << px(36) - 2 * px(2) << "px; min-height: " << px(20) - 2 * px(2) << "px; border: " << px(2)
+      << "px solid " << pal.muted << "; border-radius: 999px; }\n"
+      << ".switch-knob { min-width: " << px(12) << "px; min-height: " << px(12) << "px; margin: 0px " << px(2)
+      << "px; border-radius: 999px; background-color: " << pal.muted << "; }\n"
+      << ".switch-line:checked .switch-track { background-color: " << pal.accent << "; border-color: " << pal.accent << "; }\n"
+      << ".switch-line:checked .switch-knob { background-color: " << pal.accent_fg << "; }\n"
+      << ".switch-line:disabled .switch-track { opacity: 0.55; }\n";
     return c.str();
 }
 
@@ -430,8 +444,13 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#privacy-btn .badge { margin-left: " << px(4) << "px; }\n"
         << "#load-bar trough { background-color: " << bg << "; min-height: 3px; border: none; }\n"
         << "#load-bar progress { background-color: " << accent << "; min-height: 3px; }\n"
-        << "#privacy-panel { background-color: " << panel << "; border-left: 1px solid " << border << "; padding: " << px(10) << "px; }\n"
-        << "#privacy-header { border-bottom: 1px solid " << border << "; padding-bottom: 6px; margin-bottom: 6px; }\n"
+        << "#privacy-panel { background-color: " << panel << "; border: none; padding: " << px(16) << "px; }\n"
+        << "#privacy-header { margin-bottom: " << px(8) << "px; }\n"
+        << "#privacy-panel .panel-row { padding: " << px(4) << "px " << px(8) << "px; }\n"
+        << "#privacy-panel .panel-meta { padding: 0px " << px(8) << "px " << px(4) << "px " << px(8) << "px; }\n"
+        << "#privacy-panel .panel-head { color: " << muted << "; font-weight: 600; font-size: " << px(13) << "px; padding: " << px(12)
+        << "px " << px(8) << "px " << px(4) << "px " << px(8) << "px; }\n"
+        << "#privacy-panel .menu-row { padding: 0px " << px(8) << "px; }\n"
         << "#side-panel { background-color: " << panel << "; border-right: 1px solid " << border << "; }\n"
         << ".panel-title { color: " << fg << "; font-weight: bold; font-size: " << px(14) << "px; }\n"
         << ".panel-summary { color: " << fg << "; background-color: " << card << "; border: 1px solid " << border << "; padding: " << px(8) << "px; font-size: " << px(12) << "px; }\n"

@@ -940,6 +940,7 @@ struct GtkMenuItem;
 struct GtkGrid;
 struct cairo_surface_t;
 GtkWidget* gtk_check_button_new_with_label(const gchar* label);
+GtkWidget* gtk_toggle_button_new(void);
 gboolean gtk_toggle_button_get_active(GtkToggleButton* toggle_button);
 void gtk_toggle_button_set_active(GtkToggleButton* toggle_button, gboolean is_active);
 const gchar* gdk_keyval_name(guint keyval);
