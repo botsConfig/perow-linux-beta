@@ -211,22 +211,21 @@ inline std::string answer_script(const List& list, const std::vector<Row>& rows,
 // ==================== PAGE ====================
 inline const char* page_css() {
     return R"SIDE(
-body{background:var(--panel)}
-.side-head{position:sticky;top:0;z-index:1;padding:8px;background:var(--panel);border-bottom:1px solid var(--border)}
+body{background:var(--bar)}
+.side-head{position:sticky;top:0;z-index:1;padding:12px 12px 8px;background:var(--bar)}
 .side-line{display:flex;align-items:center;gap:8px}
-.side-line .input{flex:1;min-width:0;min-height:36px;font-size:14px}
-.btn.side-x{flex:none;width:36px;height:36px;min-height:36px;padding:0}
-.side-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:8px}
-.side-tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;height:44px;padding:2px 4px;border:0;border-radius:8px;background:transparent;color:var(--muted);font:500 12px/1.2 var(--font);cursor:pointer}
+.side-line .input{flex:1;min-width:0;min-height:40px;font-size:14px}
+.btn.side-x{flex:none;width:40px;height:40px;min-height:40px;padding:0}
+.side-tabs{display:flex;flex-wrap:nowrap;margin-top:8px}
+.side-tabs>.side-tab{flex:1 1 auto;min-width:0;padding:0 4px;font-size:13px}
 .side-tab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.side-tab[aria-selected=true]{background:var(--card);color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
-.side-tab[aria-selected=true] svg{color:var(--accent-text)}
-.side-body{padding:8px}
+.side-tabs>.side-tab[aria-selected=true]{background:var(--accent);color:var(--accent-fg)}
+.side-body{padding:0 12px 12px}
 .side-private{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 12px;color:var(--muted);font-size:13px}
 .side-private:empty{padding:0}
 .side-private svg{flex:none;width:16px;height:16px;margin-top:2px}
 #save{width:100%;margin-bottom:8px}
-.side-group{margin:0;padding:12px 8px 4px;color:var(--muted);font-size:12px;font-weight:600}
+.side-group{margin:0;padding:12px 8px 4px;color:var(--muted);font-size:13px;font-weight:600}
 .side-folder{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--fg);font:600 13px var(--font);text-align:left;cursor:pointer}
 .side-folder::before{content:"";flex:none;border:4px solid transparent;border-left:6px solid var(--muted);margin-right:-4px}
 .side-folder[aria-expanded=true]::before{transform:rotate(90deg)}
@@ -236,14 +235,16 @@ body{background:var(--panel)}
 .side-row:hover{background:var(--card)}
 .side-body [data-key]{scroll-margin-top:112px}
 .side-loose{margin-top:4px;border-top:1px solid var(--border);border-top-left-radius:0;border-top-right-radius:0}
-.side-open{display:flex;flex:1;flex-direction:column;justify-content:center;min-width:0;min-height:44px;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.side-open{display:grid;flex:1;grid-template-columns:16px minmax(0,1fr);align-content:center;column-gap:8px;min-width:0;min-height:44px;padding:4px 8px;border:0;border-radius:8px;background:transparent;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.side-open>svg{grid-column:1;grid-row:1/span 2;align-self:center;width:16px;height:16px;color:var(--muted)}
+.side-open>span{grid-column:2;line-height:1.3}
 .side-title{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500}
-.side-sub{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px}
+.side-sub{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:13px}
 .side-sub>span+span::before{content:" \00b7  "}
 .side-row.is-read .side-title{color:var(--muted)}
 .btn.side-act{flex:none;width:32px;height:32px;min-height:32px;padding:0}
 .side-empty{margin:0;padding:24px 12px;color:var(--muted);font-size:13px;text-align:center}
-.side-limit{margin:0;padding:12px 8px;color:var(--muted);font-size:12px}
+.side-limit{margin:0;padding:12px 8px;color:var(--muted);font-size:13px}
 .side-head :focus-visible,.side-body :focus-visible{outline-offset:-2px}
 )SIDE";
 }
@@ -258,7 +259,7 @@ var q=document.getElementById('q'),list=document.getElementById('list'),save=doc
     tabs=Array.prototype.slice.call(document.querySelectorAll('.side-tab'));
 var section=SIDE_SECTION,number=0,timer=0,shown=null,folded=new Set(),current='',held=false,waiting=null;
 var HINTS={bookmarks:'Search bookmarks',history:'Search history',reading:'Search reading list'};
-var NONE={bookmarks:'No bookmarks yet. Press Ctrl+D on a page to keep it.',history:'No pages visited yet.',reading:'Nothing saved for later.'};
+var NONE={bookmarks:'No bookmarks yet.',history:'No pages yet.',reading:'Nothing to read yet.'};
 // A name set by this script is translated here: the page's translation does not watch attributes.
 function tr(s){var i=window.HoreyeusI18n;return i?i.t(s):s;}
 function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage(SIDE_PREFIX+m);}catch(_){}}
@@ -297,7 +298,7 @@ function rowNode(r,seen){
   var where=user('',host(r.url));where.title=tip;sub.appendChild(where);
   if(r.kind==='bookmark'&&r.tags)sub.appendChild(user('',r.tags.split(',').join(', ')));
   if(r.kind==='reading'&&r.minutes>0)sub.appendChild(make('span','',r.minutes+' min read'));
-  b.appendChild(title);b.appendChild(sub);
+  b.appendChild(icon(r.kind));b.appendChild(title);b.appendChild(sub);
   b.addEventListener('click',function(e){go(r.url,e.ctrlKey||e.metaKey);});
   b.addEventListener('mousedown',function(e){if(e.button===1)e.preventDefault();});
   b.addEventListener('auxclick',function(e){if(e.button===1){e.preventDefault();go(r.url,true);}});
@@ -438,14 +439,14 @@ ask();
 )SIDE";
 }
 
-inline std::string page_html(const UserConfig& cfg, bool apple) {
+inline std::string page_html(const UserConfig& cfg, bool /*apple: no text of the panel names a key*/) {
     const std::string section = section_name(cfg.side_panel_section) ? cfg.side_panel_section : "bookmarks";
     const std::string prefix = cfg.bridge_token.empty() ? std::string() : "@internal:" + cfg.bridge_token + ":";
-    auto tab = [&](const char* name, const char* icon, const char* word) {
+    auto tab = [&](const char* name, const char* word) {
         const bool on = section == name;
         return std::string("<button type=\"button\" class=\"side-tab\" role=\"tab\" id=\"tab-") + name + "\" data-s=\"" + name +
                "\" aria-controls=\"body\" aria-selected=\"" + (on ? "true" : "false") + "\" tabindex=\"" + (on ? "0" : "-1") +
-               "\" title=\"" + word + "\">" + page_icon(icon) + "<span>" + word + "</span></button>";
+               "\" title=\"" + word + "\"><span>" + word + "</span></button>";
     };
     auto glyph = [](const char* id, const char* icon) {
         return std::string("<template id=\"i-") + id + "\">" + page_icon(icon) + "</template>";
@@ -457,23 +458,21 @@ inline std::string page_html(const UserConfig& cfg, bool apple) {
       << "<div class=\"side-head\"><div class=\"side-line\">"
          "<input id=\"q\" class=\"input\" type=\"search\" maxlength=\"" << kMaxQueryChars
       << "\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"Search bookmarks\" aria-label=\"Search bookmarks\">"
-         "<button type=\"button\" class=\"btn btn-ghost side-x\" id=\"close\" title=\"Close the side panel\" aria-label=\"Close the side panel\">"
-      << page_icon("x") << "</button></div><div class=\"side-tabs\" role=\"tablist\" aria-label=\"Side panel\">"
-      << tab("bookmarks", "bookmark", "Bookmarks") << tab("history", "clock", "History") << tab("reading", "book-open", "Reading list")
+         "<button type=\"button\" class=\"btn btn-ghost side-x\" id=\"close\" title=\"Close side panel\" aria-label=\"Close side panel\">"
+      << page_icon("x") << "</button></div><div class=\"segmented side-tabs\" role=\"tablist\" aria-label=\"Side panel\">"
+      << tab("bookmarks", "Bookmarks") << tab("history", "History") << tab("reading", "Reading list")
       << "</div></div><div class=\"side-body\" id=\"body\" role=\"tabpanel\">"
          "<p class=\"side-private\" id=\"private\" role=\"status\"></p>"
          "<button type=\"button\" class=\"btn\" id=\"save\" hidden>Save this page</button>"
          "<div id=\"list\"></div>"
-         "<p class=\"side-empty\" id=\"empty\" data-keys=\"Ctrl+D\" hidden></p>"
+         "<p class=\"side-empty\" id=\"empty\" hidden></p>"
          "<p class=\"side-limit\" id=\"limit\" hidden>Only the first " << kMaxRows << " are shown. Type to narrow it down.</p>"
          "</div><p class=\"sr-only\" role=\"status\" id=\"status\"></p>"
+      << glyph("bookmark", "bookmark") << glyph("history", "clock") << glyph("reading", "book-open")
       << glyph("read", "check") << glyph("unread", "rotate-cw") << glyph("x", "x") << glyph("shield", "shield")
       << glyph("globe", "globe")
       << "<script>var SIDE_PREFIX=" << ExtensionsManager::js_string_literal(prefix) << ",SIDE_SECTION='" << section << "';"
       << page_script()
-      << (apple ? "NONE.bookmarks=" + ExtensionsManager::js_string_literal(mac_sentence(
-                      cfg.ui_language, "No bookmarks yet. Press Ctrl+D on a page to keep it.", "Ctrl+D", true)) + ";"
-                : std::string())
       << "</script></body></html>";
     return o.str();
 }

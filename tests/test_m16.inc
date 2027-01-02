@@ -66,9 +66,12 @@ static int run_m16_tests() {
     CHECK(horeyeus::mac_texts::modifier_words("Shortcut saved: x") == "Shortcut saved: x", "m16: other notes stay");
 
     horeyeus::UserConfig cfg;
-    CHECK(horeyeus::side_panel::page_html(cfg, false).find("NONE.bookmarks=") == std::string::npos &&
-              horeyeus::side_panel::page_html(cfg, true).find("NONE.bookmarks=") != std::string::npos,
-          "m16: only the Mac side panel rewords the empty list");
+    for (const bool apple : {false, true}) {
+        const std::string panel = horeyeus::side_panel::page_html(cfg, apple);
+        CHECK(panel.find("bookmarks:'No bookmarks yet.'") != std::string::npos && panel.find("Ctrl+D") == std::string::npos &&
+                  panel.find("NONE.bookmarks=") == std::string::npos,
+              "m16: the side panel's empty list names no key, on the Mac and elsewhere");
+    }
     const std::string mac_notes = horeyeus::build_notes_page_html(cfg, "", true), pc_notes = horeyeus::build_notes_page_html(cfg, "", false);
     CHECK(mac_notes.find("Undo (\xE2\x8C\x98Z)") != std::string::npos && mac_notes.find("image with \xE2\x8C\x98V") != std::string::npos &&
               mac_notes.find("Undo (Ctrl+Z)") == std::string::npos && pc_notes.find("Undo (Ctrl+Z)") != std::string::npos,
