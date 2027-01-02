@@ -13373,8 +13373,10 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 return 0;
             }, new WebMsg{app, alive, tab, typed, std::move(web)});
         }).detach();
-    } else if (msg == "cfg_quiet_strip:1" || msg == "cfg_quiet_strip:0") {
-        app->config_.quiet_strip = msg.back() == '1';
+    } else if (msg.rfind("cfg_quiet_strip:", 0) == 0) {
+        const std::string v = msg.substr(16);
+        if (v != "1" && v != "0") return;
+        app->config_.quiet_strip = v == "1";
         app->config_.save();
         app->apply_theme_css();
         app->sync_theme_to_webviews();
