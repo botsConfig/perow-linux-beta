@@ -138,6 +138,16 @@ inline Metrics metrics(const std::string& density, Place place) {
     return m;
 }
 
+// The GTK window: a tab is 96 to 208 wide at the usual density; compact, comfortable and tabs in the toolbar as above.
+inline Metrics linux_metrics(const std::string& density, Place place) {
+    Metrics m = metrics(density, place);
+    if (density != "compact" && density != "comfortable" && place != Place::Inline) m.tab_max = 208;
+    return m;
+}
+// Narrow tabs of the GTK window (unscaled widths): below kTitleFromW the title goes, below kCloseFromW the close button
+// of the other tabs (it needs that much beside the icon), below kActiveCloseFromW that of the active tab too.
+constexpr int kTitleFromW = 72, kCloseFromW = 84, kActiveCloseFromW = 56;
+
 // Characters of a tab title shown for the placement (same as GTK).
 inline int title_chars(Place place) {
     return place == Place::Inline ? 14 : place == Place::Left ? 26 : 24;

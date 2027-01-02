@@ -614,6 +614,11 @@ static int run_core_config_tests() {
             CHECK(ch::close_others_slots(mixed, 2) == o04 && ch::close_right_slots(mixed, 0) == r24 &&
                       ch::close_right_slots(mixed, 4).empty() && ch::close_others_slots(mixed, 1) == o024,
                   "Close other tabs / to the right never include pinned tabs");
+            CHECK(ch::linux_metrics("", ch::Place::Top).tab_min == 96 && ch::linux_metrics("", ch::Place::Top).tab_max == 208 &&
+                      ch::linux_metrics("compact", ch::Place::Top).tab_max == ch::metrics("compact", ch::Place::Top).tab_max &&
+                      ch::linux_metrics("", ch::Place::Inline).tab_max == ch::metrics("", ch::Place::Inline).tab_max &&
+                      ch::kActiveCloseFromW < ch::kTitleFromW && ch::kTitleFromW <= ch::kCloseFromW,
+                  "a tab of the GTK window is 96 to 208 wide; other densities and places keep their widths");
             CHECK(ch::tab_min_width("tiny", m) < ch::tab_min_width("small", m) &&
                       ch::tab_min_width("small", m) < ch::tab_min_width("readable", m) && ch::tab_min_width("readable", m) == m.tab_min,
                   "Smallest tab size: three steps");

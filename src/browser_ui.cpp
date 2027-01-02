@@ -803,7 +803,15 @@ void BrowserApp::fit_tabs_to_window() {
         if (on) gtk_style_context_add_class(bar, cls); else gtk_style_context_remove_class(bar, cls);
     };
     set_class("tabs-close-always", close == "always");
-    if (const int width = gtk_widget_get_allocated_width(window_); width > 1) workspaces_gtk::fit(width, sc, vertical);  // [ws]
+    if (const int width = gtk_widget_get_allocated_width(window_); width > 1) {
+        workspaces_gtk::fit(width, sc, vertical);  // [ws]
+        // The profile's name and the 40 px kept free at the right end of a horizontal strip.
+        if (GtkWidget* name = profiles_gtk::row_label(); name && !app_window::active())
+            gtk_widget_set_visible(name, place != chrome::Place::Inline && width >= px(900));
+        if (auto* end = static_cast<GtkWidget*>(g_object_get_data(tab_bar_, "free-end")))
+            gtk_widget_set_visible(end, place == chrome::Place::Top || place == chrome::Place::Bottom);
+    }
+    const bool ink_tabs = !own_tab_look(config_);
 
     chrome::TabFit fit;
     int speakers = 0, speaker_extra = 0;
@@ -846,16 +854,16 @@ void BrowserApp::fit_tabs_to_window() {
         if (auto* sb = static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")))  // [fix] item 8: the tab search button
             if (gtk_widget_get_parent(sb) == tab_row_ && gtk_widget_get_visible(sb))
                 avail -= std::max(px(36), static_cast<int>(gtk_widget_get_allocated_width(sb))) + 6;
-        const chrome::Metrics m = chrome::metrics(config_.beta.get(beta::kDensity), place);
+        const chrome::Metrics m = chrome::linux_metrics(config_.beta.get(beta::kDensity), place);
         const int smallest = px(chrome::tab_min_width(config_.tab_min_size, m));
         const int active_min = active_pinned ? 0 : px(120);  // a pinned active tab needs no extra room from the others
-        fit = chrome::tab_fit_pinned(here, n_pinned, avail, 2, pinned_w, smallest, px(m.tab_max), active_min);
+        fit = chrome::tab_fit_pinned(here, n_pinned, avail, 2, pinned_w, smallest + px(2), px(m.tab_max) + px(2), active_min);  // + the tab's margin
         // A speaker button does not fit on a very small tab: such a tab gets extra room, taken evenly from the others.
         for (size_t i = 0; i < here; ++i)
             if (const auto& t = tabs_[i]; !t->pinned && t.get() != current_tab_ && t->mute_btn && gtk_widget_get_visible(t->mute_btn)) ++speakers;
         if (speakers > 0 && fit.tab < px(72)) {
             speaker_extra = px(22);
-            fit = chrome::tab_fit_pinned(here, n_pinned, avail - speakers * speaker_extra, 2, pinned_w, smallest, px(m.tab_max),
+            fit = chrome::tab_fit_pinned(here, n_pinned, avail - speakers * speaker_extra, 2, pinned_w, smallest + px(2), px(m.tab_max) + px(2),
                                          active_min);
             if (fit.tab >= px(72)) speaker_extra = 0;
         }
@@ -877,7 +885,7 @@ void BrowserApp::fit_tabs_to_window() {
     }
     set_class("tabs-tight", !vertical && fit.tab < px(72));
 
-    const bool only_active = close == "active" || (!vertical && fit.tab < px(112));
+    const bool only_active = close == "active" || (!vertical && fit.tab < px(ink_tabs ? chrome::kCloseFromW : 112));
     for (size_t i = 0; i < here; ++i) {
         const auto& t = tabs_[i];
         if (!t->tab_box || !t->tab_row || !t->close_btn) continue;
@@ -912,12 +920,14 @@ void BrowserApp::fit_tabs_to_window() {
             continue;
         }
         if (t->pin_icon) gtk_widget_hide(t->pin_icon);
-        if (active || !only_active) gtk_widget_show(t->close_btn);
+        const bool closable = active ? !ink_tabs || vertical || fit.active >= px(chrome::kActiveCloseFromW) : !only_active;
+        if (closable) gtk_widget_show(t->close_btn);
         else gtk_widget_hide(t->close_btn);
         // Too narrow for a few letters next to the speaker and close button: only the website icon stays, centred.
-        const int buttons = (t->mute_btn && gtk_widget_get_visible(t->mute_btn) ? px(24) : 0) + (active || !only_active ? px(44) : 0);
+        const int buttons = (t->mute_btn && gtk_widget_get_visible(t->mute_btn) ? px(24) : 0) + (closable ? px(44) : 0);
         // 68 is what an inactive tab has left when its close button first appears (112 - 44), so the title stays then.
-        const bool show_title = vertical || (active ? fit.active : fit.tab) - buttons >= px(active ? 72 : 68);
+        const bool show_title = vertical || (ink_tabs ? (active ? fit.active : fit.tab) >= px(chrome::kTitleFromW)
+                                                      : (active ? fit.active : fit.tab) - buttons >= px(active ? 72 : 68));
         // The reload mark takes about 20 px: only in a tab with a title, and where 48 px stay for it, so the close button stays.
         gtk_tab_reload::fit_mark(t.get(), show_title && (vertical || (active ? fit.active : fit.tab) - buttons >= px(68)));
         if (show_title) gtk_widget_show(t->tab_label); else gtk_widget_hide(t->tab_label);
@@ -979,12 +989,12 @@ void BrowserApp::apply_beta_layout() {
     } else if (pos == "left") {
         beta_move_into_box(tab_bar_, content_row_, 0, false, 0);
     }  // "inline" is placed by arrange_toolbar() between the nav buttons and the address bar.
-    // The window-button row always stays the first row, above the tabs.
+    // The window-button row of a website-app window always stays the first row.
     if (win_row_) gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box_), win_row_, 0);
 
     // ==================== NEW-TAB BUTTON ====================
-    if (newtab == "start") beta_move_into_box(new_tab_btn_, tab_row_, 0, false, 2);
-    else if (newtab == "end") beta_move_into_box(new_tab_btn_, tab_row_, 1, false, 2);
+    if (newtab == "start") beta_move_into_box(new_tab_btn_, tab_row_, 0, false, 0);
+    else if (newtab == "end") beta_move_into_box(new_tab_btn_, tab_row_, 1, false, 0);
     if (auto* cap = static_cast<GtkWidget*>(g_object_get_data(new_tab_btn_, "caption"))) {
         if (vertical && newtab != "toolbar") gtk_widget_show(cap);
         else gtk_widget_hide(cap);
@@ -993,6 +1003,8 @@ void BrowserApp::apply_beta_layout() {
     // ==================== TOOLBAR ARRANGEMENT ====================
     // Also hosts inline tabs and the toolbar "+" button.
     arrange_toolbar(toolbar, pos, newtab);
+    // Window buttons: first in the strip when it is on top, else first in the toolbar.
+    if (win_btns_ && !app_window::active()) beta_move_into_box(win_btns_, pos == "top" ? tab_bar_ : home_bar_, 0, false, 0);
 
     // ==================== TAB LABELS ====================
     // Width and bracket caps.
@@ -4525,16 +4537,17 @@ void BrowserApp::build_window() {
         static_cast<BrowserApp*>(d)->show_recent_closed_menu(ev);
         return 1;
     }), this, nullptr, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row_), new_tab_btn_, 0, 0, 2);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row_), new_tab_btn_, 0, 0, 0);
     // [fix] item 8: the "v" button next to "+" opens the tab search popover (same as Ctrl+Shift+E). Built like the + button.
     {
         GtkWidget* sbtn = gtk_button_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(sbtn), "icon-btn");
         GtkWidget* sbox = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(sbox), gtk_label_new("\xE2\x96\xBE"), 0, 0, 0);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(sbox), gtk_icons::make("chevron-down", false, 16), 0, 0, 0);
         gtk_widget_set_halign(sbox, GTK_ALIGN_CENTER);
         gtk_container_add(reinterpret_cast<GtkContainer*>(sbtn), sbox);
         gtk_widget_set_name(sbtn, "tab-search-btn");
+        app_window::set_accessible_name(sbtn, ui_i18n::say("Search tabs"));
         gtk_widget_set_halign(sbtn, GTK_ALIGN_START);
         gtk_widget_set_tooltip_text(sbtn, ui_i18n::say("Search tabs").c_str());
         horeyeus_signal_connect(sbtn, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
@@ -4553,37 +4566,67 @@ void BrowserApp::build_window() {
                                          [this](int id) { ws_show(id); }, [this]() { return ws_new(true); },
                                          [this](int id) { ws_delete(id); }, [this]() { ws_changed(); }});
 
-    // Thin row above the tabs (always present, so the window can be dragged and maximized by its
-    // double-click). The three window buttons inside it only when linux_window_buttons is on.
-    win_row_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    gtk_widget_set_name(win_row_, "win-row");
+    // The three window buttons (only with linux_window_buttons) stand at the start of the strip; apply_beta_layout() moves
+    // them to the toolbar when the tabs are elsewhere. A website-app window has no strip and keeps a thin row for them.
+    if (app_window::active()) {
+        win_row_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_name(win_row_, "win-row");
+    }
     if (config_.linux_window_buttons) {
         win_btns_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
         gtk_widget_set_name(win_btns_, "win-btns");
         gtk_widget_set_valign(win_btns_, GTK_ALIGN_CENTER);
-        auto make_traffic = [this](const char* cls, const char* glyph, const char* tip, GCallback cb) {
+        auto make_traffic = [this](const char* cls, const char* glyph, const char* tip, const char* name, GCallback cb) {
             GtkWidget* b = gtk_button_new();
             gtk_style_context_add_class(gtk_widget_get_style_context(b), "traffic");
             gtk_style_context_add_class(gtk_widget_get_style_context(b), cls);
-            gtk_container_add(reinterpret_cast<GtkContainer*>(b), gtk_label_new(glyph));
+            GtkWidget* sign = gtk_label_new(glyph);  // the dot itself: not stretched over the whole target
+            gtk_widget_set_halign(sign, GTK_ALIGN_CENTER);
+            gtk_widget_set_valign(sign, GTK_ALIGN_CENTER);
+            gtk_container_add(reinterpret_cast<GtkContainer*>(b), sign);
             gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
+            app_window::set_accessible_name(b, ui_i18n::say(name));
+            // The signs of all three show while one of them is pointed at or has the focus.
+            const auto signs = +[](GtkWidget*, GdkEvent*, gpointer box) -> gboolean {
+                gtk_style_context_add_class(gtk_widget_get_style_context(static_cast<GtkWidget*>(box)), "signs");
+                return 0;
+            };
+            const auto plain = +[](GtkWidget*, GdkEvent*, gpointer box) -> gboolean {
+                gtk_style_context_remove_class(gtk_widget_get_style_context(static_cast<GtkWidget*>(box)), "signs");
+                return 0;
+            };
+            for (const char* ev : {"enter-notify-event", "focus-in-event"})
+                g_signal_connect_data(b, ev, reinterpret_cast<GCallback>(signs), win_btns_, nullptr, 0);
+            for (const char* ev : {"leave-notify-event", "focus-out-event"})
+                g_signal_connect_data(b, ev, reinterpret_cast<GCallback>(plain), win_btns_, nullptr, 0);
             horeyeus_signal_connect(b, "clicked", cb, window_);
             gtk_box_pack_start(reinterpret_cast<GtkBox*>(win_btns_), b, 0, 0, 0);
         };
-        make_traffic("traffic-close", "×", "Close", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
+        make_traffic("traffic-close", "×", "Close", "Close window", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
             gtk_window_close(static_cast<GtkWindow*>(d));
         }));
-        make_traffic("traffic-min", "−", "Minimize", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
+        make_traffic("traffic-min", "−", "Minimize", "Minimize window", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
             gtk_window_iconify(static_cast<GtkWindow*>(d));
         }));
-        make_traffic("traffic-zoom", "+", "Maximize", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
+        make_traffic("traffic-zoom", "+", "Maximize", "Maximize window", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
             auto* w = static_cast<GtkWindow*>(d);
             if (gtk_window_is_maximized(w)) gtk_window_unmaximize(w); else gtk_window_maximize(w);
         }));
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(win_row_), win_btns_, 0, 0, 0);
+        GtkWidget* line = win_row_ ? win_row_ : tab_bar_;
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(line), win_btns_, 0, 0, 0);
+        gtk_box_reorder_child(reinterpret_cast<GtkBox*>(line), win_btns_, 0);  // before the workspace button
     }
-    profiles_gtk::add_row_label(win_row_);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), win_row_, 0, 1, 0);
+    if (win_row_) {
+        profiles_gtk::add_row_label(win_row_);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), win_row_, 0, 1, 0);
+    } else {
+        // From the right end: 40 px that stay free for moving the window, then the profile's name.
+        GtkWidget* end = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_size_request(end, static_cast<int>(std::lround(40 * std::clamp(config_.ui_scale, 0.75, 2.0))), -1);
+        gtk_box_pack_end(reinterpret_cast<GtkBox*>(tab_bar_), end, 0, 0, 0);
+        g_object_set_data(tab_bar_, "free-end", end);
+        profiles_gtk::add_row_label(tab_bar_);
+    }
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), tab_bar_, 0, 1, 0);
     setup_tab_drop_target();
@@ -6093,7 +6136,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     const bool vertical_tabs = config_.beta.get(beta::kTabPosition) == "left";
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(tab->tab_label), 0.0f);
     // Icon and title are both inside the button, so click, drag and right-click work on the icon too.
-    tab->tab_title_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    tab->tab_title_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     tab->tab_icon = gtk_image_new();
     tab->tab_icon_fallback = gtk_icons::make("globe", false, 16);
     for (GtkWidget* icon : {tab->tab_icon, tab->tab_icon_fallback}) {
@@ -6104,6 +6147,13 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     }
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab->tab_title_box), tab->tab_label, 1, 1, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(tab->tab_btn), tab->tab_title_box);
+    // A box has no pressed state of its own: the tab takes it from its button.
+    g_signal_connect_data(tab->tab_btn, "pressed", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer box) {
+        gtk_style_context_add_class(gtk_widget_get_style_context(static_cast<GtkWidget*>(box)), "tab-pressed");
+    }), tab->tab_box, nullptr, 0);
+    g_signal_connect_data(tab->tab_btn, "released", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer box) {
+        gtk_style_context_remove_class(gtk_widget_get_style_context(static_cast<GtkWidget*>(box)), "tab-pressed");
+    }), tab->tab_box, nullptr, 0);
 
     tab->mute_btn = gtk_button_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->mute_btn), "tab-mute");
@@ -7651,16 +7701,15 @@ void BrowserApp::tab_drop_external(GtkWidget* via, gint x, gint y, const std::st
     }
 }
 
-// [tabs] B33 B52 A45: a press on the empty part of the tab strip (not on a tab, not on the + button). Middle click and
-// double click open a new tab; right click shows the "Recently closed" menu. True = the press is used up.
+// [tabs] B33 B52 A45: a press on the empty part of the tab strip (not on a tab, not on the + button). Middle click
+// opens a new tab (a double click maximizes: on_window_bar_press); right click shows the "Recently closed" menu. True = the press is used up.
 bool BrowserApp::tab_strip_press(GdkEvent* ev) {
     if (!ev || !window_ || !tab_scroll_ || !gtk_widget_is_visible(tab_scroll_) || tabs_.empty()) return false;
     guint button = 0;
     gdk_event_get_button(ev, &button);
     const gint type = gdk_event_get_event_type(ev);
-    const bool dbl = type == GDK_2BUTTON_PRESS && button == 1;
     const bool single = type == GDK_BUTTON_PRESS && (button == 2 || button == 3);
-    if (!dbl && !single) return false;
+    if (!single) return false;
     double rx = 0, ry = 0;
     gdk_event_get_root_coords(ev, &rx, &ry);
     gint ox = 0, oy = 0;
@@ -9887,10 +9936,28 @@ gboolean BrowserApp::on_window_bar_press(GtkWidget* w, GdkEvent* ev, gpointer da
             return 1;
         }
     }
-    if (!app->win_row_ || !gtk_widget_get_visible(app->win_row_)) return 0;
-    GtkAllocation a{}; gtk_widget_get_allocation(app->win_row_, &a);
-    const double y = ry - oy;
-    if (y < a.y || y >= a.y + a.height) return 0;
+    // The window is moved and maximized by the free space of the strip; with the tabs elsewhere by the toolbar's too.
+    const int x = static_cast<int>(rx - ox), y = static_cast<int>(ry - oy);
+    auto inside = [w, x, y](GtkWidget* part) {
+        gint px = 0, py = 0;
+        if (!part || !gtk_widget_is_visible(part) || !gtk_widget_translate_coordinates(w, part, x, y, &px, &py)) return false;
+        return px >= 0 && py >= 0 && px < gtk_widget_get_allocated_width(part) && py < gtk_widget_get_allocated_height(part);
+    };
+    const std::string pos = app->config_.beta.get(beta::kTabPosition);
+    const bool toolbar = !pos.empty() && pos != "top" && inside(app->home_bar_);
+    if (!toolbar && !inside(app->tab_bar_) && !inside(app->win_row_)) return 0;
+    // A press on a part of those lines that did not use it up itself (the padding of a tab) is not free space.
+    for (const auto& t : app->tabs_) if (inside(t->tab_box)) return 0;
+    if (inside(app->new_tab_btn_) || inside(app->win_btns_) || inside(workspaces_gtk::detail::g.button)) return 0;
+    if (app->tab_row_ && inside(static_cast<GtkWidget*>(g_object_get_data(app->tab_row_, "tab-search-btn")))) return 0;
+    if (toolbar) {
+        bool on_control = false;
+        GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(app->home_bar_));
+        for (GList* k = kids; k; k = k->next)
+            if (k->data != app->tab_bar_ && inside(static_cast<GtkWidget*>(k->data))) on_control = true;
+        g_list_free(kids);
+        if (on_control) return 0;
+    }
     if (gdk_event_get_event_type(ev) == GDK_2BUTTON_PRESS) {
         if (gtk_window_is_maximized(win)) gtk_window_unmaximize(win); else gtk_window_maximize(win);
         return 1;

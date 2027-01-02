@@ -22,6 +22,12 @@ namespace horeyeus {
 }
 
 // ==================== THEME CSS BUILDERS ====================
+// A reskin or beta tab style that draws the tabs itself. It keeps the strip and tabs it was written against.
+inline bool own_tab_look(const UserConfig& cfg) {
+    const std::string style = cfg.beta.get(beta::kTabStyle);
+    return (beta::dev_enabled() || cfg.beta.active()) && !style.empty() && style != "classic";
+}
+
 // Reskin / developer beta layouts: tab look, placement-aware tab-bar chrome and density. Only emitted
 // for an active installed reskin (or HOREYEUS_DEV=1) and only for non-classic values, so the
 // Original look's CSS stays byte-identical.
@@ -106,8 +112,9 @@ inline std::string build_beta_css(const UserConfig& cfg, const ThemePalette& pal
           << ".tab-item.tab-active .tab-btn { color: " << fg << "; }\n";
     }
 
-    // Placement-aware tab-bar chrome.
-    if (pos == "bottom") {
+    // Placement-aware tab-bar chrome. Without a tab style of its own it is part of build_strip_css().
+    if (!own_tab_look(cfg)) {
+    } else if (pos == "bottom") {
         c << "#tab-bar.tabs-bottom { border-bottom: none; border-top: 1px solid " << border << "; padding: 0px " << px(4) << "px "
           << px(2) << "px " << px(4) << "px; }\n";
         if (style == "classic") {
@@ -214,6 +221,70 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
       << ".ws-pill:focus" << ring(pal.on_strip)
       << ".ws-dot:focus" << ring_inside("#FFFFFF")
       << "entry:focus { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.focus << "; }\n";
+    return c.str();
+}
+
+// The tab strip and the base shape of a tab, in the strip roles of the palette. Goes in after the plain tab rules, whose
+// ties it has to win. The radius of a tab stands only in ".tab-item", so the corner styles still win over it.
+template <typename Px>
+inline std::string build_strip_css(const ThemePalette& pal, const std::string& pos, Px px) {
+    const bool side = pos == "left", bottom = pos == "bottom", in_toolbar = pos == "inline";
+    // In the toolbar there is no strip: the tabs stand on the bar and take their colours against it.
+    const std::string ground = in_toolbar ? pal.bar : pal.strip;
+    const std::string on = in_toolbar ? pal.fg : pal.on_strip;
+    const std::string active = in_toolbar ? tabcolors::step_to_contrast(pal.is_ink ? pal.tab_on : pal.circle, pal.fg, pal.bar, 3.0) : pal.tab_on;
+    const std::string on_active =
+        !in_toolbar ? pal.on_tab : tabcolors::contrast_ratio(pal.accent_fg, active) >= 4.5 ? pal.accent_fg : best_text_on(active);
+    const std::string hover = tabcolors::mix_hex(ground, on, .10);
+    const std::string pressed = tabcolors::mix_hex(ground, on, .16);
+    const std::string r12 = std::to_string(px(12)) + "px", r8 = std::to_string(px(8)) + "px";
+    const std::string radius = side || in_toolbar ? r8 : bottom ? "0px 0px " + r12 + " " + r12 : r12 + " " + r12 + " 0px 0px";
+
+    std::ostringstream c;
+    c << "#tab-bar { background-color: " << (in_toolbar ? std::string("transparent") : ground) << "; border: none; min-height: ";
+    if (in_toolbar) c << "0px; padding: 0px; }\n";
+    else if (side) c << "0px; padding: " << px(8) << "px; }\n";
+    else if (bottom) c << px(40) << "px; padding: 0px " << px(8) << "px " << px(6) << "px " << px(8) << "px; }\n";
+    else c << px(38) << "px; padding: " << px(6) << "px " << px(8) << "px 0px " << px(8) << "px; }\n";
+    c << ".tab-item { background-color: transparent; border: none; box-shadow: none; border-radius: " << radius << "; padding: 0px "
+      << px(4) << "px 0px " << px(12) << "px; margin: " << (side ? "0px 0px " + std::to_string(px(2)) + "px 0px" : "0px " + std::to_string(px(2)) + "px 0px 0px")
+      << "; min-height: " << px(38) << "px; }\n"
+      << ".tab-item:hover { background-color: " << hover << "; }\n"
+      << ".tab-item.tab-pressed, .tab-item.tab-dragging { background-color: " << pressed << "; }\n"
+      << ".tab-item.tab-active { background-color: " << active << "; box-shadow: none; }\n"
+      << ".tab-item.tab-grouped { box-shadow: inset 0px " << px(2) << "px 0px 0px alpha(" << on << ", 0.6); }\n"
+      << ".tab-item.tab-dragging { opacity: 0.9; box-shadow: 0px " << px(4) << "px " << px(12) << "px rgba(0,0,0,0.3); }\n"
+      << ".tab-btn, .tab-btn:hover, .tab-item:hover .tab-btn { color: " << on << "; }\n"
+      << ".tab-btn { padding: 0px " << px(8) << "px 0px 0px; font-weight: 500; }\n"
+      << ".tab-item.tab-active .tab-btn, .tab-item.tab-active .tab-btn:hover { color: " << on_active << "; font-weight: 700; }\n"
+      << "#tab-bar.tabs-tight .tab-item { padding: 0px " << px(2) << "px; }\n"
+      << "#tab-bar.tabs-tight .tab-item .tab-btn { padding: 0px; }\n"
+      << "#tab-bar .tab-item.tab-pinned { padding: 0px; }\n"
+      << ".tab-close { min-width: " << px(28) << "px; min-height: " << px(28) << "px; }\n"
+      << ".tab-close, .tab-mute, .tab-pin { color: " << on << "; }\n"
+      << ".tab-close:hover, .tab-mute:hover { background-color: " << pressed << "; color: " << on << "; }\n"
+      << ".tab-item.tab-active .tab-close, .tab-item.tab-active .tab-mute, .tab-item.tab-active .tab-pin { color: " << on_active << "; }\n"
+      << ".tab-item.tab-active .tab-close:hover, .tab-item.tab-active .tab-mute:hover { background-color: "
+      << tabcolors::mix_hex(active, on_active, .16) << "; color: " << on_active << "; }\n"
+      // The status dot takes room only where it says something.
+      << ".tab-dot { min-width: 0px; margin: 0px; }\n"
+      << ".tab-item.tab-iso .tab-dot, .tab-item.tab-tor .tab-dot, .tab-item.tab-split .tab-dot { min-width: " << px(6)
+      << "px; margin: 0px " << px(8) << "px 0px 0px; }\n"
+      << ".tab-item.tab-iso .tab-dot { background-color: " << (in_toolbar ? on : pal.mark_iso) << "; }\n"
+      << ".tab-item.tab-tor .tab-dot { background-color: " << (in_toolbar ? pal.tor : pal.mark_tor) << "; }\n"
+      << ".tab-item.tab-split .tab-dot { background-color: " << on << "; }\n"
+      << ".tab-item.tab-active.tab-iso .tab-dot, .tab-item.tab-active.tab-tor .tab-dot, .tab-item.tab-active.tab-split .tab-dot"
+      << " { background-color: " << on_active << "; }\n"
+      // Keyboard ring, inside the tab.
+      << ".tab-btn:focus { outline: " << px(2) << "px solid " << on << "; outline-offset: -" << px(3) << "px; -gtk-outline-radius: " << r8 << "; }\n"
+      << ".tab-item.tab-active .tab-btn:focus { outline-color: " << on_active << "; }\n"
+      // What else stands on the strip: "+", the tab search, the group chip and the profile's name.
+      << "#tab-bar .icon-btn, #tab-bar .tab-item .plain-btn { color: " << on << "; }\n"
+      << "#tab-bar .icon-btn:hover, #tab-bar .tab-item .plain-btn:hover { background-color: " << hover << "; color: " << on << "; }\n"
+      << "#tab-bar .icon-btn:active { background-color: " << pressed << "; }\n"
+      << "#tab-bar .tab-item.tab-active .plain-btn { color: " << on_active << "; }\n"
+      << "#tab-bar button.icon-btn:focus { outline: " << px(2) << "px solid " << on << "; }\n"
+      << "#tab-bar .menu-key { color: " << on << "; font-size: " << px(12) << "px; }\n";
     return c.str();
 }
 
@@ -540,15 +611,28 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "scrollbar slider { background-color: " << border << "; min-width: 6px; min-height: 6px; }\n"
         << "scrollbar { background-color: transparent; border: none; }\n";
     css << build_part_css(pal, px);
+    const std::string tabs_at = layout_on ? cfg.beta.get(beta::kTabPosition) : std::string();
+    const bool own_tabs = own_tab_look(cfg);
+    if (!own_tabs) css << build_strip_css(pal, tabs_at, px);
+    // Window buttons: a 12px dot in a 24 x 32 target, at the start of the strip or of the toolbar (#win-row: website apps).
+    // The sign inside shows while the group is pointed at or has the focus (class "signs").
+    const bool buttons_on_strip = !own_tabs && (tabs_at.empty() || tabs_at == "top");
     css << "#win-row { background-color: " << bar << "; min-height: " << px(28) << "px; padding: 0px " << px(12) << "px; }\n"
-        << "#win-btns .traffic { min-width: " << px(12) << "px; min-height: " << px(12) << "px; padding: 0px; margin: 0px " << px(4) << "px; border-radius: 999px; border: 1px solid alpha(#000000, 0.12); background-image: none; box-shadow: none; }\n"
-        << "#win-btns .traffic-close { background-color: " << kTrafficClose << "; }\n"
-        << "#win-btns .traffic-min { background-color: " << kTrafficMin << "; }\n"
-        << "#win-btns .traffic-zoom { background-color: " << kTrafficZoom << "; }\n"
-        << "#win-btns .traffic label { color: transparent; font-size: " << px(9) << "px; font-weight: 700; }\n"
-        << "#win-btns:hover .traffic label { color: alpha(#000000, 0.55); }\n"
+        << "#win-btns { margin-right: " << px(8) << "px; }\n"
+        << "#win-btns .traffic { min-width: " << px(24) << "px; min-height: " << px(32) << "px; padding: 0px; margin: 0px; border: none; background-color: transparent; background-image: none; box-shadow: none; }\n"
+        << "#win-btns .traffic:focus { outline: " << px(2) << "px solid " << (buttons_on_strip ? pal.on_strip : focus) << "; outline-offset: -" << px(2) << "px; }\n"
+        << "#win-btns .traffic label { min-width: " << px(12) << "px; min-height: " << px(12) << "px; border-radius: 999px; color: transparent; font-size: " << px(9) << "px; font-weight: 700; }\n";
+    const auto dot = [&](const char* cls, const char* fill, const char* ring) {
+        css << "#win-btns ." << cls << " label { background-color: " << fill << ";";
+        if (pal.is_light) css << " box-shadow: inset 0px 0px 0px " << 1.5 * sc << "px " << ring << ";";
+        css << " }\n";
+    };
+    dot("traffic-close", kTrafficClose, "#B3261E");
+    dot("traffic-min", kTrafficMin, "#855D00");
+    dot("traffic-zoom", kTrafficZoom, "#1B7A2E");
+    css << "#win-btns.signs .traffic label { color: alpha(#000000, 0.55); }\n"
         << "#win-btns .traffic:active { opacity: 0.7; }\n"
-        << "#win-btns .traffic:backdrop { background-color: " << border << "; border-color: " << border << "; }\n";
+        << "#win-btns .traffic:backdrop label { background-color: " << border << "; box-shadow: none; }\n";
     // Motion: 120ms ease-out on controls, 160ms on popovers; none at all when the user reduces motion.
     if (animations_enabled()) {
         css << ".icon-btn, .plain-btn, .tab-item, .tab-close, .tab-mute, .menu-row, .ws-pill, .ws-dot, #url-entry, #sec-badge { transition: background-color 120ms ease-out, color 120ms ease-out,"
