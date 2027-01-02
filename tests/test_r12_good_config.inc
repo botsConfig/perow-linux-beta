@@ -85,8 +85,10 @@ static int run_r12_good_config_tests() {
         c.cookie_keep_sites = "example.org";
         c.save(f.string());
         CHECK(slurp(copy_of(f)).find("example.com") == std::string::npos, "good config: a removed site leaves the copy");
+        const std::string before = slurp(copy_of(f));
         c.reset_to_defaults();
         c.save(f.string());
+        CHECK(slurp(copy_of(f)) == before, "good config: a save that resets everything at once leaves the copy");
         c.refresh_good_copy(f.string());
         CHECK(slurp(copy_of(f)) == slurp(f), "good config: after a reset the copy is the reset file");
         fs::remove(f);

@@ -1956,8 +1956,10 @@ private:
             return false;  // the change goes out with the next save
         }
         if (!same) save_later::note_success("config:" + p);
-        // What was just removed on purpose must not live on in the last good copy.
-        if (!same && have) {
+        // What was just removed on purpose must not live on in the last good copy. A write that puts nearly everything
+        // back to the defaults at once is no such removal: the copy is there for exactly that (a reset the user asked
+        // for calls refresh_good_copy() itself).
+        if (!same && have && !good_copy::keep_old_copy(changed_count(text), changed_count(stored))) {
             const std::string copy_path = p + good_copy::kSuffix;
             if (const auto copy = read_file(copy_path); copy.there &&
                 (!copy.text || good_copy::copy_has_removed(stored, text, *copy.text)) &&
