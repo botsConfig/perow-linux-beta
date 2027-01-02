@@ -1216,8 +1216,8 @@ static int run_pkg2_round2_tests() {
         const std::string gen = horeyeus::build_settings_page_html(cfg, em, "general", &pm);
         CHECK(pkg2_has(ext, "<title>Extensions // PEROW</title>") && pkg2_has(ext, "<p id=\"head-line\">Add-ons that change how PEROW works.</p>"),
               "head: the Extensions section has its own title and line");
-        CHECK(pkg2_has(gen, "<title>Settings // PEROW</title>") && pkg2_has(gen, "<p id=\"head-line\">Make PEROW feel right for you.</p>"),
-              "head: General keeps the old title and line");
+        CHECK(pkg2_has(gen, "<title>Settings // PEROW</title>") && pkg2_has(gen, "<p id=\"head-line\">Set PEROW up the way you like it.</p>"),
+              "head: General keeps the title and has its line");
         CHECK(pkg2_has(gen, "function setHead(id)") && pkg2_has(gen, " setHead(id);") && pkg2_has(gen, "setHead(CUR_SEC);return;}") && pkg2_has(gen, " setHead('');"),
               "head: the script follows section changes and the search");
         CHECK(pkg2_has(gen, "<select style=\"min-width:min(240px,60vw)\" class=\"ctl-mid\" data-post=\"cfg_tab_close\""),

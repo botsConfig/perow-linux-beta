@@ -71,13 +71,24 @@ inline std::string card_title(const std::string& icon, const std::string& text) 
 // Settings section id -> icon name in the shared icon set.
 inline std::string settings_nav_icon(const std::string& id) {
     if (id == "general") return "sliders";
-    if (id == "appearance") return "contrast";
+    if (id == "appearance") return "sun";
     if (id == "privacy") return "shield";
     if (id == "browsing") return "layout-grid";
     if (id == "account") return "user";
     if (id == "extensions") return "puzzle";
     if (id == "shortcuts") return "keyboard";
     return "terminal";
+}
+// The line under a settings section's title.
+inline const char* settings_head_line(const std::string& id) {
+    if (id == "appearance") return "Colours, shapes and the start page.";
+    if (id == "privacy") return "What websites can see and what PEROW keeps.";
+    if (id == "browsing") return "How tabs, links and pages behave.";
+    if (id == "account") return "Your account and your other devices.";
+    if (id == "extensions") return "Add-ons that change how PEROW works.";
+    if (id == "shortcuts") return "Keys for what you do often.";
+    if (id == "advanced") return "Rarely needed settings, and the way back.";
+    return "Set PEROW up the way you like it.";
 }
 inline std::string html_escape(const std::string& s) { return escape_html(s); }
 
@@ -1857,21 +1868,21 @@ inline const char* beta_settings_css() {
     return R"CSS(
 .bt-intro{margin:0 0 12px}
 .bt-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.bt-card{border:1px solid var(--border);background:var(--bg);padding:12px;display:flex;flex-direction:column;gap:8px;border-radius:var(--r-card)}
-.bt-card.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.bt-card h3{margin:0;font-size:15px}.bt-card p{margin:0;font-size:12px;flex:1}
-.bt-sw{display:flex;height:16px;border:1px solid var(--border);border-radius:999px;overflow:hidden}.bt-sw i{flex:1}
-.bt-badge{font-size:12px;font-weight:600;color:var(--accent-text)}
-.bt-group{padding:12px 0;border-bottom:1px solid var(--border)}.bt-group:last-child{border-bottom:0}
+.bt-card{background:var(--card);padding:12px;display:flex;flex-direction:column;gap:8px;border-radius:var(--r-card)}
+.bt-card.active{box-shadow:inset 0 0 0 2px var(--accent)}
+.bt-card h3{margin:0;font-size:16px}.bt-card p{margin:0;font-size:13px;flex:1}
+.bt-sw{display:flex;height:16px;border-radius:999px;overflow:hidden}.bt-sw i{flex:1}
+.bt-badge{font-size:13px;font-weight:600;color:var(--accent-text)}
+.bt-group{padding:12px 0}
 .bt-group fieldset{border:0;margin:0;padding:0;min-width:0}.bt-group legend{padding:0;font-weight:500;margin-bottom:8px}
 .bt-seg{display:flex;flex-wrap:wrap;gap:8px}
-.bt-seg label{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);padding:8px 12px;cursor:pointer;min-width:120px;flex:1 1 150px;max-width:260px;position:relative;border-radius:var(--r-ctl)}
-.bt-seg label:hover{border-color:var(--accent)}
+.bt-seg label{display:flex;flex-direction:column;gap:2px;background:var(--card);padding:8px 12px;cursor:pointer;min-width:120px;flex:1 1 150px;max-width:260px;position:relative;border-radius:var(--r-ctl)}
+.bt-seg label:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}
 .bt-seg input{position:absolute;opacity:0;pointer-events:none}
-.bt-seg label:has(input:checked){border-color:var(--accent);background:var(--accent);color:var(--accent-fg)}
+.bt-seg label:has(input:checked){background:var(--accent);color:var(--accent-fg)}
 .bt-seg label:has(input:checked) .muted{color:inherit}
 .bt-seg label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.bt-seg b{font-size:12px;font-weight:600}
+.bt-seg b{font-size:13px;font-weight:600}
 )CSS";
 }
 
@@ -2120,55 +2131,63 @@ inline std::string settings_keywords_card_html(const std::vector<SettingsKeyword
 
 inline const char* settings_page_css() {
     return R"CSS(
-.settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1120px;margin:0 auto;padding:32px}
+.settings{display:grid;grid-template-columns:256px minmax(0,824px);gap:64px;max-width:1192px;margin:0 auto;padding:32px 24px}
+.settings .page-head h1{font-size:40px;font-weight:700}.settings .page-head p{font-size:16px;color:var(--muted)}
+.settings .brand{flex-direction:row-reverse;justify-content:space-between}
+.settings .h-ico .ki{display:none}
+.settings .row{gap:24px}.settings .row strong,.settings .row-title{font-weight:600}
 .segmented>button{white-space:nowrap}
 .side{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:16px}
 .side-head{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
-.side nav{display:flex;flex-direction:column;gap:2px}
-.navlink{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--fg);font:500 14px var(--font);text-align:left;cursor:pointer}
-.navlink:hover{background:var(--bar)}
-.navlink[aria-current=page]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--fg);font-weight:600}
-.navlink .ni{color:var(--muted)}.navlink[aria-current=page] .ni{color:var(--accent-text)}
+.side nav{display:flex;flex-direction:column;gap:4px}
+.s-box{position:relative}.s-box .ni{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--muted);pointer-events:none}
+.side .s-box input.input[type=search]{padding-left:40px;min-height:40px;font-size:14px}
+.navlink{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--fg);font:500 14px var(--font);text-align:left;cursor:pointer}
+.navlink:hover{background:var(--card)}
+.navlink[aria-current=page]{background:var(--accent);color:var(--accent-fg)}
+.sec-chip{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--r-ctl);background:var(--tile);color:var(--tile-fg)}.sec-chip .ni{width:16px;height:16px}
+.navlink[aria-current=page] .sec-chip{background:transparent;color:var(--accent-fg)}
 .side-links{display:flex;flex-wrap:wrap;gap:4px}
 .row>.row-ctl:has(>input[type=text]),.row>.row-ctl:has(>input[type=url]){flex:1 1 380px;flex-wrap:nowrap}.row>.row-ctl>input[type=text],.row>.row-ctl>input[type=url]{flex:0 1 260px;min-width:0}
-@media(max-width:640px){.row{flex-wrap:wrap}}
 .side .creator-arch{width:150px}
 .main{min-width:0}
 .sec{display:none}.sec.active{display:block}
 .nores{padding:32px 16px;text-align:center;color:var(--muted)}
 .ctl-wide{width:min(240px,100%)}.ctl-mid{width:180px}.ctl-short{width:120px}
 .settings select{flex-shrink:0;max-width:100%;text-overflow:ellipsis}select.ctl-mid{width:auto;min-width:min(180px,60vw)}select.ctl-short{width:auto;min-width:min(120px,60vw)}
-[data-optional]>.row:last-child{border-bottom:1px solid var(--border)}
 html[lang=fr] .side .input{padding:8px;font-size:13px}
 #cfg-search{min-width:min(260px,40vw)}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px;margin-bottom:16px}
-.theme-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg);cursor:pointer}
-.theme-tile:hover{border-color:var(--strong)}
-.theme-tile.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.theme-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:0;border-radius:var(--r-card);background:var(--card);cursor:pointer}
+.theme-tile:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}
+.theme-tile.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .theme-tile-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .theme-tile-name{font-size:14px;font-weight:500}
-.swatches{display:flex;height:14px;border-radius:999px;overflow:hidden;border:1px solid var(--border)}.swatches i{flex:1}
+.theme-pic{display:flex;flex-direction:column;height:64px;border-radius:var(--r-ctl);overflow:hidden}
+.theme-pic-strip{display:flex;align-items:flex-end;height:18px;padding:0 8px}.theme-pic-strip i{display:block;width:48px;height:13px;border-radius:6px 6px 0 0}
+.theme-pic-page{flex:1;display:flex;flex-direction:column;gap:6px;padding:10px 12px}.theme-pic-page b{display:block;width:64%;height:6px;border-radius:999px}.theme-pic-page b+b{width:32px;height:10px}
 .theme-tile-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
 .theme-tile-foot>*{min-width:0}.theme-tile-foot .btn{max-width:100%;margin-left:auto;white-space:normal;text-align:center}
-.theme-preview{display:grid;grid-template-rows:auto auto 1fr;min-height:132px;max-width:420px;margin-bottom:16px;border:1px solid var(--pv-border);border-radius:var(--r-card);overflow:hidden;background:var(--pv-bg);color:var(--pv-fg)}
-.pv-tabs{display:flex;gap:4px;padding:8px 8px 0;background:var(--pv-bar)}.pv-tabs i{display:block;width:64px;height:12px;border-radius:6px 6px 0 0;background:var(--pv-card)}.pv-tabs i.on{background:var(--pv-bg)}
-.pv-bar{display:flex;align-items:center;gap:8px;padding:8px;background:var(--pv-bg);border-bottom:1px solid var(--pv-border)}.pv-bar span{flex:1;height:12px;border-radius:999px;background:var(--pv-card);border:1px solid var(--pv-border)}.pv-bar b{width:8px;height:8px;border-radius:50%;background:var(--pv-muted)}
-.pv-page{display:flex;flex-direction:column;gap:6px;padding:12px}.pv-page strong{font-size:13px;font-weight:600}.pv-page em{display:block;width:70%;height:6px;border-radius:3px;background:var(--pv-muted);opacity:.5}.pv-page u{display:block;width:72px;height:20px;border-radius:8px;background:var(--pv-accent)}
+.theme-preview{display:grid;grid-template-rows:auto auto 1fr;min-height:144px;max-width:420px;margin-bottom:16px;border-radius:var(--r-card);overflow:hidden;background:var(--pv-bg);color:var(--pv-fg)}
+.pv-tabs{display:flex;align-items:flex-end;gap:8px;padding:8px 8px 0;background:var(--pv-strip)}.pv-tabs i{display:block;width:72px;height:20px}.pv-tabs i.on{background:var(--pv-tab);border-radius:12px 12px 0 0}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--pv-bar)}.pv-bar span{flex:1;height:18px;border-radius:999px;background:var(--pv-field)}.pv-bar b{width:8px;height:8px;border-radius:50%;background:var(--pv-muted)}
+.pv-page{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px}.pv-page strong{font-size:16px;font-weight:700}.pv-page em{display:block;width:70%;height:6px;border-radius:999px;background:var(--pv-muted);opacity:.5}.pv-page u{display:block;width:80px;height:20px;border-radius:999px;background:var(--pv-accent)}
 .skin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-bottom:12px}
-.skin-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg)}.skin-card.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.skin-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r-card);background:var(--card)}.skin-card.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .skin-card h3{margin:0;font-size:16px}.skin-card p{margin:0;flex:1}
-.rk-sw{display:flex;height:14px;border:1px solid var(--border);border-radius:999px;overflow:hidden}.rk-sw i{flex:1}
-.studio{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-bottom:12px}.studio label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.field>span{font-size:12px;color:var(--muted)}
+.rk-sw{display:flex;height:14px;border-radius:999px;overflow:hidden}.rk-sw i{flex:1}
+.studio{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-bottom:12px}.studio label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.field>span{font-size:13px;color:var(--muted)}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .kb-list{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
-.kb-chip{display:inline-flex;gap:4px;align-items:center}.kb-chip .btn{min-height:24px;padding:0 8px;font-size:12px}
+.kb-chip{display:inline-flex;gap:4px;align-items:center}.kb-chip .btn{min-height:24px;padding:0 8px;font-size:13px}
 .file-btn input{display:none}
-.art-row{flex-wrap:wrap}.art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;flex:1 1 100%}.art-pick{display:flex;flex-direction:column;gap:4px;padding:4px 4px 8px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--fg);font:500 13px var(--font);cursor:pointer}.art-pick:hover{border-color:var(--accent)}.art-pick.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.art-pick img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.art-row{flex-wrap:wrap}.art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;flex:1 1 100%}.art-pick{display:flex;flex-direction:column;gap:4px;padding:4px 4px 8px;border:0;border-radius:12px;background:var(--card);color:var(--fg);font:500 13px var(--font);cursor:pointer}.art-pick:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}.art-pick.on{box-shadow:inset 0 0 0 2px var(--accent)}.art-pick img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
 .logo-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.logo-pick{align-items:center;padding:12px 4px 8px;text-align:center}
 .config-note{align-self:center}
-@media(max-width:900px){.settings{grid-template-columns:1fr;gap:16px;padding:16px}.side{position:static}.side nav{flex-direction:row;flex-wrap:wrap}}
-.rh{position:fixed;bottom:16px;z-index:51;width:calc(min(100%,1120px) - 316px);pointer-events:none}
+@media(max-width:900px){.settings{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}.side{position:static;min-width:0}.side nav{flex-direction:row;overflow-x:auto;padding:2px}.navlink{flex:none;min-height:40px;white-space:nowrap}.sec-chip,.settings #sec-art{display:none}}
+@media(max-width:640px){.settings .row{flex-direction:column;align-items:flex-start}.settings .row>*,.settings .row>:first-child,.settings .row>.row-ctl.row-ctl{flex:0 0 auto;min-width:0;max-width:100%}.settings .row>div{width:100%}.settings .row>.row-ctl{justify-content:flex-start}}
+.rh{position:fixed;bottom:16px;z-index:51;width:calc(min(100%,1192px) - 368px);pointer-events:none}
 .rh.on{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:48px;padding:8px 8px 8px 16px;background:var(--card);color:var(--fg);border-radius:var(--r-card);box-shadow:var(--e2);font-size:14px;pointer-events:auto}
 .rh-text{flex:1 1 200px;min-width:0}.rh-acts{display:flex;gap:8px;margin-left:auto}.btn.rh-x{width:32px;padding:0}
 .main.rh-open{padding-bottom:80px}.main.rh-open #hy-saved{bottom:88px}
@@ -2176,6 +2195,15 @@ html[lang=fr] .side .input{padding:8px;font-size:13px}
 @media(max-width:640px){.rh{left:8px;width:calc(100% - 16px)}.rh.on{flex-direction:column;align-items:stretch}.rh-text{flex:none}.rh-acts{justify-content:flex-end}.main.rh-open #hy-saved{bottom:120px}}
 @media(prefers-reduced-motion:no-preference){.rh.on{animation:rh-in var(--m-base) var(--ease-out)}html.hy-noenter .rh.on{animation:none}@keyframes rh-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 )CSS";
+}
+
+// Selects end in the "chevron-down" icon. It is a picture, so its colour is written in.
+inline std::string settings_select_css(const ThemePalette& pal) {
+    const gtk_icons::IconDef* def = gtk_icons::find("chevron-down");
+    if (!def || pal.muted.size() != 7) return std::string();
+    return ".settings select{background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23" +
+           pal.muted.substr(1) + "' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='" + def->d +
+           "'/%3E%3C/svg%3E\");background-position:calc(100% - 12px) 50%;background-size:16px 16px;padding:0 36px 0 16px}";
 }
 
 // ==================== SETTINGS PAGE BUILDER ====================
@@ -2422,7 +2450,8 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
     };
     auto pal_json = [](const ThemePalette& tp) {
         return "{\"bg\":\"" + tp.bg + "\",\"bar\":\"" + tp.bar + "\",\"card\":\"" + tp.card + "\",\"fg\":\"" + tp.fg + "\",\"muted\":\"" + tp.muted +
-               "\",\"border\":\"" + tp.border + "\",\"accent\":\"" + tp.accent + "\",\"afg\":\"" + tp.accent_fg + "\"}";
+               "\",\"border\":\"" + tp.border + "\",\"accent\":\"" + tp.accent + "\",\"afg\":\"" + tp.accent_fg +
+               "\",\"strip\":\"" + tp.strip + "\",\"tab\":\"" + tp.tab_on + "\",\"field\":\"" + tp.field + "\"}";
     };
     struct Nav { const char* id; const char* label; };
     const std::vector<Nav> nav = {{"general", "General"}, {"appearance", "Appearance"}, {"privacy", "Privacy and security"},
@@ -2441,16 +2470,20 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
     }
 
     // ==================== SETTINGS PAGE HEAD AND SCRIPT ====================
+    std::string sec_lines;
+    for (const auto& n : nav) sec_lines += std::string(n.id) + ":" + ExtensionsManager::js_string_literal(settings_head_line(n.id)) + ",";
+
     // Extensions has its own head line and page title (setHead() in the script keeps them when the section changes).
     const bool ext_head = active_sec == "extensions";
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         << "<title>" << (ext_head ? "Extensions" : "Settings") << " // PEROW</title><style>"
         << page_base_css(pal) << reskin_preview_css() << settings_page_css()
-        << ".rp{height:150px}"
+        << ".rp{height:150px}" << settings_select_css(pal)
         << "</style><script>"
         << "try{const o=JSON.parse(sessionStorage.getItem('hy_sec')||'null');if(o&&Date.now()-o.t<5000)document.documentElement.classList.add('hy-noenter');}catch(_){}"
         << "const SETTINGS_INITIAL=" << ExtensionsManager::js_string_literal(active_sec) << ";"
+        << "const SEC_LINES={" << sec_lines << "};"
         << "const BRIDGE_PREFIX = " << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
         << "let CUR_SEC=SETTINGS_INITIAL;"
         // Remember the section, the search and the scroll position so a change that reloads this page (its own location.reload(), a handler
@@ -2499,7 +2532,7 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "  post('cfg_import:'+txt);"
         << "}"
         << R"JS(
-function setHead(id){const e=id==='extensions',p=document.getElementById('head-line');if(p)p.textContent=e?'Add-ons that change how PEROW works.':'Make PEROW feel right for you.';document.title=(e?'Extensions':'Settings')+' // PEROW';}
+function setHead(id){const e=id==='extensions',p=document.getElementById('head-line');if(p)p.textContent=SEC_LINES[id]||SEC_LINES.general;document.title=(e?'Extensions':'Settings')+' // PEROW';}
 function setSection(id){
  CUR_SEC=id;
  document.querySelectorAll('#sec-art>[data-art]').forEach(a=>{a.hidden=a.dataset.art!==id;});
@@ -2582,7 +2615,7 @@ function kwAdd(){const tp=document.getElementById('kw-new'),box=document.getElem
 function kwRemove(b){const r=b.closest('[data-kw-row]');if(r)r.remove();kwSave();}
 function kwReset(){post('cfg_search_keywords:');setTimeout(()=>location.reload(),150);}
 function previewTheme(el){const pv=document.getElementById('theme-preview');if(!pv)return;let p;try{p=JSON.parse(el.dataset.pal||pv.dataset.active);}catch(_){return;}
- for(const k of ['bg','bar','card','fg','muted','border','accent'])pv.style.setProperty('--pv-'+k,p[k]);}
+ for(const k of ['bg','bar','card','fg','muted','border','accent','strip','tab','field'])pv.style.setProperty('--pv-'+k,p[k]);}
 document.addEventListener('DOMContentLoaded',()=>{
  let back=false;
  try{const o=JSON.parse(sessionStorage.getItem('hy_sec')||'null');sessionStorage.removeItem('hy_sec');
@@ -2607,10 +2640,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 )JS"
         << "</script></head><body><div class=\"settings\"><aside class=\"side\" aria-label=\"Settings sections\">"
         << "<div class=\"side-head\">" << build_horeyeus_mark_svg(32, cfg.brand_logo) << "<span>Settings</span></div>"
-        << "<div><label class=\"sr-only\" for=\"s-q\">Search settings</label><input id=\"s-q\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search settings\"></div>"
+        << "<div class=\"s-box\">" << page_icon("search") << "<label class=\"sr-only\" for=\"s-q\">Search settings</label><input id=\"s-q\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search settings\"></div>"
         << "<nav aria-label=\"Sections\">";
     for (const auto& n : nav) {
-        out << "<button type=\"button\" class=\"navlink\" data-sec=\"" << n.id << "\"" << (active_sec == n.id ? " aria-current=\"page\"" : "") << ">" << page_icon(settings_nav_icon(n.id)) << n.label;
+        out << "<button type=\"button\" class=\"navlink\" data-sec=\"" << n.id << "\"" << (active_sec == n.id ? " aria-current=\"page\"" : "") << "><span class=\"sec-chip\">" << page_icon(settings_nav_icon(n.id)) << "</span>" << n.label;
         if (std::string(n.id) == "account" && acc.is_signed_in()) out << " (@" << html_escape(acc.username) << ")";
         out << "</button>";
     }
@@ -2620,7 +2653,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<a class=\"btn btn-ghost btn-sm\" href=\"https://horeyeus.com/#docs\">Docs</a></div>"
         << build_creator_arch_svg(pal.fg) << "</aside><main class=\"main\">"
         << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p id=\"head-line\">"
-        << (ext_head ? "Add-ons that change how PEROW works." : "Make PEROW feel right for you.") << "</p></div></div></header>"
+        << settings_head_line(active_sec) << "</p></div></div></header>"
         << "<p class=\"nores\" id=\"no-results\" hidden>No settings match your search.</p>"
         << "<div id=\"hy-saved\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span class=\"tick\" aria-hidden=\"true\">&#10003;</span><span>Saved</span></div>";
 
@@ -2713,7 +2746,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<div class=\"card\" id=\"themes\" data-keywords=\"theme colours colors dark light palette preview\">" << card_title("moon", "Theme") << ""
         << "<p class=\"muted\">Click a theme to apply it live. Hover to preview it here.</p>"
         << "<div class=\"theme-preview\" id=\"theme-preview\" data-active='" << pal_json(pal) << "' style=\"--pv-bg:" << pal.bg << ";--pv-bar:" << pal.bar << ";--pv-card:" << pal.card
-        << ";--pv-fg:" << pal.fg << ";--pv-muted:" << pal.muted << ";--pv-border:" << pal.border << ";--pv-accent:" << pal.accent << "\" aria-hidden=\"true\">"
+        << ";--pv-fg:" << pal.fg << ";--pv-muted:" << pal.muted << ";--pv-border:" << pal.border << ";--pv-accent:" << pal.accent << ";--pv-strip:" << pal.strip << ";--pv-tab:" << pal.tab_on
+        << ";--pv-field:" << pal.field << "\" aria-hidden=\"true\">"
         << "<div class=\"pv-tabs\"><i class=\"on\"></i><i></i><i></i></div><div class=\"pv-bar\"><b></b><b></b><span></span></div>"
         << "<div class=\"pv-page\"><strong>Live preview</strong><em></em><em></em><u></u></div></div>"
         << "<div class=\"theme-grid\">";
@@ -2726,9 +2760,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     auto theme_tile = [&](const std::string& key, const std::string& label, const ThemePalette& tp, bool active, const std::string& share_code) {
         out << "<div class=\"theme-tile" << (active ? " on" : "") << "\" role=\"button\" tabindex=\"0\" data-pal='" << pal_json(tp) << "' onclick=\"post('cfg_theme:" << key << "')\""
             << (active ? " aria-pressed=\"true\"" : "") << "><div class=\"theme-tile-head\"><span class=\"theme-tile-name\"" << (key == "custom" ? " translate=\"no\"" : "") << ">" << html_escape(label) << "</span>"
-            << (active ? "<span class=\"pill accent\">Active</span>" : "") << "</div><div class=\"swatches\" aria-hidden=\"true\">";
-        for (const std::string& c : {tp.bg, tp.bar, tp.fg, tp.accent, tp.ok, tp.danger}) out << "<i style=\"background:" << c << "\"></i>";
-        out << "</div><div class=\"theme-tile-foot\"><span class=\"muted\">" << html_escape(key) << "</span>"
+            << (active ? "<span class=\"pill accent\">Active</span>" : "") << "</div>"
+            << "<div class=\"theme-pic\" aria-hidden=\"true\" style=\"background:" << tp.bg << "\"><div class=\"theme-pic-strip\" style=\"background:" << tp.strip
+            << "\"><i style=\"background:" << tp.tab_on << "\"></i></div><div class=\"theme-pic-page\"><b style=\"background:" << tp.fg
+            << "\"></b><b style=\"background:" << tp.accent << "\"></b></div></div>";
+        out << "<div class=\"theme-tile-foot\"><span class=\"muted\">" << html_escape(key) << "</span>"
             << "<button type=\"button\" class=\"btn btn-sm\" data-share=\"" << html_escape(share_code)
             << "\" onclick=\"event.stopPropagation();copyThemeCode(this.dataset.share,this)\">Copy code</button></div></div>";
     };
