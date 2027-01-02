@@ -137,7 +137,11 @@ inline const std::vector<Known>& all_known() {
         row("strict_tracker_block_on_start", "Strict third-party tracker blocking", kPrivacy, "cfg_strict_trk");
         row("strip_tracking_params", "Strip tracking parameters from links", kPrivacy, "cfg_cleantrack");
         row("gpc_enabled", "Tell websites not to sell or share my data", kPrivacy, "cfg_gpc", Kind::Switch, "", kMacToo);
+#if defined(__linux__)
+        row("adblock_enabled", "Block ads and trackers", kPrivacy, "cfg_adblock");
+#else
         row("adblock_enabled", "Block ads and trackers with a filter list", kPrivacy, "cfg_adblock");
+#endif
         add("filter_list_path", "Filter list file", kPrivacy, "cfg_filter_list:", "#cfg-filter-list", Kind::Text);
         row("hide_cookie_banners", "Hide cookie banners", kPrivacy, "cfg_cookie_banners", Kind::Switch, "", kMacToo);
         row("engagement_badges_enabled", "Progress and badges on the home page", kPrivacy, "cfg_engage");

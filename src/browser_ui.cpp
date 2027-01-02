@@ -114,6 +114,7 @@
 #include "gtk_engine_switch.hpp"
 #include "gtk_frame_rate.hpp"  // windows draw as often as their monitor shows a picture
 #include "gtk_site_blocking.hpp"
+#include "gtk_ad_filter.hpp"
 #include "gtk_https_only.hpp"
 #include "gtk_onion.hpp"
 #include "onion_rule.hpp"
@@ -444,79 +445,14 @@ void apply_spell_to_context(WebKitWebContext* ctx, const UserConfig& cfg) {
     webkit_web_context_set_spell_checking_languages(ctx, list.data());
 }
 
-// Filter list (Settings -> Privacy): the user's own EasyList-format file, turned into WebKit content rules and kept
-// in <data_root>/filters. Nothing is downloaded. g_filter is added to every tab's content manager by rebuild_user_scripts.
+// Ad blocker: the lists PEROW keeps up to date or the user's own file, loaded by gtk_ad_filter.hpp. g_filter is added to
+// every tab's content manager by rebuild_user_scripts.
 gtk_blocking::FilterSet g_filter;  // the user's own list is `ads`
 FilterHosts g_filter_hosts;        // the hosts the rules of g_filter stop: changes with it
 std::function<void(bool changed, const std::string& message)> g_filter_loaded;  // set by init_ui (private access)
 uint64_t g_filter_generation = 0;
 
-void filter_list_reload(const UserConfig& cfg) {
-    const uint64_t gen = ++g_filter_generation;
-    if (!cfg.adblock_enabled || !cfg.filter_list_file_exists()) {
-        const bool had = static_cast<bool>(g_filter);
-        g_filter.clear();
-        g_filter_hosts = FilterHosts();
-        if (g_filter_loaded && had) g_filter_loaded(true, cfg.adblock_enabled ? "Filter list: file not found, blocking is off." : "");
-        else if (g_filter_loaded && cfg.adblock_enabled) g_filter_loaded(false, "Filter list: choose a file that exists in Settings -> Privacy.");
-        return;
-    }
-    const std::string path = cfg.filter_list_path;
-    const std::string store_dir = (std::filesystem::path(UserConfig::data_root_dir()) / "filters").string();
-    std::thread([path, store_dir, gen]() {
-        struct Done { std::string json, store_dir, error; size_t rules = 0, skipped = 0; uint64_t gen = 0; std::shared_ptr<std::atomic<bool>> alive; HostIndex hosts; };
-        auto* done = new Done;
-        done->gen = gen;
-        done->store_dir = store_dir;
-        done->alive = app_alive_flag();
-        std::error_code ec;
-        const auto size = std::filesystem::file_size(path, ec);
-        if (ec || size > 20u * 1024u * 1024u) {
-            done->error = ec ? "The filter list could not be read." : "The filter list is larger than 20 MB.";
-        } else {
-            std::ifstream in(path, std::ios::binary);
-            std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            size_t blocks_taken = 0;
-            done->json = abp_to_content_rules_json(text, kMaxContentRules, &done->skipped, &blocks_taken);
-            done->hosts = HostIndex::from_list(text, blocks_taken);  // no host of a rule WebKit did not get
-            done->rules = count_rules(done->json);
-            if (done->rules == 0) done->error = "The filter list holds no rules this browser can use.";
-        }
-        g_idle_add(+[](gpointer d) -> gboolean {
-            std::unique_ptr<Done> dn(static_cast<Done*>(d));
-            if (!dn->alive || !dn->alive->load() || dn->gen != g_filter_generation) return 0;
-            if (!dn->error.empty()) { if (g_filter_loaded) g_filter_loaded(false, dn->error); return 0; }
-            std::error_code mk;
-            std::filesystem::create_directories(dn->store_dir, mk);
-            WebKitUserContentFilterStore* store = webkit_user_content_filter_store_new(dn->store_dir.c_str());
-            GBytes* bytes = g_bytes_new(dn->json.data(), dn->json.size());
-            struct Save { WebKitUserContentFilterStore* store; size_t rules, skipped; uint64_t gen; std::shared_ptr<std::atomic<bool>> alive; HostIndex hosts; };
-            webkit_user_content_filter_store_save(store, "perow-list", bytes, nullptr, +[](GObject*, GAsyncResult* res, gpointer sd) {
-                std::unique_ptr<Save> sv(static_cast<Save*>(sd));
-                GError* err = nullptr;
-                WebKitUserContentFilter* f = webkit_user_content_filter_store_save_finish(sv->store, res, &err);
-                const std::string msg = err && err->message ? err->message : "";
-                if (err) g_error_free(err);
-                if (!sv->alive || !sv->alive->load() || sv->gen != g_filter_generation) {
-                    if (f) webkit_user_content_filter_unref(f);
-                    return;
-                }
-                if (!f) {
-                    if (g_filter_loaded) g_filter_loaded(false, "The filter list was refused: " + (msg.empty() ? std::string("unknown error") : msg));
-                    return;
-                }
-                g_filter.clear();
-                g_filter.ads = f;
-                g_filter_hosts.ads = std::move(sv->hosts);
-                if (g_filter_loaded)
-                    g_filter_loaded(true, "Filter list loaded: " + std::to_string(sv->rules) + " rules" +
-                                              (sv->skipped ? ", " + std::to_string(sv->skipped) + " not supported" : std::string()));
-            }, new Save{store, dn->rules, dn->skipped, dn->gen, dn->alive, std::move(dn->hosts)});
-            g_bytes_unref(bytes);
-            return 0;
-        }, done);
-    }).detach();
-}
+void filter_list_reload(const UserConfig& cfg) { ad_filter::reload(cfg); }
 
 void wipe_json_secrets(passkeys::Json& j) {
     Vault::wipe(j.string);
@@ -726,6 +662,7 @@ BrowserApp::~BrowserApp() {
     home_day::source() = nullptr;
     g_filter_loaded = nullptr;
     ++g_filter_generation;
+    ad_filter::shutdown();
     if (app_alive_flag()) app_alive_flag()->store(false);
     passkeys_.reset();  // cancels open passkey ceremonies and joins their worker threads
     ai_bridge_.reset();
@@ -3323,6 +3260,7 @@ void BrowserApp::toggle_tor_whole_browser() {
     config_.save();  // the switch is kept for the next start
     if (config_.tor_whole_browser) {
         horeyeus::feeds::fetch::stop_all();  // a feed load without Tor ends before the proxy changes
+        ad_filter::tor_switched_on();        // and so does a load of the block lists
         for (auto& t : tabs_) go_udp_stop(t->udp, true);
         active_tor_proxy_uri_="socks5://127.0.0.1:"+std::to_string(config_.tor_socks_port);
         apply_tor_proxy_to_wdm(wdm_,true,active_tor_proxy_uri_);
@@ -3750,6 +3688,16 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         if (changed) rebuild_user_scripts();
         if (!message.empty()) show_status_toast(message, 6000);
     };
+    ad_filter::attach({&g_filter, &g_filter_hosts, &g_filter_loaded, &g_filter_generation,
+                       [this]() { return build_user_agent(); }, [this]() { return active_tor_proxy_uri_; },
+                       [this](const std::string& js) {
+                           for (const auto& t : tabs_) {
+                               if (!t->web_view || t->udp) continue;
+                               const std::string at = committed_uri(t->web_view);
+                               if (at.rfind("perow://home", 0) == 0 || at.rfind("perow://settings", 0) == 0 || at.rfind("perow://onboarding", 0) == 0)
+                                   webkit_web_view_evaluate_javascript(t->web_view, js.c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
+                           }
+                       }});
     filter_list_reload(config_);
     update_privacy_badge();
     update_privacy_control_buttons();
@@ -13046,20 +12994,30 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         apply_spell_to_context(app->web_ctx_, app->config_);
         for (const auto& t : app->tabs_) if (t->own_ctx) apply_spell_to_context(t->own_ctx, app->config_);
         app->show_status_toast(std::string("SPELL CHECK -> ") + (app->config_.spell_check ? "ON" : "OFF"));
+    } else if (msg.rfind("cfg_adblock_auto:", 0) == 0) {
+        const std::string v = msg.substr(17);
+        if (v != "1" && v != "0") return;
+        ad_lists::answer(app->config_, v == "1");
+        app->config_.save();
+        filter_list_reload(app->config_);
     } else if (msg.rfind("cfg_adblock:", 0) == 0) {
         const std::string v = msg.substr(12);
         if (v != "1" && v != "0") return;
-        app->config_.adblock_enabled = (v == "1");
+        ad_lists::switch_to(app->config_, v == "1");
         app->config_.save();
-        if (app->config_.adblock_enabled && app->config_.filter_list_path.empty()) app->show_status_toast("Blocking is on: now choose your filter list file below.", 6000);
         filter_list_reload(app->config_);
     } else if (msg.rfind("cfg_filter_list:", 0) == 0) {
         const std::string v = msg.substr(16);
         if (!v.empty() && !UserConfig::valid_filter_list_path(v)) { app->show_status_toast("The filter list needs a full file path (starting with /).", 6000); return; }
-        app->config_.filter_list_path = v;
+        ad_lists::set_own_file(app->config_, v);
         app->config_.save();
         if (!v.empty() && !app->config_.filter_list_file_exists()) app->show_status_toast("That file does not exist or is not a regular file.", 6000);
+        if (!v.empty()) ad_filter::user_changed_file();
         filter_list_reload(app->config_);
+    } else if (msg == "adblock-renew") {
+        ad_filter::renew();
+    } else if (msg == "adblock-delete") {
+        ad_filter::delete_lists();
     } else if (msg.rfind("cfg_force_dark:", 0) == 0) {
         app->config_.force_dark_web = (msg.substr(15) == "1");
         app->config_.save();

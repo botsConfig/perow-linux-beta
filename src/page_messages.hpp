@@ -115,6 +115,7 @@ inline const std::vector<Message>& all() {
         {"cfg_selection_bar:", kAll}, {"cfg_selection_bar_again:", kAll},
         {"cfg_startup_pages:", kAll}, {"startup-from-tabs", kAll},
         {"cfg_ask_download:", kAll}, {"cfg_adblock:", kAll}, {"cfg_cookie_banners:", kAll}, {"cfg_spell:", kAll},
+        {"cfg_adblock_auto:", kLinux}, {"adblock-renew", kLinux}, {"adblock-delete", kLinux},
         {"cfg_remember_downloads:", kAll},
         {"cfg_downloads_popup:", kAll},
         {"cfg_history_keep:", kAll},
