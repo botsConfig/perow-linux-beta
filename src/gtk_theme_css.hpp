@@ -272,8 +272,10 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".tab-item.tab-dragging { opacity: 0.85; background-color: " << tc.active << "; border-color: " << accent << "; }\n"
         << "#tab-ghost { background-color: " << card << "; color: " << fg << "; border: 1px solid " << accent << "; border-radius: " << px(8)
         << "px; padding: 0px " << px(14) << "px; font-weight: 600; }\n"
-        << "#split-bar { background-color: " << bar << "; border-bottom: 1px solid " << ok << "; border-left: 2px solid " << accent << "; padding: 3px 6px; }\n"
-        << "#split-title { color: " << ok << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
+        // 44 high with its 36 px buttons, no line.
+        << "#split-bar { background-color: " << bar << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
+        << "#split-bar .icon-btn { padding: 0px " << px(12) << "px; }\n"
+        << "#split-title { color: " << fg << "; font-weight: 600; font-size: " << px(13) << "px; }\n"
         << "#split-container { border-left: 2px solid " << accent << "; background-color: " << bg << "; }\n"
         << "#ext-dialog { background-color: " << panel << "; color: " << fg << "; padding: 14px; border: 1px solid " << border << "; }\n"
         << ".tab-btn { background-color: transparent; background-image: none; color: " << tc.text << "; border: none; padding: 0px " << px(8)
@@ -436,8 +438,8 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".panel-meta { color: " << muted << "; font-size: " << px(12) << "px; }\n"
         << ".theme-pill { background-color: " << card << "; background-image: none; color: " << fg << "; border: 1px solid " << border << "; border-radius: 999px; padding: " << px(4) << "px " << px(8) << "px; font-size: " << px(12) << "px; font-weight: 500; }\n"
         << ".theme-pill:hover, .theme-pill.theme-active { background-color: " << accent << "; color: " << accent_fg << "; border-color: " << accent << "; }\n"
-        << "#find-bar { background-color: " << bar << "; border-top: 1px solid " << strong << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
-        << "#find-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; border: 1px solid " << border << "; padding: " << px(3) << "px " << px(8) << "px; }\n"
+        << "#find-bar { background-color: " << bar << "; border: none; padding: " << px(4) << "px " << px(8) << "px; min-height: " << px(36) << "px; }\n"
+        << "#find-entry { background-color: " << pal.field << "; background-image: none; color: " << fg << "; border: none; border-radius: 999px; padding: 0px " << px(12) << "px; min-height: " << px(36) << "px; }\n"
         // Every GTK menu (page and address-bar right-click menus, tab menu, submenus) and the drop-down list of <select>: the look of the menu popovers.
         // Without a compositor the corners show the menu colour; rounded corners need the see-through window GTK gives menus.
         << "window.popup { background-color: " << panel << "; }\n"
@@ -469,10 +471,12 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "window.popup scrolledwindow { background-color: " << panel << "; border: 1px solid " << panel << "; }\n"
         << "modelbutton { color: " << fg << "; min-height: " << px(32) << "px; padding: 0px " << px(10) << "px; border-radius: " << px(8) << "px; }\n"
         << "modelbutton:hover { background-color: " << card << "; }\n"
-        << "#tab-switcher { background-color: " << panel << "; border: 1px solid " << border << "; padding: " << px(14) << "px; }\n"
-        << "#switch-title { color: " << accent_text << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
-        << ".switch-card { background-color: " << card << "; background-image: none; color: " << fg << "; border: 2px solid " << border << "; padding: " << px(6) << "px; }\n"
-        << ".switch-card.switch-sel, .switch-card:hover { border-color: " << accent << "; }\n"
+        << "#tab-switcher { background-color: " << panel << "; border: none; padding: " << px(16) << "px; }\n"
+        << "#switch-title { color: " << accent_text << "; font-weight: 700; font-size: " << px(14) << "px; }\n"
+        << ".switch-card { background-color: " << card << "; background-image: none; color: " << fg << "; border: 2px solid " << card << "; padding: " << px(6) << "px; }\n"
+        << ".switch-card:hover { background-color: " << border << "; }\n"
+        << ".switch-card.switch-sel { border-color: " << focus << "; }\n"
+        << ".switch-card.switch-sel label { font-weight: 700; }\n"
         // Bar under the toolbar, 52 high with its padding. Gap 8, the label wraps to two lines, buttons at the right (its box).
         << "#site-bar { background-color: " << bar << "; color: " << fg << "; border: none; padding: " << px(8) << "px " << px(12)
         << "px; min-height: " << px(52) - 2 * px(8) << "px; }\n"
@@ -543,7 +547,10 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#cmd-prefix { color: " << accent_text << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
         << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text << "; border: none; padding: 2px 4px; font-weight: bold; }\n"
         << "#cmd-hint { color: " << muted << "; font-size: " << px(12) << "px; }\n"
-        << "#toast-bar { background-color: " << card << "; border-top: 1px solid " << border << "; padding: " << px(8) << "px " << px(16) << "px; }\n"
+        // 48 high at the bottom edge, no line; its action is a text button.
+        << "#toast-bar { background-color: " << panel << "; padding: " << px(8) << "px " << px(16) << "px; min-height: " << px(32) << "px; }\n"
+        << "#toast-bar button { background-color: transparent; background-image: none; border: none; color: " << accent_text << "; font-weight: 600; padding: 0px " << px(12) << "px; min-height: " << px(32) << "px; border-radius: " << px(8) << "px; -gtk-outline-radius: " << px(8) << "px; }\n"
+        << "#toast-bar button:hover { background-color: " << card << "; }\n"
         << "#toast-lbl { color: " << fg << "; font-weight: 500; font-size: " << px(13) << "px; }\n"
         << "scrollbar slider { background-color: " << border << "; min-width: 6px; min-height: 6px; }\n"
         << "scrollbar { background-color: transparent; border: none; }\n";

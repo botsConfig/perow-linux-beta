@@ -3610,7 +3610,7 @@ void BrowserApp::split_with_tab(BrowserTab* tab) {
 
     split_tab_ = tab;
     gtk_label_set_text(reinterpret_cast<GtkLabel*>(split_title_lbl_),
-                       ui_i18n::say("SPLIT: " + tab_page_name(*tab)).c_str());
+                       (ui_i18n::say("Split screen") + ": " + tab_page_name(*tab)).c_str());
     gtk_widget_show_all(split_container_);
     g_object_set_data(split_container_, "even-split", split_container_);  // see build_window
     gint w = gtk_widget_get_allocated_width(workspace_paned_);
@@ -5035,15 +5035,15 @@ void BrowserApp::build_window() {
     gtk_widget_set_name(split_container_, "split-container");
     split_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_name(split_bar_, "split-bar");
-    split_title_lbl_ = gtk_label_new(ui_i18n::say("SPLIT VIEW").c_str());
+    split_title_lbl_ = gtk_label_new(ui_i18n::say("Split screen").c_str());
     gtk_widget_set_name(split_title_lbl_, "split-title");
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(split_title_lbl_), 3);
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(split_title_lbl_), 0.0f);
-    GtkWidget* swap_btn = make_plain("#SWAP", "Swap split tabs",
+    GtkWidget* swap_btn = make_plain("#Swap sides", "Swap split tabs",
                                      reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                          static_cast<BrowserApp*>(d)->swap_split_tabs();
                                      }), this);
-    GtkWidget* unsplit_btn = make_plain("#UNSPLIT", "Exit split-screen mode",
+    GtkWidget* unsplit_btn = make_plain("#End split", "Exit split-screen mode",
                                         reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                             static_cast<BrowserApp*>(d)->close_split_screen();
                                         }), this);
@@ -5114,27 +5114,28 @@ void BrowserApp::build_window() {
     // ==================== FIND, TOAST AND COMMAND BARS ====================
     find_bar_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
     gtk_widget_set_name(find_bar_, "find-bar");
-    GtkWidget* flbl = gtk_label_new(ui_i18n::say("FIND:").c_str());
     find_entry_ = gtk_entry_new();
     gtk_widget_set_name(find_entry_, "find-entry");
     gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(find_entry_),
-                                   ui_i18n::say("Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...").c_str());
+                                   ui_i18n::say("Find in page").c_str());
     horeyeus_signal_connect(find_entry_, "changed", reinterpret_cast<GCallback>(on_find_changed), this);
     horeyeus_signal_connect(find_entry_, "key-press-event", reinterpret_cast<GCallback>(on_find_key_press), this);
-    GtkWidget* fprev = make_plain("PREV", "Previous match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+    GtkWidget* fprev = make_plain("chevron-up", "Previous match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         auto* app = static_cast<BrowserApp*>(d);
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(app->find_entry_));
         app->find_in_page(t ? t : "", false, true);
     }), this);
-    GtkWidget* fnext = make_plain("NEXT", "Next match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+    GtkWidget* fnext = make_plain("chevron-down", "Next match", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         auto* app = static_cast<BrowserApp*>(d);
         const gchar* t = gtk_entry_get_text(reinterpret_cast<GtkEntry*>(app->find_entry_));
         app->find_in_page(t ? t : "", true, false);
     }), this);
-    GtkWidget* fcls = make_plain("X", "Close find bar", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+    GtkWidget* fcls = make_plain("x", "Close find bar", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         static_cast<BrowserApp*>(d)->close_find_bar();
     }), this);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), flbl, 0, 0, 0);
+    // Icon buttons: their names for screen readers.
+    for (const auto& [button, name] : {std::pair<GtkWidget*, const char*>{fprev, "Previous match"}, {fnext, "Next match"}, {fcls, "Close"}})
+        bar_stack::set_name(button, ui_i18n::say(name));
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), find_entry_, 1, 1, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), fprev, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(find_bar_), fnext, 0, 0, 0);
@@ -10595,7 +10596,7 @@ void BrowserApp::open_tab_switcher() {
 
     GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_container_add(reinterpret_cast<GtkContainer*>(switcher_win_), outer);
-    GtkWidget* title = gtk_label_new(ui_i18n::say("TABS (" + std::to_string(here_count()) + ")   Arrows/Tab move · Enter opens · Esc closes").c_str());
+    GtkWidget* title = gtk_label_new(ui_i18n::say("Open tabs").c_str());
     gtk_widget_set_name(title, "switch-title");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(outer), title, 0, 0, 0);
@@ -14322,7 +14323,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
             if (tab == app->current_tab_)
                 gtk_window_set_title(reinterpret_cast<GtkWindow*>(app->window_), profiles_gtk::window_title(name + " \xE2\x80\x94 PEROW").c_str());
             if (tab == app->split_tab_ && app->split_title_lbl_)
-                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + name).c_str());
+                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), (ui_i18n::say("Split screen") + ": " + name).c_str());
         }
         if (ev == WEBKIT_LOAD_FINISHED && !tab->udp && !tab->isolated && !tab->tor_enabled && !tab->own_wdm && app->wdm_ && is_web_uri(tab->uri))
             gtk_kept::page_loaded(webkit_website_data_manager_get_cookie_manager(app->wdm_), app->config_, app->privacy_.saved_dir(), tab->uri);
@@ -14419,7 +14420,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
                                      profiles_gtk::window_title(tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
             }
             if (t.get() == app->split_tab_ && app->split_title_lbl_) {
-                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), ui_i18n::say("SPLIT: " + t->title).c_str());
+                gtk_label_set_text(reinterpret_cast<GtkLabel*>(app->split_title_lbl_), (ui_i18n::say("Split screen") + ": " + t->title).c_str());
             }
             break;
         }
