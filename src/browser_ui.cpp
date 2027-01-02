@@ -1979,10 +1979,14 @@ static close_question_gtk::Tab close_question_tab(BrowserTab* t) {
 }
 
 // Closing by the user: asks first when something unsent would be lost. close_tab stays the one place that removes a tab.
-void BrowserApp::request_close_tab(BrowserTab* tab, std::function<void()> kept) {
+void BrowserApp::request_close_tab(BrowserTab* tab, std::function<void()> kept, std::function<void()> instead) {
     if (!tab_alive(tab) || close_question_gtk::pending(tab->tab_id)) return;
     const close_question_gtk::Tab asked = close_question_tab(tab);
-    if (asked.at_once || !asked.view || !close_question_gtk::can_ask()) { close_tab(tab); return; }
+    if (asked.at_once || !asked.view || !close_question_gtk::can_ask()) {
+        if (instead) instead();
+        else close_tab(tab);
+        return;
+    }
     const auto find = [this](uint64_t id) -> BrowserTab* {
         for (const auto& t : tabs_) if (t->tab_id == id) return t.get();
         return nullptr;
@@ -1991,16 +1995,20 @@ void BrowserApp::request_close_tab(BrowserTab* tab, std::function<void()> kept) 
         if (BrowserTab* t = find(id); t && t != current_tab_ && t != split_tab_) select_tab(t);
     };
     close_question_gtk::ask({asked}, false, config_.ask_typed_text, front,
-                            [this, find, front, kept](std::vector<close_question_gtk::Result> results) {
+                            [this, find, front, kept, instead](std::vector<close_question_gtk::Result> results) {
+        const auto close = [this, instead](BrowserTab* t) {
+            if (instead) instead();
+            else close_tab(t);
+        };
         for (const auto& r : results) {
             BrowserTab* t = find(r.id);
             if (t && r.kept && kept) kept();
             if (!t || r.kept) continue;
-            if (r.reason != close_question::Reason::Typed) { close_tab(t); continue; }
+            if (r.reason != close_question::Reason::Typed) { close(t); continue; }
             front(r.id);
             const std::string name = close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri);
-            close_question_gtk::show_box(r.id, t->web_view, name, [this, find, id = r.id]() {
-                if (BrowserTab* still = find(id)) close_tab(still);
+            close_question_gtk::show_box(r.id, t->web_view, name, [find, close, id = r.id]() {
+                if (BrowserTab* still = find(id)) close(still);
             }, kept);
         }
     });
@@ -2076,6 +2084,8 @@ bool BrowserApp::ask_before_window_goes(bool downloads_asked) {
     }
     if (!any || !close_question_gtk::can_ask()) return false;
     const auto go = [this](int step) { close_step_ = step; gtk_window_close(reinterpret_cast<GtkWindow*>(window_)); };
+    // A window with one tab gets the box about one tab. Its tab is not closed by itself: the session is saved with it.
+    if (all.size() == 1) { request_close_tab(all.front(), {}, [go] { go(3); }); return true; }
     ask_tabs(all, [go, downloads_asked](const std::vector<uint64_t>&) { go(downloads_asked ? 2 : 1); },
              [go](const std::vector<uint64_t>&) { go(3); },
              [this](const std::vector<uint64_t>& clear) { close_ids(clear); }, {});

@@ -101,7 +101,8 @@ public:
     BrowserTab* open_link_tab(BrowserTab* from, const std::string& url, bool switch_to, bool isolated, bool tor);
     void close_tab(BrowserTab* tab);
     // The user closes it: asks first when something unsent would be lost. `kept` runs when a tab stays after all.
-    void request_close_tab(BrowserTab* tab, std::function<void()> kept = {});
+    // `instead`: done in place of close_tab (the window goes with its last tab)
+    void request_close_tab(BrowserTab* tab, std::function<void()> kept = {}, std::function<void()> instead = {});
     void request_close_tabs(const std::vector<BrowserTab*>& list, std::function<void()> kept = {});  // one box for all of them
     bool may_stop_downloads();  // asks while downloads run; false = keep the window
     void reopen_closed_tab();
