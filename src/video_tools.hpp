@@ -211,6 +211,22 @@ inline std::string fill_script() { return detail::wrap(detail::kFill); }
 inline std::string unfill_script() { return std::string("(function () {") + detail::kUnfill + "})()"; }
 // For a filled view that stands in the corner box: its video may go full screen.
 inline std::string box_script() { return "(function () { if (window.__perowVideo) window.__perowVideo.box = true; return ''; })()"; }
+// A view as small as the corner box shows no scroll bars of its page: macOS may draw them inside the view, where they
+// take room from the video. hide_ keeps what the page had, show_ puts it back.
+inline std::string hide_bars_script() {
+    return "(function () { if (window.__perowBars) return ''; var s = window.__perowVideo, docs = [document], saved = []; "
+           "if (s && s.item) { docs.push(s.item.video.ownerDocument); s.item.chain.forEach(function (f) { docs.push(f.ownerDocument); }); } "
+           "docs.forEach(function (d) { [d.documentElement, d.body].forEach(function (el) { "
+           "if (!el || saved.some(function (x) { return x[0] === el; })) return; "
+           "saved.push([el, el.style.getPropertyValue('overflow-x'), el.style.getPropertyValue('overflow-y'), "
+           "el.style.getPropertyPriority('overflow-x'), el.style.getPropertyPriority('overflow-y')]); "
+           "el.style.setProperty('overflow', 'hidden', 'important'); }); }); window.__perowBars = saved; return ''; })()";
+}
+inline std::string show_bars_script() {
+    return "(function () { (window.__perowBars || []).forEach(function (x) { x[0].style.removeProperty('overflow'); "
+           "if (x[1]) x[0].style.setProperty('overflow-x', x[1], x[3]); if (x[2]) x[0].style.setProperty('overflow-y', x[2], x[4]); }); "
+           "window.__perowBars = null; return ''; })()";
+}
 // The browser left full screen by itself (tab switch, F11): the page leaves it too.
 inline std::string leave_full_screen_script() {
     return "(function () { if (document.fullscreenElement) document.exitFullscreen().catch(function () {}); return ''; })()";

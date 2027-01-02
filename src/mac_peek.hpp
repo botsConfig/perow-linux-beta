@@ -73,7 +73,7 @@ static void pk_build(HoreyeusBaseMacController* c, WKWebView* wv) {
     address.lineBreakMode = NSLineBreakByTruncatingMiddle;
     NSTextField* badge = label(hy_ui_font(11), p.danger);
     [badge setContentCompressionResistancePriority:NSLayoutPriorityRequired forOrientation:NSLayoutConstraintOrientationHorizontal];
-    HoreyeusPtButton* keep = button("Open as tab", "Open as tab (Ctrl+Enter)", ^{ soon(pk_keep); });
+    HoreyeusPtButton* keep = button("Open as tab", horeyeus::mac_sentence(impl->config.ui_language, "Open as tab (Ctrl+Enter)", "Ctrl+Enter", true), ^{ soon(pk_keep); });
     HoreyeusPtButton* close = button("\xE2\x9C\x95", "Close the preview (Esc)", ^{ soon(pk_close); });
 
     for (NSView* v in @[ badge, title, address, keep, close, wv ]) [card addSubview:v];

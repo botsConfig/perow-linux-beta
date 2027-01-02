@@ -25,6 +25,7 @@
 #include "reading_list.hpp"
 #include "site_modes.hpp"
 #include "text_util.hpp"
+#include "ui_i18n.hpp"
 #include "vault.hpp"
 
 #include <algorithm>
@@ -100,6 +101,19 @@ inline std::string shortcut_kbd(const std::string& combo, bool apple = kShortcut
     const auto keys = shortcut_keys(combo, apple);
     for (size_t i = 0; i < keys.size(); ++i) o += (i && !apple ? "+" : "") + kbd_html(keys[i], apple);
     return o;
+}
+
+// A fixed sentence that names the keys `combo` ("Ctrl+D"), on the Mac: translated first (the word lists know it in the
+// Ctrl spelling), then its keys as the Mac writes them. Elsewhere it stays as it is, for the page to translate.
+inline std::string mac_sentence(const std::string& lang, const std::string& text, const std::string& combo,
+                                bool apple = kShortcutsUseMacKeys) {
+    if (!apple) return text;
+    std::string said = ui_i18n::plain(lang, text), mac;
+    for (const std::string& key : shortcut_keys(combo, true)) mac += ui_i18n::plain_keys(lang, key);
+    for (const std::string& spelled : {ui_i18n::plain_keys(lang, combo), combo})
+        for (size_t at = said.find(spelled); at != std::string::npos; at = said.find(spelled, at + mac.size()))
+            said.replace(at, spelled.size(), mac);
+    return said;
 }
 
 // ==================== KEYS NAMED IN A TEXT ====================
