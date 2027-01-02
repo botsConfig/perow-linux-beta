@@ -11,6 +11,7 @@
 #include "gtk_page_question.hpp"  // set_accessible
 #include "gtk_perow_access.hpp"
 #include "gtk_permission_prompts.hpp"
+#include "gtk_process_group.hpp"
 #include "gtk_save_login.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "hung_page.hpp"
@@ -50,7 +51,7 @@ struct Host {
 namespace detail {
 
 inline constexpr const char* kState = "pw-hung";   // on a view: its State
-inline constexpr const char* kGroup = "pw-proc";  // on a view: the number of the process it was made to share
+inline constexpr const char* kGroup = process_group::kKey;  // on a view: the number of the process it was made to share
 inline constexpr long long kStopMs = 2000;        // a process that was told to end has ended by then
 inline constexpr int kGap = 8, kIcon = 20, kPadSides = 24, kNarrow = 480;  // px at scale 1
 
@@ -418,15 +419,7 @@ inline void attach(WebKitWebView* view) {
 }
 
 // A view made from a "related-view" shares the process of its opener.
-inline void related(WebKitWebView* view, WebKitWebView* opener) {
-    static intptr_t last = 0;
-    void* group = g_object_get_data(opener, detail::kGroup);
-    if (!group) {
-        group = reinterpret_cast<void*>(++last);
-        g_object_set_data(opener, detail::kGroup, group);
-    }
-    g_object_set_data(view, detail::kGroup, group);
-}
+inline void related(WebKitWebView* view, WebKitWebView* opener) { process_group::join(view, opener); }
 
 // Another tab came to the front.
 inline void front_changed() { detail::sync(); }

@@ -75,6 +75,7 @@ struct Ui {
     int told_private = -1;  // what it was told about the tab in front; -1: nothing yet
     bool shown = false, narrow = false, measured = false, full = false;
     bool focus_pending = false, flush_pending = false, save_pending = false;
+    guint look_timer = 0;  // runs only while the panel is shown
 };
 
 inline Ui g_ui;
@@ -269,13 +270,18 @@ inline void ensure_view() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_ui.panel), reinterpret_cast<GtkWidget*>(view), 1, 1, 0);
     gtk_widget_show(reinterpret_cast<GtkWidget*>(view));
     load();
+}
 
-    // Once a second, while the panel is shown: a changed look loads the page again, and a change that no one
-    // announced (a title that came late, the reading list from the menu, cleared history) reaches the list. With
-    // nothing changed no page and no list is built.
-    g_timeout_add(1000, +[](gpointer) -> gboolean {
-        if (!alive() || !g_ui.view) return 0;
-        if (!g_ui.shown) return 1;
+// Once a second, while the panel is shown: a changed look loads the page again, and a change that no one
+// announced (a title that came late, the reading list from the menu, cleared history) reaches the list. With
+// nothing changed no page and no list is built. A hidden panel wakes nothing.
+inline void watch_look() {
+    if (g_ui.look_timer) return;
+    g_ui.look_timer = g_timeout_add(1000, +[](gpointer) -> gboolean {
+        if (!alive() || !g_ui.view || !g_ui.shown) {
+            g_ui.look_timer = 0;
+            return 0;
+        }
         if (page_key() != g_ui.key) {
             gtk_widget_set_size_request(g_ui.panel, px(240), -1);
             gtk_paned_set_position(reinterpret_cast<GtkPaned*>(g_ui.paned), px(std::clamp(saved_width(*g_ui.host.cfg), 240, 480)));
@@ -297,6 +303,7 @@ inline void apply() {
     if (show) {
         ensure_view();
         g_ui.shown = true;
+        watch_look();
         gtk_widget_set_size_request(g_ui.panel, px(240), -1);
         gtk_paned_set_position(reinterpret_cast<GtkPaned*>(g_ui.paned), px(std::clamp(saved_width(*g_ui.host.cfg), 240, 480)));
         gtk_widget_show(g_ui.panel);

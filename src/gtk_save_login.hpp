@@ -16,6 +16,7 @@
 #include "app_alive.hpp"
 #include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "script_set.hpp"
 #include "ui_i18n.hpp"
 
 #include <cstring>
@@ -317,6 +318,7 @@ inline void watch(WebKitUserContentManager* manager) {
         g_object_set_data(manager, "pw-vault-world", manager);
     }
     const std::string source = save_login::listen_script();
+    if (script_set::collect({source, false, false, kWorld, {}, {}})) return;
     WebKitUserScript* script = webkit_user_script_new_for_world(source.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, kWorld, nullptr, nullptr);
     webkit_user_content_manager_add_script(manager, script);

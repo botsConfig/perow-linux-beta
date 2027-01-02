@@ -9,6 +9,7 @@
 
 #include "config.hpp"
 #include "corner_style.hpp"
+#include "frame_rate.hpp"
 #include "search_keywords.hpp"
 #include "startup_pages.hpp"
 
@@ -125,6 +126,7 @@ inline const std::vector<Known>& all_known() {
         for (int px = 9; px <= 24; ++px) font_sizes += std::to_string(px) + "=" + std::to_string(px) + " px|";
         row("min_font_size", "Smallest text on websites", kLooks, "cfg_min_font", Kind::Choice, font_sizes);
         row("page_animations", "Animations", kLooks, "cfg_motion");
+        row("battery_less_drawing", "Draw less often on battery", kLooks, "cfg_battery_drawing", Kind::Switch, "", kLinuxOnly);
         add("ui_scale", "Window scale", kLooks, "priv_scale:", "[aria-label=\"Window scale\"]", Kind::Percent);
         row("suggestion_animation_enabled", "Animate suggestions", kLooks, "cfg_suganim");
         row("web_suggestions_enabled", "Live search suggestions", kLooks, "cfg_websug");
@@ -414,8 +416,13 @@ inline std::vector<Changed> changed_from(const UserConfig& cfg, const Values& no
 #if !defined(__linux__) || defined(__APPLE__)
         if (k.linux_only) continue;
 #endif
+        if (k.key == "battery_less_drawing" && !frame_rate::has_battery()) continue;  // no row in Settings either
         const auto mine = detail::value_of(k, cfg, now), theirs = detail::value_of(k, fresh, def);
         if (!mine || !theirs || *mine == *theirs) continue;
+#if defined(__linux__) && !defined(__APPLE__)
+        // A new profile starts with 1 hour (UserConfig::load_at_start): that is nothing the user changed.
+        if (k.key == "unload_idle_tabs_minutes" && *mine == "60") continue;
+#endif
         // Without a password vault the page has no password manager, and so neither has this list.
         if (k.key == "password_manager_enabled" && !page.empty() && page.find("id=\"builtin-passwords\"") == std::string::npos) continue;
         Changed c;

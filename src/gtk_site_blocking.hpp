@@ -40,6 +40,7 @@ inline SiteSwitch site_switch(bool blocker_on, const std::string& site, bool pri
 #include "site_prefs.hpp"
 
 #include <dlfcn.h>
+#include <cstdint>
 
 namespace horeyeus::gtk_blocking {
 
@@ -47,6 +48,7 @@ namespace horeyeus::gtk_blocking {
 // are two; the user's own list is `ads`.
 struct FilterSet {
     WebKitUserContentFilter *ads = nullptr, *trackers = nullptr;
+    unsigned revision = 0;  // goes up with every change of the two: a new filter may have an old one's address
 
     explicit operator bool() const { return ads || trackers; }
 
@@ -91,22 +93,34 @@ inline constexpr const char* kViewKey = "pw-site-blocking";
 
 inline ViewState* state_of(WebKitWebView* view) { return static_cast<ViewState*>(g_object_get_data(view, kViewKey)); }
 
-inline void apply(const ViewState& s) {
+// What apply() did last to a manager's filters, so that it does nothing when nothing is different.
+inline constexpr const char* kAppliedKey = "pw-site-blocking-applied";
+
+// The manager's filters were all replaced.
+inline void forget(WebKitUserContentManager* manager) { g_object_set_data(manager, kAppliedKey, nullptr); }
+
+// True when the manager's filters were changed.
+inline bool apply(const ViewState& s) {
     const bool off = s.prefs->blocking_off(s.host);
     cookie_banners::apply(s.manager, wants_sheet(*s.hide_banners, s.private_tab, off));
     const FilterSet& filter = *s.filter;
-    if (!FilterSet::remover() || !filter) return;
+    if (!FilterSet::remover() || !filter) return false;
+    const bool want = wants_filter(true, s.private_tab, off);
+    const std::uintptr_t mark = static_cast<std::uintptr_t>(filter.revision) * 2 + (want ? 2 : 1);
+    if (reinterpret_cast<std::uintptr_t>(g_object_get_data(s.manager, kAppliedKey)) == mark) return false;
     filter.remove_from(s.manager);  // so that it is never added twice
-    if (wants_filter(true, s.private_tab, off)) filter.add_to(s.manager);
+    if (want) filter.add_to(s.manager);
+    g_object_set_data(s.manager, kAppliedKey, reinterpret_cast<gpointer>(mark));
+    return true;
 }
 
 // Puts the view's filter and sheet right again, after the filter was added everywhere or a choice changed. A view without
 // a page yet keeps what it has.
-inline void sync(WebKitWebView* view, bool private_tab) {
+inline bool sync(WebKitWebView* view, bool private_tab) {
     ViewState* s = state_of(view);
-    if (!s) return;
+    if (!s) return false;
     s->private_tab = private_tab;
-    apply(*s);
+    return apply(*s);
 }
 
 // A pop-up window: `blocking_off` is the choice for the site that opened it, which counts for the whole life of the window.

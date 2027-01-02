@@ -37,6 +37,7 @@
 #include "gtk_kept_cookies.hpp"
 #include "gtk_highlights.hpp"
 #include "gtk_user_scripts.hpp"
+#include "gtk_script_set.hpp"
 #include "gtk_committed_uri.hpp"
 
 #include "builtin_pages.hpp"
@@ -113,6 +114,7 @@
 #include "gtk_tab_reload.hpp"
 #include "gtk_engine_switch.hpp"
 #include "gtk_frame_rate.hpp"  // windows draw as often as their monitor shows a picture
+#include "gtk_power.hpp"       // on battery: less often
 #include "gtk_site_blocking.hpp"
 #include "gtk_ad_filter.hpp"
 #include "gtk_https_only.hpp"
@@ -135,6 +137,7 @@
 #include "gtk_hung_page.hpp"  // the bar "This page is not answering."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
+#include "gtk_low_memory.hpp"     // the system's low-memory warning
 #include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
 #include "gtk_playing_api.hpp"    // what is playing, and the video in the corner
 #include "gtk_peek_api.hpp"       // a link's page in a card over the present one
@@ -146,6 +149,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <set>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -673,7 +678,12 @@ BrowserApp::~BrowserApp() {
     ai_.reset();        // joins the AI worker, download and reaper threads before the secret store goes
     privacy_.shutdown_and_delete_cache();
     if (toast_source_id_) g_source_remove(toast_source_id_);
-    if (shutdown_timer_id_) g_source_remove(shutdown_timer_id_);
+    const int signals[] = {SIGTERM, SIGINT, SIGHUP};
+    for (int i = 0; i < 3; ++i) {
+        if (!signal_source_ids_[i]) continue;
+        g_source_remove(signal_source_ids_[i]);
+        std::signal(signals[i], SIG_IGN);  // removing puts the default back: the rest of the exit must not be cut off
+    }
     for (auto& t : tabs_) release_tab_context(t.get());
     if (ai_panel_tab_) {  // its widgets go with the window; only the web context pieces are ours
         release_tab_context(ai_panel_tab_.get());
@@ -1417,6 +1427,7 @@ void BrowserApp::enter_media_fullscreen(WebKitWebView* view, bool from_auto_medi
     is_html_fullscreen_ = true;
     is_auto_media_fullscreen_ = from_auto_media;
     fullscreen_view_ = view;
+    gtk_frame_rate::set_full_page(window_, view != nullptr);
 
     if (tab_bar_) gtk_widget_hide(tab_bar_);
     if (win_row_) gtk_widget_hide(win_row_);
@@ -1458,6 +1469,7 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
     is_html_fullscreen_ = false;
     is_auto_media_fullscreen_ = false;
     fullscreen_view_ = nullptr;
+    gtk_frame_rate::set_full_page(window_, false);
 
     if (window_) {
         gtk_style_context_remove_class(gtk_widget_get_style_context(window_), "horeyeus-fullscreen");
@@ -1535,19 +1547,51 @@ void BrowserApp::rebuild_user_scripts() {
     for (auto& tab : tabs_) if(tab->content_manager) managers.push_back(tab->content_manager);
     if (ai_panel_tab_ && ai_panel_tab_->content_manager) managers.push_back(ai_panel_tab_->content_manager);
     const gtk_user_scripts::Injector own_scripts(user_scripts::all(UserConfig::data_root_dir()));  // those switched on
+    // What is the same for every manager is made once.
+    using script_set::make;
+    const std::string boot_js = page_identity::boot_script(kBootUserScript, config_);
+    const auto boot = make({boot_js, true, false, {}, {}, {}});
+    // While a filter list is loaded: every frame reports the hosts of elements that failed to load (blocked_report.hpp).
+    const auto report = g_filter ? make({blocked_report::script(), true, false, {}, {}, {}}) : script_set::Ref();
+    // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
+    const auto shim = passkeys_ && !passkeys_->shim_script().empty()
+                          ? make({passkeys_->shim_script(), false, false, {}, {}, {}}) : script_set::Ref();
+    // What a page learns about the user (page_identity.hpp). Every page: only the product and the bridge.
+    const auto web = make({page_identity::web_script(), true, false, {}, {}, {}});
+    // The account, theme, version and switches: a second script, only for perow:// and the project's website.
+    const auto own = make({page_identity::own_script(config_, account_, false), false, false, {},
+                           page_identity::allow_list(page_identity::project_origin(account_.api_origin)), {}});
+    // The reskin's colours for a website: only where an extension of the user is active.
+    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
+    const auto skin = skin_js.empty() ? script_set::Ref() : make({skin_js, false, false, {}, {}, {}});
+    const std::string ext_bundle = extensions_.build_all_active_script();
+    const auto extensions = ext_bundle.empty() ? script_set::Ref() : make({ext_bundle, false, true, {}, {}, {}});
+    // Web pages only (the guard in web_pages_only_js): scroll position memory, and the vim-style keys when vim mode is on.
+    const auto scroll = make({web_pages_only_js(scroll_save_js()), false, true, {}, {}, {}});
+    // Text-fragment links (#:~:text=) that the engine did not scroll to itself, and video speed keys in every frame.
+    const auto fragment = make({web_pages_only_js(text_fragment_scroll_js()), false, true, {}, {}, {}});
+    const auto speed = make({web_pages_only_js(video_speed_js()), true, true, {}, {}, {}});
+    // "Use a strong password" button on sign-up forms: only with the password manager on; the page asks, the browser answers.
+    const auto offer = config_.password_manager_enabled
+                           ? make({web_pages_only_js(new_password_offer_js()), false, true, {}, {}, {}}) : script_set::Ref();
+    const auto vim = config_.vim_mode_enabled ? make({web_pages_only_js(vim_scroll_js()), false, true, {}, {}, {}})
+                                              : script_set::Ref();
+    gtk_script_set::Objects objects;
+    std::set<WebKitUserContentManager*> refilled;
+    std::size_t changed = 0, filtered = 0;
     for (auto* manager : managers) {
-    webkit_user_content_manager_remove_all_scripts(manager);
+    script_set::Set want;
     // A goudp:// app holds the chat identity: no extension or other script may run beside it.
-    if (std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) { return t->udp && t->content_manager == manager; }))
+    if (std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) { return t->udp && t->content_manager == manager; })) {
+        want.filters = "udp";
+        if (gtk_script_set::take(manager, want)) {
+            webkit_user_content_manager_remove_all_scripts(manager);
+            changed += manager != ucm_;  // the shared manager is no tab
+        }
         continue;
-    webkit_user_content_manager_remove_all_filters(manager);
-    g_filter.add_to(manager);
-    // No .onion name is looked up past Tor, also not for a part of a page (gtk_onion.hpp).
-    if (config_.tor_whole_browser || std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
-            return t->content_manager == manager && t->tor_enabled; }))
-        gtk_onion::forget(manager);
-    else
-        gtk_onion::attach(manager);
+    }
+    const bool onion = !config_.tor_whole_browser && std::none_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
+        return t->content_manager == manager && t->tor_enabled; });
     // Cookie banners: where a tab shows a page, that page decides (gtk_blocking::sync below). A tab without one yet, the
     // shared manager and the AI panel know no exceptions.
     const bool page_decides = std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
@@ -1555,110 +1599,32 @@ void BrowserApp::rebuild_user_scripts() {
     });
     if (!page_decides) cookie_banners::apply(manager, config_.hide_cookie_banners);
 
-    const std::string boot_js = page_identity::boot_script(kBootUserScript, config_);
-    WebKitUserScript* boot = webkit_user_script_new(
-        boot_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-    webkit_user_content_manager_add_script(manager, boot);
-    webkit_user_script_unref(boot);
-
-    // While a filter list is loaded: every frame reports the hosts of elements that failed to load (blocked_report.hpp).
-    if (g_filter) {
-        WebKitUserScript* report = webkit_user_script_new(
-            blocked_report::script().c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, report);
-        webkit_user_script_unref(report);
-    }
+    want.filters = std::to_string(reinterpret_cast<std::uintptr_t>(g_filter.ads)) + " " +
+                   std::to_string(reinterpret_cast<std::uintptr_t>(g_filter.trackers)) + " " +
+                   std::to_string(g_filter.revision) + (onion ? " onion" : "");
+    const auto put = [&want](const script_set::Ref& r) { if (r) want.scripts.push_back(r); };
+    script_set::collecting() = &want;  // the helpers below give their scripts to the set
+    put(boot);
+    put(report);
     // The tools of the PDF viewer (gtk_pdf_tools.hpp): a tab's manager only.
     for (const auto& t : tabs_)
         if (t->content_manager == manager)
             gtk_pdf_tools::add_script(manager, t->isolated || t->tor_enabled || config_.tor_whole_browser);
-
-    // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
-    if (passkeys_ && !passkeys_->shim_script().empty()) {
-        WebKitUserScript* pk = webkit_user_script_new(
-            passkeys_->shim_script().c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, pk);
-        webkit_user_script_unref(pk);
-    }
-
-    // What a page learns about the user (page_identity.hpp). Every page: only the product and the bridge.
-    const std::string web_js = page_identity::web_script();
-    WebKitUserScript* wscript = webkit_user_script_new(
-        web_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-    webkit_user_content_manager_add_script(manager, wscript);
-    webkit_user_script_unref(wscript);
-    // The account, theme, version and switches: a second script, only for perow:// and the project's website, and none at
-    // all in an isolated or Tor tab.
+    put(shim);
+    put(web);
+    // None of the own script at all in an isolated or Tor tab.
     if (!config_.tor_whole_browser && std::none_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
             return t->content_manager == manager && (t->isolated || t->tor_enabled);
-        })) {
-        const std::string own_js = page_identity::own_script(config_, account_, false);
-        const std::vector<std::string> patterns = page_identity::allow_list(page_identity::project_origin(account_.api_origin));
-        std::vector<const gchar*> allowed;
-        for (const std::string& p : patterns) allowed.push_back(p.c_str());
-        allowed.push_back(nullptr);
-        WebKitUserScript* oscript = webkit_user_script_new(
-            own_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, allowed.data(), nullptr);
-        webkit_user_content_manager_add_script(manager, oscript);
-        webkit_user_script_unref(oscript);
-    }
-    // The reskin's colours for a website: only where an extension of the user is active.
-    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
-    if (!skin_js.empty()) {
-        WebKitUserScript* kscript = webkit_user_script_new(
-            skin_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, kscript);
-        webkit_user_script_unref(kscript);
-    }
-
-    std::string ext_bundle = extensions_.build_all_active_script();
-    if (!ext_bundle.empty()) {
-        WebKitUserScript* escript = webkit_user_script_new(
-            ext_bundle.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, escript);
-        webkit_user_script_unref(escript);
-    }
+        }))
+        put(own);
+    put(skin);
+    put(extensions);
     // User scripts (perow://scripts): ordinary tabs only, and none while Tor is on.
-    if (gtk_user_scripts::manager_may_run(tabs_, manager, config_.tor_whole_browser)) own_scripts.add_to(manager);
-
-    // Web pages only (the guard in web_pages_only_js): scroll position memory, and the vim-style keys when vim mode is on.
-    {
-        const std::string scroll_js = web_pages_only_js(scroll_save_js());
-        WebKitUserScript* sscript = webkit_user_script_new(
-            scroll_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, sscript);
-        webkit_user_script_unref(sscript);
-    }
-    // Text-fragment links (#:~:text=) that the engine did not scroll to itself, and video speed keys in every frame.
-    {
-        const std::string tf_js = web_pages_only_js(text_fragment_scroll_js());
-        WebKitUserScript* tfs = webkit_user_script_new(tf_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, tfs);
-        webkit_user_script_unref(tfs);
-        const std::string speed_js = web_pages_only_js(video_speed_js());
-        WebKitUserScript* vsp = webkit_user_script_new(speed_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-                                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, vsp);
-        webkit_user_script_unref(vsp);
-    }
-    // "Use a strong password" button on sign-up forms: only with the password manager on; the page asks, the browser answers.
-    if (config_.password_manager_enabled) {
-        const std::string offer_js = web_pages_only_js(new_password_offer_js());
-        WebKitUserScript* pscript = webkit_user_script_new(
-            offer_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, pscript);
-        webkit_user_script_unref(pscript);
-    }
+    if (gtk_user_scripts::manager_may_run(tabs_, manager, config_.tor_whole_browser)) own_scripts.add_to(want);
+    put(scroll);
+    put(fragment);
+    put(speed);
+    put(offer);
     // Offer to save a password (gtk_save_login.hpp): the listener that finds the sent form, never in a private tab.
     if (config_.password_manager_enabled && std::any_of(tabs_.begin(), tabs_.end(), [this, manager](const auto& t) {
             return t->content_manager == manager && !t->isolated && !t->tor_enabled && !config_.tor_whole_browser;
@@ -1670,18 +1636,32 @@ void BrowserApp::rebuild_user_scripts() {
     }
     // [fix] item 1: mouse gestures are recognised by the host (attach_mouse_gestures), not by a page script: on WebKitGTK the page
     // never sees the drag (contextmenu fires on the button press and the menu then grabs the pointer).
-    if (config_.vim_mode_enabled) {
-        const std::string vim_js = web_pages_only_js(vim_scroll_js());
-        WebKitUserScript* vscript = webkit_user_script_new(
-            vim_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, vscript);
-        webkit_user_script_unref(vscript);
-    }
+    put(vim);
+    script_set::collecting() = nullptr;
+    if (!gtk_script_set::take(manager, want)) continue;  // it holds exactly this already
+    webkit_user_content_manager_remove_all_scripts(manager);
+    webkit_user_content_manager_remove_all_filters(manager);
+    g_filter.add_to(manager);
+    gtk_blocking::forget(manager);
+    // No .onion name is looked up past Tor, also not for a part of a page (gtk_onion.hpp).
+    if (onion)
+        gtk_onion::attach(manager);
+    else
+        gtk_onion::forget(manager);
+    objects.add_to(manager, want);
+    refilled.insert(manager);
+    changed += manager != ucm_;  // the shared manager is no tab
+    filtered += manager != ucm_;
     }
     g_force_dark_on = config_.force_dark_web;
     for (auto& tab : tabs_)  // the filter was added everywhere above: take it (and the sheet) away where the user switched it off
-        if (tab->web_view && !tab->udp) gtk_blocking::sync(tab->web_view, tab->isolated || tab->tor_enabled || config_.tor_whole_browser);
+        if (tab->web_view && !tab->udp &&
+            gtk_blocking::sync(tab->web_view, tab->isolated || tab->tor_enabled || config_.tor_whole_browser) &&
+            !refilled.count(tab->content_manager))
+            ++filtered;
+    const char* timing = std::getenv("PEROW_TIMING");
+    if (timing && std::string(timing) == "1")
+        std::fprintf(stderr, "scripts: %zu of %zu tabs changed, %zu filters changed\n", changed, managers.size() - 1, filtered);
 }
 
 void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) {
@@ -4191,7 +4171,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         config_.save();
     }
     g_filter_loaded = [this](bool changed, const std::string& message) {
-        if (changed) rebuild_user_scripts();
+        if (changed) { ++g_filter.revision; rebuild_user_scripts(); }
         if (!message.empty()) show_status_toast(message, 6000);
     };
     ad_filter::attach({&g_filter, &g_filter_hosts, &g_filter_loaded, &g_filter_generation,
@@ -5183,8 +5163,10 @@ void BrowserApp::build_window() {
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(root_box_), cmd_bar_, 0, 1, 0);
 
     // ==================== INITIAL VISIBILITY ====================
+    gtk_frame_rate::less_drawing_setting() = &config_.battery_less_drawing;
     gtk_frame_rate::watch_window(window_, true);
     gtk_widget_show_all(window_);
+    gtk_power::start();
     apply_bookmarks_bar();  // the bar is no_show_all: shown only when the setting is on
     // A few seconds after the window is up: fetch the icons of bookmarks that have none yet (not blocking startup).
     g_timeout_add(4000, +[](gpointer d) -> gboolean {
@@ -5195,75 +5177,23 @@ void BrowserApp::build_window() {
     }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
     // [life] B92: offer the tabs of a crashed window, write this window's lock, and keep it in step with the open tabs.
     life_recovery_start();
-    g_timeout_add(20000, +[](gpointer d) -> gboolean {
-        auto* p = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-        if (!p->second || !p->second->load()) { delete p; return 0; }
-        p->first->life_recovery_write(false);
-        return 1;
-    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
-    // [data] A59: crash-safe autosave once a minute (http/https tabs of normal tabs only), while ui_data::autosave_wanted(cfg).
-    // Recovery on the next start (B92, coder `life`) reads it back with last_autosave(sessions_dir()).
-    g_timeout_add(60000, +[](gpointer d) -> gboolean {
-        auto* p = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-        if (!p->second || !p->second->load()) { delete p; return 0; }  // the browser is gone: stop the timer
-        BrowserApp* app = p->first;
-        if (app_window::active() || !ui_data::autosave_wanted(app->config_)) return 1;
-        std::vector<SessionTab> tabs;
-        for (const auto& t : app->tabs_) {
-            if (!t->web_view || t->udp) continue;
-            if (!ui_data::autosave_tab_storable(t->uri, t->isolated, t->tor_enabled || app->config_.tor_whole_browser)) continue;
-            if (!session_url_ok(t->uri)) continue;
-            tabs.push_back({t->uri, t->title.size() > 300 ? t->title.substr(0, 300) : t->title, t->pinned});
+    // [life] B92 recovery file every 20 s; every third step also the autosave and the memory saver (quiet_timers.hpp).
+    struct Quiet { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; unsigned long steps; };
+    g_timeout_add_seconds(quiet_timers::kStepSeconds, +[](gpointer d) -> gboolean {
+        auto* q = static_cast<Quiet*>(d);
+        if (!q->alive || !q->alive->load()) { delete q; return 0; }  // the browser is gone: stop the timer
+        const quiet_timers::Step step = quiet_timers::step(++q->steps);
+        if (step.recovery) q->app->life_recovery_write(false);
+        if (step.minute) {
+            q->app->quiet_autosave();
+            q->app->quiet_memory_saver();
         }
-        autosave_session(sessions_dir(), tabs);
+        if (step.trim) gtk_low_memory::trim();
         return 1;
-    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
-    // Memory saver (Settings -> Browsing): once a minute, background web tabs idle for the chosen time are unloaded.
-    g_timeout_add(60000, +[](gpointer d) -> gboolean {
-        auto* p = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-        if (!p->second || !p->second->load()) { delete p; return 0; }  // the browser is gone: stop the timer
-        BrowserApp* app = p->first;
-        const int64_t now = memory_saver_now();
-        const int minutes = app->config_.unload_idle_tabs_minutes;
-        std::vector<port::TabActivity> acts;
-        std::vector<BrowserTab*> by_id;  // TabActivity::id - 1
-        for (const auto& t : app->tabs_) {
-            if (!t->web_view) continue;
-            TabExtra& ex = tab_extra(t->web_view);
-            if (t.get() == app->current_tab_) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(t.get()); }
-            if (ex.last_active == 0) ex.last_active = now;
-            if (ex.reload.seconds > 0) continue;  // a tab that reloads by itself stays loaded
-            if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
-            // Never: goudp:// tabs, isolated and Tor tabs (their session lives only in the view), built-in pages, a page that is
-            // loading, the split-screen pane or a view in full screen.
-            if (t->udp || t->isolated || t->tor_enabled || !is_web_uri(t->uri) || t.get() == app->split_tab_ || held_view::is_held(t->web_view) ||
-                t->web_view == app->fullscreen_view_ || webkit_web_view_is_loading(t->web_view)) continue;
-            port::TabActivity a;
-            a.id = by_id.size() + 1;
-            a.last_active = ex.last_active;
-            a.pinned = t->pinned;
-            a.playing_audio = webkit_web_view_is_playing_audio(t->web_view) != 0;
-            a.loaded = !ex.sleeping;
-            a.is_current = (t.get() == app->current_tab_);
-            acts.push_back(a);
-            by_id.push_back(t.get());
-        }
-        for (uint64_t id : port::tabs_to_unload(acts, now, minutes)) {
-            if (id == 0 || id > by_id.size()) continue;
-            BrowserTab* t = by_id[id - 1];
-            // A page with typed-in text stays loaded (see memory_saver_unsaved_js).
-            eval_js_bool(t->web_view, memory_saver_unsaved_js(), [app](WebKitWebView* view, bool unsaved) {
-                if (unsaved || gtk_pdf_tools::unsaved(view)) return;
-                BrowserTab* tab = nullptr;
-                for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
-                if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
-                    !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return;
-                if (tab_extra(view).reload.seconds > 0) return;  // turned on while the page was asked
-                memory_saver_put_to_sleep(tab);
-            });
-        }
-        return 1;
-    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
+    }, new Quiet{this, app_alive_flag(), 0});
+    gtk_low_memory::watch([this, alive = app_alive_flag()](int level) {
+        if (alive && alive->load()) memory_pressure(level);
+    });
     if (const char* om = std::getenv("HOREYEUS_OPEN_MENU_AT_START"); om && om[0] == '1') {
         // Screenshot helper: pop the three-dots menu open shortly after start.
         struct Open { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; };
@@ -5288,15 +5218,165 @@ void BrowserApp::build_window() {
     if (app_window::active()) app_window::build(window_, root_box_, notebook_, tab_bar_, home_bar_scroll_);
 }
 
+// [data] A59: crash-safe autosave (http/https tabs of normal tabs only), while ui_data::autosave_wanted(cfg).
+// Recovery on the next start (B92, coder `life`) reads it back with last_autosave(sessions_dir()).
+void BrowserApp::quiet_autosave() {
+    BrowserApp* app = this;
+    if (app_window::active() || !ui_data::autosave_wanted(app->config_)) return;
+    std::vector<SessionTab> tabs;
+    for (const auto& t : app->tabs_) {
+        if (!t->web_view || t->udp) continue;
+        if (!ui_data::autosave_tab_storable(t->uri, t->isolated, t->tor_enabled || app->config_.tor_whole_browser)) continue;
+        if (!session_url_ok(t->uri)) continue;
+        tabs.push_back({t->uri, t->title.size() > 300 ? t->title.substr(0, 300) : t->title, t->pinned});
+    }
+    if (tabs.empty()) return;  // nothing is written, the last autosave stays
+    const std::string text = sessions_store_detail::tabs_to_text(tabs);
+    if (autosave_last_.changed(text) && autosave_session(sessions_dir(), tabs)) autosave_last_.wrote(text);
+}
+
+// Memory saver (Settings -> Browsing): background web tabs idle for the chosen time are unloaded.
+void BrowserApp::quiet_memory_saver() {
+    BrowserApp* app = this;
+    const int64_t now = memory_saver_now();
+    const int minutes = app->config_.unload_idle_tabs_minutes;
+    std::vector<port::TabActivity> acts;
+    std::vector<BrowserTab*> by_id;  // TabActivity::id - 1
+    for (const auto& t : app->tabs_) {
+        if (!t->web_view) continue;
+        TabExtra& ex = tab_extra(t->web_view);
+        if (t.get() == app->current_tab_) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(t.get()); }
+        if (ex.last_active == 0) ex.last_active = now;
+        if (ex.reload.seconds > 0) continue;  // a tab that reloads by itself stays loaded
+        if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
+        // Never: goudp:// tabs, isolated and Tor tabs (their session lives only in the view), built-in pages, a page that is
+        // loading, the split-screen pane or a view in full screen.
+        if (t->udp || t->isolated || t->tor_enabled || !is_web_uri(t->uri) || t.get() == app->split_tab_ || held_view::is_held(t->web_view) ||
+            t->web_view == app->fullscreen_view_ || webkit_web_view_is_loading(t->web_view)) continue;
+        port::TabActivity a;
+        a.id = by_id.size() + 1;
+        a.last_active = ex.last_active;
+        a.pinned = t->pinned;
+        a.playing_audio = webkit_web_view_is_playing_audio(t->web_view) != 0;
+        a.loaded = !ex.sleeping;
+        a.is_current = (t.get() == app->current_tab_);
+        acts.push_back(a);
+        by_id.push_back(t.get());
+    }
+    for (uint64_t id : port::tabs_to_unload(acts, now, minutes)) {
+        if (id == 0 || id > by_id.size()) continue;
+        BrowserTab* t = by_id[id - 1];
+        sleep_after_asking(t->web_view, [app](BrowserTab* tab) {
+            WebKitWebView* view = tab->web_view;
+            if (tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
+                !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return false;
+            if (tab_extra(view).reload.seconds > 0) return false;  // turned on while the page was asked
+            return true;
+        }, nullptr);
+    }
+}
+
+// The one way a tab is unloaded without being asked to: its page is asked for typed-in text (memory_saver_unsaved_js)
+// and `may` checks everything else again when the answer is there. `done` hears whether the tab went to sleep.
+void BrowserApp::sleep_after_asking(WebKitWebView* asked, std::function<bool(BrowserTab*)> may, std::function<void(bool)> done) {
+    eval_js_bool(asked, memory_saver_unsaved_js(), [this, may, done](WebKitWebView* view, bool unsaved) {
+        BrowserTab* tab = nullptr;
+        for (const auto& x : tabs_) if (x->web_view == view) { tab = x.get(); break; }
+        const bool go = tab && !unsaved && !gtk_pdf_tools::unsaved(view) && may(tab);
+        if (go) memory_saver_put_to_sleep(tab);
+        if (done) done(go);
+    });
+}
+
+// The system is short of memory: the memory caches go first, then tabs in the order of memory_order.hpp.
+void BrowserApp::memory_pressure(int level) {
+    const int64_t now = memory_saver_now();
+    if (window_gone_ || !memory_order::round_allowed(now, memory_round_at_)) return;
+    memory_round_at_ = now;
+    std::vector<WebKitWebsiteDataManager*> managers{wdm_};
+    for (const auto& t : tabs_) managers.push_back(t->own_wdm);
+    gtk_low_memory::drop_caches(managers);
+    const auto facts = [this, now](BrowserTab* t) {
+        memory_order::Tab f;
+        WebKitWebView* view = t->web_view;
+        const TabExtra& ex = tab_extra(view);
+        f.id = t->tab_id;
+        f.last_used = ex.last_active ? ex.last_active : now;
+        f.in_front = t == current_tab_;
+        f.split = t == split_tab_;
+        f.typed = gtk_pdf_tools::unsaved(view);  // what is typed in the page itself is asked afterwards
+        f.sound = webkit_web_view_is_playing_audio(view) != 0;
+        f.capture = capture_state::in_use(capture_read(view));
+        for (const auto& d : active_downloads_)
+            if (d.handle && webkit_download_get_web_view(d.handle) == view) f.download = true;
+        f.pinned = t->pinned;
+        f.isolated = t->isolated;
+        f.tor = t->tor_enabled || config_.tor_whole_browser;
+        f.goudp = t->udp != nullptr;
+        f.builtin = !is_web_uri(t->uri);
+        f.loading = webkit_web_view_is_loading(view) != 0;
+        f.fullscreen = view == fullscreen_view_;
+        f.held = held_view::is_held(view);
+        f.reloads = ex.reload.seconds > 0;
+        f.asleep = ex.sleeping;
+        f.never_loaded = ex.lazy;
+        return f;
+    };
+    std::vector<memory_order::Tab> all;
+    const size_t here = here_count();
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+        if (!tabs_[i]->web_view) continue;
+        all.push_back(facts(tabs_[i].get()));
+        all.back().front_workspace = i < here;
+    }
+    const std::vector<uint64_t> order = memory_order::order(all);
+    auto round = std::make_shared<memory_order::Round>(order, level);
+    const auto finish = [this, level](const memory_order::Round& r) {
+        if (const char* timing = std::getenv("PEROW_TIMING"); timing && std::string(timing) == "1")
+            std::fprintf(stderr, "low memory: level %d, %zu candidates, %zu put to sleep\n", level, r.candidates(), r.slept());
+        if (r.slept() == 0 || memory_said_) return;  // said once per start
+        memory_said_ = true;
+        show_status_toast(memory_order::message(r.slept()), 5000);
+    };
+    // A tab that refuses (typed text) makes room for the next one, so this calls itself with the answers.
+    const auto next = std::make_shared<std::function<void()>>();
+    *next = [this, round, finish, facts, weak = std::weak_ptr<std::function<void()>>(next)]() {
+        const auto again = weak.lock();  // held by every answer still to come
+        for (const uint64_t id : round->take()) {
+            BrowserTab* found = nullptr;
+            for (const auto& t : tabs_)
+                if (t->tab_id == id) found = t.get();
+            if (!found) { round->answer(false); if (again) (*again)(); continue; }
+            sleep_after_asking(found->web_view, [facts](BrowserTab* tab) { return !memory_order::stays(facts(tab)); },
+                               [round, finish, again](bool slept) {
+                                   round->answer(slept);
+                                   if (again) (*again)();
+                                   if (round->done()) finish(*round);
+                               });
+        }
+    };
+    (*next)();
+    if (round->done()) finish(*round);
+}
+
 // ==================== MAIN LOOP AND TAB WEB VIEW REBUILD ====================
 extern volatile std::sig_atomic_t g_shutdown_requested;
+void BrowserApp::close_for_signal() {
+    if (window_gone_) return;
+    window_gone_ = true;
+    gtk_widget_destroy(window_);
+}
+
 void BrowserApp::run() {
-    shutdown_timer_id_ = g_timeout_add(100, +[](gpointer d)->gboolean {
-        auto* app=static_cast<BrowserApp*>(d);
-        if(g_shutdown_requested) {app->shutdown_timer_id_=0;gtk_widget_destroy(app->window_);return 0;}
-        return 1;
-    },this);
-    gtk_main();
+    // No polling: the main loop itself wakes for a signal.
+    const GSourceFunc on_signal = +[](gpointer d) -> gboolean {
+        static_cast<BrowserApp*>(d)->close_for_signal();
+        return 1;  // the source stays: once removed, a second signal would kill the process in the middle of saving
+    };
+    const int signals[] = {SIGTERM, SIGINT, SIGHUP};
+    for (int i = 0; i < 3; ++i) signal_source_ids_[i] = g_unix_signal_add(signals[i], on_signal, this);
+    if (g_shutdown_requested) close_for_signal();  // it came before the sources were there (main.cpp's handler)
+    if (!window_gone_) gtk_main();
 }
 
 // [life] A44: page context menu. Entries are added after WebKit's own: on a link "Open Link in New Tab" (keeps the privacy mode
@@ -6112,7 +6192,8 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         const BrowserTab* t = tc->tab;
         const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), t->uri);  // [gaps] B51: "title - address"
         if (text.empty()) return 0;
-        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t)).c_str());
+        const std::string asleep = t->web_view && tab_extra(t->web_view).sleeping ? "\n" + ui_i18n::say("Sleeping: loads again when you open it") : std::string();
+        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t) + asleep).c_str());
         return 1;
     }), new TabClick{this, raw}, +[](gpointer d, void*) { delete static_cast<TabClick*>(d); }, 0);
     gtk_widget_set_has_tooltip(raw->tab_btn, 1);
@@ -6201,6 +6282,7 @@ void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint reason, gpo
     for (const auto& t : app->tabs_) {
         if (t->web_view != view) continue;
         perm_drop_view(view);  // the page that asked is gone
+        if (tab_extra(view).sleeping) return;  // a sleeping tab's process is ended on purpose (gtk_tab_memory.hpp)
         if (gtk_hung_page::process_ended(view, reason)) return;  // stopped on purpose: no reload, not a crash
         const auto now = std::chrono::steady_clock::now();
         const bool again = t->last_crash.time_since_epoch().count() != 0 && now - t->last_crash < std::chrono::minutes(1);
@@ -7851,6 +7933,12 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), hl, 0, 0, 0);
     }
     gtk_tab_reload::card_lines(tab, hover_box_);
+    if (tab->web_view && tab_extra(tab->web_view).sleeping) {
+        GtkWidget* sl = gtk_label_new(ui_i18n::say("Sleeping: loads again when you open it").c_str());
+        gtk_style_context_add_class(gtk_widget_get_style_context(sl), "menu-key");
+        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(sl), 0.0f);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), sl, 0, 0, 0);
+    }
     if (tab->web_view && uitabs::hover_snapshot_allowed(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser)) {
         const auto age = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - tab->last_thumb).count();
         if (tab->thumb && uitabs::hover_snapshot_fresh(age)) {
@@ -8471,6 +8559,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
             tab->udp = std::make_shared<GoUdpSession>();
             tab->udp->view = tab->web_view;
             webkit_user_content_manager_remove_all_scripts(tab->content_manager);
+            gtk_script_set::drop(tab->content_manager);
             set_link_hints(tab->web_view, false);
             webkit_user_content_manager_register_script_message_handler(tab->content_manager, "horeyeusgoudp");
             set_media_stream(tab->web_view, true);  // calls; every use still asks the user
@@ -10567,7 +10656,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     app->tab_drag_.active = false;
     app->tab_drag_.tab = nullptr;
     app->tab_slide_clear(nullptr);
-    if(app->shutdown_timer_id_) {g_source_remove(app->shutdown_timer_id_);app->shutdown_timer_id_=0;}
+    app->window_gone_ = true;  // the signal sources stay until the destructor, so the saving below is not cut off
     // [data] A59: a clean exit leaves no autosave behind unless the autosave is wanted (restore_tabs on; B92 may widen it).
     if (!app_window::active() && !ui_data::autosave_wanted(app->config_)) clear_autosaves(sessions_dir());
     // "Stay signed in": the cookies of the listed sites are stored; all others go with the per-run folder.
@@ -11043,11 +11132,13 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     horeyeus_signal_connect(popup_wv, "enter-fullscreen", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) -> gboolean {
         auto* p = static_cast<PopupData*>(d);
         if (p->bar) gtk_widget_hide(p->bar);
+        gtk_frame_rate::set_full_page(p->win, true);
         gtk_window_fullscreen(reinterpret_cast<GtkWindow*>(p->win));
         return 0;
     }), pd);
     horeyeus_signal_connect(popup_wv, "leave-fullscreen", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) -> gboolean {
         auto* p = static_cast<PopupData*>(d);
+        gtk_frame_rate::set_full_page(p->win, false);
         gtk_window_unfullscreen(reinterpret_cast<GtkWindow*>(p->win));
         if (p->bar) gtk_widget_show(p->bar);
         return 0;
@@ -12947,7 +13038,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             fs::remove(fs::path(UserConfig::data_root_dir()) / "open-tab-groups.txt", gec);
             fs::remove(fs::path(UserConfig::data_root_dir()) / "open-workspaces.txt", gec);
         }
-        if (what.count("history")) clear_autosaves(sessions_dir());  // [gaps] A59: the autosaves hold open-tab addresses: they go with history
+        if (what.count("history")) { clear_autosaves(sessions_dir()); app->autosave_last_.forget(); }  // [gaps] A59: the autosaves hold open-tab addresses: they go with history
         if (what.count("closed_tabs")) {
             if (span_s > 0) g_closed_tabs.clear_since(since); else g_closed_tabs.clear();
             closed_tabs_save();

@@ -40,6 +40,7 @@ static std::vector<std::string> b3_08_lines(const std::string& text) {
 }
 
 static int run_b3_08_tests() {
+    horeyeus::frame_rate::power() = {true, false};  // the row of "Draw less often on battery" needs a battery
     namespace cs = horeyeus::changed_settings;
     using horeyeus::UserConfig;
     auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
@@ -118,7 +119,7 @@ static int run_b3_08_tests() {
         {"unload_idle_tabs_minutes", "30"}, {"confirm_close_tabs", "0"}, {"ask_typed_text", "0"}, {"force_dark_web", "1"}, {"default_zoom", "1.25"},
         {"tab_min_size", "small"}, {"tab_close_button", "always"}, {"tab_drag_mode", "off"}, {"bookmarks_bar_mode", "always"},
         {"email_links", "gmail"}, {"spell_check", "0"}, {"selection_bar", "0"}, {"autofill_enabled", "1"}, {"spell_check_languages", "de_DE"},
-        {"smooth_media_playback", "0"}, {"mouse_gestures", "1"}, {"smooth_scrolling", "0"}, {"auto_fullscreen_videos", "1"}, {"video_corner", "1"},
+        {"smooth_media_playback", "0"}, {"mouse_gestures", "1"}, {"smooth_scrolling", "0"}, {"battery_less_drawing", "0"}, {"auto_fullscreen_videos", "1"}, {"video_corner", "1"},
         {"vim_mode_enabled", "1"}, {"password_manager_enabled", "0"}, {"hardware_acceleration", "1"},
         {"extensions_store_url", "https://example.org/ext"}, {"forum_url", "https://example.org/forum"},
         // Settings that other parts of this release add
@@ -347,5 +348,6 @@ static int run_b3_08_tests() {
             CHECK(covered, "b3-08: a setting of the Settings page that changed_settings.hpp does not know: " + name);
         }
     }
+    horeyeus::frame_rate::power() = {};
     return 0;
 }

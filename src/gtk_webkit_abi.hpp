@@ -56,6 +56,8 @@ GList* g_list_append(GList* list, gpointer data);
 gboolean g_source_remove(guint tag);
 guint g_timeout_add(guint interval, GSourceFunc function, gpointer data);
 guint g_idle_add(GSourceFunc function, gpointer data);
+guint g_timeout_add_seconds(guint interval, GSourceFunc function, gpointer data);
+guint g_unix_signal_add(gint signum, GSourceFunc handler, gpointer user_data);
 GInputStream* g_memory_input_stream_new_from_data(const void* data, gssize len, GDestroyNotify destroy);
 
 // Subprocess pipes (goudp:// helper) and custom scheme replies (go:// runtime).
