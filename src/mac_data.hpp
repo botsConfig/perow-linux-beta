@@ -374,7 +374,8 @@
         const std::string site = site_modes::base_domain(host);
         privacy.remove_saved_site(host);
         privacy.remove_saved_domain(site);
-        md_forget_site(site);
+        md_forget_site(site);  // while the site is still on the list, where it is looked up
+        forget_lists::forget(config, privacy, config.config_path(), site);
     }
     // "Save all session data": the cookies are in memory only, so they are written from the store.
     void md_save_session() {

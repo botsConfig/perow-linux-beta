@@ -130,6 +130,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "win_tor.hpp"  // Tor: the check of the local port and the engine of Tor tabs
 #include "win_hidden_popup.hpp"  // the keyboard of a hidden engine popup (the find bar after Esc)
 #include "kept_storage.hpp"  // "Stay signed in" (win_kept.hpp)
+#include "forget_lists.hpp"  // "Forget this site" and the chosen lists
 
 #include <algorithm>
 #include <cctype>
@@ -2390,7 +2391,7 @@ struct BrowserApp::Impl {
                     if (hwnd) RedrawWindow(hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);  // new corners
                 }
             }
-            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app() && !onion::is_onion_url(t->pending_tor_url));
+            if(u=="perow://tor-blocked/") html=build_tor_blocked_page_html(config, !wp_app() && !onion::is_onion_url(t->pending_tor_url), tor_page::has_address(t->pending_tor_url), wp_app());
             else if (ws_page(u, html)) {}  // about, logo, creator, favicon
             else if (p3_serves_page(u) && p3_page(t, u, html)) {}  // 2.7.0 pages: cookies, sessions, page info, site settings, history (dated), ...
             else if (u.find("perow://bookmarks") == 0) { const std::set<std::string> icon_hosts = bookmark_icon_hosts(); html = build_bookmarks_page_html(bookmarks, config, &icon_hosts); }

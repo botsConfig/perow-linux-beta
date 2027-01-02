@@ -846,7 +846,7 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
                 tabs.push_back({tu, title, i < impl->tab_pinned.size() && impl->tab_pinned[i]});
             }
             if (tabs.empty()) { toast("There are no web tabs to save yet."); return true; }
-            toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + std::to_string(tabs.size()) + " tabs)"
+            toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + horeyeus::bookmarks_bulk::tabs_text(tabs.size()) + ")"
                                                       : std::string("The session could not be saved."));
             [message.webView reload];  // the list is drawn again
         } else {
@@ -869,7 +869,7 @@ bool handle_page_message(HoreyeusBaseMacController* c, WKScriptMessage* message,
                     const size_t fidx = impl->index_of(first);
                     if (fidx < impl->tabs.size()) [c selectTabAtIndex:static_cast<NSInteger>(fidx)];
                 }
-                toast(opened ? "Opened session \"" + name + "\" (" + std::to_string(opened) + " tabs)" : std::string("That session has no tabs to open."));
+                toast(opened ? "Opened session \"" + name + "\" (" + horeyeus::bookmarks_bulk::tabs_text(opened) + ")" : std::string("That session has no tabs to open."));
             }
         }
         return true;

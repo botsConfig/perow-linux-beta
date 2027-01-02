@@ -199,8 +199,9 @@ static int run_b1_05_tests() {
         const std::string html = horeyeus::build_settings_page_html(c, em, "privacy", &pm);
         const size_t sec = html.find("<section id=\"sec-privacy\""), next = html.find("<section id=\"sec-browsing\"");
         const size_t hint = html.find("id=\"reload-hint\""), card = html.find("id=\"privacy-checkup\""), first = html.find("<span>Tracking protection</span>");
-        CHECK(b105_count(html, "id=\"privacy-checkup\"") == 1 && sec != std::string::npos && sec < hint && hint < card && card < first && first < next,
-              "b1-05: the card is in the privacy section, once, between the reload hint and Tracking protection");
+        CHECK(b105_count(html, "id=\"privacy-checkup\"") == 1 && sec != std::string::npos && sec < card && card < first && first < next &&
+                  hint != std::string::npos && next < hint,
+              "b1-05: the card is in the privacy section, once, before Tracking protection; the reload hint is in no section");
         CHECK(!b105_has(html, "<img src=x onerror") && !b105_has(pc::card_html(c), "onerror"), "b1-05: nothing from the list path reaches the page as HTML");
         // every jump target exists on the page
         CHECK(b105_has(html, "id=\"cfg-filter-list\"") && b105_has(html, "id=\"cfg-block-popups\"") && b105_has(html, "data-post=\"cfg_websug\""),

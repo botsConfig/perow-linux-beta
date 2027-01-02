@@ -4164,6 +4164,15 @@ R"HXI18N(
 "Expand group":"Развернуть группу",
 "Collapse group":"Свернуть группу",
 )HXI18N",
+R"HXI18N(
+"Restored previous session (1 tab)":"Предыдущий сеанс восстановлен (1 вкладка)",
+"Restored 1 tab from your session.":"Из вашего сеанса восстановлена 1 вкладка.",
+"Restored <1/> tabs from your session.":"Восстановлено вкладок из вашего сеанса: <1/>.",
+"Reopened window with 1 tab":"Окно открыто снова: 1 вкладка",
+"Reopened window with <1/> tabs":"Окно открыто снова, вкладок: <1/>",
+"Saved session \"<1/>\" (1 tab)":"Сеанс «<1/>» сохранён (1 вкладка)",
+"Opened session \"<1/>\" (1 tab)":"Сеанс «<1/>» открыт (1 вкладка)",
+)HXI18N",
 nullptr};
 
 } // namespace horeyeus::ui_i18n_data

@@ -7,6 +7,7 @@
 #include "bookmark_tags.hpp"          // next_code, put_code, lower_code
 #include "builtin_extra_pages.hpp"    // history day numbers and dates
 #include "builtin_pages.hpp"          // page_base_css, page_icon
+#include "perow_access.hpp"           // which addresses are PEROW's own
 #include "passkeys.hpp"               // Json, json_parse
 #include "site_prefs.hpp"             // json_escape
 
@@ -58,8 +59,15 @@ inline std::string folded(const std::string& s) {
     return out;
 }
 
-// An address the panel opens, marks or removes: at most 2,048 bytes, with a scheme, and none that runs script or
-// is a page of the browser itself.
+// A page of PEROW's own that a bookmark may name, as the bookmarks page opens it. Not an action address (it is a command,
+// not a page) and not the panel's own page (no tab is given it).
+inline bool own_page(const std::string& url) {
+    const std::string host = perow_access::host_of(url);
+    return !host.empty() && host != "act" && host != "side";
+}
+
+// An address the panel opens, marks or removes: at most 2,048 bytes, with a scheme, and none that runs script. Of the
+// browser's own addresses only its pages (own_page).
 inline bool opens(const std::string& url) {
     if (url.empty() || url.size() > kMaxUrlBytes || url.front() == ' ') return false;
     for (const unsigned char c : url)
@@ -71,8 +79,13 @@ inline bool opens(const std::string& url) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
         if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.')) return false;
     }
+    if (perow_access::is_internal(url)) return own_page(url);
     return scheme != "javascript" && scheme != "data" && scheme != "vbscript" && scheme != "perow" && scheme != "horeyeus";
 }
+
+// The tab in front, as the panel's page is told: 0 a normal tab, 1 an isolated tab, 2 a tab over Tor. The history of the
+// last two is not recorded, which the page says above its history list.
+inline int private_kind(bool isolated, bool tor) { return tor ? 2 : isolated ? 1 : 0; }
 
 // ==================== MESSAGES ====================
 inline bool section_name(const std::string& s) { return s == "bookmarks" || s == "history" || s == "reading"; }
@@ -209,6 +222,9 @@ body{background:var(--panel)}
 .side-tab[aria-selected=true]{background:var(--card);color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
 .side-tab[aria-selected=true] svg{color:var(--accent-text)}
 .side-body{padding:8px}
+.side-private{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 12px;color:var(--muted);font-size:13px}
+.side-private:empty{padding:0}
+.side-private svg{flex:none;width:16px;height:16px;margin-top:2px}
 #save{width:100%;margin-bottom:8px}
 .side-group{margin:0;padding:12px 8px 4px;color:var(--muted);font-size:12px;font-weight:600}
 .side-folder{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--fg);font:600 13px var(--font);text-align:left;cursor:pointer}
@@ -238,6 +254,7 @@ inline const char* page_script() {
     return R"SIDE(
 var q=document.getElementById('q'),list=document.getElementById('list'),save=document.getElementById('save'),
     empty=document.getElementById('empty'),limit=document.getElementById('limit'),said=document.getElementById('status'),
+    note=document.getElementById('private'),front=0,
     tabs=Array.prototype.slice.call(document.querySelectorAll('.side-tab'));
 var section=SIDE_SECTION,number=0,timer=0,shown=null,folded=new Set(),current='',held=false,waiting=null;
 var HINTS={bookmarks:'Search bookmarks',history:'Search history',reading:'Search reading list'};
@@ -365,6 +382,15 @@ document.addEventListener('mouseup',release,true);
 document.addEventListener('contextmenu',release,true);  // a menu takes the release with it
 document.addEventListener('mousemove',function(e){if(!e.buttons)release();},true);
 window.addEventListener('blur',release);
+// Beside a private tab the history list is still that of the normal tabs, which the line says.
+function showPrivate(){
+  var kind=section==='history'?front:0;
+  if((note.getAttribute('data-kind')||'0')===String(kind))return;
+  note.setAttribute('data-kind',kind);
+  note.replaceChildren();
+  if(kind)note.append(icon(kind===2?'globe':'shield'),make('span','','History of your normal tabs. This private tab is not recorded.'));
+}
+function sidePrivate(kind){front=kind;showPrivate();}
 // Whether the page in front is a website, which "Save this page" needs.
 function sideCanSave(on){save.disabled=!on;}
 function choose(name){
@@ -373,6 +399,7 @@ function choose(name){
     if(on)document.getElementById('body').setAttribute('aria-labelledby',t.id);});
   var hint=tr(HINTS[name]);q.placeholder=hint;q.setAttribute('aria-label',hint);
   save.hidden=name!=='reading';
+  showPrivate();
 }
 tabs.forEach(function(t,i){
   t.addEventListener('click',function(){if(t.getAttribute('data-s')!==section){choose(t.getAttribute('data-s'));ask();}});
@@ -434,12 +461,14 @@ inline std::string page_html(const UserConfig& cfg, bool apple) {
       << page_icon("x") << "</button></div><div class=\"side-tabs\" role=\"tablist\" aria-label=\"Side panel\">"
       << tab("bookmarks", "bookmark", "Bookmarks") << tab("history", "clock", "History") << tab("reading", "book-open", "Reading list")
       << "</div></div><div class=\"side-body\" id=\"body\" role=\"tabpanel\">"
+         "<p class=\"side-private\" id=\"private\" role=\"status\"></p>"
          "<button type=\"button\" class=\"btn\" id=\"save\" hidden>Save this page</button>"
          "<div id=\"list\"></div>"
          "<p class=\"side-empty\" id=\"empty\" data-keys=\"Ctrl+D\" hidden></p>"
          "<p class=\"side-limit\" id=\"limit\" hidden>Only the first " << kMaxRows << " are shown. Type to narrow it down.</p>"
          "</div><p class=\"sr-only\" role=\"status\" id=\"status\"></p>"
-      << glyph("read", "check") << glyph("unread", "rotate-cw") << glyph("x", "x")
+      << glyph("read", "check") << glyph("unread", "rotate-cw") << glyph("x", "x") << glyph("shield", "shield")
+      << glyph("globe", "globe")
       << "<script>var SIDE_PREFIX=" << ExtensionsManager::js_string_literal(prefix) << ",SIDE_SECTION='" << section << "';"
       << page_script()
       << (apple ? "NONE.bookmarks=" + ExtensionsManager::js_string_literal(mac_sentence(

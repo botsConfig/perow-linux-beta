@@ -4136,6 +4136,15 @@ R"HXI18N(
 "Expand group":"Expandir grupo",
 "Collapse group":"Contraer grupo",
 )HXI18N",
+R"HXI18N(
+"Restored previous session (1 tab)":"Sesión anterior restaurada (1 pestaña)",
+"Restored 1 tab from your session.":"1 pestaña restaurada de su sesión.",
+"Restored <1/> tabs from your session.":"<1/> pestañas restauradas de su sesión.",
+"Reopened window with 1 tab":"Ventana reabierta con 1 pestaña",
+"Reopened window with <1/> tabs":"Ventana reabierta con <1/> pestañas",
+"Saved session \"<1/>\" (1 tab)":"Sesión «<1/>» guardada (1 pestaña)",
+"Opened session \"<1/>\" (1 tab)":"Sesión «<1/>» abierta (1 pestaña)",
+)HXI18N",
 nullptr};
 
 } // namespace horeyeus::ui_i18n_data

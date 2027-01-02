@@ -818,8 +818,8 @@ static int run_pkg2_round2_tests() {
     {
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "privacy", &pm);
         CHECK(pkg2_has(html, "id=\"reload-hint\"") && pkg2_has(html, "Applies to pages you load from now on.") && pkg2_has(html, "onclick=\"reloadTabs()\">Reload open tabs</button>") &&
-                  pkg2_has(html, "aria-live=\"polite\" hidden>Applies to"),
-              "B79: the note and the Reload open tabs button are in the Privacy section, hidden until a change");
+                  pkg2_has(html, "id=\"rh-text\" class=\"rh-text\" role=\"status\"></span><span class=\"rh-acts\" hidden>"),
+              "B79: the note and the Reload open tabs button are on the Settings page, empty and hidden until a change");
         CHECK(pkg2_has(html, "function reloadTabs(){post('reload_tabs')") && pkg2_has(html, "ps.addEventListener('change'") && pkg2_has(html, "sessionStorage.getItem('hy_rh')"),
               "B79: a change in Privacy shows it, and it survives the page reload");
     }

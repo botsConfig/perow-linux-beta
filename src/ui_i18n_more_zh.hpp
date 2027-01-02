@@ -4099,6 +4099,15 @@ R"HXI18N(
 "Expand group":"展开组",
 "Collapse group":"折叠组",
 )HXI18N",
+R"HXI18N(
+"Restored previous session (1 tab)":"已恢复上次会话（1 个标签页）",
+"Restored 1 tab from your session.":"已从你的会话恢复 1 个标签页。",
+"Restored <1/> tabs from your session.":"已从你的会话恢复 <1/> 个标签页。",
+"Reopened window with 1 tab":"已重新打开窗口：1 个标签页",
+"Reopened window with <1/> tabs":"已重新打开窗口，共 <1/> 个标签页",
+"Saved session \"<1/>\" (1 tab)":"已保存会话“<1/>”（1 个标签页）",
+"Opened session \"<1/>\" (1 tab)":"已打开会话“<1/>”（1 个标签页）",
+)HXI18N",
 nullptr};
 
 } // namespace horeyeus::ui_i18n_data

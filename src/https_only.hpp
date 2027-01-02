@@ -123,8 +123,9 @@ inline std::string secure_form(const std::string& http_url) {
     return "https://" + p.userinfo + p.host + port + p.tail;
 }
 
-// A failed load of the https form: true when the site cannot be reached that way, so the question is shown. A name that
-// was not found (or whose lookup ran out of time), being offline and a load that was stopped keep the usual error page.
+// A failed load of the https form: true when no connection to the site could be made that way, so the question is shown.
+// A certificate or TLS error keeps the certificate page (connection_never_made). A name that was not found (or whose
+// lookup ran out of time), being offline and a load that was stopped keep the usual error page.
 inline bool no_secure_version(const std::string& error_domain, int code, const std::string& message) {
     const std::string d = detail::lower(error_domain), m = detail::lower(message);
     if (d.find("policy") != std::string::npos || d.find("plugin") != std::string::npos ||
@@ -136,7 +137,7 @@ inline bool no_secure_version(const std::string& error_domain, int code, const s
                               "not known", "unknown host", "name not found", "no address associated",
                               "network is unreachable", "network unreachable"})
         if (m.find(words) != std::string::npos) return false;
-    return true;
+    return connection_never_made(error_domain, code, message);
 }
 
 // The question. "Continue without protection" is a plain link to the address that was asked for, shown only for a real

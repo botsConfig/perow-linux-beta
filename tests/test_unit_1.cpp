@@ -93,3 +93,9 @@ TEST_FILE(run_fix2_17_tests)
 
 #include "test_fix2_19.inc"
 TEST_FILE(run_fix2_19_tests)
+
+#include "test_r12_08a.inc"
+TEST_FILE(run_r12_08a_tests)
+
+#include "test_r12_08b.inc"
+TEST_FILE(run_r12_08b_tests)

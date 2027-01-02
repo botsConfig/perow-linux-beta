@@ -31,6 +31,7 @@
 #include "ui_data.hpp"  // [data] pure helpers of the data-page wiring
 #include "browser_ui.hpp"
 #include "bookmarks_bulk.hpp"
+#include "forget_lists.hpp"
 #include "bookmark_tags.hpp"
 #include "gtk_bookmark_pop.hpp"
 #include "gtk_kept_cookies.hpp"
@@ -2618,7 +2619,7 @@ void BrowserApp::rebuild_three_dots_menu() {
                 ++opened;
             }
             life_lazy_open_ = false;
-            if (opened) show_status_toast("Restored previous session (" + std::to_string(opened) + " tabs)", 4000);
+            if (opened) show_status_toast("Restored previous session (" + bookmarks_bulk::tabs_text(opened) + ")", 4000);
             else show_status_toast("The previous session has no tabs to open.", 3500);
         });
     }
@@ -2840,17 +2841,22 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
     GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay.").c_str());
+    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights, its recently closed tabs and its entries in your lists are deleted. Bookmarks and saved passwords stay.").c_str());
     gtk_label_set_line_wrap(reinterpret_cast<GtkLabel*>(lbl), 1);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Forget this site").c_str(), 2);
+    GtkWidget* cancel = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
+    GtkWidget* forget = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Forget this site").c_str(), 2);
+    gtk_style_context_add_class(gtk_widget_get_style_context(forget), "toggle-warn");  // the danger colours
     gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
     gtk_widget_show_all(box);
+    gtk_widget_grab_focus(cancel);
     const gint answer = gtk_dialog_run(reinterpret_cast<GtkDialog*>(dlg));
     gtk_widget_destroy(dlg);
     asking = false;
     if (answer != 2 || !tab_alive(tab)) return;
+    // The stored sign-ins first: they are looked up on the list. Then the site leaves the lists.
+    gtk_kept::forget_site(config_, privacy_.saved_dir(), site_modes::base_domain(site));
+    forget_lists::forget(config_, privacy_, config_.config_path(), site);
     const size_t history_removed = privacy_.remove_history_for_host(site);
     const bool history_kept = privacy_.last_removal_failed();  // the rest is forgotten all the same
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
@@ -3672,8 +3678,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             first = false;
         }
         life_lazy_open_ = false;
-        show_status_toast("RESTORED SESSION (" + std::to_string(privacy_.restored_tabs().size()) +
-                          " tabs) — " + std::to_string(extensions_.all().size()) + " extension(s) auto-imported.");
+        show_status_toast("Restored " + bookmarks_bulk::tabs_text(privacy_.restored_tabs().size()) + " from your session.");
     } else if (!first_run) {
         // Settings -> General "Open these pages" replaces the home page (reopened tabs still win above).
         const std::vector<std::string> pages = startup_pages::effective(config_.startup_pages, config_.startup_url);
@@ -4330,6 +4335,9 @@ void BrowserApp::build_window() {
         };
         host.toast = [this](const std::string& text) { show_status_toast(text, 4000); };
         host.front_address = [this]() { return current_tab_ ? committed_uri(current_tab_->web_view) : std::string(); };
+        host.front_private = [this]() {
+            return current_tab_ ? side_panel::private_kind(current_tab_->isolated, current_tab_->tor_enabled || config_.tor_whole_browser) : 0;
+        };
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(content_row_), side_panel_gtk::build(std::move(host), paned_), 1, 1, 0);
         side_panel_gtk::set_button(side_btn_);
     }
@@ -9260,7 +9268,7 @@ void BrowserApp::run_action(const std::string& id) {
             if (t && ct.pinned) set_tab_pinned(t, true, false);
             first = false;
         }
-        show_status_toast("REOPENED WINDOW: " + std::to_string(sorted.size()) + " tab(s)");
+        show_status_toast("Reopened window with " + bookmarks_bulk::tabs_text(sorted.size()));
     }
     else if (id == "save_offline") {
     if (!current_tab_ || !current_tab_->web_view || current_tab_->isolated || current_tab_->tor_enabled || config_.tor_whole_browser ||
@@ -11677,6 +11685,18 @@ void BrowserApp::on_script_message(WebKitUserContentManager* manager, WebKitJava
         sender = app->ai_panel_tab_.get();
     }
     if (!sender || !sender->web_view || sender->udp) return;
+    // [tor] "Retry Tor" comes over the bridge so that its page keeps saying "Connecting…". It may replace the view, so it
+    // is handled after this signal.
+    if (msg == "@internal:" + app->config_.bridge_token + ":tor_retry") {
+        struct Later { BrowserApp* app; BrowserTab* tab; std::string source, msg; };
+        g_idle_add(+[](gpointer d) -> gboolean {
+            std::unique_ptr<Later> l(static_cast<Later*>(d));
+            if (app_alive_flag() && app_alive_flag()->load() && l->app->tab_alive(l->tab))
+                handle_page_message(l->app, l->tab, l->source, l->msg);
+            return 0;
+        }, new Later{app, sender, committed_uri(sender->web_view), msg});
+        return;
+    }
     handle_page_message(app, sender, committed_uri(sender->web_view), std::move(msg));
 }
 
@@ -11776,7 +11796,13 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if(target.empty())return;
         if(msg=="tor_retry") {
             auto st=app->tor_.ensure_tor_ready(app->config_.tor_socks_port);
-            if(!st.running){app->show_status_toast(st.message);return;}
+            if(!st.running){
+                app->show_status_toast(st.message);
+                // The page is loaded again with its line "Still no connection to Tor."
+                gtk_perow_access::set_text(sender->web_view,"pw-tor-again",target);
+                app->load_uri_in_tab(sender,"perow://tor-blocked/");
+                return;
+            }
             app->active_tor_proxy_uri_=st.proxy_uri;
         } else if(app_window::active()) { app->show_status_toast(app_window::kNoSwitch); return; }  // "Open directly" leaves Tor
         if(sender->web_view==gtk_peek::view()) app->select_tab(sender);  // [peek] the rebuilt tab would load behind, unseen
@@ -12012,7 +12038,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 app->show_status_toast("Not saved: another window has just saved a session named \"" + name + "\". Save again to replace it.", 6000);
                 return;
             }
-            app->show_status_toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + std::to_string(tabs.size()) + " tabs)"
+            app->show_status_toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + bookmarks_bulk::tabs_text(tabs.size()) + ")"
                                                                       : std::string("The session could not be saved."), 4000);
         } else {
             const auto known = list_sessions(dir);
@@ -12030,7 +12056,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                     ++opened;
                 }
                 app->life_lazy_open_ = false;
-                app->show_status_toast(opened ? "Opened session \"" + name + "\" (" + std::to_string(opened) + " tabs)" : std::string("That session has no tabs to open."), 4000);
+                app->show_status_toast(opened ? "Opened session \"" + name + "\" (" + bookmarks_bulk::tabs_text(opened) + ")" : std::string("That session has no tabs to open."), 4000);
             }
         }
     } else if (trusted && (msg.rfind("tabs-select:", 0) == 0 || msg.rfind("tabs-close:", 0) == 0 || msg.rfind("tabs-bookmark:", 0) == 0) &&
@@ -13788,7 +13814,9 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
                                                       tor ? app->active_tor_proxy_uri_ : std::string(), uri, error))
             return 1;
     }
-    for(auto& tab:app->tabs_) if(tab->web_view==view && (tab->tor_enabled || app->config_.tor_whole_browser) && uri.rfind("perow://",0)!=0) {
+    // A certificate or TLS error came from the site through Tor, so the certificate page below says what happened.
+    const bool site_error = error && tor_page::reached_the_site(g_quark_to_string(error->domain));
+    for(auto& tab:app->tabs_) if(tab->web_view==view && (tab->tor_enabled || app->config_.tor_whole_browser) && uri.rfind("perow://",0)!=0 && !site_error) {
         tab->pending_tor_url=uri;app->load_uri_in_tab(tab.get(),"perow://tor-blocked/");return 1;
     }
     {
@@ -13863,7 +13891,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 // So does perow://scripts: a pasted script can be larger than a perow://act/ address may be.
                 (host == "ai" || host == "scripts" ? std::string()
                               : page_actions::route_script(app->config_.bridge_token,
-                                    lang_picker ? page_actions::settings_direct_messages() : std::vector<std::string>())),
+                                    lang_picker ? page_actions::settings_direct_messages()
+                                    : host == "tor-blocked" ? std::vector<std::string>{"tor_retry"} : std::vector<std::string>())),
             html_mime);
     };
 
@@ -14141,11 +14170,14 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         return;
     }
     if (host == "tor-blocked") {
-        bool onion_held = false;  // a .onion address is never offered over a direct connection
+        std::string held;  // the address the tab holds back; a .onion address is never offered over a direct connection
         WebKitWebView* req_view = webkit_uri_scheme_request_get_web_view(request);
-        for (auto& t : app->tabs_) if (t->web_view == req_view) onion_held = onion::is_onion_url(t->pending_tor_url);
-        send_html(onion_held ? build_tor_blocked_page_html(app->config_, false)
-                             : build_tor_blocked_page_html(app->config_, !app_window::active())); return;
+        for (auto& t : app->tabs_) if (t->web_view == req_view) held = t->pending_tor_url;
+        const bool tried = req_view && !held.empty() && gtk_perow_access::text(req_view, "pw-tor-again") == held;
+        send_html(build_tor_blocked_page_html(app->config_, !app_window::active() && !onion::is_onion_url(held),
+                                              tor_page::has_address(held), app_window::active(),
+                                              tried ? tor_page::Retry::Failed
+                                              : held.empty() ? tor_page::Retry::Plain : tor_page::Retry::Waits)); return;
     }
     if (host == "home" || host.empty()) {
         const EngagementStats eng_stats = engagement_open_home(app->config_);

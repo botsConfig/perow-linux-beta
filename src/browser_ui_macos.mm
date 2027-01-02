@@ -72,6 +72,7 @@
 #include "startup_pages.hpp"
 #include "tab_order.hpp"
 #include "history_select.hpp"
+#include "forget_lists.hpp"
 #include "kept_storage.hpp"
 #include "mac_data_rules.hpp"
 #include "save_login.hpp"
@@ -2733,8 +2734,9 @@ static NSMutableSet* gHiddenLoaders = nil;  // keeps a running loader alive (WKW
     else if(host=="tor-blocked") {
         auto it=std::find(self.impl->tabs.begin(),self.impl->tabs.end(),webView);  // a .onion address is never offered directly
         const size_t at=static_cast<size_t>(it-self.impl->tabs.begin());
-        const bool onion=it!=self.impl->tabs.end() && at<self.impl->pending_tor_urls.size() && horeyeus::onion::is_onion_url(self.impl->pending_tor_urls[at]);
-        body=horeyeus::build_tor_blocked_page_html(self.impl->config,!onion);}
+        const bool known=it!=self.impl->tabs.end() && at<self.impl->pending_tor_urls.size();
+        const bool onion=known && horeyeus::onion::is_onion_url(self.impl->pending_tor_urls[at]);
+        body=horeyeus::build_tor_blocked_page_html(self.impl->config,!onion,!known || horeyeus::tor_page::has_address(self.impl->pending_tor_urls[at]));}
     else if (host == "notes") { horeyeus::ai::notes_page_opened(); body = horeyeus::build_notes_page_html(self.impl->config); }
     else if (host == "passwords") {
         if (!self.impl->vault_available()) {
