@@ -33,9 +33,11 @@ static int run_fix_04_tests() {
     CHECK(!hosts.covers("free.a.test"), "fix 04: an exception counts wherever it stands");
     CHECK(!horeyeus::HostIndex::from_list(list, 0).covers("a.test"), "fix 04: no block rule taken, no host");
     const std::string ui = fix_04_source("browser_ui.cpp");
-    CHECK(horeyeus::kMaxContentRules == 50000 &&
-              has(ui, "abp_to_content_rules_json(text, kMaxContentRules, &done->skipped, &blocks_taken)"),
-          "fix 04: the window uses the one cap for both");
+    const std::string maker = fix_04_source("make_filter.hpp");  // the filter and its hosts are made there together
+    CHECK(horeyeus::kMaxContentRules == 50000 && horeyeus::kWebKitMaxRules == 150000 &&
+              has(maker, "abp_to_content_rules_json(text, kWebKitMaxRules, &skipped, &blocks_taken, &result.left_out)") &&
+              has(maker, "HostIndex::from_list(text, blocks_taken)"),
+          "fix 04: the filter process uses the one cap for both");
 
     // ---- 2: the list of trackers seen goes with the history only ----
     namespace f = horeyeus::clear_data_form;
