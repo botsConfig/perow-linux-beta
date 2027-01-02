@@ -603,6 +603,7 @@ private:
     void ws_save();                                     // beside the saved session (open-workspaces.txt)
     void ws_load(const std::vector<uint64_t>& new_tab_ids_in_session_order);
     std::string ws_name(int id) const;
+    std::string ws_elsewhere(const BrowserTab* t) const;  // "" for a tab of the current workspace
     int ws_other(int id) const;
     void ws_changed();                                  // colour, recovery file, button
     void ws_enter(int id);                              // current without choosing a tab

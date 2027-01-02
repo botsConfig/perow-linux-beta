@@ -1912,6 +1912,21 @@ std::string BrowserApp::ws_name(int id) const {
     return w ? workspaces_gtk::label(*w) : std::string();
 }
 
+// For lists that show all tabs: the name of the tab's workspace when it is not the current one, on one line.
+std::string BrowserApp::ws_elsewhere(const BrowserTab* t) const {
+    if (!t || ws_.count() < 2 || ws_.of(t->tab_id) == ws_.current()) return {};
+    return uitabs::plain_line(ws_name(ws_.of(t->tab_id)), 60);
+}
+
+// A muted "· name" for a row of such a list. Plain text: the name is the user's own.
+static GtkWidget* ws_mark(const std::string& name) {
+    GtkWidget* l = gtk_label_new(("\xC2\xB7 " + name).c_str());
+    gtk_style_context_add_class(gtk_widget_get_style_context(l), "menu-key");
+    gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(l), 3);  // end
+    gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(l), 20);
+    return l;
+}
+
 // After the current workspace, its colour or the list changed.
 void BrowserApp::ws_changed() {
     const auto* now = ws_.find(ws_.current());
@@ -11287,12 +11302,25 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
                                           ? s.label : g_history_titles.get(s.value);
             const suggest_look::Text look = suggest_look::text(s, title);
             gtk_widget_set_tooltip_text(b, look.tooltip.c_str());
+            // [ws] a "Switch to tab" row names the workspace of the tab it goes to, when that is another one.
+            std::string ws;
+            if (i < g_sugg.switch_rows.size() && g_sugg.switch_rows[i]) {
+                const BrowserTab* target = nullptr;
+                if (tab_row)
+                    for (const auto& t : tabs_)
+                        if (t.get() != current_tab_ && !t->tor_enabled && !t->isolated && t->uri == s.value) { target = t.get(); break; }
+                ws = ws_elsewhere(target ? target : sugg_switch_target(s.value));
+            }
             app_window::set_accessible_name(b, (look.title.empty() ? std::string() : look.title + ", ") + look.address +
-                                                   ", " + ui_i18n::say(kind));
+                                                   ", " + ui_i18n::say(kind) + (ws.empty() ? ws : ", " + ws));
+            GtkWidget* mark = ws.empty() ? nullptr : ws_mark(ws);
+            if (mark) gtk_box_pack_start(reinterpret_cast<GtkBox*>(lbl), mark, 0, 0, 0);
             gtk_widget_show_all(b);
             gint min = 0, fixed = 0;  // icon, kind and padding: measured while title and address are not in yet
             gtk_widget_get_preferred_width(b, &min, &fixed);
-            suggest_two_parts(lbl, look, bold, box_w - fixed - 2);
+            const int mark_w = mark ? suggest_label_width(mark) + 8 : 0;
+            suggest_two_parts(lbl, look, bold, box_w - fixed - 2 - mark_w);
+            if (mark) gtk_box_reorder_child(reinterpret_cast<GtkBox*>(lbl), mark, -1);  // behind the address
         }
     }
     // [look] "Search with": one line below the rows. Its buttons' values go behind the rows', so keys work by index.
@@ -11867,6 +11895,8 @@ void BrowserApp::palette_refill() {
             gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), sl, 0, 0, 8);
         } else if (r.kind == PaletteKind::Tab || r.kind == PaletteKind::Bookmark) {
             // The address, muted, between the title and the kind.
+            if (const std::string ws = r.kind == PaletteKind::Tab ? ws_elsewhere(r.tab) : std::string(); !ws.empty())
+                gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), ws_mark(ws), 0, 0, 0);  // [ws] right of the address
             GtkWidget* ul = gtk_label_new(palette_pretty_url(r.detail).c_str());
             gtk_style_context_add_class(gtk_widget_get_style_context(ul), "menu-key");
             gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(ul), 3);
@@ -12077,6 +12107,8 @@ void BrowserApp::tab_search_refill() {
         gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(lbl), 3);  // end
         gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(lbl), 10);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), lbl, 1, 1, 0);
+        if (const std::string ws = ws_elsewhere(t); !ws.empty())
+            gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), ws_mark(ws), 0, 0, 0);  // [ws] right of the address
         GtkWidget* ul = gtk_label_new(uitabs::plain_line(palette_pretty_url(t->uri), 120).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(ul), "menu-key");
         gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(ul), 3);
@@ -14696,7 +14728,11 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         const BrowserTab* self = nullptr;
         WebKitWebView* view = webkit_uri_scheme_request_get_web_view(request);
         for (const auto& t : app->tabs_) if (t->web_view == view) { self = t.get(); break; }
-        send_html(tabs_page::tabs_page_html(tabs_page_rows(app->tabs_, app->current_tab_, self, app->config_.tor_whole_browser), &app->config_));
+        auto rows = tabs_page_rows(app->tabs_, app->current_tab_, self, app->config_.tor_whole_browser);
+        for (auto& r : rows)  // [ws]
+            for (const auto& t : app->tabs_)
+                if (t->tab_id == r.id) r.workspace = app->ws_elsewhere(t.get());
+        send_html(tabs_page::tabs_page_html(rows, &app->config_));
         return;
     }
     if (host == "shortcuts") {
