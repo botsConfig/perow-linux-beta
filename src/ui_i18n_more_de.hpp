@@ -4215,6 +4215,8 @@ R"HXI18N(
 "Your devices":"Ihre Geräte",
 "PDF tools":"PDF-Werkzeuge",
 "Toolbar buttons":"Symbolleistenknöpfe",
+"New look is on.":"Das neue Aussehen ist an.",
+"You find it in Settings, Appearance.":"Zu finden unter Einstellungen, Darstellung.",
 "Back to the menu":"Zurück zum Menü",
 "All workspaces":"Alle Arbeitsbereiche",
 "New workspace":"Neuer Arbeitsbereich",

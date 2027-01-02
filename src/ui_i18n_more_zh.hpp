@@ -4175,6 +4175,8 @@ R"HXI18N(
 "Your devices":"您的设备",
 "PDF tools":"PDF 工具",
 "Toolbar buttons":"工具栏按钮",
+"New look is on.":"新外观已启用。",
+"You find it in Settings, Appearance.":"可在“设置”的“外观”中找到。",
 "Back to the menu":"返回菜单",
 "All workspaces":"所有工作区",
 "New workspace":"新建工作区",

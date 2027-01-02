@@ -4212,6 +4212,8 @@ R"HXI18N(
 "Your devices":"Sus dispositivos",
 "PDF tools":"Herramientas PDF",
 "Toolbar buttons":"Botones de la barra",
+"New look is on.":"El nuevo aspecto está activado.",
+"You find it in Settings, Appearance.":"Está en Ajustes, Apariencia.",
 "Back to the menu":"Volver al menú",
 "All workspaces":"Todos los espacios",
 "New workspace":"Nuevo espacio",

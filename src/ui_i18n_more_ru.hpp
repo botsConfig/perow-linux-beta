@@ -4240,6 +4240,8 @@ R"HXI18N(
 "Your devices":"Ваши устройства",
 "PDF tools":"Инструменты PDF",
 "Toolbar buttons":"Кнопки панели",
+"New look is on.":"Новый вид включён.",
+"You find it in Settings, Appearance.":"Он находится в разделе «Настройки», «Внешний вид».",
 "Back to the menu":"Назад в меню",
 "All workspaces":"Все пространства",
 "New workspace":"Новое пространство",
