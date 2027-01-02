@@ -6,14 +6,19 @@ namespace horeyeus::quiet_timers {
 
 inline constexpr unsigned kStepSeconds = 20;  // the recovery file is written at this rate
 inline constexpr unsigned kMinuteSteps = 3;   // autosave and memory saver: every third step
+inline constexpr unsigned kTrimMinutes = 10;
 
 struct Step {
     bool recovery;  // keep the recovery file in step with the tabs
     bool minute;    // autosave and memory saver
+    bool trim;      // free memory goes back to the system: after the first minute, then every ten
 };
 
 // What the step with this number does; the first step is number 1.
-inline Step step(unsigned long number) { return {true, number != 0 && number % kMinuteSteps == 0}; }
+inline Step step(unsigned long number) {
+    const bool minute = number != 0 && number % kMinuteSteps == 0;
+    return {true, minute, minute && number / kMinuteSteps % kTrimMinutes == 1};
+}
 
 // The last text written to a file: an unchanged text is not written again.
 class LastText {

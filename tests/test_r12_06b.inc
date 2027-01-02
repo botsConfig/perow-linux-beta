@@ -14,6 +14,11 @@ static int run_r12_06b_tests() {
     }
     CHECK(minutes == 3, "three minutes of steps, three times the slow work");
 
+    std::string trims;
+    for (unsigned long n = 0; n <= 63; ++n)
+        if (qt::step(n).trim) trims += std::to_string(n) + " ";
+    CHECK(trims == "3 33 63 ", "free memory goes back after the first minute and every ten minutes");
+
     qt::LastText last;
     CHECK(last.changed(""), "nothing written yet: even an empty text is new");
     last.wrote("one");

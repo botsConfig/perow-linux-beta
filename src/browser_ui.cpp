@@ -5188,6 +5188,7 @@ void BrowserApp::build_window() {
             q->app->quiet_autosave();
             q->app->quiet_memory_saver();
         }
+        if (step.trim) gtk_low_memory::trim();
         return 1;
     }, new Quiet{this, app_alive_flag(), 0});
     gtk_low_memory::watch([this, alive = app_alive_flag()](int level) {
