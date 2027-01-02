@@ -177,3 +177,31 @@ func TestImpostorSeesNoCertificate(t *testing.T) {
 		t.Fatal("our certificate went to an impostor")
 	}
 }
+
+// A joiner may need longer than firstTimeout to stretch the code; a connection
+// for sync may not.
+func TestSlowJoinerIsAnswered(t *testing.T) {
+	a, b := newTestNode(t, "a"), newTestNode(t, "b")
+	pairTwo(t, a, b)
+	a.show()
+	_, pairing, _ := rawDial(t, b, a.addr)
+	raw, err := net.Dial("tcp", a.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := b.tlsConfig(func([sha256.Size]byte) bool { return true })
+	config.ServerName = b.dialName(b.Devices()[0].FindKey, a.self.fp)
+	tc := tls.Client(raw, config)
+	defer tc.Close()
+	tc.SetDeadline(time.Now().Add(20 * time.Second))
+	handshaken(t, tc)
+	time.Sleep(firstTimeout + 500*time.Millisecond)
+	if r := ask(t, pairing, pairMessage{Do: "pair"}); r.Do != "wrong-code" {
+		t.Fatalf("%+v", r)
+	}
+	f := setupFrames(tc)
+	f.Write(pairMessage{Do: "sync"})
+	if r, err := readMessage(f); err == nil {
+		t.Fatalf("sync after %v: %+v", firstTimeout, r)
+	}
+}

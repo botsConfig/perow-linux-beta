@@ -54,7 +54,7 @@ const (
 	setupTimeout = 10 * time.Second
 	replyTimeout = 20 * time.Second
 	idleTimeout  = 30 * time.Second
-	firstTimeout = 3 * time.Second // an accepted connection: handshake and first frame
+	firstTimeout = 3 * time.Second // an accepted connection: handshake, and the first frame unless it pairs
 	setupSlots   = 32              // connections that may be in setup at once
 	setupPerAddr = 2               // of them from one source address
 	openPerPeer  = 2               // open connections of one paired device
@@ -502,6 +502,9 @@ func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 	if t.Handshake() != nil {
 		linger(raw)
 		return
+	}
+	if pairing { // a slow device needs seconds to stretch the code before its first frame
+		t.SetDeadline(time.Now().Add(setupTimeout))
 	}
 	fp, err := peerKey(t.ConnectionState())
 	if err != nil {
