@@ -595,7 +595,7 @@ static int run_core_address_tests() {
         CHECK(horeyeus::normalize_browser_input(base + "#dm=alice", dcfg) == base + "#dm=alice", "#dm link passes the address bar");
     }
 
-    // ==================== MASCOT OUTLINE ====================
+    // ==================== PAGE GROUND ====================
     {
         CHECK(horeyeus::art::svg("outline/mascot", false).find("\" stroke-linecap") != std::string::npos,
               "Mascot outline keeps its round line caps");
@@ -605,25 +605,18 @@ static int run_core_address_tests() {
             (void)tlabel;
             horeyeus::UserConfig oc;
             oc.set_theme_by_name(tk);
-            const horeyeus::ThemePalette op = oc.palette();
-            const std::string sheet = horeyeus::page_base_css(op);
-            CHECK(sheet.find("html::before") != std::string::npos && sheet.find("data:image/svg+xml") != std::string::npos,
-                  "Outline: the shared page sheet draws the mascot outline");
-            const double alpha = horeyeus::outline_alpha(op);
-            CHECK(alpha >= 0.10 - 1e-9 && alpha <= 0.28 + 1e-9, "Outline: alpha stays between 0.10 and 0.28");
-            const std::string line = horeyeus::outline_detail::mix_hex(op.accent, op.bg, alpha);
-            CHECK(horeyeus::outline_detail::contrast_ratio(op.muted, line) >= 4.5 || alpha <= 0.10 + 1e-9,
-                  "Outline: muted text keeps 4.5:1 on the line colour, or the alpha is the floor");
+            const std::string sheet = horeyeus::page_base_css(oc.palette());
+            CHECK(sheet.find("html::before") == std::string::npos && sheet.find("data:image/svg+xml") == std::string::npos,
+                  "Page ground: no drawing behind the text of the built-in pages");
+            CHECK(sheet.find("@media (prefers-contrast:more){.input,input,textarea,select,.card{box-shadow:inset 0 0 0 1px var(--muted)}}") != std::string::npos,
+                  "Page ground: high contrast gives inputs and cards an edge");
         }
         horeyeus::UserConfig oc;
         oc.set_theme_by_name("obsidian");
         oc.home_art = "orbit";
-        CHECK(horeyeus::build_home_page_html(horeyeus::BookmarkManager(), oc).find("html::before{content:none}") != std::string::npos,
-              "Outline: a start page scene turns the outline off");
-        oc.home_art.clear();
-        CHECK(horeyeus::build_home_page_html(horeyeus::BookmarkManager(), oc).find("html::before{content:none}") == std::string::npos,
-              "Outline: a start page without a scene keeps the outline");
-        CHECK(horeyeus::build_notes_page_html(oc).find("html::before") == std::string::npos, "Outline: the Notes page has no outline");
+        CHECK(horeyeus::build_home_page_html(horeyeus::BookmarkManager(), oc).find("html::before{content:\"\"") == std::string::npos,
+              "Page ground: no outline behind a start page scene");
+        CHECK(horeyeus::build_notes_page_html(oc).find("html::before") == std::string::npos, "Page ground: the Notes page has no outline");
     }
 
     // ==================== THEMES ====================

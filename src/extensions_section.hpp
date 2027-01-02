@@ -179,7 +179,7 @@ inline const char* style() {
 .ext-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:nowrap}
 .ext-what{min-width:0;flex:1 1 auto;overflow-wrap:anywhere}.ext-what p{margin:var(--s1) 0 0;overflow-wrap:anywhere}
 .ext-ctl{display:flex;align-items:center;gap:var(--s2);flex:none}
-.ext-edit{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.ext-edit{margin-top:12px;padding-top:12px}
 #sec-extensions .btn-primary:disabled{background:transparent;border-color:var(--border);color:var(--muted);filter:none;box-shadow:none}
 @media(max-width:640px){.ext-head{flex-wrap:wrap}.ext-what{flex-basis:100%}.ext-ctl{margin-left:auto}}
 </style>)CSS";

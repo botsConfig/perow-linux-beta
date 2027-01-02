@@ -335,8 +335,8 @@ inline std::string page_html(const UserConfig& cfg, const keybinds::Keymap& keym
         << "<title>Where is it? // PEROW</title><style>" << page_base_css(pal)
         << ".hp-h{font-size:16px;margin:var(--s5) 0 var(--s1)}"
            ".hp-row{display:grid;grid-template-columns:220px minmax(0,1fr) auto;gap:var(--s1) var(--s4);align-items:center;"
-           "padding:var(--s3) 0;border-bottom:1px solid var(--border)}"
-           ".hp-row:last-child{border-bottom:0}.hp-old{font-weight:500;color:var(--muted)}"
+           "padding:var(--s3) 0}"
+           ".hp-old{font-weight:500;color:var(--muted)}"
            ".hp-way{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:flex-end;max-width:240px;text-align:right}"
            ".hp-keys{white-space:nowrap}"
            "@media(max-width:640px){.hp-row{grid-template-columns:minmax(0,1fr)}"
