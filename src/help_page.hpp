@@ -148,9 +148,15 @@ inline const std::vector<Entry>& entries() {
         {kPrivacy, "Stay signed in, exceptions for cookies", "Privacy and security", "Choose there which sites remember you.",
          "perow://settings/?tab=privacy#stay-signed-in",
          "", "", "staying"},
+#if defined(__linux__)
+        {kPrivacy, "Ad blocker, uBlock, enhanced tracking protection", "Block ads and trackers",
+         "One switch. PEROW keeps the lists up to date.", "perow://settings/?tab=privacy#cfg-adblock", "", "",
+         "blocking own"},
+#else
         {kPrivacy, "Ad blocker, uBlock, enhanced tracking protection", "Block ads and trackers with a filter list",
          "Works with a list file that you download yourself.", "perow://settings/?tab=privacy#cfg-filter-list", "", "",
          "blocking own"},
+#endif
 #if defined(__linux__)
         {kPrivacy, "Phishing protection, safe browsing", "Warn about copycat websites",
          "PEROW compares the address with the sites you use. It asks no service.", "perow://settings/?tab=privacy", "", "",

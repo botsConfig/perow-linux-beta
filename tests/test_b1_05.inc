@@ -117,7 +117,7 @@ static int run_b1_05_tests() {
     {
         horeyeus::UserConfig c;
         c.filter_list_path = list_file;
-        CHECK(b105_line(c, "ads").state == State::Off && b105_line(c, "ads").button == "Choose a list", "b1-05: list switched off");
+        CHECK(b105_line(c, "ads").state == State::Off && b105_line(c, "ads").button == "Turn on" && b105_line(c, "ads").message == "cfg_adblock:1", "b1-05: list switched off");
         c.adblock_enabled = true;
         CHECK(b105_line(c, "ads").state == State::On && b105_has(b105_line(c, "ads").text, "Uses your list file"), "b1-05: list on, file there");
         c.filter_list_path = (dir / "nowhere.txt").string();

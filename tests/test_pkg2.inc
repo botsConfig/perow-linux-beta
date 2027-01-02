@@ -466,12 +466,22 @@ static int run_pkg2_round2_tests() {
         c.import_config_text("filter_list_path=not/absolute\nadblock_enabled=1\n");
         CHECK(c.adblock_enabled && c.filter_list_path.empty(), "A40: a bad path in the file is dropped");
         const std::string html = horeyeus::build_settings_page_html(a, em, "privacy", &pm);
+#if defined(__linux__)
+        CHECK(pkg2_has(html, ">Block ads and trackers<") && pkg2_has(html, "Use your own list file instead") &&
+                  pkg2_has(html, "data-post=\"cfg_adblock\" checked") && pkg2_has(html, "id=\"cfg-filter-list\"") && pkg2_has(html, "post('cfg_filter_list:'"),
+              "A40: the toggle and the path field are in Privacy");
+#else
         CHECK(pkg2_has(html, "Block ads and trackers with a filter list") && pkg2_has(html, "PEROW never downloads a list by itself.") &&
                   pkg2_has(html, "data-post=\"cfg_adblock\" checked") && pkg2_has(html, "id=\"cfg-filter-list\"") && pkg2_has(html, "post('cfg_filter_list:'"),
               "A40: the toggle, the path field and the note are in Privacy");
+#endif
         UserConfig gone = a;
         gone.filter_list_path = (dir / "missing.txt").string();
+#if defined(__linux__)
+        CHECK(pkg2_has(horeyeus::build_settings_page_html(gone, em, "privacy", &pm), "your list file was not found"), "A40: a missing file is pointed out");
+#else
         CHECK(pkg2_has(horeyeus::build_settings_page_html(gone, em, "privacy", &pm), "The file was not found. Check the path."), "A40: a missing file is pointed out");
+#endif
         CHECK(pkg2_has(horeyeus::build_settings_page_html(cfg, em, "privacy", &pm), "data-post=\"cfg_adblock\" onchange"), "A40: the toggle is off by default");
     }
 
