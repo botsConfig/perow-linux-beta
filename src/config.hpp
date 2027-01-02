@@ -1819,6 +1819,9 @@ public:
         }
         if (!copy.text || !has_known_keys(*copy.text)) {
             load(p);
+#ifdef __linux__
+            if (!file.there) unload_idle_tabs_minutes = 60;  // a new profile; set after load(), so that the next save writes it
+#endif
             return;
         }
         restored_from_copy = true;

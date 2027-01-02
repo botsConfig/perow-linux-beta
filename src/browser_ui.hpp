@@ -116,6 +116,11 @@ public:
     void life_recovery_end();              // clean exit: the lock and its addresses are removed
     void quiet_autosave();                 // once a minute: the crash-safe autosave of the open tabs
     void quiet_memory_saver();             // once a minute: idle background tabs are unloaded
+    void memory_pressure(int level);       // Linux: the system is short of memory (gtk_low_memory.hpp)
+    // Linux: unloads the view's tab when its page has no typed-in text and `may` still agrees.
+    void sleep_after_asking(WebKitWebView* view, std::function<bool(BrowserTab*)> may, std::function<void(bool)> done);
+    int64_t memory_round_at_ = -1;         // when the last low-memory round ran (steady seconds)
+    bool memory_said_ = false;             // its message was shown
     void close_for_signal();               // the window is destroyed once, however many signals come
     void select_tab(BrowserTab* tab);
     void open_new_tab();  // an empty tab the user asked for: the keyboard goes into the address bar

@@ -136,6 +136,7 @@
 #include "gtk_hung_page.hpp"  // the bar "This page is not answering."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
+#include "gtk_low_memory.hpp"     // the system's low-memory warning
 #include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
 #include "gtk_playing_api.hpp"    // what is playing, and the video in the corner
 #include "gtk_peek_api.hpp"       // a link's page in a card over the present one
@@ -5184,6 +5185,9 @@ void BrowserApp::build_window() {
         }
         return 1;
     }, new Quiet{this, app_alive_flag(), 0});
+    gtk_low_memory::watch([this, alive = app_alive_flag()](int level) {
+        if (alive && alive->load()) memory_pressure(level);
+    });
     if (const char* om = std::getenv("HOREYEUS_OPEN_MENU_AT_START"); om && om[0] == '1') {
         // Screenshot helper: pop the three-dots menu open shortly after start.
         struct Open { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; };
@@ -5256,17 +5260,90 @@ void BrowserApp::quiet_memory_saver() {
     for (uint64_t id : port::tabs_to_unload(acts, now, minutes)) {
         if (id == 0 || id > by_id.size()) continue;
         BrowserTab* t = by_id[id - 1];
-        // A page with typed-in text stays loaded (see memory_saver_unsaved_js).
-        eval_js_bool(t->web_view, memory_saver_unsaved_js(), [app](WebKitWebView* view, bool unsaved) {
-            if (unsaved || gtk_pdf_tools::unsaved(view)) return;
-            BrowserTab* tab = nullptr;
-            for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
-            if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
-                !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return;
-            if (tab_extra(view).reload.seconds > 0) return;  // turned on while the page was asked
-            memory_saver_put_to_sleep(tab);
-        });
+        sleep_after_asking(t->web_view, [app](BrowserTab* tab) {
+            WebKitWebView* view = tab->web_view;
+            if (tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
+                !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return false;
+            return tab_extra(view).reload.seconds <= 0;  // may have been turned on while the page was asked
+        }, nullptr);
     }
+}
+
+// The one way a tab is unloaded without being asked to: its page is asked for typed-in text (memory_saver_unsaved_js)
+// and `may` checks everything else again when the answer is there. `done` hears whether the tab went to sleep.
+void BrowserApp::sleep_after_asking(WebKitWebView* asked, std::function<bool(BrowserTab*)> may, std::function<void(bool)> done) {
+    eval_js_bool(asked, memory_saver_unsaved_js(), [this, may, done](WebKitWebView* view, bool unsaved) {
+        BrowserTab* tab = nullptr;
+        for (const auto& x : tabs_) if (x->web_view == view) { tab = x.get(); break; }
+        const bool go = tab && !unsaved && !gtk_pdf_tools::unsaved(view) && may(tab);
+        if (go) memory_saver_put_to_sleep(tab);
+        if (done) done(go);
+    });
+}
+
+// The system is short of memory: the memory caches go first, then tabs in the order of memory_order.hpp.
+void BrowserApp::memory_pressure(int level) {
+    const int64_t now = memory_saver_now();
+    if (window_gone_ || !memory_order::round_allowed(now, memory_round_at_)) return;
+    memory_round_at_ = now;
+    std::vector<WebKitWebsiteDataManager*> managers{wdm_};
+    for (const auto& t : tabs_) managers.push_back(t->own_wdm);
+    gtk_low_memory::drop_caches(managers);
+    const auto facts = [this, now](BrowserTab* t) {
+        memory_order::Tab f;
+        WebKitWebView* view = t->web_view;
+        const TabExtra& ex = tab_extra(view);
+        f.id = t->tab_id;
+        f.last_used = ex.last_active ? ex.last_active : now;
+        f.in_front = t == current_tab_;
+        f.split = t == split_tab_;
+        f.typed = gtk_pdf_tools::unsaved(view);  // what is typed in the page itself is asked afterwards
+        f.sound = webkit_web_view_is_playing_audio(view) != 0;
+        f.capture = capture_state::in_use(capture_read(view));
+        for (const auto& d : active_downloads_)
+            if (d.handle && webkit_download_get_web_view(d.handle) == view) f.download = true;
+        f.pinned = t->pinned;
+        f.isolated = t->isolated;
+        f.tor = t->tor_enabled || config_.tor_whole_browser;
+        f.goudp = t->udp != nullptr;
+        f.builtin = !is_web_uri(t->uri);
+        f.loading = webkit_web_view_is_loading(view) != 0;
+        f.fullscreen = view == fullscreen_view_;
+        f.held = held_view::is_held(view);
+        f.reloads = ex.reload.seconds > 0;
+        f.asleep = ex.sleeping;
+        f.never_loaded = ex.lazy;
+        return f;
+    };
+    std::vector<memory_order::Tab> all;
+    const size_t here = here_count();
+    for (size_t i = 0; i < tabs_.size(); ++i) {
+        if (!tabs_[i]->web_view) continue;
+        all.push_back(facts(tabs_[i].get()));
+        all.back().front_workspace = i < here;
+    }
+    const std::vector<uint64_t> order = memory_order::order(all);
+    struct Round { size_t waiting, slept, candidates; int level; };
+    auto round = std::make_shared<Round>(Round{memory_order::how_many(level, order.size()), 0, order.size(), level});
+    const auto finish = [this](const Round& r) {
+        if (const char* timing = std::getenv("PEROW_TIMING"); timing && std::string(timing) == "1")
+            std::fprintf(stderr, "low memory: level %d, %zu candidates, %zu put to sleep\n", r.level, r.candidates, r.slept);
+        if (r.slept == 0 || memory_said_) return;  // said once per start
+        memory_said_ = true;
+        show_status_toast(memory_order::message(r.slept), 5000);
+    };
+    if (round->waiting == 0) { finish(*round); return; }
+    const size_t count = round->waiting;  // an answer may come before the loop ends
+    for (size_t i = 0; i < count; ++i)
+        for (const auto& t : tabs_) {
+            if (t->tab_id != order[i]) continue;
+            sleep_after_asking(t->web_view, [facts](BrowserTab* tab) { return !memory_order::stays(facts(tab)); },
+                               [round, finish](bool slept) {
+                                   if (slept) ++round->slept;
+                                   if (--round->waiting == 0) finish(*round);
+                               });
+            break;
+        }
 }
 
 // ==================== MAIN LOOP AND TAB WEB VIEW REBUILD ====================
@@ -6102,7 +6179,8 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         const BrowserTab* t = tc->tab;
         const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), t->uri);  // [gaps] B51: "title - address"
         if (text.empty()) return 0;
-        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t)).c_str());
+        const std::string asleep = t->web_view && tab_extra(t->web_view).sleeping ? "\n" + ui_i18n::say("Sleeping: loads again when you open it") : std::string();
+        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t) + asleep).c_str());
         return 1;
     }), new TabClick{this, raw}, +[](gpointer d, void*) { delete static_cast<TabClick*>(d); }, 0);
     gtk_widget_set_has_tooltip(raw->tab_btn, 1);
@@ -7841,6 +7919,12 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), hl, 0, 0, 0);
     }
     gtk_tab_reload::card_lines(tab, hover_box_);
+    if (tab->web_view && tab_extra(tab->web_view).sleeping) {
+        GtkWidget* sl = gtk_label_new(ui_i18n::say("Sleeping: loads again when you open it").c_str());
+        gtk_style_context_add_class(gtk_widget_get_style_context(sl), "menu-key");
+        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(sl), 0.0f);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), sl, 0, 0, 0);
+    }
     if (tab->web_view && uitabs::hover_snapshot_allowed(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser)) {
         const auto age = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - tab->last_thumb).count();
         if (tab->thumb && uitabs::hover_snapshot_fresh(age)) {
