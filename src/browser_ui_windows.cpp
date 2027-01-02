@@ -128,6 +128,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "page_settings.hpp"    // ... up to here
 #include "win_session_engine.hpp"  // the temp folder of the run: deleted once the engine has ended
 #include "win_tor.hpp"  // Tor: the check of the local port and the engine of Tor tabs
+#include "win_hidden_popup.hpp"  // the keyboard of a hidden engine popup (the find bar after Esc)
 #include "kept_storage.hpp"  // "Stay signed in" (win_kept.hpp)
 
 #include <algorithm>
@@ -3859,6 +3860,13 @@ struct BrowserApp::Impl {
         SendMessageW(url_edit, EM_SETSEL, 0, -1);
     }
 
+    // After the engine's find bar closed (win_hidden_popup.hpp): the window and its page take the keyboard again.
+    void give_keyboard_back(HWND owner) {
+        SetForegroundWindow(owner);
+        SetFocus(owner);
+        if (owner == hwnd && cur && cur->controller) cur->controller->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+    }
+
     void engine_failed(HRESULT hr) {
         std::ostringstream m;
         m << "The page engine could not start (error 0x" << std::hex << std::uppercase << static_cast<unsigned long>(hr) << ").\n\n"
@@ -7485,6 +7493,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
 }
 void BrowserApp::run() {
     MSG msg{};
+    const win_hidden_popup::Watch popup_watch([this](HWND owner) { impl_->give_keyboard_back(owner); });
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         if (impl_->pw_ui.translate(msg)) continue;  // the sign-in list sees its keys before any shortcut
         // First click into the address bar selects the whole address, like other browsers.
