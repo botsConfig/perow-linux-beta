@@ -345,6 +345,16 @@ func (s *State) SetTabs(tabs []Tab, now int64) (bool, error) {
 	return true, nil
 }
 
+// DropTabs forgets the open tabs of a device that was removed.
+func (s *State) DropTabs(device string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if device != s.self {
+		delete(s.records, recordKey{KindTabs, device})
+		delete(s.held, recordKey{KindTabs, device})
+	}
+}
+
 // Apply merges records from another device. With unite set, or after the state
 // was lost, nothing is deleted. The record of this device's tabs is never taken
 // from outside.

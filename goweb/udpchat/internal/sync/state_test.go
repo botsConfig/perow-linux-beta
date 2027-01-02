@@ -373,6 +373,13 @@ func TestStateTabs(t *testing.T) {
 	if r := b.Records(); string(r[0].Data) != `{"tabs":[]}` {
 		t.Fatalf("%s", r[0].Data)
 	}
+	// A device that is removed takes its tabs along; our own stay.
+	b.SetTabs(tabs, stNow+7)
+	b.DropTabs("a")
+	b.DropTabs("b")
+	if r := b.Records(); len(r) != 1 || r[0].ID != "b" {
+		t.Fatalf("%+v", r)
+	}
 }
 
 func TestStateManyBookmarks(t *testing.T) {

@@ -664,6 +664,10 @@ func (h *helper) change(c command) error {
 		if e := h.peers.forget(d.ID); err == nil {
 			err = e
 		}
+		if err == nil { // its open tabs do not stay behind
+			h.state.DropTabs(d.ID)
+			err = h.state.Save(h.now().UnixMilli())
+		}
 	}
 	h.listDevices()
 	return err

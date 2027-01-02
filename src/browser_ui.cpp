@@ -11127,6 +11127,12 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
 }
 
 // ==================== POP-UP WINDOWS ====================
+// The page shown has the card "Tabs on other devices".
+static bool shows_other_devices(WebKitWebView* view) {
+    const std::string shown = committed_uri(view);
+    return shown.rfind("perow://devices/", 0) == 0 || shown.rfind("perow://tabs/", 0) == 0;
+}
+
 GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationAction* action, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     {
@@ -11158,8 +11164,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     {
         // perow://feeds and "Tabs on other devices": opening an entry asks for a new window. It becomes a tab, isolated or
         // through Tor like the page.
-        const std::string shown = committed_uri(view);
-        if (horeyeus::feeds::is_request(shown) || shown.rfind("perow://devices/", 0) == 0 || shown.rfind("perow://tabs/", 0) == 0) {
+        if (horeyeus::feeds::is_request(committed_uri(view)) || shows_other_devices(view)) {
             std::string want;
             if (action) {
                 WebKitURIRequest* r = webkit_navigation_action_get_request(action);
