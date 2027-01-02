@@ -11156,8 +11156,10 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
 #if __has_include("feeds_page.hpp")
     {
-        // perow://feeds: opening an entry asks for a new window. It becomes a tab, isolated or through Tor like the page.
-        if (horeyeus::feeds::is_request(committed_uri(view))) {
+        // perow://feeds and "Tabs on other devices": opening an entry asks for a new window. It becomes a tab, isolated or
+        // through Tor like the page.
+        const std::string shown = committed_uri(view);
+        if (horeyeus::feeds::is_request(shown) || shown.rfind("perow://devices/", 0) == 0 || shown.rfind("perow://tabs/", 0) == 0) {
             std::string want;
             if (action) {
                 WebKitURIRequest* r = webkit_navigation_action_get_request(action);
