@@ -26,7 +26,7 @@ namespace horeyeus::changed_settings {
 
 // ==================== WHAT IS KNOWN ====================
 // How a value is put into words. Sites, Pages and Keywords are lists: only their number is shown.
-enum class Kind { Switch, Inverted, Choice, Percent, Address, Text, Folder, Refused, Languages, Sites, Pages, Keywords, Saved };
+enum class Kind { Switch, Inverted, Choice, Percent, Address, Text, Folder, Refused, Languages, Sites, Pages, Keywords, Saved, Buttons };
 
 struct Known {
     std::string key;      // config.ini key
@@ -99,6 +99,8 @@ inline const std::vector<Known>& all_known() {
         std::string corner_words;
         for (const auto& [id, name] : corners::styles()) corner_words += id + "=" + name + "|";
         add("corner_style", "Corners", kLooks, "", "#corners", Kind::Choice, corner_words);
+        row("quiet_strip", "Quiet strip", kLooks, "cfg_quiet_strip", Kind::Switch, "", kLinuxOnly);
+        add("toolbar_buttons", "Toolbar", kLooks, "", "#toolbar", Kind::Buttons, "", kLinuxOnly);
         for (const auto& option : beta::options()) {
             if (std::string(option.key) == beta::kHome) continue;  // not in Settings: it belongs to the reskins
             std::string words;
@@ -130,7 +132,7 @@ inline const std::vector<Known>& all_known() {
         add("ui_scale", "Window scale", kLooks, "priv_scale:", "[aria-label=\"Window scale\"]", Kind::Percent);
         row("suggestion_animation_enabled", "Animate suggestions", kLooks, "cfg_suganim");
         row("web_suggestions_enabled", "Live search suggestions", kLooks, "cfg_websug");
-        row("linux_window_buttons", "Window buttons above the tabs", kLooks, "cfg_winbtn", Kind::Switch, "", kLinuxOnly);
+        row("linux_window_buttons", "Window buttons", kLooks, "cfg_winbtn", Kind::Switch, "", kLinuxOnly);
         add("custom_theme_code", "Own theme colours", kLooks, "", "#ct-name", Kind::Saved);
 
         const char* kPrivacy = "Privacy and security";
@@ -229,7 +231,6 @@ inline const std::set<std::string>& not_listed() {
         "beta_reskins_installed", "beta_reskins_prompted", "beta_vote_consent", "beta_vote_id", "beta_voted",
         "beta_home",              // the start page arrangement of a reskin ("Reskin")
         "theme_follows_reskin",   // follows from the theme
-        "quiet_strip",            // has no row in Settings yet
         "bookmarks_bar_enabled",  // "Bookmarks bar"
         "startup_url",            // "Open these pages"
         "https_only_sites",       // "Open websites only over a secure connection"
@@ -237,7 +238,7 @@ inline const std::set<std::string>& not_listed() {
         "adblock_asked",          // the question about it was answered
         "email_links_url",        // "Open email links in"
         "ai_mode", "ai_onboarded_version", "ai_autoopen_shown", "ai_local_model", "ai_idle_unload_min",  // the AI page
-        "release_seen", "hidden_home_cards", "hidden_top_sites",
+        "release_seen", "new_look_asked", "hidden_home_cards", "hidden_top_sites",
         "side_panel_open", "side_panel_section", "side_panel_width",  // how the side panel was left
         "home_pins", "autofill_profile",  // data, not settings
         "password_never_sites",           // data, shown on the passwords page
@@ -366,6 +367,7 @@ inline std::string in_words(const Known& k, const UserConfig& cfg, const std::st
         case Kind::Pages: return counted(startup_pages::parse(value).size(), "page");
         case Kind::Keywords: return counted(parse_keywords(cfg.search_keywords).size(), "keyword");
         case Kind::Saved: return value.empty() ? "Not set" : "Set";
+        case Kind::Buttons: return toolbar_choice::labels(value);
         case Kind::Choice:
             if (k.key == "theme" && value == "custom") return cut(cfg.custom_theme_label);
             if (k.key == "beta_preset" && value != "classic") {
@@ -422,6 +424,10 @@ inline std::vector<Changed> changed_from(const UserConfig& cfg, const Values& no
 #if defined(__linux__) && !defined(__APPLE__)
         // A new profile starts with 1 hour (UserConfig::load_at_start): that is nothing the user changed.
         if (k.key == "unload_idle_tabs_minutes" && *mine == "60") continue;
+        // The same for its theme and toolbar, and a profile from before has the strip that goes with its theme.
+        if (k.key == "theme" && (*mine == "ink" || *mine == "ink-day")) continue;
+        if (k.key == "toolbar_buttons" && *mine == toolbar_choice::kShort) continue;
+        if (k.key == "quiet_strip" && cfg.quiet_strip && cfg.quiet_strip_by_default()) continue;
 #endif
         // Without a password vault the page has no password manager, and so neither has this list.
         if (k.key == "password_manager_enabled" && !page.empty() && page.find("id=\"builtin-passwords\"") == std::string::npos) continue;

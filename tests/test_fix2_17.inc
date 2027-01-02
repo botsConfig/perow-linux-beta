@@ -117,7 +117,7 @@ static int run_fix2_17_tests() {
         CHECK(popup.find("webkit_web_view_get_uri(view)") == std::string::npos, "fix2_17: no opener by a loading address");
         CHECK(popup.find("committed_uri(p->wv)") != std::string::npos, "fix2_17: OPEN IN TAB takes the page shown");
 
-        const std::string dark = part(browser, "void force_dark_apply_to_view(", "// The badge sits in");
+        const std::string dark = part(browser, "void force_dark_apply_to_view(", "// Page info target");
         CHECK(times(dark, "is_web_uri(committed_uri(") == 2 && dark.find("webkit_web_view_get_uri") == std::string::npos,
               "fix2_17: forced dark mode looks at the page it styles");
 

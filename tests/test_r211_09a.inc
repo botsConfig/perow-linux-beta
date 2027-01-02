@@ -1,6 +1,7 @@
 // Tests of item r211_09a. Included by tests/test_unit_2.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 // App windows: PEROW's own pages open in private apps, no entry leads to an empty or refused page, the address line names
 // PEROW's pages, and the privacy panel is not cut off. body, count and source come from test_shared.hpp.
+#include "../src/menu_pages.hpp"
 #include "../src/app_window.hpp"
 #include "test_shared.hpp"
 
@@ -50,22 +51,20 @@ static int run_r211_09a_tests() {
     CHECK(has(menu, "if (!app_window::active()) {  // both are pages another window would show empty\n            life_menu_add(\"View Page Source\""),
           "r211-09a: the link menu of an app window has no source and no page info");
     const std::string dots = body(ui, "void BrowserApp::rebuild_three_dots_menu(");
-    CHECK(has(dots, "const bool stays = app_links_stay(config_, current_tab_);"), "r211-09a: the menu asks about its tab");
-    CHECK(has(dots, "if (!stays)\n        add(menu_entry(\"Duplicate tab\"") &&
-              has(dots, "if (!stays) {\n        add(menu_entry(\"Documentation\"") &&
-              dots.find("add(menu_entry(\"Contact and support\"") < dots.find("add(menu_entry(\"Developer tools\""),
-          "r211-09a: no duplicate and no web pages of the project where web links are refused");
-    CHECK(has(dots, "if (!app_window::active()) {  // an app window has no closed tabs and reopens no window\n        add(menu_entry(\"Reopen closed tab\"") &&
-              has(dots, "reopen_window\"); });\n    }\n"),
-          "r211-09a: an app window offers no reopening");
-    CHECK(has(dots, "if (!app_window::active() && last_autosave(sessions_dir())) {"), "r211-09a: an app window restores no session");
-    CHECK(has(dots, "if (!app_window::active()) {  // both are pages another window would show empty\n        add(menu_entry(\"View page source\"") &&
-              has(dots, "if (!app_window::active())  // the list would open empty in another window\n        add(menu_entry(\"All open tabs\""),
-          "r211-09a: the menu of an app window has no source, page info or tab list");
+    CHECK(has(dots, "flag(menu_pages::kAppLinksStay, app_links_stay(config_, current_tab_));"), "r211-09a: the menu asks about its tab");
+    CHECK(has(dots, "flag(menu_pages::kAppWindow, app_window::active());"), "r211-09a: and about its window");
+    const auto shows = [](const char* id, uint32_t flags) { return horeyeus::menu_pages::find(id)->cond.holds(flags); };
+    for (const char* id : {"duplicate_tab", "documentation", "contact"})
+        CHECK(!shows(id, horeyeus::menu_pages::kAppLinksStay) && shows(id, 0),
+              std::string("r211-09a: no duplicate and no web pages of the project where web links are refused: ") + id);
+    for (const char* id : {"reopen_tab", "reopen_window", "view_source", "page_info", "all_tabs"})
+        CHECK(!shows(id, horeyeus::menu_pages::kAppWindow) && shows(id, 0), std::string("r211-09a: not in an app window: ") + id);
+    CHECK(has(dots, "flag(menu_pages::kPreviousSession, !app_window::active() && last_autosave(sessions_dir()));"),
+          "r211-09a: an app window restores no session");
     CHECK(has(ui, "if (app_window::active() && (id == \"reopen_tab\" || id == \"reopen_window\" || id == \"view_source\" || id == \"page_info\" ||\n"
                   "                                         id == \"tabs_page\")) return;") &&
               has(ui, "if (stays && id == \"duplicate_tab\") return;") &&
-              count(ui, "const bool stays = app_links_stay(config_, current_tab_);") == 2,
+              count(ui, "const bool stays = app_links_stay(config_, current_tab_);") == 1,
           "r211-09a: quick find leaves out the same");
     const std::string share = body(ui, "void BrowserApp::share_current_url(");
     CHECK(has(share, "const int entries = app_window::active() ? 2 : 3;") && has(share, "k < entries"),
@@ -93,10 +92,10 @@ static int run_r211_09a_tests() {
     CHECK(drawn != std::string::npos && set != std::string::npos && drawn < set &&
               set < panel.find("gtk_widget_show_all(privacy_panel_);") && !has(panel, "pw - 390"),
           "r211-09a: the divider is left unset before the panel is shown");
-    const std::string buttons = body(ui, "void BrowserApp::render_privacy_panel(");
-    CHECK(has(buttons, "GtkWidget* text = make_wrapped_lbl(ui_i18n::say(lbl), \"\", 44);") &&
-              has(buttons, "gtk_container_add(reinterpret_cast<GtkContainer*>(b), text);") &&
-              !has(buttons, "gtk_button_new_with_label(ui_i18n::say(lbl)"),
+    const std::string buttons = source("gtk_privacy_panel.hpp");
+    CHECK(has(buttons, "gtk_label_set_line_wrap(l, 1);") &&
+              has(buttons, "gtk_container_add(reinterpret_cast<GtkContainer*>(b), label(ui_i18n::say(name), \"\"));") &&
+              !has(buttons, "gtk_button_new_with_label(ui_i18n::say("),
           "r211-09a: the buttons of the panel wrap");
     return 0;
 }

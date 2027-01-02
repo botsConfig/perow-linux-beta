@@ -57,13 +57,13 @@ inline const std::vector<Entry>& entries() {
         // ==================== TABS AND WINDOWS ====================
         {kTabs, "Incognito window, private window", "Isolated tab",
          "It has its own cookies, and nothing goes into the history. It is a tab, not a window.", "", "new_iso_tab",
-         "Menu, New, New isolated tab", "inprivate"},
+         "Menu, Isolated tab", "inprivate"},
         {kTabs, "Reopen closed tab, undo close tab", "Reopen closed tab", "Brings back the tab you closed last.", "", "reopen_tab",
-         "Menu, New, Reopen closed tab", ""},
+         "Menu, Tabs and windows, Reopen closed tab", ""},
         {kTabs, "Tab groups", "Tab groups", "Right-click a tab and choose Add to new group.", "", "", "Right-click a tab", ""},
         {kTabs, "Pin tab", "Pin tab", "Pinned tabs stay small, stand first and are not closed by accident.", "", "pin_tab",
          "Right-click a tab, Pin tab", "pinned"},
-        {kTabs, "Mute site, mute tab", "Mute tab", "Turns the sound of one tab off.", "", "mute", "Menu, Tabs, Mute tab", ""},
+        {kTabs, "Mute site, mute tab", "Mute tab", "Turns the sound of one tab off.", "", "mute", "Menu, Tabs and windows, Mute tab", ""},
         {kTabs, "Media controls, which tab is playing sound", "What is playing",
          "While a tab plays sound, a button in the toolbar pauses it, mutes it or takes you there.", "", "",
          "Toolbar, What is playing", "music audio noise"},
@@ -71,45 +71,45 @@ inline const std::vector<Entry>& entries() {
          "The video stays in a small box while you use other tabs.", "", "video_corner", "Quick find, Show the video in the corner",
          "mini player pip"},
         {kTabs, "Search tabs, list all tabs", "Search open tabs", "Finds a tab by its title or address.", "perow://tabs/",
-         "tab_search", "Menu, Tabs, All open tabs", ""},
-        {kTabs, "Split view, side by side", "Split screen", "Shows two tabs beside each other.", "", "split", "Menu, Tabs, Split screen",
+         "tab_search", "Menu, Tabs and windows, All open tabs", ""},
+        {kTabs, "Split view, side by side", "Split screen", "Shows two tabs beside each other.", "", "split", "Menu, Tabs and windows, Split screen",
          ""},
 #if defined(__linux__) || defined(_WIN32)
         {kTabs, "Tor window", "Tor tab",
          "Opens websites through the Tor network. Tor has to be installed or running on this computer.", "", "new_tor_tab",
-         "Menu, New, New Tor tab", ""},
+         "Menu, Tor tab", ""},
 #endif
         // ==================== PAGES ====================
         {kPages, "Reading mode, reader view", "Reader mode", "Shows only the text and pictures of an article.", "", "reader",
-         "Menu, Page, Reader mode", ""},
-        {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Page, Find in page", ""},
+         "Menu, Page tools, Reader mode", ""},
+        {kPages, "Find, find in page", "Find in page", "Searches the page you are looking at.", "", "find", "Menu, Find in page", ""},
         {kPages, "Mini menu, quick search for selected text", "Tools for the selected text",
          "A small bar beside selected text copies, searches or highlights it and calculates or converts units.", "", "selection_tools",
          "Select text, or Quick find, Tools for the selected text", "selection popup convert units calculator"},
 #if defined(__linux__) || defined(__APPLE__)
         {kPages, "Zoom", "Zoom", "PEROW remembers the zoom of each website.", "perow://site-settings/", "zoom_in zoom_out",
-         "Menu, Page, Zoom in", "per site"},
+         "Menu, Zoom", "per site"},
 #else
-        {kPages, "Zoom", "Zoom", "Makes pages larger or smaller.", "", "zoom_in zoom_out", "Menu, Page, Zoom in", ""},
+        {kPages, "Zoom", "Zoom", "Makes pages larger or smaller.", "", "zoom_in zoom_out", "Menu, Zoom", ""},
 #endif
         {kPages, "Print, save as PDF", "Print or save as PDF", "Choose a printer or save the page as a file.", "", "print",
-         "Menu, Page, Print or save as PDF", ""},
+         "Menu, Page tools, Print or save as PDF", ""},
         {kPages, "Screenshot, take a screenshot", "Screenshot", "Of the visible part or the whole page.", "",
-         "screenshot screenshot_full", "Menu, Page, Screenshot", ""},
+         "screenshot screenshot_full", "Menu, Page tools, Screenshot of the whole page", ""},
 #if defined(__linux__)
         {kPages, "Screenshot, snip, crop", "Screenshot of a part",
          "Choose a part, cover what nobody should see, then copy or save it.", "", "screenshot_part",
          "Menu, Page tools, Screenshot of a part", "cut, cut out, snip, crop, region"},
 #endif
         {kPages, "View page source", "View page source", "Shows the code of the page.", "", "view_source",
-         "Menu, Page, View page source", ""},
+         "Menu, Page tools, View page source", ""},
 #if defined(__APPLE__)
         // The shortcut does not open the tools in the Mac build.
         {kPages, "Developer tools, inspect, web developer tools", "Developer tools", "For people who build websites.", "", "",
          "Right-click the page, Inspect Element", ""},
 #else
         {kPages, "Developer tools, inspect, web developer tools", "Developer tools", "For people who build websites.", "", "devtools",
-         "Menu, Settings and help, Developer tools", ""},
+         "Menu, Help, Developer tools", ""},
 #endif
         {kPages, "Site information, padlock", "Page info",
 #if defined(_WIN32)
@@ -117,7 +117,7 @@ inline const std::vector<Entry>& entries() {
 #else
          "Connection, cookies and permissions of the page. Click the word left of the address.",
 #endif
-         "", "", "Menu, Page, Page info", ""},
+         "", "", "Menu, Page tools, Page info", ""},
         {kPages, "New tab page widgets, to-do list, tasks", "Your day on the start page",
          "The date, a to-do list, new articles from your feeds and what to read next.", "perow://home/", "", "",
          "todo today reminders"},
@@ -127,14 +127,14 @@ inline const std::vector<Entry>& entries() {
         {kLibrary, "Bookmarks bar, bookmarks toolbar", "Bookmarks bar", "Show it always, only on new tabs, or never.",
          "perow://settings/?tab=browsing", "bookmarks_bar", "Settings, Tabs and browsing, Bookmarks bar", ""},
         {kLibrary, "Sidebar, bookmarks sidebar, history sidebar", "Side panel", "Bookmarks, history and reading list beside the page.",
-         "", "side_panel", "Menu, Side panel", ""},
+         "", "side_panel", "Menu, Appearance, Side panel", ""},
         {kLibrary, "Reading list, Pocket", "Reading list", "Pages to read later, also without a network if you save a copy.",
-         "perow://reading/", "read_later", "Menu, Page, Save to reading list", ""},
+         "perow://reading/", "read_later", "Menu, Page tools, Save to reading list", ""},
         {kLibrary, "History", "History", "It is kept until you close PEROW, unless you choose a longer time.",
-         "perow://settings/?tab=general#downloads", "history", "Menu, Library, History", "how long"},
+         "perow://settings/?tab=general#downloads", "history", "Menu, History", "how long"},
         {kLibrary, "Recently closed", "Recently closed tabs", "Tabs you closed, ready to open again.", "perow://recently-closed/", "",
          "", ""},
-        {kLibrary, "Downloads", "Downloads", "Files you downloaded and their progress.", "", "downloads", "Menu, Library, Downloads", ""},
+        {kLibrary, "Downloads", "Downloads", "Files you downloaded and their progress.", "", "downloads", "Menu, Downloads", ""},
         // ==================== PRIVACY ====================
         {kPrivacy, "Site permissions, site settings", "Site settings", "Camera, location, pop-ups and zoom for single websites.",
          "perow://site-settings/", "", "", ""},
@@ -204,10 +204,10 @@ inline const std::vector<Entry>& entries() {
         // Nothing here replaces it, so there is no way to show.
         {kMissing, "Translate this page, Google Translate", "Not available", "PEROW does not translate websites.", "", "", "", ""},
         {kTabs, "Profiles, people", "Profiles", "Each profile has its own bookmarks, history, passwords and sign-ins.",
-         "perow://profiles/", "", "Menu, New, Profiles", "users accounts"},
+         "perow://profiles/", "", "Menu, Tabs and windows, Profiles", "users accounts"},
         {kTabs, "Guest window, containers", "Isolated tabs",
          "An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
-         "Menu, New, New isolated tab", "multi-account"},
+         "Menu, Isolated tab", "multi-account"},
 #if defined(__linux__)
         {kTabs, "Auto refresh, reload every few seconds, tab reloader", "Reload by itself", "Loads a page again after a time you choose.",
          "", "", "Right-click a tab, Reload by itself", "automatically"},
@@ -218,11 +218,11 @@ inline const std::vector<Entry>& entries() {
         {kPages, "PDF, fill in form, annotate, sign, signature, Acrobat", "Fill in or sign a PDF",
          "Open the PDF in a tab. Mark, write, comment and sign with the buttons above it. This puts your signature on "
          "the page as a picture. It is not a digital certificate signature.",
-         "", "", "Menu, Page", ""},
+         "", "", "Menu, Page tools", ""},
 #endif
         {kPages, "Install site as app, create shortcut, web app, PWA", "Website apps",
          "A website gets its own window and its own icon among your programs.", "perow://apps/", "",
-         "Menu, Tabs, Make this website an app", "desktop"},
+         "Menu, Tabs and windows, Make this website an app", "desktop"},
 #if defined(__linux__)
         {kLibrary, "Delete address suggestion, remove autocomplete entry", "Remove from suggestions",
          "Takes a page or a search you no longer want out of the history.", "", "",
@@ -237,7 +237,7 @@ inline const std::vector<Entry>& entries() {
          "perow://feeds/", "", "Menu, Library, Feeds", "subscribe atom"},
         {kLibrary, "Pause download, resume download", "Pause a download",
          "Pause in the Downloads list and continue later, when the server allows it.", "perow://downloads/", "downloads",
-         "Menu, Library, Downloads", ""},
+         "Menu, Downloads", ""},
         {kLibrary, "Downloads panel, download bubble", "Downloads under the button",
          "The download button shows the newest downloads in a small list, where you can pause or open them.",
          "", "", "Download button in the toolbar", "popup popover list"},
@@ -247,7 +247,7 @@ inline const std::vector<Entry>& entries() {
 #endif
         {kLibrary, "Delete several history entries, select history", "Select pages in History",
          "Choose Select on the History page, tick the pages and choose Delete.", "perow://history/", "history",
-         "Menu, Library, History", "remove many"},
+         "Menu, History", "remove many"},
         {kSettings, "Greasemonkey, Tampermonkey, userscripts, bookmarklets", "User scripts",
          "Small programs you add to websites. Add only what you trust.", "perow://scripts/", "", "Quick find, User scripts", ""},
         {kSettings, "Accessibility, high contrast, reduce motion", "Reading aids for websites",
@@ -335,8 +335,8 @@ inline std::string page_html(const UserConfig& cfg, const keybinds::Keymap& keym
         << "<title>Where is it? // PEROW</title><style>" << page_base_css(pal)
         << ".hp-h{font-size:16px;margin:var(--s5) 0 var(--s1)}"
            ".hp-row{display:grid;grid-template-columns:220px minmax(0,1fr) auto;gap:var(--s1) var(--s4);align-items:center;"
-           "padding:var(--s3) 0;border-bottom:1px solid var(--border)}"
-           ".hp-row:last-child{border-bottom:0}.hp-old{font-weight:500;color:var(--muted)}"
+           "padding:var(--s3) 0}"
+           ".hp-old{font-weight:500;color:var(--muted)}"
            ".hp-way{display:flex;flex-wrap:wrap;gap:var(--s2);align-items:center;justify-content:flex-end;max-width:240px;text-align:right}"
            ".hp-keys{white-space:nowrap}"
            "@media(max-width:640px){.hp-row{grid-template-columns:minmax(0,1fr)}"

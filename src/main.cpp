@@ -26,6 +26,7 @@
 
 #include <cerrno>
 #include <csignal>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -66,6 +67,18 @@ void start_failed(const std::string& why) {
     MessageBoxW(nullptr, text, L"PEROW", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 #endif
 }
+
+#if defined(__linux__)
+// Only when the desktop says "light"; without an answer a new profile is dark.
+bool desktop_asks_light() {
+    FILE* in = ::popen("gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null", "r");
+    if (!in) return false;
+    char answer[64] = {};
+    const bool read = std::fgets(answer, sizeof(answer), in) != nullptr;
+    ::pclose(in);
+    return read && std::string(answer).find("prefer-light") != std::string::npos;
+}
+#endif
 
 void print_help(const char* prog) {
     std::cout
@@ -233,6 +246,9 @@ int main(int argc, char** argv) {
 #endif
 #if !defined(_WIN32)
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)
+#endif
+#if defined(__linux__)
+    horeyeus::g_desktop_asks_light = desktop_asks_light;  // a new profile starts with the light theme then
 #endif
     horeyeus::UserConfig config;
     config.load_at_start();

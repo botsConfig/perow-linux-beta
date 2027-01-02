@@ -71,13 +71,24 @@ inline std::string card_title(const std::string& icon, const std::string& text) 
 // Settings section id -> icon name in the shared icon set.
 inline std::string settings_nav_icon(const std::string& id) {
     if (id == "general") return "sliders";
-    if (id == "appearance") return "contrast";
+    if (id == "appearance") return "sun";
     if (id == "privacy") return "shield";
     if (id == "browsing") return "layout-grid";
     if (id == "account") return "user";
     if (id == "extensions") return "puzzle";
     if (id == "shortcuts") return "keyboard";
     return "terminal";
+}
+// The line under a settings section's title.
+inline const char* settings_head_line(const std::string& id) {
+    if (id == "appearance") return "Colours, shapes and the start page.";
+    if (id == "privacy") return "What websites can see and what PEROW keeps.";
+    if (id == "browsing") return "How tabs, links and pages behave.";
+    if (id == "account") return "Your account and your other devices.";
+    if (id == "extensions") return "Add-ons that change how PEROW works.";
+    if (id == "shortcuts") return "Keys for what you do often.";
+    if (id == "advanced") return "Rarely needed settings, and the way back.";
+    return "Set PEROW up the way you like it.";
 }
 inline std::string html_escape(const std::string& s) { return escape_html(s); }
 
@@ -419,7 +430,7 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
     o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
       << "<title>Welcome // PEROW</title><style>" << page_base_css(pal) << reskin_preview_css()
       << ".onb{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 16px;gap:24px}"
-      << ".onb-card{width:min(640px,100%);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-card);padding:40px 40px 28px}"
+      << ".onb-card{width:min(640px,100%);background:var(--panel);border-radius:var(--r-lg);padding:40px 40px 28px}"
       << ".dots{display:flex;gap:8px;justify-content:center;list-style:none;margin:0;padding:0}"
       << ".dots li{width:8px;height:8px;border-radius:999px;background:var(--border)}.dots li.on{background:var(--accent);width:24px}.dots li.past{background:var(--accent);opacity:.5}"
       << ".step{display:none}.step.active{display:block}.step h1{font:600 28px/1.2 var(--font);margin:0 0 8px;outline:0}"
@@ -429,18 +440,18 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
       << ".hero .art{max-height:26vh;width:auto}"
       << "@media(max-height:620px){.hero{display:none}}"
       << ".choices{display:grid;gap:8px;margin:0 0 8px;padding:0;border:0;min-width:0}"
-      << ".choice{display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--card);cursor:pointer;min-height:56px}"
-      << ".choice:hover{border-color:var(--strong)}.choice:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}"
-      << ".choice:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}"
-      << ".choice input{accent-color:var(--accent);width:16px;height:16px;margin:0}.choice b{font-weight:600}.choice small{display:block;color:var(--muted);font-size:12px}"
+      << ".choice{display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--r-ctl);background:var(--card);cursor:pointer;min-height:56px}"
+      << ".choice:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}.choice:has(input:checked){box-shadow:inset 0 0 0 2px var(--accent)}"
+      << ".choice:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}"
+      << ".choice input{accent-color:var(--accent);width:16px;height:16px;margin:0}.choice b{font-weight:600}.choice small{display:block;color:var(--muted);font-size:13px}"
       << ".modes{display:flex;justify-content:center;margin:0 0 20px}"
       << ".looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin:0;border:0;padding:0;min-width:0}.looks .choice{flex-direction:column;align-items:stretch}"
-      << ".looks .rp{height:110px}.hint{color:var(--muted);font-size:12px;margin:12px 0 0}"
+      << ".looks .rp{height:110px}.hint{color:var(--muted);font-size:13px;margin:12px 0 0}"
       << ".facts{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:12px}"
-      << ".facts li{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--card)}"
+      << ".facts li{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-radius:var(--r-ctl);background:var(--card)}"
       << ".facts b{display:block;font-weight:600}.facts span{color:var(--muted);font-size:13px}"
       << ".onb-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:28px}.onb-actions .right{display:flex;gap:8px;margin-left:auto}"
-      << ".onb-foot{color:var(--muted);font-size:12px}"
+      << ".onb-foot{color:var(--muted);font-size:13px}"
       << "@media (max-width:520px){.onb-card{padding:28px 20px 20px}}"
       << "</style></head><body><main class=\"onb\"><div class=\"onb-card\">"
       << "<ol class=\"dots\" aria-label=\"Setup progress\">";
@@ -692,16 +703,16 @@ inline std::string build_reskins_page_html(const UserConfig& cfg, bool first_run
       << "fieldset{border:0;margin:0;padding:0;min-width:0}legend{padding:0}"
       << ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px}"
       << ".rk-card{background:var(--card);margin:0;display:flex;flex-direction:column;gap:12px}"
-      << ".rk-card.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}"
-      << ".rk-card>h2{margin:0}.rk-card p{margin:0;color:var(--muted);font-size:12px;flex:1}"
-      << ".rk-sw{display:flex;height:16px;border:1px solid var(--border);border-radius:999px;overflow:hidden}.rk-sw i{flex:1}"
-      << ".rk-ctl{display:flex;gap:16px;flex-wrap:wrap;border-top:1px solid var(--border);padding-top:12px}"
+      << ".rk-card.on{box-shadow:inset 0 0 0 2px var(--accent)}"
+      << ".rk-card>h2{margin:0}.rk-card p{margin:0;color:var(--muted);font-size:13px;flex:1}"
+      << ".rk-sw{display:flex;height:16px;border-radius:999px;overflow:hidden}.rk-sw i{flex:1}"
+      << ".rk-ctl{display:flex;gap:16px;flex-wrap:wrap;padding-top:12px}"
       << ".rk-ctl label,.vote label{display:flex;align-items:center;gap:8px;cursor:pointer}.rk-ctl label:has(:disabled){cursor:not-allowed;color:var(--muted)}"
       << ".vote{background:var(--card);margin:24px 0 0}.vote h2{font-size:18px}"
-      << ".vote .favs{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 16px}.vote p{margin:8px 0;color:var(--muted);font-size:12px;max-width:720px}"
+      << ".vote .favs{display:flex;flex-wrap:wrap;gap:8px 24px;margin:12px 0 16px}.vote p{margin:8px 0;color:var(--muted);font-size:13px;max-width:720px}"
       << ".vote .consent{font-weight:600}.vote[hidden],#votebody[hidden]{display:none}"
-      << ".actions.sticky{position:sticky;bottom:0;padding:16px 0;margin-top:24px;background:var(--bg);border-top:1px solid var(--border)}"
-      << "#status{color:var(--ok);font-size:13px}.note{color:var(--muted);font-size:12px;margin-top:16px}"
+      << ".actions.sticky{position:sticky;bottom:0;padding:16px 0;margin-top:24px;background:var(--bg)}"
+      << "#status{color:var(--ok);font-size:13px}.note{color:var(--muted);font-size:13px;margin-top:16px}"
       << reskin_preview_css() << "</style></head><body><main class=\"wrap\">"
       << "<header class=\"page-head\"><div class=\"brand\">" << art::img("mascot/amazed", pal.is_light, 112, 91)
       << "<div><span class=\"eyebrow\">PEROW // by roman a. s. arco</span>"
@@ -934,7 +945,7 @@ inline const char* home_suggest_css() {
 .hy-sg-i{flex:none;width:16px;height:16px;fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .hy-sg.active .hy-sg-i{stroke:var(--accent-text)}
 .hy-sg-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hy-sg-k{flex:none;font-size:12px;color:var(--muted)}
+.hy-sg-k{flex:none;font-size:13px;color:var(--muted)}
 @media (prefers-reduced-motion:reduce){.hy-sugg{transition:none;transform:none}}
 @media (prefers-reduced-motion:no-preference){.hy-sugg.hy-anim .hy-sg{animation:hy-sg-in 160ms ease-out both}@keyframes hy-sg-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}}
 )SUGG";
@@ -1066,12 +1077,12 @@ inline std::string driftline_panel_html() {
 <style>button.theme-link{background:transparent;cursor:pointer;font-family:inherit}.dlp{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(0,0,0,.6)}.dlp[hidden]{display:none}
 .dlp-card{width:min(460px,92vw);max-height:90vh;overflow-y:auto;background:var(--panel);color:var(--fg);border:1px solid var(--border);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:12px;font:400 13px/1.5 Inter,Cantarell,'Noto Sans','DejaVu Sans',system-ui,sans-serif}
 .dlp-card h2{margin:0;font-size:18px;font-weight:600}.dlp-card p{margin:0;font-size:13px;color:var(--muted)}.dlp-card a{color:var(--accent-text)}
-.dlp-card input{background:var(--bg);color:var(--fg);border:1px solid var(--border);border-radius:8px;min-height:36px;padding:8px 12px;font:400 13px ui-monospace,'DejaVu Sans Mono',monospace}
-.dlp-card input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-.dlp-row{display:flex;gap:8px}.dlp-row button{min-height:36px;padding:0 16px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);font:500 13px Inter,Cantarell,'Noto Sans','DejaVu Sans',system-ui,sans-serif;cursor:pointer}
+.dlp-card input{background:var(--field,var(--bg));color:var(--fg);border:0;border-radius:999px;min-height:36px;padding:8px 12px;font:400 13px ui-monospace,'DejaVu Sans Mono',monospace}
+.dlp-card input:focus{outline:none;box-shadow:0 0 0 2px var(--focus,var(--accent))}
+.dlp-row{display:flex;gap:8px}.dlp-row button{min-height:36px;padding:0 16px;border:0;border-radius:999px;background:var(--card);color:var(--fg);font:500 13px Inter,Cantarell,'Noto Sans','DejaVu Sans',system-ui,sans-serif;cursor:pointer}
 .dlp-row input{flex:1;min-width:0}.dlp-h{margin:8px 0 0;font-size:15px;font-weight:600;display:flex;align-items:center;gap:8px}.dlp-head{display:flex;align-items:center;gap:16px}.dlp-head .art{flex:none;width:144px}@media(max-width:520px){.dlp-head .art{width:96px}}#dlp-found a{display:block;margin:4px 0}#dlp-found .dlp-dm{font-weight:600}
-.dlp-row .dlp-go{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600}.dlp-err{color:var(--danger,#ff6b6b)!important;min-height:1em}
-.dlp-note{font-size:12px!important}.dlp-card summary{cursor:pointer;font-weight:500}.dlp-card :focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style>
+.dlp-row .dlp-go{background:var(--accent);color:var(--accent-fg);font-weight:600}.dlp-err{color:var(--danger,#ff6b6b)!important;min-height:1em}
+.dlp-note{font-size:13px!important}.dlp-card summary{cursor:pointer;font-weight:500}.dlp-card :focus-visible{outline:2px solid var(--focus,var(--accent));outline-offset:2px}</style>
 <script>
 function showDriftline(){const d=document.getElementById('driftline');d.hidden=false;document.getElementById('dlp-err').textContent='';document.getElementById('dlp-url').focus();}
 function hideDriftline(){document.getElementById('driftline').hidden=true;}
@@ -1319,6 +1330,71 @@ inline std::string home_search_placeholder(const std::string& engine_label, bool
     return "Search with " + engine_label + " or type an address";
 }
 
+// The classic start page (body without "hl") on the calm base: one left column, a circle with the octopus at the lower right
+// and the navigation at the bottom. The reskins never get these rules. It stands before the artwork rules, which win.
+inline const char* home_classic_css() {
+    return R"CSS(
+body{overflow-x:hidden}
+.home{position:relative}
+.home-art{position:absolute;top:0;left:0;right:0;height:100vh;overflow:hidden;pointer-events:none}
+.home-circle,.home-halo{position:absolute;border-radius:50%}
+.home-circle{width:620px;height:620px;right:-120px;bottom:-200px;background:var(--circle)}
+.home-halo{width:322px;height:300px;right:49px;bottom:17px;background:var(--halo)}
+.home-art .art{position:absolute;right:30px;bottom:20px;width:360px}
+@media(max-width:1099px),(max-height:639px){.home-art{display:none}}
+.home-main,.home-foot{position:relative;z-index:1}
+.home-main{max-width:none;margin:0;padding:0 96px 32px}
+.hero{display:flex;flex-direction:column;max-width:720px;padding-top:max(48px,16vh);text-align:left}
+.hero h1{font-size:64px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
+.searchpill{margin:24px 0 0;border:0;background:var(--field)}
+.searchpill:focus-within{box-shadow:0 0 0 2px var(--focus)}
+.searchpill input{order:1;font-size:14px;text-overflow:ellipsis}
+.searchpill input::placeholder{text-overflow:ellipsis}
+.hint kbd{white-space:nowrap}
+@media(max-width:639px){.eng-badge{min-width:32px;justify-content:center;font-size:0;gap:0}}
+.pill-ico{display:flex;padding-left:12px;color:var(--muted)}
+.eng{order:2}.go{order:3}
+.eng-badge{background:transparent;padding:0 8px}
+.eng-menu{left:auto;right:8px;border:0;box-shadow:var(--e2)}
+.hint{font-size:13px}
+.hero .hint{margin-left:0;margin-right:auto}
+.hero .keys{visibility:hidden}
+.searchpill:focus-within~.keys{visibility:visible}
+.tiles{justify-content:flex-start;gap:32px;margin:32px 0 0}
+.tile{width:72px}
+.tile-icon{width:72px;height:72px}
+.tile-label{color:var(--fg)}
+.tile-x,.tile-btn{border:0;background:var(--card);box-shadow:var(--e1)}
+.tile-add{font:400 13px/1.5 var(--font)}.tile-add .tile-icon{background:var(--card);color:var(--muted)}
+.sites-none{max-width:720px;text-align:left}
+.sites-none .tiles-empty{margin:0}
+.site-form .card{margin:0}
+.home-cards{max-width:960px;margin-top:48px}
+.home .prog{max-width:960px;margin-top:16px;padding:24px;border:0;box-shadow:none}
+.home-cards+.prog{margin-top:16px}
+.badges{border-top:0;padding-top:0}
+.bdg{border:0;background:var(--card)}
+.bdg.got{background:var(--tile)}
+.bdg .new{border:0;background:var(--card);color:var(--fg)}
+.row-ico{background:var(--tile);color:var(--tile-fg)}
+.home-foot{flex-direction:column;align-items:flex-start;align-self:flex-start;gap:12px;width:auto;margin:0;padding:16px 96px 32px;border-top:0;font-size:13px}
+.home-foot .home-nav{gap:24px}
+.home-nav a{display:inline-flex;align-items:center;min-height:32px;color:var(--muted);text-decoration:none}
+.home-nav a:hover{color:var(--accent-text)}
+.home-about{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.home-brand{display:inline-flex}
+@media(max-width:1000px){.home-main{padding-left:48px;padding-right:48px}.home-foot{padding-left:48px;padding-right:48px}}
+@media(max-width:640px){.home-main,.home-foot{padding-left:16px;padding-right:16px}}
+@media(max-width:480px){.hero h1{font-size:40px}.tiles{gap:16px}.tile,.tile-icon{width:64px}.tile-icon{height:64px}}
+)CSS";
+}
+
+// The circle behind the classic start page with the octopus of this time of day; decoration only.
+inline std::string home_art_html(const char* mascot, bool light) {
+    return "<div class=\"home-art\" aria-hidden=\"true\"><div class=\"home-circle\"></div><div class=\"home-halo\"></div>" +
+           art::img(mascot, light, 360, 293) + "</div>";
+}
+
 inline std::string build_home_page_html(const BookmarkManager& bm,
                                         const UserConfig& cfg,
                                         const PrivacyManager* pm = nullptr,
@@ -1326,10 +1402,12 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
                                         const std::vector<HoreyeusExtension>* exts = nullptr,
                                         const EngagementStats* eng = nullptr,
                                         const std::set<std::string>* icon_hosts = nullptr,
-                                        const std::vector<std::string>* import_browsers = nullptr) {
+                                        const std::vector<std::string>* import_browsers = nullptr,
+                                        bool offer_new_look = false) {  // a profile from before the new look, not asked yet
     // Start page layout of the reskin ("" for the classic page).
     const std::string layout_css = home_layout_css(cfg.beta.get(beta::kHome));
     const std::string layout = layout_css.empty() ? std::string() : cfg.beta.get(beta::kHome);
+    const bool classic = layout.empty();
     const char* card_open = layout == "stage" ? "" : " open";  // the one-column page starts with quiet, closed cards
     const auto pal = cfg.palette();
     const bool day = static_cast<bool>(home_day::source());  // the date and the cards of your day (home_day.hpp)
@@ -1394,7 +1472,9 @@ inline std::string build_home_page_html(const BookmarkManager& bm,
 @media(max-width:640px){.home-top,.home-main,.home-foot{padding-left:16px;padding-right:16px}.hero h1{font-size:28px}}
 @media (prefers-reduced-motion:no-preference){.eng-menu{animation:eng-in var(--ease-pop) ease-out}@keyframes eng-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}.eng-opt,.go,.eng-badge{transition:background-color var(--ease-hover) ease-out,color var(--ease-hover) ease-out,filter var(--ease-hover) ease-out}}
 )HOME"
-        << home_suggest_css() << home_progress_css() << bookmark_icon_css() << layout_css << home_background_css(cfg) << (day ? home_day::style() : "") << "</style><script>"
+        << home_suggest_css() << home_progress_css() << bookmark_icon_css() << layout_css
+        << (classic ? home_classic_css() : "") << (classic && pal.is_light ? ".home .prog{box-shadow:0 1px 3px rgba(27,24,48,.08)}" : "")
+        << home_background_css(cfg) << (day ? home_day::style() : "") << "</style><script>"
         << "let engine=" << ExtensionsManager::js_string_literal(cfg.search_engine == "wiki" ? "wikipedia" : cfg.search_engine) << ";"
         << "const CUSTOM_SEARCH=" << ExtensionsManager::js_string_literal(UserConfig::valid_custom_search_url(cfg.custom_search_url) ? cfg.custom_search_url : std::string()) << ";"
         << "const BRIDGE_PREFIX=" << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
@@ -1439,28 +1519,37 @@ document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.shi
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;const x=e.target&&e.target.classList&&e.target.classList.contains('tile-x')?e.target:null;if(x){e.preventDefault();e.stopPropagation();tsHide(x);}},true);
 </script></head>)HOME"
         << (layout.empty() ? std::string("<body>") : "<body class=\"hl layout-" + layout + "\">")
-        << R"HOME(<div class="home"><header class="home-top"><a class="home-brand" href="perow://home/" aria-label="PEROW home">)HOME"
-        << build_horeyeus_mark_svg(32, cfg.brand_logo)
-        << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="perow://bookmarks/">)HOME"
-        << page_icon("bookmark") << "Bookmarks"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://history/">)HOME" << page_icon("clock") << "History"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://downloads/">)HOME" << page_icon("download") << "Downloads"
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://account/">)HOME" << page_icon("user")
-        << (acc.is_signed_in() ? ("<span translate=\"no\">@" + html_escape(acc.username) + "</span>") : std::string("Sign in"))
-        << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://settings/">)HOME" << page_icon("sliders") << "Settings"
-        << R"HOME(</a></nav></header>
-<main class="home-main"><section class="hero" )HOME"
+        << "<div class=\"home\">";
+    const std::string account = acc.is_signed_in() ? ("<span translate=\"no\">@" + html_escape(acc.username) + "</span>") : std::string("Sign in");
+    if (!classic) {
+        out << R"HOME(<header class="home-top"><a class="home-brand" href="perow://home/" aria-label="PEROW home">)HOME"
+            << build_horeyeus_mark_svg(32, cfg.brand_logo)
+            << R"HOME(<span>PEROW</span></a><nav class="home-nav" aria-label="Workspace"><a class="btn btn-ghost btn-sm" href="perow://bookmarks/">)HOME"
+            << page_icon("bookmark") << "Bookmarks"
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://history/">)HOME" << page_icon("clock") << "History"
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://downloads/">)HOME" << page_icon("download") << "Downloads"
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://account/">)HOME" << page_icon("user") << account
+            << R"HOME(</a><a class="btn btn-ghost btn-sm" href="perow://settings/">)HOME" << page_icon("sliders") << "Settings"
+            << R"HOME(</a></nav></header>)HOME";
+    }
+    std::time_t now = std::time(nullptr);
+    std::tm lt{};
+#if defined(_WIN32)
+    localtime_s(&lt, &now);
+#else
+    localtime_r(&now, &lt);
+#endif
+    // Nothing is drawn with an own picture, artwork or colour behind the page, or with the greeting off.
+    if (classic && cfg.home_show_greeting && cfg.home_art.empty() && !cfg.home_background_image && cfg.home_background.empty()) {
+        const char* mascot = today.is_private ? "mascot/private" : lt.tm_hour < 5 ? "mascot/asleep" : lt.tm_hour < 12 ? "mascot/welcome"
+                             : lt.tm_hour < 18 ? "mascot/browsing" : "mascot/listening";
+        out << home_art_html(mascot, pal.is_light);
+    }
+    out << R"HOME(<main class="home-main"><section class="hero" )HOME"
         << (cfg.home_show_greeting ? "aria-labelledby=\"greet\">" : "aria-label=\"Search\">");
     if (cfg.home_show_greeting) {
-        std::time_t now = std::time(nullptr);
-        std::tm lt{};
-#if defined(_WIN32)
-        localtime_s(&lt, &now);
-#else
-        localtime_r(&now, &lt);
-#endif
         const char* greeting = lt.tm_hour < 5 ? "Good evening" : lt.tm_hour < 12 ? "Good morning" : lt.tm_hour < 18 ? "Good afternoon" : "Good evening";
-        if (cfg.home_art.empty() && !cfg.home_background_image) {
+        if (!classic && cfg.home_art.empty() && !cfg.home_background_image) {
             const char* mascot = lt.tm_hour < 5 ? "mascot/asleep" : lt.tm_hour < 12 ? "mascot/welcome" : lt.tm_hour < 18 ? "mascot/browsing" : "mascot/listening";
             out << "<div class=\"hero-art\">" << art::img(mascot, pal.is_light, 128, 104) << "</div>";
         }
@@ -1474,18 +1563,21 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     std::vector<std::pair<std::string, std::string>> engine_list = engines;
     if (UserConfig::valid_custom_search_url(cfg.custom_search_url)) engine_list.push_back({"custom", search_presets::label_for(cfg.custom_search_url, "Custom")});
     for (const auto& [k, l] : engine_list) if (k == cur_engine) engine_label = l;
-    out << "<form class=\"searchpill\" role=\"search\" onsubmit=\"return goSearch();\">"
-        << "<details class=\"eng\" id=\"eng\"><summary class=\"eng-badge\" id=\"eng-badge\" aria-label=\"Search engine\">" << engine_label << "</summary><div class=\"eng-menu\" role=\"group\" aria-label=\"Search with\">";
+    std::ostringstream eng_out;  // the engine button: before the input on the reskins, after it on the classic page
+    eng_out << "<details class=\"eng\" id=\"eng\"><summary class=\"eng-badge\" id=\"eng-badge\" aria-label=\"Search engine\">" << engine_label << "</summary><div class=\"eng-menu\" role=\"group\" aria-label=\"Search with\">";
     for (const auto& [key, label] : engine_list) {
         const bool active = cur_engine == key;
-        out << "<button type=\"button\" class=\"eng-opt" << (active ? " active" : "") << "\" data-eng=\"" << key
+        eng_out << "<button type=\"button\" class=\"eng-opt" << (active ? " active" : "") << "\" data-eng=\"" << key
             << "\" aria-pressed=\"" << (active ? "true" : "false") << "\" onclick=\"pickEngine('" << key << "','" << label << "')\">" << label << "</button>";
     }
-    out << "</div></details>"
+    eng_out << "</div></details>";
+    out << "<form class=\"searchpill\" role=\"search\" onsubmit=\"return goSearch();\">"
+        << (classic ? "<span class=\"pill-ico\" aria-hidden=\"true\">" + page_icon("search") + "</span>" : eng_out.str())
         << "<label class=\"sr-only\" for=\"q\">Search the web or enter a web address</label>"
         << "<input id=\"q\" type=\"text\" autocomplete=\"off\" spellcheck=\"false\" placeholder=\"" << html_escape(home_search_placeholder(engine_label, cur_engine == "custom" && engine_label == "Custom")) << "\">"
+        << (classic ? eng_out.str() : std::string())
         << "<button class=\"go\" type=\"submit\" aria-label=\"Search\" title=\"Search\">&rarr;</button>" << home_suggest_markup(cfg.suggestion_animation_enabled) << "</form>"
-        << "<p class=\"hint\"><kbd>/</kbd> Focus search &nbsp;&middot;&nbsp; <kbd>?w</kbd> Wikipedia &nbsp; <kbd>?s</kbd> Scholar &nbsp; <kbd>?b</kbd> Brave &nbsp; <kbd>?sp</kbd> Startpage</p>"
+        << (classic ? "<p class=\"hint keys\">" : "<p class=\"hint\">") << "<kbd>/</kbd> Focus search &nbsp;&middot;&nbsp; <kbd>?w</kbd> Wikipedia &nbsp; <kbd>?s</kbd> Scholar &nbsp; <kbd>?b</kbd> Brave &nbsp; <kbd>?sp</kbd> Startpage</p>"
         << home_tip_html(cfg, home_next_tip_index()) << "</section>";
 
     // Top sites: the user's own tiles, then bookmarks and visited sites as chosen in Settings (top_sites.hpp).
@@ -1546,6 +1638,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
 
     const std::string progress = ((eng && cfg.engagement_badges_enabled && !cfg.is_home_card_hidden("progress")) ? home_progress_html(*eng, engagement_day_key(std::time(nullptr)), bm.page_bookmarks().size(), home_enabled_ext_count(exts), !cfg.theme_follows_reskin) : std::string());
     std::ostringstream cards;
+    if (offer_new_look) cards << whats_new::new_look_card_html();
     cards << whats_new::home_card_html(cfg);  // after an update: "PEROW was updated", the first card
 #if defined(__linux__)
     cards << ad_lists_page::home_card_html(cfg);  // the ad blocker's question, until it is answered
@@ -1593,10 +1686,16 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     // The reskins place the progress card among the other cards; the classic page prints it under its home cards.
     if (!cards.str().empty()) out << "<div class=\"home-cards\">" << (layout.empty() ? std::string() : progress) << cards.str() << "</div>";
     if (layout.empty()) out << progress;
-    out << "</main>"
-        << "<footer class=\"home-foot\"><span>PEROW &middot; Free desktop browser &middot; no built-in AI</span>"
+    out << "</main><footer class=\"home-foot\">";
+    if (classic) {
+        out << "<nav class=\"home-nav\" aria-label=\"Workspace\"><a href=\"perow://bookmarks/\">Bookmarks</a><a href=\"perow://history/\">History</a>"
+            << "<a href=\"perow://downloads/\">Downloads</a><a href=\"perow://settings/\">Settings</a><a href=\"perow://account/\">" << account << "</a></nav>"
+            << "<div class=\"home-about\"><a class=\"home-brand\" href=\"perow://home/\" aria-label=\"PEROW home\" title=\"PEROW home\">" << build_horeyeus_mark_svg(24, cfg.brand_logo) << "</a>";
+    }
+    out << "<span>PEROW &middot; Free desktop browser &middot; no built-in AI</span>"
         << build_creator_arch_svg(pal.fg)
-        << "<span>Copyright &copy; 2026 Roman A. S. Arco &middot; by roman a. s. arco &middot; All rights reserved</span></footer></div>"
+        << "<span>Copyright &copy; 2026 Roman A. S. Arco &middot; by roman a. s. arco &middot; All rights reserved</span>"
+        << (classic ? "</div>" : "") << "</footer></div>"
         << driftline_panel_html() << "</body></html>";
     return out.str();
 }
@@ -1640,7 +1739,7 @@ inline std::string build_bookmarks_page_html(const std::vector<BookmarkPageRow>&
 .item{display:flex;align-items:center;gap:16px;margin-bottom:8px;padding:12px 16px}.item[hidden]{display:none}
 .item .tile-icon{width:40px;height:40px;font-size:15px;flex:none;border-radius:var(--r-ctl)}
 .copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent-text)}
-.url{display:block;font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}.meta{font-size:12px;color:var(--muted)}
+.url{display:block;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}.meta{font-size:13px;color:var(--muted)}
 .folder{margin:0 0 16px}.folder[hidden]{display:none}.folder>summary{cursor:pointer;font-weight:600;padding:8px 0;color:var(--fg)}
 .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
 )LIBRARY"
@@ -1770,21 +1869,21 @@ inline const char* beta_settings_css() {
     return R"CSS(
 .bt-intro{margin:0 0 12px}
 .bt-presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.bt-card{border:1px solid var(--border);background:var(--bg);padding:12px;display:flex;flex-direction:column;gap:8px;border-radius:var(--r-card)}
-.bt-card.active{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-.bt-card h3{margin:0;font-size:15px}.bt-card p{margin:0;font-size:12px;flex:1}
-.bt-sw{display:flex;height:16px;border:1px solid var(--border);border-radius:999px;overflow:hidden}.bt-sw i{flex:1}
-.bt-badge{font-size:12px;font-weight:600;color:var(--accent-text)}
-.bt-group{padding:12px 0;border-bottom:1px solid var(--border)}.bt-group:last-child{border-bottom:0}
+.bt-card{background:var(--card);padding:12px;display:flex;flex-direction:column;gap:8px;border-radius:var(--r-card)}
+.bt-card.active{box-shadow:inset 0 0 0 2px var(--accent)}
+.bt-card h3{margin:0;font-size:16px}.bt-card p{margin:0;font-size:13px;flex:1}
+.bt-sw{display:flex;height:16px;border-radius:999px;overflow:hidden}.bt-sw i{flex:1}
+.bt-badge{font-size:13px;font-weight:600;color:var(--accent-text)}
+.bt-group{padding:12px 0}
 .bt-group fieldset{border:0;margin:0;padding:0;min-width:0}.bt-group legend{padding:0;font-weight:500;margin-bottom:8px}
 .bt-seg{display:flex;flex-wrap:wrap;gap:8px}
-.bt-seg label{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);padding:8px 12px;cursor:pointer;min-width:120px;flex:1 1 150px;max-width:260px;position:relative;border-radius:var(--r-ctl)}
-.bt-seg label:hover{border-color:var(--accent)}
+.bt-seg label{display:flex;flex-direction:column;gap:2px;background:var(--card);padding:8px 12px;cursor:pointer;min-width:120px;flex:1 1 150px;max-width:260px;position:relative;border-radius:var(--r-ctl)}
+.bt-seg label:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}
 .bt-seg input{position:absolute;opacity:0;pointer-events:none}
-.bt-seg label:has(input:checked){border-color:var(--accent);background:var(--accent);color:var(--accent-fg)}
+.bt-seg label:has(input:checked){background:var(--accent);color:var(--accent-fg)}
 .bt-seg label:has(input:checked) .muted{color:inherit}
 .bt-seg label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
-.bt-seg b{font-size:12px;font-weight:600}
+.bt-seg b{font-size:13px;font-weight:600}
 )CSS";
 }
 
@@ -2033,62 +2132,79 @@ inline std::string settings_keywords_card_html(const std::vector<SettingsKeyword
 
 inline const char* settings_page_css() {
     return R"CSS(
-.settings{display:grid;grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1120px;margin:0 auto;padding:32px}
+.settings{display:grid;grid-template-columns:256px minmax(0,824px);gap:64px;max-width:1192px;margin:0 auto;padding:32px 24px}
+.settings .page-head h1{font-size:40px;font-weight:700}.settings .page-head p{font-size:16px;color:var(--muted)}
+.settings .brand{flex-direction:row-reverse;justify-content:space-between}
+.settings .h-ico .ki{display:none}
+.settings .row{gap:24px}.settings .row strong,.settings .row-title{font-weight:600}
 .segmented>button{white-space:nowrap}
 .side{position:sticky;top:16px;align-self:start;display:flex;flex-direction:column;gap:16px}
 .side-head{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
-.side nav{display:flex;flex-direction:column;gap:2px}
-.navlink{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--fg);font:500 14px var(--font);text-align:left;cursor:pointer}
-.navlink:hover{background:var(--bar)}
-.navlink[aria-current=page]{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--fg);font-weight:600}
-.navlink .ni{color:var(--muted)}.navlink[aria-current=page] .ni{color:var(--accent-text)}
+.side nav{display:flex;flex-direction:column;gap:4px}
+.s-box{position:relative}.s-box .ni{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--muted);pointer-events:none}
+.side .s-box input.input[type=search]{padding-left:40px;min-height:40px;font-size:14px}
+.navlink{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--fg);font:500 14px var(--font);text-align:left;cursor:pointer}
+.navlink:hover{background:var(--card)}
+.navlink[aria-current=page]{background:var(--accent);color:var(--accent-fg)}
+.sec-chip{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--r-ctl);background:var(--tile);color:var(--tile-fg)}.sec-chip .ni{width:16px;height:16px}
+.navlink[aria-current=page] .sec-chip{background:transparent;color:var(--accent-fg)}
 .side-links{display:flex;flex-wrap:wrap;gap:4px}
 .row>.row-ctl:has(>input[type=text]),.row>.row-ctl:has(>input[type=url]){flex:1 1 380px;flex-wrap:nowrap}.row>.row-ctl>input[type=text],.row>.row-ctl>input[type=url]{flex:0 1 260px;min-width:0}
-@media(max-width:640px){.row{flex-wrap:wrap}}
 .side .creator-arch{width:150px}
 .main{min-width:0}
 .sec{display:none}.sec.active{display:block}
 .nores{padding:32px 16px;text-align:center;color:var(--muted)}
 .ctl-wide{width:min(240px,100%)}.ctl-mid{width:180px}.ctl-short{width:120px}
 .settings select{flex-shrink:0;max-width:100%;text-overflow:ellipsis}select.ctl-mid{width:auto;min-width:min(180px,60vw)}select.ctl-short{width:auto;min-width:min(120px,60vw)}
-[data-optional]>.row:last-child{border-bottom:1px solid var(--border)}
 html[lang=fr] .side .input{padding:8px;font-size:13px}
 #cfg-search{min-width:min(260px,40vw)}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:12px;margin-bottom:16px}
-.theme-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg);cursor:pointer}
-.theme-tile:hover{border-color:var(--strong)}
-.theme-tile.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.theme-tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:0;border-radius:var(--r-card);background:var(--card);cursor:pointer}
+.theme-tile:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}
+.theme-tile.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .theme-tile-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .theme-tile-name{font-size:14px;font-weight:500}
-.swatches{display:flex;height:14px;border-radius:999px;overflow:hidden;border:1px solid var(--border)}.swatches i{flex:1}
+.theme-pic{display:flex;flex-direction:column;height:64px;border-radius:var(--r-ctl);overflow:hidden}
+.theme-pic-strip{display:flex;align-items:flex-end;height:18px;padding:0 8px}.theme-pic-strip i{display:block;width:48px;height:13px;border-radius:6px 6px 0 0}
+.theme-pic-page{flex:1;display:flex;flex-direction:column;gap:6px;padding:10px 12px}.theme-pic-page b{display:block;width:64%;height:6px;border-radius:999px}.theme-pic-page b+b{width:32px;height:10px}
 .theme-tile-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
 .theme-tile-foot>*{min-width:0}.theme-tile-foot .btn{max-width:100%;margin-left:auto;white-space:normal;text-align:center}
-.theme-preview{display:grid;grid-template-rows:auto auto 1fr;min-height:132px;max-width:420px;margin-bottom:16px;border:1px solid var(--pv-border);border-radius:var(--r-card);overflow:hidden;background:var(--pv-bg);color:var(--pv-fg)}
-.pv-tabs{display:flex;gap:4px;padding:8px 8px 0;background:var(--pv-bar)}.pv-tabs i{display:block;width:64px;height:12px;border-radius:6px 6px 0 0;background:var(--pv-card)}.pv-tabs i.on{background:var(--pv-bg)}
-.pv-bar{display:flex;align-items:center;gap:8px;padding:8px;background:var(--pv-bg);border-bottom:1px solid var(--pv-border)}.pv-bar span{flex:1;height:12px;border-radius:999px;background:var(--pv-card);border:1px solid var(--pv-border)}.pv-bar b{width:8px;height:8px;border-radius:50%;background:var(--pv-muted)}
-.pv-page{display:flex;flex-direction:column;gap:6px;padding:12px}.pv-page strong{font-size:13px;font-weight:600}.pv-page em{display:block;width:70%;height:6px;border-radius:3px;background:var(--pv-muted);opacity:.5}.pv-page u{display:block;width:72px;height:20px;border-radius:8px;background:var(--pv-accent)}
+.theme-preview{display:grid;grid-template-rows:auto auto 1fr;min-height:144px;max-width:420px;margin-bottom:16px;border-radius:var(--r-card);overflow:hidden;background:var(--pv-bg);color:var(--pv-fg)}
+.pv-tabs{display:flex;align-items:flex-end;gap:8px;padding:8px 8px 0;background:var(--pv-strip)}.pv-tabs i{display:block;width:72px;height:20px}.pv-tabs i.on{background:var(--pv-tab);border-radius:12px 12px 0 0}
+.pv-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--pv-bar)}.pv-bar span{flex:1;height:18px;border-radius:999px;background:var(--pv-field)}.pv-bar b{width:8px;height:8px;border-radius:50%;background:var(--pv-muted)}
+.pv-page{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px}.pv-page strong{font-size:16px;font-weight:700}.pv-page em{display:block;width:70%;height:6px;border-radius:999px;background:var(--pv-muted);opacity:.5}.pv-page u{display:block;width:80px;height:20px;border-radius:999px;background:var(--pv-accent)}
 .skin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;margin-bottom:12px}
-.skin-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--border);border-radius:var(--r-card);background:var(--bg)}.skin-card.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.skin-card{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--r-card);background:var(--card)}.skin-card.on{box-shadow:inset 0 0 0 2px var(--accent)}
 .skin-card h3{margin:0;font-size:16px}.skin-card p{margin:0;flex:1}
-.rk-sw{display:flex;height:14px;border:1px solid var(--border);border-radius:999px;overflow:hidden}.rk-sw i{flex:1}
-.studio{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-bottom:12px}.studio label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
-.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.field>span{font-size:12px;color:var(--muted)}
+.rk-sw{display:flex;height:14px;border-radius:999px;overflow:hidden}.rk-sw i{flex:1}
+.studio{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;margin-bottom:12px}.studio label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.field>span{font-size:13px;color:var(--muted)}
 .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .kb-list{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
-.kb-chip{display:inline-flex;gap:4px;align-items:center}.kb-chip .btn{min-height:24px;padding:0 8px;font-size:12px}
+.kb-chip{display:inline-flex;gap:4px;align-items:center}.kb-chip .btn{min-height:24px;padding:0 8px;font-size:13px}
 .file-btn input{display:none}
-.art-row{flex-wrap:wrap}.art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;flex:1 1 100%}.art-pick{display:flex;flex-direction:column;gap:4px;padding:4px 4px 8px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--fg);font:500 13px var(--font);cursor:pointer}.art-pick:hover{border-color:var(--accent)}.art-pick.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.art-pick img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
+.art-row{flex-wrap:wrap}.art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;flex:1 1 100%}.art-pick{display:flex;flex-direction:column;gap:4px;padding:4px 4px 8px;border:0;border-radius:12px;background:var(--card);color:var(--fg);font:500 13px var(--font);cursor:pointer}.art-pick:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}.art-pick.on{box-shadow:inset 0 0 0 2px var(--accent)}.art-pick img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
 .logo-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.logo-pick{align-items:center;padding:12px 4px 8px;text-align:center}
 .config-note{align-self:center}
-@media(max-width:900px){.settings{grid-template-columns:1fr;gap:16px;padding:16px}.side{position:static}.side nav{flex-direction:row;flex-wrap:wrap}}
-.rh{position:fixed;bottom:16px;z-index:51;width:calc(min(100%,1120px) - 316px);pointer-events:none}
+@media(max-width:899px){.settings .brand{justify-content:flex-end}.settings{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}.side{position:static;min-width:0}.side nav{flex-direction:row;overflow-x:auto;padding:2px}.navlink{flex:none;min-height:40px;white-space:nowrap}.sec-chip,.settings #sec-art{display:none}}
+@media(max-width:640px){.settings .row{flex-direction:column;align-items:flex-start}.settings .row>*,.settings .row>:first-child,.settings .row>.row-ctl.row-ctl{flex:0 0 auto;min-width:0;max-width:100%}.settings .row>div{width:100%}.settings .row>.row-ctl{justify-content:flex-start}}
+.rh{position:fixed;bottom:16px;z-index:51;width:calc(min(100%,1192px) - 368px);pointer-events:none}
 .rh.on{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:48px;padding:8px 8px 8px 16px;background:var(--card);color:var(--fg);border-radius:var(--r-card);box-shadow:var(--e2);font-size:14px;pointer-events:auto}
 .rh-text{flex:1 1 200px;min-width:0}.rh-acts{display:flex;gap:8px;margin-left:auto}.btn.rh-x{width:32px;padding:0}
 .main.rh-open{padding-bottom:80px}.main.rh-open #hy-saved{bottom:88px}
-@media(max-width:900px){.rh{width:calc(100% - 32px)}}
+@media(max-width:899px){.rh{width:calc(100% - 32px)}}
 @media(max-width:640px){.rh{left:8px;width:calc(100% - 16px)}.rh.on{flex-direction:column;align-items:stretch}.rh-text{flex:none}.rh-acts{justify-content:flex-end}.main.rh-open #hy-saved{bottom:120px}}
 @media(prefers-reduced-motion:no-preference){.rh.on{animation:rh-in var(--m-base) var(--ease-out)}html.hy-noenter .rh.on{animation:none}@keyframes rh-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 )CSS";
+}
+
+// Selects end in the "chevron-down" icon. It is a picture, so its colour is written in.
+inline std::string settings_select_css(const ThemePalette& pal) {
+    const gtk_icons::IconDef* def = gtk_icons::find("chevron-down");
+    if (!def || pal.muted.size() != 7) return std::string();
+    return ".settings select{background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23" +
+           pal.muted.substr(1) + "' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='" + def->d +
+           "'/%3E%3C/svg%3E\");background-position:calc(100% - 12px) 50%;background-size:16px 16px;padding:0 36px 0 16px}";
 }
 
 // ==================== SETTINGS PAGE BUILDER ====================
@@ -2187,10 +2303,33 @@ inline std::string link_tab_rows_html(const UserConfig& cfg) {
 #endif
 }
 
+// Settings -> Appearance, card "Toolbar" (Linux).
+inline std::string toolbar_settings_card_html(const UserConfig& cfg) {
+    std::string out = "<div class=\"card\" id=\"toolbar\" data-keywords=\"toolbar buttons short all\">" + card_title("panel", "Toolbar") +
+                      "<p class=\"muted\">Everything you switch off here stays in the menu.</p>";
+    for (const toolbar_choice::Button& b : toolbar_choice::kButtons) {
+        const std::string name = b.name;
+        if (name == "passwords" && !cfg.password_manager_enabled) continue;
+        out += settings_row(b.label, name == "downloads" ? "Off: appears with your first download" : "",
+                            std::string("toolbar button ") + b.label,
+                            settings_switch("cfg_toolbar_button:" + name, toolbar_choice::shown(cfg.toolbar_buttons, name),
+                                            std::string("Toolbar: ") + b.label));
+    }
+    return out + "<div class=\"btn-row\"><button type=\"button\" class=\"btn\" "
+                 "onclick=\"post('cfg_toolbar_button:short:1');setTimeout(()=>location.reload(),300)\">Only the short toolbar</button>"
+                 "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_toolbar_button:all:1');setTimeout(()=>location.reload(),300)\">"
+                 "Show all buttons</button></div></div>";
+}
+
 inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
     std::ostringstream o;
     o << "<div class=\"card\" id=\"layout\" data-keywords=\"layout tabs toolbar tab position density new tab button\">" << card_title("display", "Layout") << ""
       << "<p class=\"muted\">Mix your own layout. Changing one makes it a custom mix; pick a reskin above to go back to one.</p>";
+#if defined(__linux__) && !defined(__APPLE__)
+    o << settings_row("Quiet strip", "The tab strip takes the colour of the toolbar instead of your theme or workspace colour.",
+                      "quiet strip tab colour color tint",
+                      settings_switch("cfg_quiet_strip", cfg.quiet_strip, "Quiet strip"));
+#endif
     for (const auto& opt : beta::options()) {
         if (std::string(opt.key) == beta::kHome) continue;  // the start page arrangement belongs to the reskins
         std::vector<std::pair<std::string, std::string>> choices;
@@ -2198,7 +2337,11 @@ inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
         o << settings_row(opt.label, "", std::string("layout ") + opt.label,
                           settings_choice("cfg_beta", std::string(opt.key) + "=" + cfg.beta.get(opt.key), choices, opt.label, true));
     }
-    o << "</div><div class=\"card\" id=\"start-page\" data-keywords=\"start page home greeting sites tools driftline background picture\">" << card_title("flag", "Start page") << ""
+    o << "</div>";
+#if defined(__linux__) && !defined(__APPLE__)
+    o << toolbar_settings_card_html(cfg);
+#endif
+    o << "<div class=\"card\" id=\"start-page\" data-keywords=\"start page home greeting sites tools driftline background picture\">" << card_title("flag", "Start page") << ""
       << settings_row("Greeting", "", "greeting hello start page", settings_switch("cfg_home_show:greeting", cfg.home_show_greeting, "Show the greeting"))
       << settings_row("Tips", "One short tip under the search box", "tips hints start page", settings_switch("cfg_home_show:tips", cfg.show_tips, "Show tips on the start page"))
       << settings_row("Top sites", "Tiles under the search box", "top sites tiles start page", settings_switch("cfg_home_show:sites", cfg.home_show_sites, "Show top sites"));
@@ -2335,7 +2478,8 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
     };
     auto pal_json = [](const ThemePalette& tp) {
         return "{\"bg\":\"" + tp.bg + "\",\"bar\":\"" + tp.bar + "\",\"card\":\"" + tp.card + "\",\"fg\":\"" + tp.fg + "\",\"muted\":\"" + tp.muted +
-               "\",\"border\":\"" + tp.border + "\",\"accent\":\"" + tp.accent + "\",\"afg\":\"" + tp.accent_fg + "\"}";
+               "\",\"border\":\"" + tp.border + "\",\"accent\":\"" + tp.accent + "\",\"afg\":\"" + tp.accent_fg +
+               "\",\"strip\":\"" + tp.strip + "\",\"tab\":\"" + tp.tab_on + "\",\"field\":\"" + tp.field + "\"}";
     };
     struct Nav { const char* id; const char* label; };
     const std::vector<Nav> nav = {{"general", "General"}, {"appearance", "Appearance"}, {"privacy", "Privacy and security"},
@@ -2354,16 +2498,20 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
     }
 
     // ==================== SETTINGS PAGE HEAD AND SCRIPT ====================
+    std::string sec_lines;
+    for (const auto& n : nav) sec_lines += std::string(n.id) + ":" + ExtensionsManager::js_string_literal(settings_head_line(n.id)) + ",";
+
     // Extensions has its own head line and page title (setHead() in the script keeps them when the section changes).
     const bool ext_head = active_sec == "extensions";
     std::ostringstream out;
     out << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
         << "<title>" << (ext_head ? "Extensions" : "Settings") << " // PEROW</title><style>"
         << page_base_css(pal) << reskin_preview_css() << settings_page_css()
-        << ".rp{height:150px}"
+        << ".rp{height:150px}" << settings_select_css(pal)
         << "</style><script>"
         << "try{const o=JSON.parse(sessionStorage.getItem('hy_sec')||'null');if(o&&Date.now()-o.t<5000)document.documentElement.classList.add('hy-noenter');}catch(_){}"
         << "const SETTINGS_INITIAL=" << ExtensionsManager::js_string_literal(active_sec) << ";"
+        << "const SEC_LINES={" << sec_lines << "};"
         << "const BRIDGE_PREFIX = " << ExtensionsManager::js_string_literal(cfg.bridge_token.empty() ? std::string() : ("@internal:" + cfg.bridge_token + ":")) << ";"
         << "let CUR_SEC=SETTINGS_INITIAL;"
         // Remember the section, the search and the scroll position so a change that reloads this page (its own location.reload(), a handler
@@ -2412,7 +2560,7 @@ inline std::string build_settings_page_html(const UserConfig& cfg,
         << "  post('cfg_import:'+txt);"
         << "}"
         << R"JS(
-function setHead(id){const e=id==='extensions',p=document.getElementById('head-line');if(p)p.textContent=e?'Add-ons that change how PEROW works.':'Make PEROW feel right for you.';document.title=(e?'Extensions':'Settings')+' // PEROW';}
+function setHead(id){const e=id==='extensions',p=document.getElementById('head-line');if(p)p.textContent=SEC_LINES[id]||SEC_LINES.general;document.title=(e?'Extensions':'Settings')+' // PEROW';}
 function setSection(id){
  CUR_SEC=id;
  document.querySelectorAll('#sec-art>[data-art]').forEach(a=>{a.hidden=a.dataset.art!==id;});
@@ -2495,7 +2643,7 @@ function kwAdd(){const tp=document.getElementById('kw-new'),box=document.getElem
 function kwRemove(b){const r=b.closest('[data-kw-row]');if(r)r.remove();kwSave();}
 function kwReset(){post('cfg_search_keywords:');setTimeout(()=>location.reload(),150);}
 function previewTheme(el){const pv=document.getElementById('theme-preview');if(!pv)return;let p;try{p=JSON.parse(el.dataset.pal||pv.dataset.active);}catch(_){return;}
- for(const k of ['bg','bar','card','fg','muted','border','accent'])pv.style.setProperty('--pv-'+k,p[k]);}
+ for(const k of ['bg','bar','card','fg','muted','border','accent','strip','tab','field'])pv.style.setProperty('--pv-'+k,p[k]);}
 document.addEventListener('DOMContentLoaded',()=>{
  let back=false;
  try{const o=JSON.parse(sessionStorage.getItem('hy_sec')||'null');sessionStorage.removeItem('hy_sec');
@@ -2520,10 +2668,10 @@ document.addEventListener('DOMContentLoaded',()=>{
 )JS"
         << "</script></head><body><div class=\"settings\"><aside class=\"side\" aria-label=\"Settings sections\">"
         << "<div class=\"side-head\">" << build_horeyeus_mark_svg(32, cfg.brand_logo) << "<span>Settings</span></div>"
-        << "<div><label class=\"sr-only\" for=\"s-q\">Search settings</label><input id=\"s-q\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search settings\"></div>"
+        << "<div class=\"s-box\">" << page_icon("search") << "<label class=\"sr-only\" for=\"s-q\">Search settings</label><input id=\"s-q\" class=\"input\" type=\"search\" autocomplete=\"off\" placeholder=\"Search settings\"></div>"
         << "<nav aria-label=\"Sections\">";
     for (const auto& n : nav) {
-        out << "<button type=\"button\" class=\"navlink\" data-sec=\"" << n.id << "\"" << (active_sec == n.id ? " aria-current=\"page\"" : "") << ">" << page_icon(settings_nav_icon(n.id)) << n.label;
+        out << "<button type=\"button\" class=\"navlink\" data-sec=\"" << n.id << "\"" << (active_sec == n.id ? " aria-current=\"page\"" : "") << "><span class=\"sec-chip\">" << page_icon(settings_nav_icon(n.id)) << "</span>" << n.label;
         if (std::string(n.id) == "account" && acc.is_signed_in()) out << " (@" << html_escape(acc.username) << ")";
         out << "</button>";
     }
@@ -2533,7 +2681,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<a class=\"btn btn-ghost btn-sm\" href=\"https://horeyeus.com/#docs\">Docs</a></div>"
         << build_creator_arch_svg(pal.fg) << "</aside><main class=\"main\">"
         << "<header class=\"page-head\"><div class=\"brand\"><span id=\"sec-art\">" << sec_art << "</span><div><h1 id=\"sec-title\">" << active_title << "</h1><p id=\"head-line\">"
-        << (ext_head ? "Add-ons that change how PEROW works." : "Make PEROW feel right for you.") << "</p></div></div></header>"
+        << settings_head_line(active_sec) << "</p></div></div></header>"
         << "<p class=\"nores\" id=\"no-results\" hidden>No settings match your search.</p>"
         << "<div id=\"hy-saved\" class=\"toast\" role=\"status\" aria-live=\"polite\" hidden><span class=\"tick\" aria-hidden=\"true\">&#10003;</span><span>Saved</span></div>";
 
@@ -2626,7 +2774,8 @@ document.addEventListener('DOMContentLoaded',()=>{
         << "<div class=\"card\" id=\"themes\" data-keywords=\"theme colours colors dark light palette preview\">" << card_title("moon", "Theme") << ""
         << "<p class=\"muted\">Click a theme to apply it live. Hover to preview it here.</p>"
         << "<div class=\"theme-preview\" id=\"theme-preview\" data-active='" << pal_json(pal) << "' style=\"--pv-bg:" << pal.bg << ";--pv-bar:" << pal.bar << ";--pv-card:" << pal.card
-        << ";--pv-fg:" << pal.fg << ";--pv-muted:" << pal.muted << ";--pv-border:" << pal.border << ";--pv-accent:" << pal.accent << "\" aria-hidden=\"true\">"
+        << ";--pv-fg:" << pal.fg << ";--pv-muted:" << pal.muted << ";--pv-border:" << pal.border << ";--pv-accent:" << pal.accent << ";--pv-strip:" << pal.strip << ";--pv-tab:" << pal.tab_on
+        << ";--pv-field:" << pal.field << "\" aria-hidden=\"true\">"
         << "<div class=\"pv-tabs\"><i class=\"on\"></i><i></i><i></i></div><div class=\"pv-bar\"><b></b><b></b><span></span></div>"
         << "<div class=\"pv-page\"><strong>Live preview</strong><em></em><em></em><u></u></div></div>"
         << "<div class=\"theme-grid\">";
@@ -2639,9 +2788,11 @@ document.addEventListener('DOMContentLoaded',()=>{
     auto theme_tile = [&](const std::string& key, const std::string& label, const ThemePalette& tp, bool active, const std::string& share_code) {
         out << "<div class=\"theme-tile" << (active ? " on" : "") << "\" role=\"button\" tabindex=\"0\" data-pal='" << pal_json(tp) << "' onclick=\"post('cfg_theme:" << key << "')\""
             << (active ? " aria-pressed=\"true\"" : "") << "><div class=\"theme-tile-head\"><span class=\"theme-tile-name\"" << (key == "custom" ? " translate=\"no\"" : "") << ">" << html_escape(label) << "</span>"
-            << (active ? "<span class=\"pill accent\">Active</span>" : "") << "</div><div class=\"swatches\" aria-hidden=\"true\">";
-        for (const std::string& c : {tp.bg, tp.bar, tp.fg, tp.accent, tp.ok, tp.danger}) out << "<i style=\"background:" << c << "\"></i>";
-        out << "</div><div class=\"theme-tile-foot\"><span class=\"muted\">" << html_escape(key) << "</span>"
+            << (active ? "<span class=\"pill accent\">Active</span>" : "") << "</div>"
+            << "<div class=\"theme-pic\" aria-hidden=\"true\" style=\"background:" << tp.bg << "\"><div class=\"theme-pic-strip\" style=\"background:" << tp.strip
+            << "\"><i style=\"background:" << tp.tab_on << "\"></i></div><div class=\"theme-pic-page\"><b style=\"background:" << tp.fg
+            << "\"></b><b style=\"background:" << tp.accent << "\"></b></div></div>";
+        out << "<div class=\"theme-tile-foot\"><span class=\"muted\">" << html_escape(key) << "</span>"
             << "<button type=\"button\" class=\"btn btn-sm\" data-share=\"" << html_escape(share_code)
             << "\" onclick=\"event.stopPropagation();copyThemeCode(this.dataset.share,this)\">Copy code</button></div></div>";
     };
@@ -2678,10 +2829,10 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "suggestions live search web provider autocomplete privacy",
                         settings_switch("cfg_websug", cfg.web_suggestions_enabled, "Live search suggestions"));
 #if defined(__linux__) && !defined(__APPLE__)
-    out << settings_row("Window buttons above the tabs",
-                        "Shows macOS-style close, minimize and maximize buttons in the thin row above the tabs. Takes effect the next time PEROW starts.",
+    out << settings_row("Window buttons",
+                        "Close, minimize and maximize at the start of the tab strip. Takes effect the next time PEROW starts.",
                         "window buttons title bar decorations close minimize maximize macos",
-                        settings_switch("cfg_winbtn", cfg.linux_window_buttons, "Window buttons above the tabs"));
+                        settings_switch("cfg_winbtn", cfg.linux_window_buttons, "Window buttons"));
 #endif
     out << "</div>"
         << "<div class=\"card\" data-keywords=\"custom theme studio create colours\">" << card_title("sun", "Custom theme studio") << ""

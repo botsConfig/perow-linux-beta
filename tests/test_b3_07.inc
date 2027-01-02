@@ -129,7 +129,7 @@ static int b3_07_test_keys() {
     const auto* find = b3_07_row("Find in page");
     CHECK(iso && find, "b3-07: the rows of the key tests");
     const auto key = [](const char* combo) { return horeyeus::shortcut_kbd(kb::display(combo)); };
-    const std::string words = "<span class=\"muted\">Menu, New, New isolated tab</span>";
+    const std::string words = "<span class=\"muted\">Menu, Isolated tab</span>";
 
     kb::Keymap keys;
     CHECK(b3_07_has(hp::row_html(*iso, keys), key("ctrl+alt+i")) && !b3_07_has(hp::row_html(*iso, keys), words),

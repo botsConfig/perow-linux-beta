@@ -45,7 +45,7 @@ inline std::string style_from_uri(const std::string& uri) {
 }
 
 // ==================== PAGE CSS ====================
-// Stylesheet for the built-in pages ("" for theme).
+// Stylesheet for the built-in pages ("" for theme and round).
 inline std::string page_css(const std::string& style) {
     if (style == "square") return "*,*::before,*::after{border-radius:0!important}";
     // Boxes that read as "elements": controls, cards, pills, badges, chips, tiles, code.
@@ -54,12 +54,7 @@ inline std::string page_css(const std::string& style) {
         "[class*=\"chip\"],[class*=\"tile\"],.swatch,kbd";
     // Boxes that only hold other things, or hold a list that opens outside them: a cut would clip their content.
     static const char* kNoCut = ".searchpill,.home-cards,.tiles{clip-path:none!important;background-image:none!important}";
-    if (style == "round") {
-        return std::string(kBoxes) + ",[class*=\"panel\"],[class*=\"box\"],section,fieldset,pre,img,"
-               "[class*=\"tab-\"],.tab{border-radius:10px!important}"
-               "code,kbd,[class*=\"badge\"],[class*=\"chip\"],.swatch{border-radius:6px!important}"
-               "button,.btn,[class*=\"btn\"],input[type=\"text\"],input[type=\"search\"],input[type=\"url\"],select,.searchpill,.eng-badge{border-radius:999px!important}.art-pick{border-radius:10px!important}.el-card.shape-pill{border-radius:999px!important}.el-card.shape-oval{border-radius:50%!important}.art{border-radius:0!important}";
-    }
+    // "round" is the pages' own look: each part has its shape there (circles, 8px rows, 16px cards, pills).
     if (style == "angle-s" || style == "angle-l") {
         const char* cut = (style == "angle-s") ? "4px" : "9px";
         return std::string("*,*::before,*::after{border-radius:0!important}") + kBoxes + "{--hx-cut:" + cut +
@@ -119,7 +114,7 @@ inline std::string gtk_css(const std::string& style, double ui_scale, int reskin
     // (angled). Named explicitly so reskin rules cannot override them; their sizes are left untouched.
     if (style == "round" && reskin_radius >= 0) r = px(reskin_radius);
     const std::string bar_r = (style == "round" && reskin_radius < 0) ? "999px" : (std::to_string(r) + "px");
-    css += ".plain-btn, .icon-btn, #downloads-btn, #share-btn, #menu-btn, #privacy-btn, #sec-badge, #url-entry, "
+    css += ".plain-btn, .icon-btn, #downloads-btn, #share-btn, #menu-btn, #privacy-btn, #sec-badge, #url-entry, #url-box, "
            "#downloads-btn.dl-active, #privacy-btn.panel-active" + radius(bar_r);
     return css;
 }

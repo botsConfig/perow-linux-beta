@@ -6,6 +6,7 @@
 // and words: hung_page.hpp. Without the three engine calls nothing happens at all.
 
 #include "app_alive.hpp"
+#include "gtk_bar_stack.hpp"
 #include "gtk_capture_bar.hpp"
 #include "gtk_icons.hpp"
 #include "gtk_page_question.hpp"  // set_accessible
@@ -406,9 +407,9 @@ inline void build(GtkWidget* root_box, Host host) {
             return 0;
         }, nullptr);
     }), nullptr);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box), u.bar, 0, 1, 0);
     gtk_widget_set_no_show_all(u.bar, 1);
     gtk_widget_hide(u.bar);
+    bar_stack::add(bar_stack::kHung, u.bar);
 }
 
 // Once for every view of a tab.

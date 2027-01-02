@@ -31,6 +31,7 @@ inline const std::vector<Message>& all() {
         {"theme_import:", kAll}, {"cfg_auto_update:", kAll}, {"check_updates", kAll}, {"share_url", kAll},
         {"cfg_engage:", kAll}, {"cfg_beta:", kAll}, {"cfg_beta_preset:", kAll},
         {"cfg_release_seen:", kAll},
+        {"look-new", kLinux}, {"look-dismiss", kLinux},  // the start page card of the new look
         {"script-add:", kAll}, {"script-on:", kAll}, {"script-off:", kAll}, {"script-remove:", kAll},
         {"cfg_home_show:", kAll}, {"cfg_home_bg:", kAll}, {"cfg_home_bg_image:", kAll}, {"cfg_home_art:", kAll}, {"cfg_brand_logo:", kAll}, {"cfg_page_font:", kAll},
         {"cfg_home_pin:", kAll},
@@ -40,7 +41,7 @@ inline const std::vector<Message>& all() {
         {"cfg_home_sites:", kAll}, {"cfg_home_sites_count:", kAll},
         {"cfg_text_size:", kAll}, {"cfg_motion:", kAll}, {"cfg_battery_drawing:", kLinux}, {"cfg_restore_tabs:", kAll}, {"cfg_newtab:", kAll},
         {"cfg_search_custom:", kAll}, {"cfg_download_dir:", kAll},
-        {"cfg_suganim:", kAll}, {"cfg_websug:", kAll}, {"websug:", kAll}, {"cfg_winbtn:", kLinux}, {"cfg_bmbar:", kAll},
+        {"cfg_suganim:", kAll}, {"cfg_websug:", kAll}, {"websug:", kAll}, {"cfg_winbtn:", kLinux}, {"cfg_quiet_strip:", kLinux}, {"cfg_toolbar_button:", kLinux}, {"cfg_bmbar:", kAll},
         {"cfg_tab_min:", kAll}, {"cfg_tab_close:", kAll}, {"cfg_tab_drag:", kAll},
         {"cfg_debuglogs:", kAll},  // the AI page's own ai_* messages go to ai::AiBridge (AiBridge::wants)
         {"reskins_install:", kAll}, {"reskin_switch:", kAll}, {"reskin_vote:", kAll}, {"reskins_done", kAll},

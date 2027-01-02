@@ -248,6 +248,8 @@ inline const char* style() {
 .todo-open{max-height:320px;overflow-y:auto}
 .todo-row{display:flex;align-items:center;gap:12px;min-height:44px;border-bottom:1px solid var(--border)}
 .todo-row:last-child{border-bottom:0}
+body:not(.hl) .todo-row{border-bottom:0}
+body:not(.hl) #home-date{order:-1;margin:0 0 4px;font-size:14px}
 .todo-row input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--accent)}
 .todo-text{flex:1;min-width:0;font-size:14px;text-align:left;overflow-wrap:anywhere}
 .todo-text label{display:block;padding:8px 0;cursor:pointer}

@@ -394,7 +394,7 @@ inline std::string card_html(const UserConfig& cfg, const std::string& heading) 
                     "placeholder=\"https://mail.example.com/compose?to=%s\" aria-describedby=\"el-help el-msg\" value=\"" +
                     attribute_text(url) + "\">"
                     "<button type=\"button\" class=\"btn\" id=\"el-save\">Save</button></div>"
-                    "<p class=\"muted\" id=\"el-help\" style=\"margin:4px 0 0;font-size:12px\">The address must start with https:// "
+                    "<p class=\"muted\" id=\"el-help\" style=\"margin:4px 0 0;font-size:13px\">The address must start with https:// "
                     "and contain %s once. The email link goes there.</p>"
                     "<p id=\"el-msg\" role=\"status\" aria-live=\"polite\" style=\"margin:4px 0 0;font-size:13px\">" +
                     (choice == "custom" && url.empty() ? no_address : std::string()) + "</p></div></div>";

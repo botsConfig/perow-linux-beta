@@ -44,10 +44,10 @@ static int run_r12_13c_tests() {
             "#site-bar .icon, #site-bar .icon-sm { min-width: 20px; min-height: 20px; }",
             "#site-bar-lbl { color: " + p.fg + "; font-weight: 500; font-size: 13px; }",
             "\n#page-question { background-color: " + p.panel + "; color: " + p.fg + "; border: none; border-radius: 12px; padding: 16px; "
-                "margin: 24px; box-shadow: 0px 8px 24px rgba(0,0,0,0.35); }",
+                "margin: 16px; box-shadow: 0px 8px 24px rgba(0,0,0,0.35); }",
             "#page-question-title { font-weight: 700; font-size: 14px; }",
-            "\npopover.menu-popover { background-color: " + p.panel + "; color: " + p.fg + "; border: 1px solid " + p.panel +
-                "; border-radius: 12px; padding: 8px; }",
+            "\npopover.menu-popover { background-color: " + p.panel + "; color: " + p.fg + "; border: 1px solid " + (p.is_light ? p.border : p.panel) +
+                "; border-radius: 12px; padding: 8px; box-shadow: 0px 2px 6px rgba(0,0,0,.35); }",
             "\n.menu-row { background-color: transparent; background-image: none; color: " + p.fg +
                 "; border: none; border-radius: 8px; padding: 0px 12px; min-height: 38px; }",
             ".menu-row:hover { background-color: " + p.card + "; }",
@@ -102,7 +102,7 @@ static int run_r12_13c_tests() {
         UserConfig cfg = themed("ink");
         cfg.ui_scale = 1.5;
         const std::string css = horeyeus::build_theme_css(cfg);
-        CHECK(has(rule(css, ".menu-row"), "padding: 0px 18px; min-height: 57px;") && has(rule(css, "#page-question"), "margin: 36px;") &&
+        CHECK(has(rule(css, ".menu-row"), "padding: 0px 18px; min-height: 57px;") && has(rule(css, "#page-question"), "margin: 28px;") &&
                   has(rule(css, "#site-bar"), "padding: 12px 18px; min-height: 54px;") &&
                   has(rule(css, ".ws-dot"), "min-width: 42px;") && has(css, "outline-offset: -6px;"),
               "r12-13c: the parts at 150 percent");

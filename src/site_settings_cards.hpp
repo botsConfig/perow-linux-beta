@@ -254,7 +254,7 @@ inline const char* style_html() {
            ".site h3{margin:16px 0 4px}.site-g{gap:0 24px}"
            ".site-f{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}.site-f[data-changed]{font-weight:600}.site-f select{flex:none;width:auto;max-width:180px}"
            ".site-f.site-ua select{max-width:280px}"
-           ".site-end{margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}.site-end .confirm span{overflow-wrap:anywhere}"
+           ".site-end{margin-top:12px;padding-top:12px}.site-end .confirm span{overflow-wrap:anywhere}"
            "</style>";
 }
 

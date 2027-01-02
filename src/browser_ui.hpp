@@ -320,6 +320,8 @@ private:
     void close_ids(const std::vector<uint64_t>& ids);
     bool ask_before_window_goes(bool downloads_asked);  // false: no tab needs to be asked
     int close_step_ = 0;  // how far the window's closing got; read once by "delete-event"
+    std::vector<std::pair<GtkWidget*, const char*>> choosable_buttons() const;  // Linux: what toolbar_choice.hpp rules
+    void apply_toolbar_choice();
     void arrange_toolbar(const std::string& toolbar, const std::string& tab_position, const std::string& newtab_button);
     void reload_beta_pages(bool theme_changed);
     void reload_reskin_pages(const BrowserTab* skip = nullptr);  // skip: the page that asked (it redraws itself)
@@ -503,6 +505,8 @@ private:
     GtkWidget* home_btn_ = nullptr;
     GtkWidget* sec_badge_ = nullptr;
     GtkWidget* url_entry_ = nullptr;
+    GtkWidget* url_box_ = nullptr;  // the address field in the toolbar (gtk_url_field.hpp); the entry is inside
+    void open_site_popup();
     // Address-bar suggestions: a non-modal themed popover under the entry (focus stays in the entry).
     GtkWidget* url_suggest_pop_ = nullptr;
     GtkWidget* url_suggest_box_ = nullptr;
@@ -538,12 +542,6 @@ private:
     GtkWidget* menu_btn_ = nullptr;
     GtkWidget* menu_popover_ = nullptr;
     GtkWidget* menu_box_ = nullptr;
-    // Categorized menu: category column + items of the selected category.
-    struct MenuEntry { std::string label; bool active = false; std::function<void()> fn; };
-    std::vector<std::pair<std::string, std::vector<MenuEntry>>> menu_cats_;
-    GtkWidget* menu_items_box_ = nullptr;
-    std::vector<GtkWidget*> menu_cat_btns_;
-    void render_menu_items();
 
     // ==================== TAB MENU AND TAB DRAG ====================
     // Tab right-click menu.

@@ -457,9 +457,10 @@ static int run_core_config_tests() {
                 CHECK(st.find("<div class=\"side-head\">" + horeyeus::build_horeyeus_mark_svg(32, "eye")) != std::string::npos,
                       "The Settings header shows the chosen logo");
                 const std::string home = horeyeus::build_home_page_html(horeyeus::BookmarkManager(), c);
-                CHECK(home.find(horeyeus::build_horeyeus_mark_svg(32, "eye")) != std::string::npos &&
-                          home.find("aria-label=\"PEROW home\">" + horeyeus::build_horeyeus_mark_svg(32, "eye")) != std::string::npos,
-                      "The start page header shows the chosen logo");
+                const size_t foot = home.find("<footer class=\"home-foot\">");
+                CHECK(foot != std::string::npos &&
+                          home.find("aria-label=\"PEROW home\" title=\"PEROW home\">" + horeyeus::build_horeyeus_mark_svg(24, "eye"), foot) != std::string::npos,
+                      "The foot of the start page shows the chosen logo");
             }
             // Reopen last tabs: off by default, never Tor-wide, only safe addresses.
             port::save_open_tabs(c, {"https://example.org/"}, root);
@@ -613,6 +614,11 @@ static int run_core_config_tests() {
             CHECK(ch::close_others_slots(mixed, 2) == o04 && ch::close_right_slots(mixed, 0) == r24 &&
                       ch::close_right_slots(mixed, 4).empty() && ch::close_others_slots(mixed, 1) == o024,
                   "Close other tabs / to the right never include pinned tabs");
+            CHECK(ch::linux_metrics("", ch::Place::Top).tab_min == 96 && ch::linux_metrics("", ch::Place::Top).tab_max == 208 &&
+                      ch::linux_metrics("compact", ch::Place::Top).tab_max == ch::metrics("compact", ch::Place::Top).tab_max &&
+                      ch::linux_metrics("", ch::Place::Inline).tab_max == ch::metrics("", ch::Place::Inline).tab_max &&
+                      ch::kActiveCloseFromW < ch::kTitleFromW && ch::kTitleFromW <= ch::kCloseFromW,
+                  "a tab of the GTK window is 96 to 208 wide; other densities and places keep their widths");
             CHECK(ch::tab_min_width("tiny", m) < ch::tab_min_width("small", m) &&
                       ch::tab_min_width("small", m) < ch::tab_min_width("readable", m) && ch::tab_min_width("readable", m) == m.tab_min,
                   "Smallest tab size: three steps");

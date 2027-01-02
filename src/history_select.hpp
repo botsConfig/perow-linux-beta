@@ -96,11 +96,11 @@ inline std::string toast_html() {
 inline std::string style_html() {
     if (!kDrawn) return std::string();
     return R"CSS(<style>
-.sel-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:48px;margin-bottom:8px;padding:8px 0;background:var(--panel);border-bottom:1px solid var(--border)}
+.sel-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:48px;margin-bottom:8px;padding:8px 0;background:var(--panel)}
 .sel-all{display:flex;align-items:center;gap:8px;min-height:32px;margin-right:8px;cursor:pointer}
 .pick-c{display:none;place-items:center;flex:none;width:32px;height:32px;margin:0 -8px;cursor:pointer}
 [data-picking] .pick-c{display:grid}[data-picking] .hist-row>.btn{display:none}[data-picking] .hist-row{cursor:pointer}
-#hist-pick[aria-pressed=true]{border-color:var(--accent)}
+#hist-pick[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--accent)}
 .hist-site{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}.hist-host{font-weight:600;margin-right:8px;overflow-wrap:anywhere}
 .sel-bar[data-asking]>:not(.sel-q),.hist-site[data-asking]>:not(.sel-q){display:none!important}.sel-q{display:contents}
 </style>)CSS";

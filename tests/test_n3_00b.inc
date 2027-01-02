@@ -4,6 +4,8 @@
 #include "../src/held_view.hpp"
 #endif
 
+#include "../src/toolbar_choice.hpp"
+
 static std::string n3_00b_source(const char* name) {
     std::ifstream in(fs::path(__FILE__).parent_path().parent_path() / "src" / name, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -60,26 +62,30 @@ static int n3_00b_test_calls() {
 static int n3_00b_test_ranks() {
     const std::string ui = n3_00b_source("browser_ui.cpp");
     const std::string rank = n3_00b_body(ui, "\nint BrowserApp::homebar_fit_rank(");
-    CHECK(rank.find("sec_w(sec_badge_)) return 2;") != std::string::npos && rank.find("w == ai_btn_) return 3;") != std::string::npos &&
-              rank.find("w == extensions_btn_) return 4;") != std::string::npos,
-          "n3-00b: the buttons that had ranks 1 to 3 have 2 to 4");
-    CHECK(rank.find("if (w == playing_btn_) return 1;") != std::string::npos && n3_00b_count(rank, "return 1;") == 1,
-          "n3-00b: rank 1 is for the button of what is playing alone");
+    // The order is in toolbar_choice.hpp: every button has a step of its own, the one of what is playing goes first.
+    namespace tb = horeyeus::toolbar_choice;
+    const char* const order[] = {"playing", "ai", "passwords", "side", "command", "downloads", "forward", "home", "shield", "extensions"};
+    int step = 0;
+    for (const char* name : order)
+        CHECK(tb::hide_rank(name) == ++step && rank.find(std::string(", \"") + name + "\"}") != std::string::npos,
+              std::string("n3-00b: the step at which a button gives way: ") + name);
+    CHECK(tb::kHideCount == step && rank.find("toolbar_choice::hide_rank(name)") != std::string::npos && rank.find("sec_badge_") == std::string::npos,
+          "n3-00b: no other button gives way");
+    CHECK(tb::hide_rank("settings") == 0 && tb::hide_rank("menu") == 0 && tb::hide_rank("reload") == 0, "n3-00b: these always stay");
     const std::string fit = n3_00b_body(ui, "\nvoid BrowserApp::fit_homebar_to_window(");
-    CHECK(fit.find("int extra[5] = {0, 0, 0, 0, 0};") != std::string::npos && fit.find("r <= 4; ++r") != std::string::npos &&
-              fit.find("int tier = 4;") != std::string::npos && fit.find("t <= 4; ++t") != std::string::npos,
-          "n3-00b: the fit counts four tiers");
-    // Every comparison of the tier with a number: the two that were < 2 and > 0.
-    size_t with_number = 0;
+    CHECK(fit.find("int extra[toolbar_choice::kHideCount + 1] = {};") != std::string::npos && fit.find("r <= toolbar_choice::kHideCount; ++r") != std::string::npos &&
+              fit.find("int tier = toolbar_choice::kHideCount;") != std::string::npos && fit.find("t <= toolbar_choice::kHideCount; ++t") != std::string::npos,
+          "n3-00b: the fit counts every step");
+    // No comparison of the step with a number: the two outside the fit ask for the step of their button.
     const std::string name = "homebar_fit_tier_ ";
     for (size_t at = ui.find(name); at != std::string::npos; at = ui.find(name, at + name.size())) {
         const std::string after = ui.substr(at + name.size(), 4);
         const size_t digit = after.find_first_of("0123456789");
-        if (digit == std::string::npos || after.find_first_of("<>=!") != 0) continue;
-        CHECK(after.rfind("< 3", 0) == 0 || after.rfind("> 1", 0) == 0, "n3-00b: no comparison with an old tier number");
-        ++with_number;
+        CHECK(digit == std::string::npos || after.find_first_of("<>=!") != 0, "n3-00b: no comparison with a step number");
     }
-    CHECK(with_number == 2, "n3-00b: room for the downloads button and the extra lines of the menu");
+    CHECK(ui.find("homebar_fit_tier_ < homebar_fit_rank(downloads_btn_)") != std::string::npos &&
+              ui.find("homebar_fit_tier_ >= homebar_fit_rank(forward_btn_)") != std::string::npos,
+          "n3-00b: room for the downloads button and the extra lines of the menu");
     return 0;
 }
 

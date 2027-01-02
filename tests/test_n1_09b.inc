@@ -151,8 +151,10 @@ static int n1_09b_wiring() {
               loader.find("(trackers ? e.host.hosts->trackers : e.host.hosts->ads) = std::move(t->hosts);") != std::string::npos &&
               loader.find("*e.host.hosts = FilterHosts();") != std::string::npos,
           "09b: the host index changes with the loaded list");
+    const std::string panel = n1_09b_file(fs::path(__FILE__).parent_path().parent_path() / "src" / "gtk_privacy_panel.hpp");
     CHECK(src.find("blocked_report::script()") != std::string::npos && src.find("app->privacy_.clear_trackers();") != std::string::npos &&
-              src.find("\"From saved data (\"") != std::string::npos,
+              src.find("v.from_saved.assign(privacy_.saved_trackers().begin(), privacy_.saved_trackers().end());") != std::string::npos &&
+              panel.find("hosts(\"From saved data\", v.from_saved);") != std::string::npos,
           "09b: the report script, clearing and the saved list are wired");
     return 0;
 }
