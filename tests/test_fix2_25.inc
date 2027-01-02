@@ -70,8 +70,10 @@ static int run_fix2_25_tests() {
           "fix2-25: the menu of an app window has no New isolated tab and no New Tor tab");
     CHECK(ui.find("(app_window::active() && (id == \"new_iso_tab\" || id == \"new_tor_tab\"))) return;") != std::string::npos,
           "fix2-25: the command palette of an app window has neither");
-    CHECK(ui.find("if (!app_window::active()) {\n        add_btn(\"+ OPEN NEW ISOLATED TAB\"") != std::string::npos &&
-              ui.find("if (!app_window::active()) {\n        add_btn(\"+ OPEN NEW TOR TAB\"") != std::string::npos,
+    CHECK(ui.find("const bool switches = !app_window::active();") != std::string::npos &&
+              ui.find("if (switches) {\n        v.actions.emplace_back(\"New isolated tab\", [this]() { open_tab(\"perow://home/\", true, true, false); });\n"
+                      "        v.actions.emplace_back(\"New Tor tab\", [this]() { open_tab(\"perow://home/\", true, true, true); });\n    }") != std::string::npos &&
+              count(ui, "v.actions.emplace_back(\"New isolated tab\"") == 1 && count(ui, "v.actions.emplace_back(\"New Tor tab\"") == 1,
           "fix2-25: the privacy panel of an app window has neither");
     CHECK(ui.find("if (!app_window::active()) life_menu_add(\"Open Link in Isolated Tab\"") != std::string::npos,
           "fix2-25: the link menu of an app window has no isolated tab");

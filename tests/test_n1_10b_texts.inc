@@ -2782,6 +2782,22 @@ static const N1Text10b kN1Texts10b[] = {
 {R"N1(No pages yet.)N1", 0},
 {R"N1(Nothing to read yet.)N1", 0},
 {R"N1(Close side panel)N1", 0},
+{R"N1(Menu, Find in page)N1", 0},
+{R"N1(Menu, Help, Developer tools)N1", 0},
+{R"N1(Menu, Page tools)N1", 0},
+{R"N1(Menu, Page tools, Print or save as PDF)N1", 0},
+{R"N1(Menu, Page tools, Reader mode)N1", 0},
+{R"N1(Menu, Page tools, Save to reading list)N1", 0},
+{R"N1(Menu, Page tools, Screenshot of a part)N1", 0},
+{R"N1(Menu, Page tools, Screenshot of the whole page)N1", 0},
+{R"N1(Menu, Page tools, View page source)N1", 0},
+{R"N1(Menu, Privacy, Delete browsing data)N1", 0},
+{R"N1(Menu, Tabs and windows, All open tabs)N1", 0},
+{R"N1(Menu, Tabs and windows, Mute tab)N1", 0},
+{R"N1(Menu, Tabs and windows, Reopen closed tab)N1", 0},
+{R"N1(Menu, Tabs and windows, Split screen)N1", 0},
+{R"N1(Menu, Tor tab)N1", 0},
+{R"N1(Menu, Zoom)N1", 0},
 };
 // Drawn by the browser itself (kNative_<lang>).
 static const char* const kN1Native10b[] = {

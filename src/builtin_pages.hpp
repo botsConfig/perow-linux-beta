@@ -1346,7 +1346,6 @@ body{overflow-x:hidden}
 .home-main{max-width:none;margin:0;padding:0 96px 32px}
 .hero{display:flex;flex-direction:column;max-width:720px;padding-top:max(48px,16vh);text-align:left}
 .hero h1{font-size:64px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
-.home #home-date{order:-1;margin:0 0 4px;font-size:14px}
 .searchpill{margin:24px 0 0;border:0;background:var(--field)}
 .searchpill:focus-within{box-shadow:0 0 0 2px var(--focus)}
 .searchpill input{order:1;font-size:14px}
@@ -1375,7 +1374,6 @@ body{overflow-x:hidden}
 .bdg.got{background:var(--tile)}
 .bdg .new{border:0;background:var(--card);color:var(--fg)}
 .row-ico{background:var(--tile);color:var(--tile-fg)}
-.home .todo-row{border-bottom:0}
 .home-foot{flex-direction:column;align-items:flex-start;align-self:flex-start;gap:12px;width:auto;margin:0;padding:16px 96px 32px;border-top:0;font-size:13px}
 .home-foot .home-nav{gap:24px}
 .home-nav a{display:inline-flex;align-items:center;min-height:32px;color:var(--muted);text-decoration:none}
@@ -1689,7 +1687,7 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     if (classic) {
         out << "<nav class=\"home-nav\" aria-label=\"Workspace\"><a href=\"perow://bookmarks/\">Bookmarks</a><a href=\"perow://history/\">History</a>"
             << "<a href=\"perow://downloads/\">Downloads</a><a href=\"perow://settings/\">Settings</a><a href=\"perow://account/\">" << account << "</a></nav>"
-            << "<div class=\"home-about\"><a class=\"home-brand\" href=\"perow://home/\" aria-label=\"PEROW home\">" << build_horeyeus_mark_svg(24, cfg.brand_logo) << "</a>";
+            << "<div class=\"home-about\"><a class=\"home-brand\" href=\"perow://home/\" aria-label=\"PEROW home\" title=\"PEROW home\">" << build_horeyeus_mark_svg(24, cfg.brand_logo) << "</a>";
     }
     out << "<span>PEROW &middot; Free desktop browser &middot; no built-in AI</span>"
         << build_creator_arch_svg(pal.fg)

@@ -108,7 +108,10 @@ static int run_fix2_13_tests() {
               std::string("fix2-13: no effect in an app window: ") + head);
     }
     CHECK(std::string(aw::kNoSwitch) == "Not available in an app window.", "fix2-13: the sentence");
-    CHECK(count(ui, "if (!app_window::active()) {  // no switch in an app window") == 3 &&
+    const std::string panel = source("gtk_privacy_panel.hpp");
+    CHECK(ui.find("const bool switches = !app_window::active();") != std::string::npos &&
+              ui.find("v.tab_isolated = {switches, ") != std::string::npos && ui.find("v.tab_tor = {switches, ") != std::string::npos &&
+              ui.find("v.tor_all = {switches, ") != std::string::npos && panel.find("if (!s.shown) return;") != std::string::npos &&
               !horeyeus::menu_pages::find("tor_whole")->cond.holds(horeyeus::menu_pages::kAppWindow) &&
               ui.find("flag(menu_pages::kAppWindow, app_window::active());") != std::string::npos &&
               ui.find("if (!app_window::active()) {\n        sep(menu);\n        item(menu, tab->tor_enabled") != std::string::npos,

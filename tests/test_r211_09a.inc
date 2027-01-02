@@ -64,7 +64,7 @@ static int run_r211_09a_tests() {
     CHECK(has(ui, "if (app_window::active() && (id == \"reopen_tab\" || id == \"reopen_window\" || id == \"view_source\" || id == \"page_info\" ||\n"
                   "                                         id == \"tabs_page\")) return;") &&
               has(ui, "if (stays && id == \"duplicate_tab\") return;") &&
-              count(ui, "const bool stays = app_links_stay(config_, current_tab_);") == 2,
+              count(ui, "const bool stays = app_links_stay(config_, current_tab_);") == 1,
           "r211-09a: quick find leaves out the same");
     const std::string share = body(ui, "void BrowserApp::share_current_url(");
     CHECK(has(share, "const int entries = app_window::active() ? 2 : 3;") && has(share, "k < entries"),
