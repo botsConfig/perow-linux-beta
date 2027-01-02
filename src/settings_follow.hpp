@@ -59,6 +59,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"home_show_driftline", kPages}, {"home_background", kPages}, {"home_background_image", kPages}, {"home_art", kPages},
         {"home_pins", kPages}, {"home_sites", kPages}, {"home_sites_count", kPages}, {"home_show_reading", kPages}, {"show_tips", kPages},
         {"hidden_home_cards", kPages}, {"hidden_top_sites", kPages}, {"release_seen", kPages},
+        {"new_look_asked", kPages},
         {"engagement_badges_enabled", kPages}, {"search_engine", kPages}, {"custom_search_url", kPages},
         {"autofill_profile", kPages}, {"password_never_sites", kPages},
         // tabs, windows and bars

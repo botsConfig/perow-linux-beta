@@ -244,11 +244,14 @@ struct UserConfig {
     int workspace_color = 0;            // colour of the window's workspace, 0 to 4; run-time only, never saved
     std::string toolbar_buttons = toolbar_choice::kBefore;  // Linux: the optional toolbar buttons that are on
 
+    bool new_look_asked = false;        // the card "PEROW has a new look" was answered (new_look.hpp)
+
     // Ink, the tinted strip and the short toolbar: what a Linux profile without a config.ini starts with.
     void apply_new_profile() {
         theme = g_desktop_asks_light && g_desktop_asks_light() ? ThemeMode::InkDay : ThemeMode::InkNight;
         quiet_strip = false;
         toolbar_buttons = toolbar_choice::kShort;
+        new_look_asked = true;  // it has it
     }
     // Without a quiet_strip line the strip is tinted for Obsidian and Daylight and quiet for every other theme.
     bool quiet_strip_by_default() const {
@@ -1346,6 +1349,8 @@ struct UserConfig {
                 theme_follows_reskin = !(v == "0" || v == "false" || v == "off");
             } else if (k == "quiet_strip") {
                 quiet_strip = (v == "1" || v == "true" || v == "on");
+            } else if (k == "new_look_asked") {
+                new_look_asked = (v == "1" || v == "true" || v == "on");
             } else if (k == "toolbar_buttons") {
                 toolbar_buttons = toolbar_choice::sanitize(v);
             } else if (k == "home_show_greeting") {
@@ -1628,6 +1633,7 @@ private:
             << "theme_follows_reskin=" << (theme_follows_reskin ? "1" : "0") << "\n"
             << "quiet_strip=" << (quiet_strip ? "1" : "0") << "\n"
             << "toolbar_buttons=" << toolbar_buttons << "\n"
+            << "new_look_asked=" << (new_look_asked ? "1" : "0") << "\n"
             << "hardware_acceleration=" << (hardware_acceleration ? "1" : "0") << "\n"
             << "strip_tracking_params=" << (strip_tracking_params ? "1" : "0") << "\n"
             << "https_only=" << (https_only ? "1" : "0") << "\n"

@@ -14,7 +14,7 @@ inline constexpr const char* kSuffix = ".good";  // config.ini.good, beside conf
 // Lines every profile gets by itself: they say nothing about what the user chose.
 inline bool bookkeeping(const std::string& key) {
     for (const char* k : {"release_seen", "bridge_token", "beta_vote_id", "beta_voted", "beta_vote_consent",
-                          "beta_reskins_prompted", "beta_reskins_installed"})
+                          "beta_reskins_prompted", "beta_reskins_installed", "new_look_asked"})
         if (key == k) return true;
     return false;
 }

@@ -87,6 +87,7 @@
 #include "tab_drag.hpp"
 #include "ui_tabs.hpp"
 #include "tab_marks.hpp"
+#include "new_look.hpp"
 #include "community_api.hpp"
 #include "community_pages.hpp"
 #include "home_day_api.hpp"
@@ -8012,10 +8013,17 @@ void BrowserApp::hover_card_show(BrowserTab* tab) {
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), hl, 0, 0, 0);
     }
     gtk_tab_reload::card_lines(tab, hover_box_);
-    if (tab->web_view && tab_extra(tab->web_view).sleeping) {
-        GtkWidget* sl = gtk_label_new(ui_i18n::say("Sleeping: loads again when you open it").c_str());
+    tab_marks::State st;  // the states line of the tooltip, which this card replaces
+    st.tor = tab->tor_enabled || config_.tor_whole_browser;
+    st.isolated = tab->isolated;
+    st.sleeping = tab->web_view && tab_extra(tab->web_view).sleeping;
+    const std::string states = tab_marks::states_line(st, [](const std::string& w) { return ui_i18n::say(w); });
+    if (!states.empty()) {
+        GtkWidget* sl = gtk_label_new(states.c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(sl), "menu-key");
         gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(sl), 0.0f);
+        gtk_label_set_line_wrap(reinterpret_cast<GtkLabel*>(sl), 1);
+        gtk_label_set_max_width_chars(reinterpret_cast<GtkLabel*>(sl), 36);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(hover_box_), sl, 0, 0, 0);
     }
     if (tab->web_view && uitabs::hover_snapshot_allowed(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser)) {
@@ -13405,6 +13413,23 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 return 0;
             }, new WebMsg{app, alive, tab, typed, std::move(web)});
         }).detach();
+    } else if ((msg == "look-new" || msg == "look-dismiss") && source_uri.rfind("perow://home", 0) == 0) {
+        // The start page card of the new look (new_look.hpp): answered once.
+        if (!new_look::offer(app->config_)) return;
+        if (msg == "look-dismiss") {
+            new_look::keep(app->config_);
+            app->config_.save();
+            return;
+        }
+        const new_look::Before before = new_look::use(app->config_);
+        app->set_theme(app->config_.theme_name());  // saves, restyles and loads the pages again
+        app->apply_beta_layout();
+        app->show_status_toast_action(ui_i18n::say("New look is on.") + " " + ui_i18n::say("You find it in Settings, Appearance."), "Undo",
+                                      [app, before]() {
+            new_look::undo(app->config_, before);
+            app->set_theme(app->config_.theme_name());
+            app->apply_beta_layout();
+        }, 10000);
     } else if (msg.rfind("cfg_quiet_strip:", 0) == 0) {
         const std::string v = msg.substr(16);
         if (v != "1" && v != "0") return;
@@ -15165,7 +15190,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         WebKitWebView* home_view = webkit_uri_scheme_request_get_web_view(request);
         for (const auto& t : app->tabs_)
             if (t->web_view == home_view) g_home_private = t->isolated || t->tor_enabled || app->config_.tor_whole_browser;
-        std::string html = build_home_page_html(app->bookmarks_, app->config_, &app->privacy_, app->account_, &app->extensions_.all(), &eng_stats, &icon_hosts, import_names);
+        std::string html = build_home_page_html(app->bookmarks_, app->config_, &app->privacy_, app->account_, &app->extensions_.all(), &eng_stats, &icon_hosts, import_names,
+                                               new_look::offer(app->config_));
         send_html(html);
         return;
     }

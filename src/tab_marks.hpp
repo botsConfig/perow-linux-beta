@@ -36,17 +36,24 @@ std::string accessible_name(const std::string& title, const State& s, Say say) {
     return out;
 }
 
+// "Tor, Isolated": the states as the tooltip and the hover card say them; "" when there is none.
+template <class Say>
+std::string states_line(const State& s, Say say) {
+    std::string states;
+    auto add = [&](const char* word) { states += (states.empty() ? "" : ", ") + std::string(say(word)); };
+    if (s.tor) add("Tor");
+    if (s.isolated) add("Isolated");
+    if (s.sleeping) add("Sleeping: loads again when you open it");
+    return states;
+}
+
 // Title, address, states: one line each, and no empty lines. "" when there is neither title nor address.
 template <class Say>
 std::string tooltip(const std::string& title, const std::string& address, const State& s, Say say) {
     std::string out = title;
     if (!address.empty() && address != title) out += (out.empty() ? "" : "\n") + address;
     if (out.empty()) return out;
-    std::string states;
-    auto add = [&](const char* word) { states += (states.empty() ? "" : ", ") + std::string(say(word)); };
-    if (s.tor) add("Tor");
-    if (s.isolated) add("Isolated");
-    if (s.sleeping) add("Sleeping: loads again when you open it");
+    const std::string states = states_line(s, say);
     return states.empty() ? out : out + "\n" + states;
 }
 
