@@ -5707,7 +5707,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
                            [tab](const std::unique_ptr<BrowserTab>& p) { return p.get() == tab; });
     if (it == tabs_.end()) return;
     size_t idx = static_cast<size_t>(std::distance(tabs_.begin(), it));
-    if (!app_window::active() && closed_tab_storable(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser)) {
+    if (!app_window::active() && closed_tab_storable(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser, true)) {
         g_closed_tabs.push({tab->uri, tab->title == "New Tab" ? std::string() : tab->title, tab->pinned, static_cast<int>(idx),
                             static_cast<int64_t>(std::time(nullptr))});
         closed_tabs_save();

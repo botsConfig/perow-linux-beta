@@ -25,9 +25,9 @@ ClosedTabsStore g_closed_tabs;
 std::string g_closed_tabs_path;
 
 // Never stored: private (isolated / Tor) tabs, and every address that is not an ordinary web or file address.
-[[maybe_unused]] bool closed_tab_storable(const std::string& uri, bool isolated, bool tor) {
+[[maybe_unused]] bool closed_tab_storable(const std::string& uri, bool isolated, bool tor, bool single = false) {
     if (isolated || tor) return false;
-    return ui_life::closed_tab_address_ok(uri);  // [life] item 1: http, https and file only
+    return single ? ui_life::closed_single_tab_address_ok(uri) : ui_life::closed_tab_address_ok(uri);  // windows: web and file only
 }
 
 // [life] item 1: the list is written to disk only while the user keeps tabs across restarts (restore_tabs).
@@ -61,7 +61,7 @@ void closed_tabs_load(const std::string& root, const UserConfig& cfg) {
     // Older versions also stored internal pages: drop them now (the list keeps only web and file addresses).
     ClosedTabsStore kept;
     for (auto it = g_closed_tabs.items().rbegin(); it != g_closed_tabs.items().rend(); ++it)
-        if (ui_life::closed_tab_address_ok(it->url)) kept.push(*it);
+        if (ui_life::closed_single_tab_address_ok(it->url)) kept.push(*it);
     for (auto it = g_closed_tabs.windows().rbegin(); it != g_closed_tabs.windows().rend(); ++it) {
         std::vector<ClosedTab> w;
         for (const auto& t : *it) if (ui_life::closed_tab_address_ok(t.url)) w.push_back(t);

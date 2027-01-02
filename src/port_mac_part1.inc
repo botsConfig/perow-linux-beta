@@ -575,7 +575,7 @@ static void p1_title_changed(HoreyeusBaseMacController* c, bool again = false) {
     WKWebView* wv = impl->tabs[i];
     const bool priv = impl->tab_isolated[i] || impl->tab_tor[i] || impl->tab_goudp[i] || impl->config.tor_whole_browser;
     const std::string uri = [self p1AddressOfView:wv];
-    if (!closed_tab_storable(uri, impl->tab_isolated[i], impl->tab_tor[i] || impl->tab_goudp[i] || impl->config.tor_whole_browser) || priv) return;
+    if (!closed_tab_storable(uri, impl->tab_isolated[i], impl->tab_tor[i] || impl->tab_goudp[i] || impl->config.tor_whole_browser, true) || priv) return;
     HoreyeusTabExtra* ex = horeyeus::tab_extra(wv);
     std::string title = (ex.sleeping || ex.lazy) ? str_of(ex.pending_title) : str_of(wv.title);
     g_closed_tabs.push({uri, title, static_cast<bool>(impl->tab_pinned[i]), static_cast<int>(i), static_cast<int64_t>(std::time(nullptr))});
