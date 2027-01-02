@@ -320,6 +320,8 @@ private:
     void close_ids(const std::vector<uint64_t>& ids);
     bool ask_before_window_goes(bool downloads_asked);  // false: no tab needs to be asked
     int close_step_ = 0;  // how far the window's closing got; read once by "delete-event"
+    std::vector<std::pair<GtkWidget*, const char*>> choosable_buttons() const;  // Linux: what toolbar_choice.hpp rules
+    void apply_toolbar_choice();
     void arrange_toolbar(const std::string& toolbar, const std::string& tab_position, const std::string& newtab_button);
     void reload_beta_pages(bool theme_changed);
     void reload_reskin_pages(const BrowserTab* skip = nullptr);  // skip: the page that asked (it redraws itself)

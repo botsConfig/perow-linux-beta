@@ -944,7 +944,7 @@ void BrowserApp::apply_beta_layout() {
     if (!window_ || !root_box_ || !tab_bar_ || !home_bar_ || !content_row_ || !tab_scroll_ || !tab_row_) return;
     // The Original widget tree from build_window() is never touched until a reskin (or
     // HOREYEUS_DEV=1) is used; after that the engine also restores the Original arrangement.
-    if (!beta::dev_enabled() && !config_.beta.active() && !beta_layout_touched_) { fit_tabs_to_window(); return; }
+    if (!beta::dev_enabled() && !config_.beta.active() && !beta_layout_touched_) { apply_toolbar_choice(); fit_tabs_to_window(); return; }
     beta_layout_touched_ = true;
 
     const std::string pos = config_.beta.get(beta::kTabPosition);
@@ -1112,6 +1112,27 @@ void BrowserApp::fit_homebar_to_window() {
     apply_homebar_fit();
 }
 
+// The toolbar buttons that Settings can switch off. Downloads has a rule of its own (update_downloads_button).
+std::vector<std::pair<GtkWidget*, const char*>> BrowserApp::choosable_buttons() const {
+    return {{home_btn_, "home"},     {side_btn_, "side"},         {passwords_btn_, "passwords"}, {ai_btn_, "ai"},
+            {privacy_btn_, "shield"}, {settings_btn_, "settings"}, {extensions_btn_, "extensions"}};
+}
+
+// The chosen buttons in the toolbar as build_window() made it (a reskin's goes through arrange_toolbar()).
+void BrowserApp::apply_toolbar_choice() {
+    for (const auto& [w, name] : choosable_buttons()) {
+        if (!w) continue;
+        const auto took = std::find(homebar_fit_took_.begin(), homebar_fit_took_.end(), w);
+        if (took != homebar_fit_took_.end()) homebar_fit_took_.erase(took);
+        const bool off = !toolbar_choice::shown(config_.toolbar_buttons, name) ||
+                         (w == passwords_btn_ && !config_.password_manager_enabled) || (w == side_btn_ && app_window::active());
+        if (off) gtk_widget_hide(w);
+        else gtk_widget_show(w);
+    }
+    apply_homebar_fit();  // hides again what does not fit
+    fit_homebar_to_window();
+}
+
 void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& pos, const std::string& newtab) {
     // Order and hidden buttons come from the rules all ports share (chrome_layout.hpp).
     const chrome::ToolbarPlan plan = chrome::toolbar_plan(toolbar, pos, newtab);
@@ -1187,7 +1208,9 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
     }
     if (!config_.password_manager_enabled && passwords_btn_) gtk_widget_hide(passwords_btn_);
     if (share_btn_) gtk_widget_hide(share_btn_);  // moved into the menu and the address-bar context menu
-    update_downloads_button();                     // shown only once a download exists
+    for (const auto& [w, name] : choosable_buttons())
+        if (w && !toolbar_choice::shown(config_.toolbar_buttons, name)) gtk_widget_hide(w);
+    update_downloads_button();                     // shown once a download exists, or always when chosen
     if (centered) { gtk_widget_show(tb_spacer_l_); gtk_widget_show(tb_spacer_r_); }
     else { gtk_widget_hide(tb_spacer_l_); gtk_widget_hide(tb_spacer_r_); }
     apply_homebar_fit();
@@ -2606,7 +2629,7 @@ void BrowserApp::update_downloads_button() {
     gtk_widget_set_tooltip_text(downloads_btn_, ui_i18n::say(tip).c_str());
     // Hidden until the first download exists; the narrow-window and minimal-toolbar rules still win.
     const bool room = homebar_fit_tier_ < 3 && config_.beta.get(beta::kToolbar) != "minimal";
-    if (!downloads_.empty() && room) {
+    if ((!downloads_.empty() || toolbar_choice::shown(config_.toolbar_buttons, "downloads")) && room) {
         // [fix2] 3: the button is no_show_all, so the window's show_all skipped its children (icon box): show them with it.
         if (GtkWidget* ic = static_cast<GtkWidget*>(g_object_get_data(downloads_btn_, "icon"))) {
             if (GtkWidget* box = gtk_widget_get_parent(ic)) gtk_widget_show(box);
@@ -2701,7 +2724,7 @@ void BrowserApp::open_extensions_popover() {
     if (extensions_popover_) { gtk_widget_destroy(extensions_popover_); extensions_popover_ = nullptr; }
     const double sc = std::clamp(config_.ui_scale, 0.75, 2.0);
     const gint width = static_cast<gint>(std::lround(320 * sc));
-    extensions_popover_ = gtk_popover_new(extensions_btn_);
+    extensions_popover_ = gtk_popover_new(gtk_widget_get_visible(extensions_btn_) ? extensions_btn_ : menu_btn_);
     gtk_style_context_add_class(gtk_widget_get_style_context(extensions_popover_), "menu-popover");
     gtk_popover_set_position(reinterpret_cast<GtkPopover*>(extensions_popover_), GTK_POS_BOTTOM);
     GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
@@ -2875,6 +2898,8 @@ void BrowserApp::rebuild_three_dots_menu() {
             add(menu_entry("Command bar", "", "terminal", "s"), cmd_on, [this]() { on_cmd_btn_clicked(nullptr, this); });
         }
     }
+    else if (!toolbar_choice::shown(config_.toolbar_buttons, "home"))
+        add(menu_entry("Home", key("home"), "house"), false, [this]() { navigate_active("perow://home/"); });
     const bool bm_on = current_tab_ && bookmarks_.find_equivalent(current_tab_->uri) != nullptr;
     add(menu_entry(bm_on ? "Edit bookmark" : "Bookmark this page", key("bookmark"), "bookmark"), false, [this]() { toggle_bookmark_current_page(); });
     // "Stay signed in": the switch of the open website; otherwise the reason why there is none.
@@ -5205,6 +5230,7 @@ void BrowserApp::build_window() {
     }
     if (!config_.vim_mode_enabled && cmd_toggle_btn_) gtk_widget_hide(cmd_toggle_btn_);
     if (!config_.password_manager_enabled && passwords_btn_) gtk_widget_hide(passwords_btn_);
+    if (!beta::dev_enabled() && !config_.beta.active()) apply_toolbar_choice();
     gtk_widget_hide(load_bar_);
     gtk_widget_hide(split_container_);
     gtk_widget_hide(privacy_panel_);
@@ -13347,6 +13373,17 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 return 0;
             }, new WebMsg{app, alive, tab, typed, std::move(web)});
         }).detach();
+    } else if (msg == "cfg_quiet_strip:1" || msg == "cfg_quiet_strip:0") {
+        app->config_.quiet_strip = msg.back() == '1';
+        app->config_.save();
+        app->apply_theme_css();
+        app->sync_theme_to_webviews();
+    } else if (msg.rfind("cfg_toolbar_button:", 0) == 0) {
+        const auto list = toolbar_choice::after_message(app->config_.toolbar_buttons, msg.substr(19));
+        if (!list) return;
+        app->config_.toolbar_buttons = *list;
+        app->config_.save();
+        app->apply_beta_layout();
     } else if (msg.rfind("cfg_winbtn:",0)==0) {
         app->config_.linux_window_buttons=msg.substr(11)=="1";app->config_.save();
         app->show_status_toast(std::string("WINDOW BUTTONS -> ") + (app->config_.linux_window_buttons ? "ON" : "OFF"));
@@ -13878,6 +13915,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (!saved.empty()) app->show_status_toast("SAVED NOTE FILE -> " + saved, 8000);
     } else if (msg.rfind("cfg_import:", 0) == 0) {
         app->config_.import_config_text(msg.substr(11));
+        app->config_.complete_look(msg.substr(11));
         app->config_.save();
         app->apply_strict_cookies();
         if (app->cmd_toggle_btn_) {
@@ -13886,6 +13924,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->apply_beta_layout();
         }
         app->apply_theme_css();
+        app->apply_beta_layout();
         app->rebuild_user_scripts();
         app->sync_theme_to_webviews();
         app->sync_popup_setting_to_webviews();

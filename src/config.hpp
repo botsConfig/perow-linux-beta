@@ -1,6 +1,7 @@
 #pragma once
 // Settings model for the browser: UserConfig (config.ini, themes, share codes), account session and legacy data migration.
 
+#include "toolbar_choice.hpp"
 #include "platform.hpp"
 #include "beta_layouts.hpp"
 #include "history_keep.hpp"
@@ -183,6 +184,9 @@ inline ThemePalette with_derived_colors(ThemePalette p, bool quiet = false) {
 inline constexpr bool kAiCompanionAvailable = true;
 
 // ==================== USER CONFIG ====================
+// Linux: whether the desktop asks for light colours (set by main.cpp before the first load; unset: dark).
+inline bool (*g_desktop_asks_light)() = nullptr;
+
 struct UserConfig {
     // Transient per-session capability token (never persisted to config.ini or exposed to external origins)
     std::string bridge_token = new_bridge_token();
@@ -238,6 +242,23 @@ struct UserConfig {
     bool theme_follows_reskin = true;   // false once the user picks colours themselves
     bool quiet_strip = false;           // no tint on the tab strip (ink_colors.hpp)
     int workspace_color = 0;            // colour of the window's workspace, 0 to 4; run-time only, never saved
+    std::string toolbar_buttons = toolbar_choice::kBefore;  // Linux: the optional toolbar buttons that are on
+
+    // Ink, the tinted strip and the short toolbar: what a Linux profile without a config.ini starts with.
+    void apply_new_profile() {
+        theme = g_desktop_asks_light && g_desktop_asks_light() ? ThemeMode::InkDay : ThemeMode::InkNight;
+        quiet_strip = false;
+        toolbar_buttons = toolbar_choice::kShort;
+    }
+    // Without a quiet_strip line the strip is tinted for Obsidian and Daylight and quiet for every other theme.
+    bool quiet_strip_by_default() const {
+        return theme != ThemeMode::DarkObsidian && theme != ThemeMode::HighContrastLight;
+    }
+    // After a whole config text was taken over with import_config_text (not after single lines of one).
+    void complete_look(const std::string& text) {
+        const auto lines = good_copy::values(text);
+        if (lines.count("theme") && !lines.count("quiet_strip")) quiet_strip = quiet_strip_by_default();
+    }
     // Start page blocks (Settings -> Appearance -> Start page). Search always stays.
     bool home_show_greeting = true;
     bool home_show_sites = true;
@@ -570,6 +591,9 @@ struct UserConfig {
         fresh.home_pins = home_pins;  // so are the own sites on the start page
         fresh.release_seen = release_seen;  // a reset does not announce the same release again
         fresh.history_keep = history_keep;  // the reset promises that the history stays
+#ifdef __linux__
+        fresh.apply_new_profile();
+#endif
         // A reset is a choice made here: save() writes every key, except the kept ones, which stay as another window has them.
         for (const char* k : {"autofill_profile", "home_pins", "release_seen", "history_keep", "beta_reskins_prompted",
                               "beta_reskins_installed", "beta_vote_consent", "beta_vote_id", "beta_voted"})
@@ -1322,6 +1346,8 @@ struct UserConfig {
                 theme_follows_reskin = !(v == "0" || v == "false" || v == "off");
             } else if (k == "quiet_strip") {
                 quiet_strip = (v == "1" || v == "true" || v == "on");
+            } else if (k == "toolbar_buttons") {
+                toolbar_buttons = toolbar_choice::sanitize(v);
             } else if (k == "home_show_greeting") {
                 home_show_greeting = !(v == "0" || v == "false" || v == "off");
             } else if (k == "home_show_sites") {
@@ -1601,6 +1627,7 @@ private:
             << "corner_style=" << corner_style << "\n"
             << "theme_follows_reskin=" << (theme_follows_reskin ? "1" : "0") << "\n"
             << "quiet_strip=" << (quiet_strip ? "1" : "0") << "\n"
+            << "toolbar_buttons=" << toolbar_buttons << "\n"
             << "hardware_acceleration=" << (hardware_acceleration ? "1" : "0") << "\n"
             << "strip_tracking_params=" << (strip_tracking_params ? "1" : "0") << "\n"
             << "https_only=" << (https_only ? "1" : "0") << "\n"
@@ -1797,7 +1824,10 @@ public:
         if (missing) release_seen = kBetaRelease;  // a new profile: nothing is news
         // A file that is there and cannot be read, or only in part, changes nothing here. The snapshot below is still
         // taken, so that save() takes from the file every key that was not changed in this window.
-        if (const auto text = read_whole(in, p)) import_config_text(*text);
+        if (const auto text = read_whole(in, p)) {
+            import_config_text(*text);
+            complete_look(*text);
+        }
         synced_ = setting_values(settings_text());
         has_synced_ = true;
     }
@@ -1824,7 +1854,10 @@ public:
         if (!copy.text || !has_known_keys(*copy.text)) {
             load(p);
 #ifdef __linux__
-            if (!file.there) unload_idle_tabs_minutes = 60;  // a new profile; set after load(), so that the next save writes it
+            if (!file.there) {  // a new profile; set after load(), so that the next save writes it
+                unload_idle_tabs_minutes = 60;
+                apply_new_profile();
+            }
 #endif
             return;
         }
@@ -1852,6 +1885,7 @@ public:
             }
         }
         import_config_text(*copy.text);  // in memory only
+        complete_look(*copy.text);
         synced_ = setting_values(settings_text());
         // An unreadable file is never replaced; a lost one is written whole by the next save.
         has_synced_ = unreadable;
@@ -1911,6 +1945,9 @@ private:
         size_t n = 0;
         for (const auto& [key, value] : setting_values(c.settings_text())) {
             if (good_copy::bookkeeping(key) || value == kAbsent) continue;
+            // a new profile's look, which a reset writes too: nothing of one's own
+            if ((key == "theme" && (value == "ink" || value == "ink-day")) ||
+                (key == "toolbar_buttons" && value == toolbar_choice::kShort)) continue;
             const auto def = default_values().find(key);
             if (def == default_values().end() || def->second != value) ++n;
         }
@@ -1954,6 +1991,7 @@ private:
         if (has_synced_ && have) {
             UserConfig on_disk;
             on_disk.import_config_text(stored);  // old spellings are normalised
+            on_disk.complete_look(stored);
             // a folder that is gone for now (drive not mounted) is not a changed setting
             if (on_disk.download_dir.empty()) {
                 const auto raw = setting_values(stored);
@@ -2005,6 +2043,7 @@ public:
         const auto raw = setting_values(ss.str());
         UserConfig on_disk;
         on_disk.import_config_text(ss.str());  // as save() reads it
+        on_disk.complete_look(ss.str());
         if (on_disk.download_dir.empty())
             if (const auto it = raw.find("download_dir"); it != raw.end()) on_disk.download_dir = it->second;
         const std::string their_text = on_disk.settings_text();

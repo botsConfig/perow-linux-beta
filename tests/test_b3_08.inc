@@ -126,10 +126,10 @@ static int run_b3_08_tests() {
         {"tab_links_open", "end"}, {"tab_after_close", "next"}, {"reader_size", "4"}, {"reader_width", "0"},
         {"reader_font", "sans"}, {"reader_colors", "sepia"}, {"aid_contrast", "1"}, {"aid_spacing", "1"}, {"aid_links", "1"},
         {"aid_focus", "1"}, {"aid_motion", "1"}, {"aid_skip_sites", "example.org"},
-        {"hide_cookie_banners", "1"}, {"copycat_warning", "0"}};
+        {"hide_cookie_banners", "1"}, {"copycat_warning", "0"}, {"quiet_strip", "1"}, {"toolbar_buttons", "home"}};
     const std::set<std::string> show_only = {"custom_search_url", "ui_language", "startup_pages", "search_keywords",
         "remember_downloads", "history_keep", "corner_style", "custom_theme_code", "home_sites", "home_sites_count",
-        "home_background_image", "isolate_tabs", "tor_whole_browser", "js_blocker_enabled", "cookie_keep_sites", "aid_skip_sites"};
+        "home_background_image", "toolbar_buttons", "isolate_tabs", "tor_whole_browser", "js_blocker_enabled", "cookie_keep_sites", "aid_skip_sites"};
     const fs::path profile_config = fresh.config_path();
     std::string profile_before;
     const bool had_config = fs::exists(profile_config);
@@ -339,7 +339,8 @@ static int run_b3_08_tests() {
             {"cfg_home_sites:", "home_sites"}, {"cfg_home_sites_count:", "home_sites_count"}, {"cfg_cookie_keep:", "cookie_keep_sites"},
             {"priv_isolate_toggle", "isolate_tabs"}, {"priv_tor_browser_toggle", "tor_whole_browser"},
             {"priv_js_toggle", "js_blocker_enabled"}, {"cfg_aid_skip:", "aid_skip_sites"},
-            {"cfg_aid_skip_remove:", "aid_skip_sites"}, {"cfg_adblock_auto:", "adblock_enabled"}};
+            {"cfg_aid_skip_remove:", "aid_skip_sites"}, {"cfg_adblock_auto:", "adblock_enabled"},
+            {"cfg_toolbar_button:", "toolbar_buttons"}};
         const std::set<std::string> actions = {"cfg_export", "cfg_import:", "cfg_reset_defaults", "cfg_beta_preset:"};
         for (const std::string& name : horeyeus::page_messages::posted_by(settings_page(c))) {
             if (name.rfind("cfg_", 0) != 0 && name.rfind("priv_", 0) != 0) continue;

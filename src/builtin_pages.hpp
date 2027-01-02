@@ -2187,10 +2187,33 @@ inline std::string link_tab_rows_html(const UserConfig& cfg) {
 #endif
 }
 
+// Settings -> Appearance, card "Toolbar" (Linux).
+inline std::string toolbar_settings_card_html(const UserConfig& cfg) {
+    std::string out = "<div class=\"card\" id=\"toolbar\" data-keywords=\"toolbar buttons short all\">" + card_title("panel", "Toolbar") +
+                      "<p class=\"muted\">Everything you switch off here stays in the menu.</p>";
+    for (const toolbar_choice::Button& b : toolbar_choice::kButtons) {
+        const std::string name = b.name;
+        if (name == "passwords" && !cfg.password_manager_enabled) continue;
+        out += settings_row(b.label, name == "downloads" ? "Off: appears with your first download" : "",
+                            std::string("toolbar button ") + b.label,
+                            settings_switch("cfg_toolbar_button:" + name, toolbar_choice::shown(cfg.toolbar_buttons, name),
+                                            std::string("Toolbar: ") + b.label));
+    }
+    return out + "<div class=\"btn-row\"><button type=\"button\" class=\"btn\" "
+                 "onclick=\"post('cfg_toolbar_button:short:1');setTimeout(()=>location.reload(),300)\">Only the short toolbar</button>"
+                 "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_toolbar_button:all:1');setTimeout(()=>location.reload(),300)\">"
+                 "Show all buttons</button></div></div>";
+}
+
 inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
     std::ostringstream o;
     o << "<div class=\"card\" id=\"layout\" data-keywords=\"layout tabs toolbar tab position density new tab button\">" << card_title("display", "Layout") << ""
       << "<p class=\"muted\">Mix your own layout. Changing one makes it a custom mix; pick a reskin above to go back to one.</p>";
+#if defined(__linux__) && !defined(__APPLE__)
+    o << settings_row("Quiet strip", "The tab strip takes the colour of the toolbar instead of your theme or workspace colour.",
+                      "quiet strip tab colour color tint",
+                      settings_switch("cfg_quiet_strip", cfg.quiet_strip, "Quiet strip"));
+#endif
     for (const auto& opt : beta::options()) {
         if (std::string(opt.key) == beta::kHome) continue;  // the start page arrangement belongs to the reskins
         std::vector<std::pair<std::string, std::string>> choices;
@@ -2198,7 +2221,11 @@ inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
         o << settings_row(opt.label, "", std::string("layout ") + opt.label,
                           settings_choice("cfg_beta", std::string(opt.key) + "=" + cfg.beta.get(opt.key), choices, opt.label, true));
     }
-    o << "</div><div class=\"card\" id=\"start-page\" data-keywords=\"start page home greeting sites tools driftline background picture\">" << card_title("flag", "Start page") << ""
+    o << "</div>";
+#if defined(__linux__) && !defined(__APPLE__)
+    o << toolbar_settings_card_html(cfg);
+#endif
+    o << "<div class=\"card\" id=\"start-page\" data-keywords=\"start page home greeting sites tools driftline background picture\">" << card_title("flag", "Start page") << ""
       << settings_row("Greeting", "", "greeting hello start page", settings_switch("cfg_home_show:greeting", cfg.home_show_greeting, "Show the greeting"))
       << settings_row("Tips", "One short tip under the search box", "tips hints start page", settings_switch("cfg_home_show:tips", cfg.show_tips, "Show tips on the start page"))
       << settings_row("Top sites", "Tiles under the search box", "top sites tiles start page", settings_switch("cfg_home_show:sites", cfg.home_show_sites, "Show top sites"));
@@ -2678,10 +2705,10 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "suggestions live search web provider autocomplete privacy",
                         settings_switch("cfg_websug", cfg.web_suggestions_enabled, "Live search suggestions"));
 #if defined(__linux__) && !defined(__APPLE__)
-    out << settings_row("Window buttons above the tabs",
-                        "Shows macOS-style close, minimize and maximize buttons in the thin row above the tabs. Takes effect the next time PEROW starts.",
+    out << settings_row("Window buttons",
+                        "Close, minimize and maximize at the start of the tab strip. Takes effect the next time PEROW starts.",
                         "window buttons title bar decorations close minimize maximize macos",
-                        settings_switch("cfg_winbtn", cfg.linux_window_buttons, "Window buttons above the tabs"));
+                        settings_switch("cfg_winbtn", cfg.linux_window_buttons, "Window buttons"));
 #endif
     out << "</div>"
         << "<div class=\"card\" data-keywords=\"custom theme studio create colours\">" << card_title("sun", "Custom theme studio") << ""
