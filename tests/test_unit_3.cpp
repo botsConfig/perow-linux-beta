@@ -74,3 +74,5 @@ TEST_FILE(run_r12_13a_tests)
 
 #include "test_r12_13d.inc"
 TEST_FILE(run_r12_13d_tests)
+#include "test_r12_13c.inc"
+TEST_FILE(run_r12_13c_tests)

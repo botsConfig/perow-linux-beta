@@ -5,6 +5,7 @@
 #include "config.hpp"
 #include "corner_style.hpp"
 #include "gtk_webkit_abi.hpp"
+#include "ink_colors.hpp"
 #include "page_finish.hpp"
 #include "tab_colors.hpp"
 
@@ -159,6 +160,55 @@ inline bool animations_enabled() {
     return on != 0;
 }
 
+// The parts of the window frame that the other items of the release build with, by their class or name. CSS of GTK 3
+// has no gap, no wrapping and no order of children: what is said about those at a part is for the code that builds the
+// widgets. The parts that had rules already (.menu-popover, .menu-row, #site-bar, #page-question) have them in
+// build_theme_css(), where they were. This goes in after the rules of .plain-btn, whose ties it has to win.
+template <typename Px>
+inline std::string build_part_css(const ThemePalette& pal, Px px) {
+    std::ostringstream c;
+    // Main and second button: .plain-btn.main-btn, .plain-btn.soft-btn.
+    c << ".plain-btn.main-btn, .plain-btn.soft-btn { background-image: none; font-weight: 600; min-height: " << px(36) << "px; padding: 0px "
+      << px(16) << "px; border: none; border-radius: 999px; -gtk-outline-radius: 999px; }\n"
+      << ".plain-btn.main-btn { background-color: " << pal.accent << "; color: " << pal.accent_fg << "; }\n"
+      << ".plain-btn.main-btn:hover { background-color: " << tabcolors::mix_hex(pal.accent, pal.accent_fg, .10) << "; }\n"
+      << ".plain-btn.main-btn:active { background-color: " << tabcolors::mix_hex(pal.accent, pal.accent_fg, .18) << "; }\n"
+      << ".plain-btn.soft-btn { background-color: " << pal.card << "; color: " << pal.fg << "; }\n"
+      << ".plain-btn.soft-btn:hover { background-color: " << pal.border << "; }\n"
+      << ".plain-btn.soft-btn:active { background-color: " << tabcolors::mix_hex(pal.card, pal.fg, .18) << "; }\n"
+      << ".plain-btn.main-btn:disabled, .plain-btn.soft-btn:disabled { background-color: " << pal.card << "; color: " << pal.muted << "; }\n";
+    // Workspace button: .ws-pill. Gap 8 between its icon, name and arrow (the button's box).
+    c << ".ws-pill { background-color: " << pal.pill << "; background-image: none; color: " << pal.on_pill << "; font-size: " << px(13)
+      << "px; font-weight: 700; min-height: " << px(32) << "px; padding: 0px " << px(12)
+      << "px; border: none; border-radius: 999px; -gtk-outline-radius: 999px; }\n";
+    // Workspace dot: .ws-dot with .ws-0 to .ws-4. The chosen one (.ws-chosen, or a checked toggle) holds the icon "check",
+    // which takes the white of the dot; its ring stands off by a 2px gap in the colour of the menu header under it.
+    c << ".ws-dot { min-width: " << px(28) << "px; min-height: " << px(28)
+      << "px; padding: 0px; background-image: none; color: #FFFFFF; border: none; border-radius: 999px; -gtk-outline-radius: 999px; }\n";
+    for (int i = 0; i < ink::kWorkspaceColourCount; ++i) {
+        const ink::WorkspaceColour& w = ink::kWorkspaceColours[i];
+        c << ".ws-dot.ws-" << i << " { background-color: " << (pal.is_light ? w.accent_light : w.accent_dark) << "; }\n";
+    }
+    c << ".ws-dot.ws-chosen, .ws-dot:checked { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.strip << ", 0px 0px 0px " << px(4) << "px "
+      << pal.on_strip << "; }\n";
+    // Focus ring: 2px in `focus`, 1px outside the control. On the strip it is `on_strip`; on a filled control it is drawn
+    // inside, in the colour of its text. Text fields take it as a shadow. -gtk-outline-radius stands with each radius.
+    const auto ring = [&px](const std::string& colour) {
+        return " { outline: " + std::to_string(px(2)) + "px solid " + colour + "; outline-offset: " + std::to_string(px(1)) + "px; }\n";
+    };
+    const auto ring_inside = [&px](const std::string& colour) {
+        return " { outline: " + std::to_string(px(2)) + "px solid " + colour + "; outline-offset: -" + std::to_string(px(4)) + "px; }\n";
+    };
+    c << ".plain-btn:focus, .menu-row:focus, #playing-pop .menu-row:focus, popover.menu-popover combobox button:focus, #site-bar-noask:focus, "
+         "#toast-bar button:focus, #page-question checkbutton:focus" << ring(pal.focus)
+      << ".plain-btn.main-btn:focus" << ring_inside(pal.accent_fg)
+      << ".plain-btn.bm-active:focus" << ring_inside(pal.accent_fg)
+      << ".ws-pill:focus" << ring(pal.on_strip)
+      << ".ws-dot:focus" << ring_inside("#FFFFFF")
+      << "entry:focus { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.focus << "; }\n";
+    return c.str();
+}
+
 inline std::string build_theme_css(const UserConfig& cfg) {
     const ThemePalette pal = cfg.palette();
     const double sc = std::clamp(cfg.ui_scale, 0.75, 2.0);
@@ -174,6 +224,8 @@ inline std::string build_theme_css(const UserConfig& cfg) {
     const std::string& strong = pal.strong;
     const std::string& accent = pal.accent;
     const std::string& accent_fg = pal.accent_fg;
+    const std::string& accent_text = pal.accent_text;  // wherever the accent would be text, an icon or a caret
+    const std::string& focus = pal.focus;
     const std::string& ok = pal.ok;
     const std::string& danger = pal.danger;
     const std::string& tor = pal.tor;
@@ -189,7 +241,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
     css << "* { font-family: 'Inter', 'Cantarell', 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: " << px(13)
         << "px; border-radius: 0px; box-shadow: none; text-shadow: none; transition: none; }\n"
         // Modern base: soft corners on controls (corner styles override below), no shadows/blur/animations.
-        << "button, entry, .panel-summary, .switch-card, scrollbar slider { border-radius: " << px(8) << "px; }\n"
+        << "button, entry, .panel-summary, .switch-card, scrollbar slider { border-radius: " << px(8) << "px; -gtk-outline-radius: " << px(8) << "px; }\n"
         << "popover, popover.menu-popover { border-radius: " << px(12) << "px; }\n"
         << "window, #horeyeus-window { background-color: " << bg << "; color: " << fg << "; }\n"
         << "#horeyeus-window.horeyeus-fullscreen { background-color: #000000; }\n"
@@ -240,7 +292,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         // In the side strip the title stays and a small pin marker takes the close button's place.
         << ".tab-item.tab-pinned .tab-btn { padding-left: " << px(2) << "px; padding-right: " << px(2) << "px; min-width: 0px; }\n"
         << ".tab-item.tab-pinned .tab-dot { margin: 0px 0px 0px " << px(2) << "px; }\n"
-        << ".tab-pin { color: " << accent << "; background-color: transparent; background-image: none; border: none; padding: 0px " << px(4)
+        << ".tab-pin { color: " << accent_text << "; background-color: transparent; background-image: none; border: none; padding: 0px " << px(4)
         << "px; min-height: " << px(34) << "px; }\n"
         << "#home-bar { background-color: " << bar << "; border-bottom: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
         // Bookmarks bar: a thin row under the toolbar, same background and bottom border as the toolbar.
@@ -259,8 +311,8 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "px; padding: 0px; min-width: " << px(36) << "px; min-height: " << px(36) << "px; font-size: " << px(18) << "px; font-weight: 500; }\n"
         << ".icon-btn:hover { background-color: " << card << "; }\n"
         << ".icon-btn:active { background-color: " << border << "; }\n"
-        << ".icon-btn.panel-active, .icon-btn.dl-active { background-color: " << card << "; color: " << accent << "; }\n"
-        << "button.icon-btn:focus { outline: 1px solid " << accent << "; outline-offset: -3px; }\n"
+        << ".icon-btn.panel-active, .icon-btn.dl-active { background-color: " << card << "; color: " << accent_text << "; }\n"
+        << "button.icon-btn:focus { outline: 1px solid " << focus << "; outline-offset: -3px; }\n"
         << ".icon-btn:disabled { color: " << border << "; background-color: transparent; }\n"
         << "#tab-bar .icon-btn { min-height: " << px(36) << "px; }\n"
         << "#new-tab-btn { min-width: " << px(36) << "px; min-height: " << px(36) << "px; padding: 0px; margin: 0px; }\n"
@@ -274,27 +326,25 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".bm-active { background-color: " << accent << "; color: " << accent_fg << "; border-color: " << accent << "; }\n"
         // Generic popover (touch text bubble, emoji picker): first, so the menu-popover rule below keeps its own look.
         << "popover { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << border << "; }\n"
-        << "popover.menu-popover { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << border << "; padding: " << px(8) << "px; }\n"
+        << "popover.menu-popover { background-color: " << panel << "; color: " << fg << "; border: " << px(1) << "px solid " << panel << "; border-radius: "
+        << px(12) << "px; padding: " << px(8) << "px; }\n"
         << "popover.menu-popover combobox button { background-color: " << bg << "; background-image: none; color: " << fg << "; border: 1px solid " << border << "; padding: 0px " << px(12) << "px; min-height: " << px(34) << "px; }\n"
-        // Where the keyboard is (Tab in the bookmark window): the inner ring of the text fields, which follows the corners.
-        << "popover.menu-popover combobox button:focus, popover.menu-popover .plain-btn:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
-        << "popover.menu-popover .plain-btn.bm-active:focus { box-shadow: inset 0px 0px 0px 2px " << accent << ", inset 0px 0px 0px 4px " << bg << "; }\n"
         // The AI drop-down: the web view fills the popover, a thin frame keeps its square corners inside the rounded border.
         << "popover.ai-popover { padding: " << px(5) << "px; }\n"
         // Three-dots menu: one scrollable list of grouped rows (icon, label, shortcut or switch).
         << ".menu-group-lbl { color: " << muted << "; font-size: " << px(12) << "px; font-weight: 600; padding: " << px(10) << "px " << px(10) << "px " << px(4) << "px " << px(10) << "px; }\n"
-        << ".menu-row { background-color: transparent; background-image: none; color: " << fg << "; border: 1px solid transparent; border-radius: " << px(8)
-        << "px; padding: 0px " << px(10) << "px; min-height: " << px(36) << "px; }\n"
+        // A row in a popup. Gap 12 between icon and text (the row's box).
+        << ".menu-row { background-color: transparent; background-image: none; color: " << fg << "; border: none; border-radius: " << px(8)
+        << "px; padding: 0px " << px(12) << "px; min-height: " << px(38) << "px; }\n"
         << ".menu-row:hover { background-color: " << card << "; }\n"
         << ".menu-row label { font-size: " << px(13) << "px; font-weight: 400; }\n"
-        << ".menu-row .icon { color: " << muted << "; }\n"
+        << ".menu-row .icon, .menu-row .icon-sm { color: " << muted << "; min-width: " << px(18) << "px; min-height: " << px(18) << "px; }\n"
         << ".menu-key { color: " << muted << "; font-size: " << px(12) << "px; }\n"
         // The bar at the selected text (gtk_selection_bar.hpp): as light as its buttons.
         << "popover.selection-bar { padding: " << px(4) << "px; }\n"
         << "#selection-pop .plain-btn { min-width: " << px(28) << "px; }\n"
         << "#selection-pop .selection-result label { font-weight: 600; }\n"
         << "#selection-pop separator { background-color: " << border << "; min-width: 1px; margin: " << px(4) << "px; }\n"
-        << "#selection-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         // Address-bar suggestions: the menu popover look, a tighter frame, selected row in card colour with an accent icon.
         << "popover.suggest-popover { padding: " << px(4) << "px; margin: 0px; }\n"
         << ".suggest-row .icon-sm { color: " << muted << "; }\n"
@@ -309,17 +359,15 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".suggest-engine:hover { background-color: " << card << "; }\n"
         << ".suggest-engine.suggest-sel { background-color: " << card << "; border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
         << accent << "; }\n"
-        << ".suggest-row.suggest-sel .icon-sm { color: " << accent << "; }\n"
+        << ".suggest-row.suggest-sel .icon-sm { color: " << accent_text << "; }\n"
         // Sign in with one click: the list under the key button and the dot on it.
         << "#sign-in-pop .sign-in-box { margin: " << px(4) << "px; min-width: " << px(360) << "px; }\n"
         << "#sign-in-pop .plain-btn { border-color: " << border << "; }\n"
         << "#sign-in-pop .plain-btn.sign-in-main { border-color: " << accent << "; }\n"
         << "#sign-in-pop .sign-in-row { min-height: " << px(38) << "px; }\n"
-        << "#sign-in-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         << "#sign-in-pop .menu-row:disabled { color: alpha(" << muted << ", 0.6); }\n"
-        << "#sign-in-pop entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
+        << "#sign-in-pop entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text
         << "; border: 1px solid " << border << "; padding: 0px " << px(12) << "px; min-height: " << px(34) << "px; margin-right: " << px(8) << "px; }\n"
-        << "#sign-in-pop entry:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         << "#sign-in-pop .sign-in-error { color: " << danger << "; font-size: " << px(12) << "px; padding-top: " << px(4) << "px; }\n"
         << "#sign-in-pop .sign-in-note { padding: " << px(8) << "px " << px(10) << "px; }\n"
         << "#sign-in-pop .sign-in-setup { margin: 0px " << px(10) << "px " << px(4) << "px " << px(10) << "px; }\n"
@@ -328,18 +376,16 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << " 90%, transparent 100%); background-size: " << px(7) << "px " << px(7) << "px; background-repeat: no-repeat; background-position: 80% 20%; }\n"
         // Quick find palette (Ctrl+K): the same popover and rows, plus its own entry and the hint line under it.
         << "popover.palette-popover { padding: " << px(10) << "px; }\n"
-        << ".palette-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
+        << ".palette-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text
         << "; border: 1px solid " << border << "; border-radius: " << px(10) << "px; padding: " << px(8) << "px " << px(12)
         << "px; min-height: " << px(30) << "px; font-size: " << px(15) << "px; }\n"
-        << ".palette-entry:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         << ".palette-hint { color: " << muted << "; font-size: " << px(12) << "px; padding: " << px(2) << "px " << px(4) << "px; }\n"
         // The list under the download button.
         << "#downloads-pop .dl-box { min-width: " << px(360) << "px; margin: " << px(4) << "px; }\n"
         << "#downloads-pop .plain-btn { border-color: " << border << "; }\n"
-        << "#downloads-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         << "#downloads-pop .menu-row:disabled { color: alpha(" << muted << ", 0.6); }\n"
-        << "#downloads-pop .dl-item { padding: " << px(8) << "px " << px(10) << "px; }\n"
-        << "#downloads-pop .dl-text { margin-left: " << px(10) << "px; }\n"
+        << "#downloads-pop .dl-item { padding: " << px(8) << "px " << px(12) << "px; }\n"
+        << "#downloads-pop .dl-text { margin-left: " << px(12) << "px; }\n"
         << "#downloads-pop .dl-name { font-weight: 500; }\n"
         << "#downloads-pop .dl-gap { margin-top: " << px(4) << "px; }\n"
         << "#downloads-pop .dl-buttons button { margin-right: " << px(8) << "px; }\n"
@@ -362,9 +408,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".sec-local { color: " << muted << "; }\n"
         // With the name in front: "#sec-badge" alone would win over a class, and "Not secure" would stay grey.
         << "#sec-badge.sec-http { color: " << best_text_on(danger) << "; background-color: " << danger << "; }\n"
-        << "#url-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent << "; border: 1px solid " << border << "; border-radius: 999px; padding: 0px " << px(16) << "px; min-height: " << px(34) << "px; }\n"
-        // Focus ring: the one accent on the address bar.
-        << "#url-entry:focus { border-color: " << accent << "; background-color: " << bg << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
+        << "#url-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text << "; border: 1px solid " << border << "; border-radius: 999px; padding: 0px " << px(16) << "px; min-height: " << px(34) << "px; }\n"
         // Address text: Inter 15/500 (the chrome face, one step larger).
         << "#url-entry { font-family: 'Inter', 'Cantarell', 'Noto Sans', 'DejaVu Sans', sans-serif; font-size: " << px(15)
         << "px; font-weight: 500; min-height: " << px(34) << "px; }\n"
@@ -407,34 +451,36 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "modelbutton { color: " << fg << "; min-height: " << px(32) << "px; padding: 0px " << px(10) << "px; border-radius: " << px(8) << "px; }\n"
         << "modelbutton:hover { background-color: " << card << "; }\n"
         << "#tab-switcher { background-color: " << panel << "; border: 1px solid " << border << "; padding: " << px(14) << "px; }\n"
-        << "#switch-title { color: " << accent << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
+        << "#switch-title { color: " << accent_text << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
         << ".switch-card { background-color: " << card << "; background-image: none; color: " << fg << "; border: 2px solid " << border << "; padding: " << px(6) << "px; }\n"
         << ".switch-card.switch-sel, .switch-card:hover { border-color: " << accent << "; }\n"
-        << "#site-bar { background-color: " << card << "; border-bottom: 1px solid " << border << "; padding: " << px(5) << "px " << px(8) << "px; }\n"
-        << "#site-bar-lbl { color: " << fg << "; font-weight: bold; font-size: " << px(12) << "px; }\n"
-        << "#site-bar-noask { color: " << muted << "; font-size: " << px(12) << "px; }\n"
+        // Bar under the toolbar, 52 high with its padding. Gap 8, the label wraps to two lines, buttons at the right (its box).
+        << "#site-bar { background-color: " << bar << "; color: " << fg << "; border: none; padding: " << px(8) << "px " << px(12)
+        << "px; min-height: " << px(52) - 2 * px(8) << "px; }\n"
+        << "#site-bar .icon, #site-bar .icon-sm { min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
+        << "#site-bar-lbl { color: " << fg << "; font-weight: 500; font-size: " << px(13) << "px; }\n"
+        << "#site-bar-noask { color: " << muted << "; font-size: " << px(13) << "px; }\n"
         << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
         // What is playing (gtk_playing.hpp): the list under its button and the video in the corner.
         << "#playing-box { min-width: " << px(360) << "px; }\n"
         << "#playing-pop .plain-btn { border-color: " << border << "; }\n"
-        << "#playing-pop .menu-row:focus { outline-style: none; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
-        << "#playing-pop .menu-row { padding: " << px(4) << "px " << px(10) << "px; }\n"
-        << "#playing-pop .menu-row .icon-sm { margin-right: " << px(10) << "px; }\n"
+        << "#playing-pop .menu-row { padding: " << px(4) << "px " << px(12) << "px; }\n"
+        << "#playing-pop .menu-row .icon-sm { margin-right: " << px(12) << "px; }\n"
         << "#playing-pop .menu-row .menu-key { font-size: " << px(12) << "px; }\n"
-        << "#playing-pop .playing-below { margin-left: " << px(38) << "px; }\n"
+        << "#playing-pop .playing-below { margin-left: " << px(42) << "px; }\n"
         << "#corner-box { background-color: " << bar << "; border: 1px solid " << strong << "; }\n"
         << "#corner-box.full { border-style: none; }\n"
         << "#corner-line { background-color: " << bar << "; border-bottom: 1px solid " << border << "; padding: " << px(2) << "px " << px(2) << "px "
         << px(2) << "px " << px(12) << "px; }\n"
         << "#corner-line .icon-btn { min-width: " << px(28) << "px; min-height: " << px(28) << "px; padding: 0px; }\n"
         << "#corner-title { font-size: " << px(12) << "px; font-weight: 600; }\n"
-        // Where the keyboard is on a bar or on the toast's button (question_bar): a ring in the accent colour.
-        << "#site-bar .plain-btn:focus, #site-bar-noask:focus, #toast-bar button:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
         // The question of a page (gtk_page_question.hpp): a card in the panel colour; the main button has the accent outline.
-        << "#page-question { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << border << "; border-radius: " << px(12)
-        << "px; padding: " << px(12) << "px; }\n"
-        << "#horeyeus-window > #page-question { border: none; border-radius: 0px; }\n"  // a small window of its own: no frame in a frame
-        << "#page-question-title { font-weight: bold; }\n"
+        // Gap 12 between its parts, the main button last (its boxes).
+        << "#page-question { background-color: " << panel << "; color: " << fg << "; border: none; border-radius: " << px(12) << "px; padding: "
+        << px(16) << "px; margin: " << px(24) << "px; box-shadow: 0px " << px(8) << "px " << px(24) << "px rgba(0,0,0,0.35); }\n"
+        // a small window of its own: no card in a frame
+        << "#horeyeus-window > #page-question { border-radius: 0px; margin: 0px; box-shadow: none; }\n"
+        << "#page-question-title { font-weight: 700; font-size: " << px(14) << "px; }\n"
         // The card of the link preview (gtk_peek.hpp): a piece of the browser, in a strong frame, over the dimmed page.
         << "#peek-dim { background-color: alpha(#000000, 0.5); }\n"
         // A second ring in the bar colour outside the strong border: one of the two is seen on any page.
@@ -446,22 +492,19 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#peek-title { font-weight: 600; }\n"
         << "#peek-address { color: " << muted << "; font-size: " << px(12) << "px; }\n"
         << "#peek-line .plain-btn { border-color: " << border << "; }\n"
-        << "#peek-line .plain-btn:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px " << accent << "; }\n"
-        << "#page-question entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent
+        << "#page-question entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text
         << "; border: 1px solid " << border << "; }\n"
-        << "#page-question entry:focus { border-color: " << accent << "; }\n"
         << "#page-question .plain-btn { border-color: " << border << "; min-width: " << px(64) << "px; }\n"
         << "#page-question .plain-btn.page-question-main { border-color: " << accent << "; }\n"
-        << "#page-question .plain-btn:focus, #page-question checkbutton:focus { border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
-        << accent << "; }\n"
         << "#cmd-bar { background-color: " << bg << "; border-top: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
-        << "#cmd-prefix { color: " << accent << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
-        << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent << "; border: none; padding: 2px 4px; font-weight: bold; }\n"
+        << "#cmd-prefix { color: " << accent_text << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
+        << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text << "; border: none; padding: 2px 4px; font-weight: bold; }\n"
         << "#cmd-hint { color: " << muted << "; font-size: " << px(12) << "px; }\n"
         << "#toast-bar { background-color: " << card << "; border-top: 1px solid " << border << "; padding: " << px(8) << "px " << px(16) << "px; }\n"
         << "#toast-lbl { color: " << fg << "; font-weight: 500; font-size: " << px(13) << "px; }\n"
         << "scrollbar slider { background-color: " << border << "; min-width: 6px; min-height: 6px; }\n"
         << "scrollbar { background-color: transparent; border: none; }\n";
+    css << build_part_css(pal, px);
     css << "#win-row { background-color: " << bar << "; min-height: " << px(28) << "px; padding: 0px " << px(12) << "px; }\n"
         << "#win-btns .traffic { min-width: " << px(12) << "px; min-height: " << px(12) << "px; padding: 0px; margin: 0px " << px(4) << "px; border-radius: 999px; border: 1px solid alpha(#000000, 0.12); background-image: none; box-shadow: none; }\n"
         << "#win-btns .traffic-close { background-color: " << kTrafficClose << "; }\n"
@@ -473,7 +516,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#win-btns .traffic:backdrop { background-color: " << border << "; border-color: " << border << "; }\n";
     // Motion: 120ms ease-out on controls, 160ms on popovers; none at all when the user reduces motion.
     if (animations_enabled()) {
-        css << ".icon-btn, .plain-btn, .tab-item, .tab-close, .tab-mute, .menu-row, #url-entry, #sec-badge { transition: background-color 120ms ease-out, color 120ms ease-out,"
+        css << ".icon-btn, .plain-btn, .tab-item, .tab-close, .tab-mute, .menu-row, .ws-pill, .ws-dot, #url-entry, #sec-badge { transition: background-color 120ms ease-out, color 120ms ease-out,"
             << " border-color 120ms ease-out, box-shadow 120ms ease-out, opacity 120ms ease-out; }\n"
             // New tab: the opacity fade runs with the 180ms revealer slide (open_tab).
             << ".tab-item { transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,"
@@ -488,7 +531,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
             css << "popover.suggest-popover, .suggest-row { transition: none; }\n";
         }
     } else {
-        css << ".icon-btn, .plain-btn, .tab-item, .tab-close, .tab-mute, .menu-row, #url-entry, #sec-badge, popover, popover.menu-popover,"
+        css << ".icon-btn, .plain-btn, .tab-item, .tab-close, .tab-mute, .menu-row, .ws-pill, .ws-dot, #url-entry, #sec-badge, popover, popover.menu-popover,"
             << " #win-btns .traffic, #win-btns .traffic label, .suggest-row { transition: none; }\n";
     }
     if (layout_on) css << build_beta_css(cfg, pal, tc, px);
