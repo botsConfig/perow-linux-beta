@@ -692,9 +692,8 @@ inline void fit(int window_width, double ui_scale, bool vertical) {
     g.mode = mode;
     g.vertical = vertical;
     g.scale = scale;
-    // At the side: the whole width of the column, the arrow at its end.
+    // At the side: the whole width of the column, the arrow at its end. Never with hexpand: that would widen the column itself.
     gtk_widget_set_valign(g.button, vertical ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
-    gtk_widget_set_hexpand(g.name, vertical);
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(g.name), vertical ? 3 : 0);  // PANGO_ELLIPSIZE_END
     gtk_widget_set_margin_end(g.button, vertical ? 0 : 6);
     update_button();
