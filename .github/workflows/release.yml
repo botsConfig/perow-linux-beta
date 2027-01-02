@@ -5,12 +5,19 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      desk_run:
+        description: 'Run id: only drive the macOS build of that run on a desktop (empty = the normal build)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build-linux:
+    if: inputs.desk_run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +47,7 @@ jobs:
           path: dist/*.tar.gz
 
   build-macos:
+    if: inputs.desk_run == ''
     runs-on: macos-latest
     env:
       # Without this the build only supports the macOS version of the CI machine.
@@ -135,6 +143,7 @@ jobs:
           path: release-assets/*
 
   build-windows:
+    if: inputs.desk_run == ''
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -188,6 +197,7 @@ jobs:
           path: dist/installers/*.exe
 
   smoke-windows:
+    if: inputs.desk_run == ''
     needs: build-windows
     runs-on: windows-latest
     timeout-minutes: 25
@@ -207,6 +217,7 @@ jobs:
           path: smoke-out/
 
   smoke-macos:
+    if: inputs.desk_run == ''
     needs: build-macos
     timeout-minutes: 25
     strategy:
@@ -231,10 +242,35 @@ jobs:
           name: smoke-macos-${{ matrix.arch }}-${{ matrix.runner }}
           path: smoke-out/
 
+  # Only when started by hand with desk_run: the macOS build of that run is installed and driven by the scenarios in
+  # scripts/installers/mac_desk/, and the pictures are kept. Nothing is built or published.
+  mac-desk:
+    if: inputs.desk_run != ''
+    runs-on: macos-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64-installers
+          path: built
+          run-id: ${{ inputs.desk_run }}
+          github-token: ${{ github.token }}
+      - name: Drive the installed browser through the desk scenarios
+        run: bash scripts/installers/mac_desk.sh built/PEROW-macOS-arm64.pkg desk-out scripts/installers/mac_desk/*.steps
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-desk
+          path: desk-out/
+
   publish-release:
     needs: [build-linux, build-macos, build-windows, smoke-windows, smoke-macos]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.desk_run == '' && startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -253,6 +289,7 @@ jobs:
 
   # Every pushed version reaches installed browsers: this puts it where their auto-updater looks.
   publish-update:
+    if: inputs.desk_run == ''
     needs: publish-release
     runs-on: ubuntu-latest
     steps:

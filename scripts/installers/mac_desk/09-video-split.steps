@@ -1,0 +1,30 @@
+# A playing video in the corner box, "What is playing", and split screen.
+url http://127.0.0.1:8765/video.html
+sleep:3
+click:250,480
+sleep:1
+shot:video-page
+key:cmd+k
+type:corner
+sleep:1
+key:ret
+sleep:3
+shot:corner-video
+key:cmd+t
+sleep:3
+shot:corner-over-another-tab
+key:cmd+l
+type:http://127.0.0.1:8765/article.html
+key:ret
+sleep:3
+shot:corner-and-article
+click:754,119
+sleep:2
+shot:toolbar-popover
+key:esc
+key:cmd+backslash
+sleep:3
+shot:split
+key:cmd+backslash
+sleep:2
+shot:split-off

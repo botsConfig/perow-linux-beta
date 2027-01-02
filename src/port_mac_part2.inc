@@ -181,11 +181,13 @@ inline void eval_js_bool(WKWebView* wv, const std::string& js, std::shared_ptr<s
         show_toast(msg);
         NSTextField* label = toast_label;
         auto guard = alive;
+        Impl* me = this;
         std::function<void()> fn = std::move(action);
         const std::string lbl = action_label;
         dispatch_async(dispatch_get_main_queue(), ^{
             if (!guard || !guard->load()) return;
             p2::toast_action_show(label, lbl, fn, duration_ms);
+            me->toast_for(duration_ms);  // the line stays as long as its button
         });
     }
     // [data] B94: the "Undo" action of the bookmark-removed toast.

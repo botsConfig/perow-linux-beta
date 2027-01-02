@@ -1,0 +1,31 @@
+# Find in page, zoom and reader mode on a long article.
+url http://127.0.0.1:8765/article.html
+click:900,400
+key:cmd+f
+type:quick brown
+key:ret
+sleep:2
+shot:find
+key:cmd+g
+sleep:1
+shot:find-next
+key:esc
+key:cmd+equal
+key:cmd+equal
+sleep:2
+shot:zoom-in
+key:cmd+0
+key:cmd+minus
+sleep:2
+shot:zoom-out
+key:cmd+0
+sleep:1
+scroll:500,400,10
+sleep:1
+shot:scrolled
+key:cmd+alt+r
+sleep:3
+shot:reader
+key:cmd+alt+r
+sleep:2
+shot:reader-off

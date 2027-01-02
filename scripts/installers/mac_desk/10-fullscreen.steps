@@ -1,0 +1,14 @@
+# Full screen and back, by both keys.
+url http://127.0.0.1:8765/index.html
+key:cmd+ctrl+f
+sleep:4
+shot:cmd-ctrl-f
+key:cmd+ctrl+f
+sleep:4
+shot:back
+key:f11
+sleep:4
+shot:f11
+key:f11
+sleep:4
+shot:f11-back

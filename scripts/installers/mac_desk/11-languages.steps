@@ -1,0 +1,33 @@
+# German and Russian: menu bar, three-dots menu, find bar and downloads have longer words.
+url http://127.0.0.1:8765/index.html
+config ui_language=de
+shot:start-de
+click:78,11
+sleep:1
+key:right
+shot:menu-file-de
+key:right
+key:right
+shot:menu-view-de
+key:esc
+key:alt+m
+sleep:2
+shot:three-dots-de
+key:esc
+key:cmd+f
+type:Desk
+sleep:2
+shot:find-de
+key:esc
+key:cmd+comma
+sleep:4
+shot:settings-de
+lang:ru
+shot:start-ru
+key:alt+m
+sleep:2
+shot:three-dots-ru
+key:esc
+key:cmd+j
+sleep:3
+shot:downloads-ru

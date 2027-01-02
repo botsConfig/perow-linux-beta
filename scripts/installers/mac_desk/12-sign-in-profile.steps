@@ -1,0 +1,23 @@
+# The save offer after a sign-in form, the profiles page with a new profile, and what comes back after a restart.
+url http://127.0.0.1:8765/login.html
+click:220,195
+type:tester
+click:220,275
+type:desk-test-password
+key:ret
+sleep:5
+shot:save-offer
+key:cmd+l
+type:perow://profiles/
+key:ret
+sleep:4
+shot:profiles
+click:900,600
+key:tab
+type:Work
+key:ret
+sleep:4
+shot:profile-created
+restart
+sleep:3
+shot:after-restart
