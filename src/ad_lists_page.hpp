@@ -66,12 +66,12 @@ inline std::string home_card_html(const UserConfig& cfg) {
     std::string out =
         "<details class=\"card\" id=\"home-adblock\" open><summary>" + std::string(ad_lists::kQuestion) +
         "<button type=\"button\" class=\"btn btn-ghost btn-sm\" data-ab=\"close\" aria-label=\"Close\" title=\"Close\" "
-        "style=\"float:right\">&times;</button></summary>"
+        "style=\"float:right;font-size:18px;line-height:1\">&times;</button></summary>"
         "<div class=\"row\"><span class=\"row-ico\" aria-hidden=\"true\">" + art::icon("blocked") +
-        "</span><div class=\"grow\"><span class=\"row-desc\">" + explain(cfg.ui_language) + "</span></div>"
-        "<div class=\"row-ctl\" id=\"ab-ask\"><button type=\"button\" class=\"btn btn-primary\" data-ab=\"yes\">" +
+        "</span><div class=\"grow\"><span class=\"row-desc\">" + explain(cfg.ui_language) + "</span></div></div>"
+        "<div class=\"row\" id=\"ab-ask\" style=\"justify-content:flex-end;gap:8px;flex-wrap:wrap\"><button type=\"button\" class=\"btn btn-primary\" data-ab=\"yes\">" +
         std::string(ad_lists::kYes) + "</button><button type=\"button\" class=\"btn\" data-ab=\"no\">" + std::string(ad_lists::kNo) +
-        "</button></div></div>"
+        "</button></div>"
         "<div class=\"row\" id=\"ab-after\" style=\"display:none\"><div class=\"grow\" role=\"status\">"
         "<span id=\"ab-warn\" style=\"color:var(--danger)\" hidden>" + warning_icon() + " </span>"
         "<span id=\"ab-text\">Getting the lists\xE2\x80\xA6</span> "
@@ -135,7 +135,7 @@ inline std::string settings_html(const UserConfig& cfg, const ad_lists::View& v,
 
     const std::string path = UserConfig::valid_filter_list_path(cfg.filter_list_path) ? cfg.filter_list_path : std::string();
     // While PEROW keeps the lists, saving an empty field would only switch the blocker's source off.
-    out += "<details" + std::string(own_in_use ? " open" : "") + "><summary>Use your own list file instead</summary>";
+    out += "<details" + std::string(own_in_use ? " open" : "") + "><summary style=\"padding:12px 0;cursor:pointer\">Use your own list file instead</summary>";
     out += row(words + " path", "List file",
                "<span class=\"row-desc\">Full path of the list file, for example /home/you/easylist.txt</span>",
                "<input id=\"cfg-filter-list\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" + esc(path) +
