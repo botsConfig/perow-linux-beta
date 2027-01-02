@@ -304,9 +304,10 @@ static int run_pkg2_round2_tests() {
         const std::string token = c.bridge_token;
         c.reset_to_defaults();
         horeyeus::UserConfig fresh;
+        fresh.apply_new_profile();  // the look a new profile starts with
         fresh.beta.prompted = true;
         fresh.beta.vote_id = "abc";
-        CHECK(c.export_config_text() == fresh.export_config_text(), "B29: after a reset every saved field equals a default-constructed config");
+        CHECK(c.export_config_text() == fresh.export_config_text(), "B29: after a reset every saved field equals that of a new profile");
         CHECK(c.bridge_token == token && c.beta.prompted && c.beta.vote_id == "abc", "B29: the bridge token and the first-run flag survive a reset");
         CHECK(!c.hardware_acceleration && !c.vim_mode_enabled && !c.strip_tracking_params && !c.auto_fullscreen_videos, "B29: the protected defaults are unchanged");
         const std::string html = horeyeus::build_settings_page_html(cfg, em, "advanced", &pm);
