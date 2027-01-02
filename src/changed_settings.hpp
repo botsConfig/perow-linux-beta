@@ -419,6 +419,10 @@ inline std::vector<Changed> changed_from(const UserConfig& cfg, const Values& no
         if (k.key == "battery_less_drawing" && !frame_rate::has_battery()) continue;  // no row in Settings either
         const auto mine = detail::value_of(k, cfg, now), theirs = detail::value_of(k, fresh, def);
         if (!mine || !theirs || *mine == *theirs) continue;
+#if defined(__linux__) && !defined(__APPLE__)
+        // A new profile starts with 1 hour (UserConfig::load_at_start): that is nothing the user changed.
+        if (k.key == "unload_idle_tabs_minutes" && *mine == "60") continue;
+#endif
         // Without a password vault the page has no password manager, and so neither has this list.
         if (k.key == "password_manager_enabled" && !page.empty() && page.find("id=\"builtin-passwords\"") == std::string::npos) continue;
         Changed c;

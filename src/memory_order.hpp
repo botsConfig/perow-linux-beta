@@ -64,6 +64,40 @@ inline size_t how_many(int level, size_t candidates) {
     return 0;
 }
 
+// One warning's round: which tabs to ask next. A tab that refuses (typed text, or it changed meanwhile) is left out of
+// the number to reach and the next candidate takes its place.
+class Round {
+  public:
+    Round(std::vector<uint64_t> order, int level) : order_(std::move(order)), level_(level) {}
+    // The tabs to ask now; each one is answered with answer().
+    std::vector<uint64_t> take() {
+        std::vector<uint64_t> out;
+        while (next_ < order_.size() && slept_ + waiting_ < how_many(level_, order_.size() - refused_)) {
+            out.push_back(order_[next_++]);
+            ++waiting_;
+        }
+        return out;
+    }
+    void answer(bool slept) {
+        if (waiting_ == 0) return;
+        --waiting_;
+        slept ? ++slept_ : ++refused_;
+    }
+    // Nothing is awaited and nobody is left to ask. True once only.
+    bool done() {
+        if (finished_ || waiting_ > 0 || (next_ < order_.size() && slept_ < how_many(level_, order_.size() - refused_))) return false;
+        return finished_ = true;
+    }
+    size_t slept() const { return slept_; }
+    size_t candidates() const { return order_.size(); }
+
+  private:
+    std::vector<uint64_t> order_;
+    int level_;
+    size_t next_ = 0, waiting_ = 0, slept_ = 0, refused_ = 0;
+    bool finished_ = false;
+};
+
 // `last` = time of the round before, in seconds; below 0 = there was none.
 inline bool round_allowed(int64_t now, int64_t last) { return last < 0 || now - last >= kGapSeconds; }
 
