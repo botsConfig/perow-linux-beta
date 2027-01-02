@@ -100,7 +100,7 @@ static int f15_window() {
     const size_t end_closing = show.find("if (url_suggest_closing_) { gtk_widget_hide(url_suggest_pop_)");
     CHECK(end_closing != std::string::npos && end_closing < show.find("gtk_popover_popup("),
           "fix2_15: a list that is still closing is ended before it is shown again");
-    CHECK(ui.find("if (tab_extra(view).reload.seconds > 0) return;  // turned on while") != std::string::npos,
+    CHECK(ui.find("if (tab_extra(view).reload.seconds > 0) return false;  // turned on while") != std::string::npos,
           "fix2_15: the memory saver asks again whether the tab reloads by itself");
     CHECK(f15_body(ui, "gboolean BrowserApp::on_url_key_press(").find("keyval != GDK_KEY_Escape") != std::string::npos,
           "fix2_15: Escape without a list goes back to the page");

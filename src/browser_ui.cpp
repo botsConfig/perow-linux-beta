@@ -5264,7 +5264,8 @@ void BrowserApp::quiet_memory_saver() {
             WebKitWebView* view = tab->web_view;
             if (tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
                 !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return false;
-            return tab_extra(view).reload.seconds <= 0;  // may have been turned on while the page was asked
+            if (tab_extra(view).reload.seconds > 0) return false;  // turned on while the page was asked
+            return true;
         }, nullptr);
     }
 }
