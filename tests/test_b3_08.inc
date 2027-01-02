@@ -338,7 +338,7 @@ static int run_b3_08_tests() {
             {"cfg_home_sites:", "home_sites"}, {"cfg_home_sites_count:", "home_sites_count"}, {"cfg_cookie_keep:", "cookie_keep_sites"},
             {"priv_isolate_toggle", "isolate_tabs"}, {"priv_tor_browser_toggle", "tor_whole_browser"},
             {"priv_js_toggle", "js_blocker_enabled"}, {"cfg_aid_skip:", "aid_skip_sites"},
-            {"cfg_aid_skip_remove:", "aid_skip_sites"}};
+            {"cfg_aid_skip_remove:", "aid_skip_sites"}, {"cfg_adblock_auto:", "adblock_enabled"}};
         const std::set<std::string> actions = {"cfg_export", "cfg_import:", "cfg_reset_defaults", "cfg_beta_preset:"};
         for (const std::string& name : horeyeus::page_messages::posted_by(settings_page(c))) {
             if (name.rfind("cfg_", 0) != 0 && name.rfind("priv_", 0) != 0) continue;
