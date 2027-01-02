@@ -701,6 +701,55 @@ func TestCancelledWhilePairing(t *testing.T) {
 	wantNoDevices(t, a)
 }
 
+// The code typed where it is shown is turned away and still counts.
+func TestNoPairingWithOneself(t *testing.T) {
+	a, b := newTestNode(t, "a"), newTestNode(t, "b")
+	o := a.show()
+	if _, err := a.Join(bg, o.Code(), a.addr); !errors.Is(err, ErrRefused) || !o.lastTry.IsZero() {
+		t.Fatal("self:", err)
+	}
+	wantNoDevices(t, a)
+	if _, err := b.Join(bg, o.Code(), a.addr); err != nil {
+		t.Fatal("the code after it:", err)
+	}
+}
+
+func TestOwnKeyRefused(t *testing.T) {
+	a := newTestNode(t, "a")
+	// A second process of this device: same key, it does not show the code itself.
+	twin, err := NewNode(Config{Dir: a.dir, Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twin.Join(bg, a.show().Code(), a.addr); !errors.Is(err, ErrRefused) {
+		t.Fatal("joiner:", err)
+	}
+	if e := a.ended(t); !errors.Is(e.err, ErrBurnt) {
+		t.Fatal("shower:", e.err)
+	}
+	wantNoDevices(t, a, &testNode{Node: twin})
+
+	// A joiner that hands the shower its own key.
+	code := a.show().Code()
+	tc, f, shower := rawDial(t, a, a.addr)
+	if r := ask(t, f, pairMessage{Do: "pair", Proof: proofFor(t, tc, code, "join", a.self.fp, shower)}); r.Do != "paired" {
+		t.Fatalf("%+v", r)
+	}
+	cs := tc.ConnectionState()
+	exported, err := cs.ExportKeyingMaterial(pairExporter, nil, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := a.introduce("join", exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := ask(t, f, mine); r.Do != "expired" {
+		t.Fatalf("%+v", r)
+	}
+	wantNoDevices(t, a)
+}
+
 func TestDamagedFiles(t *testing.T) {
 	a, b := newTestNode(t, "a"), newTestNode(t, "b")
 	pairTwo(t, a, b)

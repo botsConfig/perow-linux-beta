@@ -616,7 +616,7 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, own *identity, joiner [s
 			return Device{}, ErrBurnt
 		}
 		real, ok := provenKey(theirs, "join", exported)
-		if !ok {
+		if !ok || real == n.self.fp {
 			return Device{}, ErrBurnt
 		}
 		return n.store(real, theirs, exported)
@@ -749,11 +749,15 @@ func (n *Node) Dial(ctx context.Context, id, address string) (*Conn, error) {
 }
 
 // Join pairs with the device at address that shows the typed code. ErrExpired
-// also means that it does not accept unknown devices at all.
+// also means that it does not accept unknown devices at all. ErrRefused: the
+// code or the other key is this device's own.
 func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) {
 	code, ok := NormalizeCode(typed)
 	if !ok {
 		return Device{}, ErrWrongCode
+	}
+	if o := n.currentOffer(); o != nil && o.Code() == FormatCode(code) {
+		return Device{}, ErrRefused // typed where it is shown: the code stays
 	}
 	config, own, err := n.pairingConfig()
 	if err != nil {
@@ -800,7 +804,7 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 		return Device{}, ErrWrongCode // the other side does not know the code
 	}
 	real, ok := provenKey(theirs, "show", exported)
-	if !ok {
+	if !ok || real == n.self.fp {
 		return Device{}, ErrRefused
 	}
 	mine, err := n.introduce("join", exported)
