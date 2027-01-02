@@ -6,7 +6,7 @@ shot:link-preview
 key:esc
 sleep:2
 shot:preview-closed
-dblclick:130,515
+dblclick:154,546
 sleep:2
 shot:selection
 key:cmd+alt+g
