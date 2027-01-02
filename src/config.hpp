@@ -213,6 +213,7 @@ struct UserConfig {
     bool strip_tracking_params = false;
     bool https_only = false;              // every website over https; asks before a site without it opens (off by default)
     std::string https_only_sites;         // hosts that may open without it (exact): lower-case, comma separated, "" = none
+    bool copycat_warning = true;          // a bar on a look-alike of a known site that asks for a password (copycat.hpp)
     bool auto_fullscreen_videos = false;
     bool video_corner = false;            // leaving a tab with a playing video puts it in the corner (off by default)
     bool smooth_media_playback = true;
@@ -1356,6 +1357,8 @@ struct UserConfig {
                 strip_tracking_params = (v == "1" || v == "true" || v == "on");
             } else if (k == "https_only") {
                 https_only = (v == "1" || v == "true" || v == "on");
+            } else if (k == "copycat_warning") {
+                copycat_warning = (v == "1" || v == "true" || v == "on");
             } else if (k == "https_only_sites") {
                 https_only_sites = sanitize_https_only_sites(v);
             } else if (k == "auto_fullscreen_videos") {
@@ -1587,6 +1590,7 @@ private:
             << "strip_tracking_params=" << (strip_tracking_params ? "1" : "0") << "\n"
             << "https_only=" << (https_only ? "1" : "0") << "\n"
             << "https_only_sites=" << https_only_sites << "\n"
+            << "copycat_warning=" << (copycat_warning ? "1" : "0") << "\n"
             << "auto_fullscreen_videos=" << (auto_fullscreen_videos ? "1" : "0") << "\n"
             << "video_corner=" << (video_corner ? "1" : "0") << "\n"
             << "smooth_media_playback=" << (smooth_media_playback ? "1" : "0") << "\n"

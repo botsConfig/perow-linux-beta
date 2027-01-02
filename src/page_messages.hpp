@@ -129,6 +129,7 @@ inline const std::vector<Message>& all() {
         {"cfg_clear_cookies_exit:", kAll}, {"cfg_cookie_keep:", kAll},
         {"cfg_perm_default:", kAll},
         {"cfg_https_only:", kAll}, {"cfg_https_only_remove:", kAll},
+        {"cfg_copycat:", kLinux}, {"cfg_copycat_remove:", kLinux},
     };
     return list;
 }

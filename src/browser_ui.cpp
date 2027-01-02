@@ -125,6 +125,7 @@
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
+#include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
@@ -1699,6 +1700,8 @@ void BrowserApp::rebuild_user_scripts() {
         })) {
         save_login_ui::watch(manager);
         gtk_sign_in::watch(manager);
+    } else if (config_.copycat_warning) {
+        gtk_sign_in::watch_for_hook(manager);  // only for the warning on copycat websites
     }
     // [fix] item 1: mouse gestures are recognised by the host (attach_mouse_gestures), not by a page script: on WebKitGTK the page
     // never sees the drag (contextmenu fires on the button press and the menu then grabs the pointer).
@@ -3404,6 +3407,7 @@ void BrowserApp::update_privacy_control_buttons() {
     }
     save_login_ui::front_changed();  // a save question that waited for this tab
     if (current_tab_ && current_tab_->web_view) gtk_sign_in::page_changed(current_tab_->web_view);
+    gtk_copycat::front_changed();
 }
 
 // ==================== UI STARTUP ====================
@@ -3723,6 +3727,62 @@ void bm_schedule_fit(BrowserApp* app) {
 }
 
 }  // namespace
+
+// The warning on copycat websites (gtk_copycat.hpp): its bar, and the window's word about tabs, sites and logins.
+void BrowserApp::build_copycat_bar() {
+    gtk_copycat::Host host;
+    host.config = &config_;
+    host.tab_of = [this](WebKitWebView* view, bool& private_tab) {
+        for (const auto& t : tabs_) {
+            if (t->web_view != view) continue;
+            private_tab = t->isolated || t->tor_enabled || config_.tor_whole_browser;
+            return !t->udp;
+        }
+        return false;
+    };
+    host.front = [this]() -> WebKitWebView* { return current_tab_ ? current_tab_->web_view : nullptr; };
+    host.views = [this]() {
+        std::vector<WebKitWebView*> views;
+        for (const auto& t : tabs_)
+            if (t->web_view) views.push_back(t->web_view);
+        return views;
+    };
+    host.history = [this]() {
+        std::vector<copycat::Visit> visits;
+        const std::vector<std::string>& pages = privacy_.history();
+        for (size_t i = 0; i < pages.size(); ++i) visits.emplace_back(pages[i], privacy_.history_time(i));
+        return visits;
+    };
+    host.bookmarks = [this]() {
+        std::vector<std::string> urls;
+        for (const PageBookmark& b : bookmarks_.page_bookmarks()) urls.push_back(b.url);
+        return urls;
+    };
+    host.logins = [this]() {  // the websites only; the entries are wiped at once
+        std::vector<std::string> hosts;
+        if (!config_.password_manager_enabled || !vault_ || !vault_->unlocked()) return hosts;
+        std::vector<VaultEntry> entries = vault_->list();
+        for (const VaultEntry& e : entries) hosts.push_back(e.host);
+        Vault::wipe(entries);
+        return hosts;
+    };
+    host.leave = [this](WebKitWebView* view) {
+        if (!current_tab_ || current_tab_->web_view != view) return;
+        if (webkit_web_view_can_go_back(view)) {
+            go_step_view_ = view;
+            webkit_web_view_go_back(view);
+        } else {
+            load_uri_in_tab(current_tab_, "perow://home/");
+        }
+    };
+    host.answered = [this](const std::string& text, std::function<void()> undo) {
+        show_status_toast_action(text, "Undo", std::move(undo), 4000);
+    };
+    host.focus_page = [this]() {
+        if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+    };
+    gtk_copycat::build(root_box_, std::move(host));
+}
 
 void BrowserApp::build_window() {
     // ==================== TOP-LEVEL WINDOW ====================
@@ -4286,6 +4346,7 @@ void BrowserApp::build_window() {
     }), this);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_x, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), site_bar_, 0, 1, 0);
+    build_copycat_bar();  // directly above the page; the bars made later go in above it
 
     // ==================== SPLIT WORKSPACE ====================
     // content_row_ is a plain horizontal wrapper; the beta "left" tab placement packs the tab bar
@@ -9156,6 +9217,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
     }
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
     if (capture_bar_key(keyval, ctrl || alt, shift)) return 1;  // Tab, Enter, Space and Escape inside the bars and the toast
+    if (gtk_copycat::bar_key(keyval, ctrl || alt)) return 1;  // the same inside the copycat bar
     if (app_window::key(keyval, ctrl || alt)) return 1;  // the same on the address line of an app window
     if (keyval == GDK_KEY_Escape && !ctrl && !alt) {
         if (app->menu_popover_ && gtk_widget_is_visible(app->menu_popover_)) {
@@ -9530,7 +9592,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "zoom_in") adjust_zoom(0.1, false);
     else if (id == "zoom_out") adjust_zoom(-0.1, false);
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
-    else if (id == "question_bar") { if (!capture_focus_bar()) show_status_toast("There is no question right now."); }
+    else if (id == "question_bar") { if (!gtk_copycat::focus_bar() && !capture_focus_bar()) show_status_toast("There is no question right now."); }
     else if (id == "fullscreen") toggle_browser_fullscreen();
     else if (id == "reading_line") {
         if (!wv || current_tab_->udp || !(is_web_uri(current_tab_->uri) || current_tab_->uri.rfind("file://", 0) == 0)) {
@@ -12794,6 +12856,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (set.pages_changed) app->reload_reskin_pages(sender);
         if (msg.rfind("cfg_restore_tabs:", 0) == 0) closed_tabs_save();  // [life] item 1: the closed list follows the setting at once
         if (msg.rfind("cfg_cookie_banners:", 0) == 0) app->rebuild_user_scripts();  // open pages change at once
+        if (msg.rfind("cfg_copycat:", 0) == 0) { app->rebuild_user_scripts(); gtk_copycat::front_changed(); }
         if (msg.rfind("cfg_aid", 0) == 0) app->sync_reading_aids();
         if (msg.rfind("kb_", 0) == 0) app->apply_shortcut_tips();
         if (!set.toast.empty()) app->show_status_toast(set.toast);  // the act route brings the page back redrawn
@@ -13303,6 +13366,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         video_tools::forget(view);  // the video that filled the tab belongs to the old document
         gtk_selection_bar::close(view);  // the selected text belongs to the old document
         gtk_sign_in::page_changed(view);  // the sign-in list and the dot belonged to the old page
+        gtk_copycat::page_changed(view);  // and so did the warning bar
         app->playing_page_left(view);
         perm_drop_view(view);
         if (cur_uri && !tab->udp)

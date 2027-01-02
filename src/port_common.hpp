@@ -6,6 +6,7 @@
 #include "bookmarks.hpp"
 #include "community_api.hpp"
 #include "config.hpp"
+#include "copycat_store.hpp"
 #include "download_log.hpp"
 #include "external_links.hpp"
 #include "extensions_manager.hpp"
@@ -348,6 +349,17 @@ inline SettingResult apply_setting(const std::string& msg, UserConfig& cfg, keyb
         cfg.save();
         r.toast = "Removed from the list";
 #endif
+    } else if (is("cfg_copycat:")) {
+        const std::string v = msg.substr(12);
+        if (v != "1" && v != "0") return r;
+        cfg.copycat_warning = (v == "1");
+        cfg.save();
+    } else if (is("cfg_copycat_remove:")) {
+        const std::string site = msg.substr(19);
+        const std::vector<std::string> kept = copycat::read_answers(data_root);
+        if (std::find(kept.begin(), kept.end(), site) == kept.end()) return r;
+        copycat::answers().forget(data_root, site, false);
+        r.toast = "Removed from the list";
     } else if (is("cfg_email_links:")) {
         if (!external_links::apply_choice(msg.substr(16), cfg.email_links, cfg.email_links_url)) return r;
         cfg.save();

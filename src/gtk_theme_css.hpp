@@ -460,6 +460,12 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#site-bar .icon, #site-bar .icon-sm { min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
         << "#site-bar-lbl { color: " << fg << "; font-weight: 500; font-size: " << px(13) << "px; }\n"
         << "#site-bar-noask { color: " << muted << "; font-size: " << px(13) << "px; }\n"
+        // The warning on copycat websites (gtk_copycat.hpp): a bar like #site-bar with a title and a line.
+        << "#copycat-bar { background-color: " << bar << "; color: " << fg << "; border: none; padding: " << px(8) << "px " << px(12)
+        << "px; min-height: " << px(52) - 2 * px(8) << "px; }\n"
+        << "#copycat-icon { color: " << danger << "; min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
+        << "#copycat-title { color: " << fg << "; font-weight: 700; font-size: " << px(14) << "px; }\n"
+        << "#copycat-line { color: " << fg << "; font-weight: 400; font-size: " << px(13) << "px; }\n"
         << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
         // What is playing (gtk_playing.hpp): the list under its button and the video in the corner.
         << "#playing-box { min-width: " << px(360) << "px; }\n"

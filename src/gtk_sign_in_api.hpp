@@ -17,6 +17,13 @@ struct Host {
     std::function<void()> open_passwords, lock;
 };
 void watch(WebKitUserContentManager* manager);
+// The same watcher in a tab where no saved password is offered: only field_hook() hears it.
+void watch_for_hook(WebKitUserContentManager* manager);
+// Told of every view whose page showed or focused a sign-in field (gtk_copycat.hpp).
+inline void (*&field_hook())(WebKitWebView*) {
+    static void (*hook)(WebKitWebView*) = nullptr;
+    return hook;
+}
 void attach(WebKitWebView* view, GtkWidget* key_button, Host host);
 void open(WebKitWebView* view);
 void page_changed(WebKitWebView* view);

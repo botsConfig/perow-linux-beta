@@ -45,7 +45,7 @@ struct Warning {
     Rule rule = Rule::SameLook;
     Source source = Source::BuiltIn;
     bool used_before = false;
-    bool mixed = false;  // `here` mixes alphabets in one word and stands in its xn-- form
+    bool mixed = false;  // `here` mixes alphabets in one word (the bar says so)
 };
 
 namespace detail {
@@ -308,10 +308,18 @@ inline bool mixes(const std::vector<std::u32string>& labels, std::size_t first) 
     return false;
 }
 
-// The labels from `first` on as the bar shows them: xn-- form when they mix alphabets, the front cut when too long.
-inline std::string shown(const Host& h, std::size_t first) {
+inline bool ascii_only(const std::u32string& s) {
+    return std::all_of(s.begin(), s.end(), [](char32_t c) { return c < 0x80; });
+}
+
+// The labels from `first` on as the bar shows them, the front cut when too long. The xn-- form when they mix alphabets;
+// with `plain` (the look-alike page) also for any letter outside ASCII, or a copy written in one other alphabet would
+// read exactly like the name it copies.
+inline std::string shown(const Host& h, std::size_t first, bool plain = false) {
     std::u32string s;
-    if (mixes(h.labels, first)) {
+    bool xn = mixes(h.labels, first);
+    for (std::size_t i = first; plain && !xn && i < h.labels.size(); ++i) xn = !ascii_only(h.labels[i]);
+    if (xn) {
         std::size_t at = 0;
         for (std::size_t i = 0; i < first; ++i) at = h.ascii.find('.', at) + 1;
         s.assign(h.ascii.begin() + static_cast<std::ptrdiff_t>(at), h.ascii.end());
@@ -329,10 +337,6 @@ inline std::string shown(const Host& h, std::size_t first) {
 inline std::string dotted(std::string s) {
     std::replace(s.begin(), s.end(), '-', '.');
     return s;
-}
-
-inline bool ascii_only(const std::u32string& s) {
-    return std::all_of(s.begin(), s.end(), [](char32_t c) { return c < 0x80; });
 }
 
 // A base domain cut into the name and what follows it.
@@ -386,6 +390,9 @@ public:
     }
 
     std::size_t size() const { return entries_.size(); }
+
+    // `site` (as site_of() writes it) is one of these: it is never warned about.
+    bool knows(const std::string& site) const { return by_site_.count(site) != 0; }
 
 private:
     struct Entry {
@@ -457,7 +464,7 @@ inline std::optional<Warning> check(const std::string& url, const KnownSites& kn
     Warning w;
     w.known = detail::shown(best->base, 0);
     const std::size_t here = rank.second == Rule::NameInFront ? 0 : first;
-    w.here = detail::shown(h, here);
+    w.here = detail::shown(h, here, true);
     w.mixed = detail::mixes(h.labels, here);
     w.site = site;
     w.source = rank.first;

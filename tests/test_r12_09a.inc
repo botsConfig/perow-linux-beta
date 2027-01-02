@@ -466,11 +466,12 @@ static int run_r12_09a_tests() {
         CHECK(cc::site_of(mixed_url) == "xn--pypal-4ve.com", "r12-09a: the key is ASCII");
         const auto greek = cc::check("https://g\xce\xbf\xce\xbfgle.com/", built_in, false);
         CHECK(greek && greek->known == "google.com" && greek->mixed, "r12-09a: Greek letters that look Latin");
-        // All Cyrillic: one alphabet, so it is shown as it is.
-        const auto whole = cc::check("https://xn--80ak6aa92e.com/", built_in, false);
-        CHECK(whole && whole->known == "apple.com" && !whole->mixed &&
-                  whole->here == "\xd0\xb0\xd1\x80\xd1\x80\xd3\x8f\xd0\xb5.com",
-              "r12-09a: a whole name in one alphabet is not mixed");
+        // All Cyrillic: one alphabet, so it is not mixed, and still the xn-- form: its letters read like "apple".
+        for (const char* url : {"https://xn--80ak6aa92e.com/", "https://\xd0\xb0\xd1\x80\xd1\x80\xd3\x8f\xd0\xb5.com/"}) {
+            const auto whole = cc::check(url, built_in, false);
+            CHECK(whole && whole->known == "apple.com" && !whole->mixed && whole->here == "xn--80ak6aa92e.com",
+                  std::string("r12-09a: a look-alike in one other alphabet is shown as xn--: ") + url);
+        }
         CHECK(seen(with({{"https://xn--bcher-kva.de/", Source::Bookmark}}), "https://bucher.de/") ==
                   "b\xc3\xbc" "cher.de|bucher.de|b",
               "r12-09a: a known name with umlauts is shown with them");

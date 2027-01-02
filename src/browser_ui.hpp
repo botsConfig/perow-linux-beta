@@ -302,6 +302,7 @@ private:
     int tab_label_chars() const;
     void size_tab_label(BrowserTab* tab);
     void build_window();
+    void build_copycat_bar();  // gtk_copycat.hpp: the bar and what it asks the window
     void update_tab_styles();
     void update_tab_label(BrowserTab* tab);
     void update_tab_audio(BrowserTab* tab);

@@ -133,6 +133,7 @@ inline const std::vector<Known>& all_known() {
 
         const char* kPrivacy = "Privacy and security";
         row("https_only", "Open websites only over a secure connection", kPrivacy, "cfg_https_only", Kind::Switch, "", kMacToo);
+        row("copycat_warning", "Warn about copycat websites", kPrivacy, "cfg_copycat", Kind::Switch, "", kLinuxOnly);
         row("strict_tracker_block_on_start", "Strict third-party tracker blocking", kPrivacy, "cfg_strict_trk");
         row("strip_tracking_params", "Strip tracking parameters from links", kPrivacy, "cfg_cleantrack");
         row("gpc_enabled", "Tell websites not to sell or share my data", kPrivacy, "cfg_gpc", Kind::Switch, "", kMacToo);

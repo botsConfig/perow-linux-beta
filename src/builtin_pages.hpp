@@ -20,6 +20,9 @@
 #include "history_suggest.hpp"
 #include "home_day_api.hpp"
 #include "https_only.hpp"
+#if defined(__linux__)
+#include "copycat_store.hpp"
+#endif
 #include "home_layouts.hpp"
 #include "notes_page.hpp"
 #include "navigation.hpp"
@@ -2645,6 +2648,14 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "https only secure connection encrypted protection sites",
                         settings_switch("cfg_https_only", cfg.https_only, "Open websites only over a secure connection"))
         << https_only::sites_html(cfg)
+#endif
+#if defined(__linux__)
+        << settings_row("Warn about copycat websites",
+                        "Tells you when a page that asks for a password has nearly the same name as a site you use. "
+                        "Your sites are compared on this computer; nothing is sent.",
+                        "phishing fake site copy warning similar address password",
+                        settings_switch("cfg_copycat", cfg.copycat_warning, "Warn about copycat websites"))
+        << copycat::sites_html(UserConfig::data_root_dir())
 #endif
         << settings_row("Strict third-party tracker blocking", "Blocks cookies that other sites set while you browse, every time PEROW starts. Some embedded logins, comments and payment boxes may stop working (off by default).",
                         "tracker blocking strict itp cookies shield third party",
