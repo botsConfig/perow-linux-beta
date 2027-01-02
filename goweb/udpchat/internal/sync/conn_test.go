@@ -180,6 +180,44 @@ func TestBusy(t *testing.T) {
 	}
 }
 
+// At most two connections of one device stay open, whichever side is full.
+func TestOpenConnectionsPerDevice(t *testing.T) {
+	for _, full := range []string{"accepting", "dialling"} {
+		a, b := newTestNode(t, "a"), newTestNode(t, "b")
+		pairTwo(t, a, b)
+		var dialled, accepted []*Conn
+		for range openPerPeer {
+			c, err := b.Dial(bg, a.ID(), a.addr)
+			if err != nil {
+				t.Fatal(full, err)
+			}
+			dialled, accepted = append(dialled, c), append(accepted, <-a.synced)
+		}
+		// The other side closes, so that only one of the two still counts them.
+		closed := dialled
+		if full == "dialling" {
+			closed = accepted
+		}
+		for _, c := range closed {
+			c.Close()
+		}
+		if _, err := b.Dial(bg, a.ID(), a.addr); !errors.Is(err, ErrBusy) {
+			t.Fatal(full, "third:", err)
+		}
+		if full == "dialling" {
+			closed = dialled
+		} else {
+			closed = accepted
+		}
+		closed[0].Close()
+		c, err := b.Dial(bg, a.ID(), a.addr)
+		if err != nil {
+			t.Fatal(full, "after one closed:", err)
+		}
+		c.Close()
+	}
+}
+
 func TestPrivateAddresses(t *testing.T) {
 	for addr, want := range map[string]bool{
 		"10.0.0.1": true, "172.16.0.1": true, "172.31.255.255": true, "192.168.1.20": true, "169.254.3.4": true,

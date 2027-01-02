@@ -54,6 +54,7 @@ const (
 	firstTimeout = 3 * time.Second // an accepted connection: handshake and first frame
 	setupSlots   = 32              // connections that may be in setup at once
 	setupPerAddr = 2               // of them from one source address
+	openPerPeer  = 2               // open connections of one paired device
 )
 
 // ErrFrame: a frame outside the limits. The connection is closed.
@@ -376,19 +377,29 @@ func (c *Conn) Close() error {
 	return c.tls.Close()
 }
 
-// register makes the connection known to Forget, if the device is still paired.
-func (n *Node) register(t *tls.Conn, fp [sha256.Size]byte, dialed bool) (*Conn, bool) {
+// register makes the connection known to Forget, if the device is still paired
+// (else ErrRefused) and has not too many already (ErrBusy).
+func (n *Node) register(t *tls.Conn, fp [sha256.Size]byte, dialed bool) (*Conn, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	dev, ok := n.devices.lookup(fp)
 	if !ok {
-		return nil, false
+		return nil, ErrRefused
+	}
+	open := 0
+	for c := range n.open {
+		if c.Peer.ID == dev.ID {
+			open++
+		}
+	}
+	if open >= openPerPeer {
+		return nil, ErrBusy
 	}
 	frames := NewFrames(t)
 	frames.idle = idleTimeout
 	c := &Conn{Frames: frames, Peer: dev, Dialed: dialed, tls: t, node: n}
 	n.open[c] = struct{}{}
-	return c, true
+	return c, nil
 }
 
 func setupFrames(t *tls.Conn) *Frames { return &Frames{rw: t, limit: frameMaxSetup} }
@@ -492,9 +503,9 @@ func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 			turnAway(ErrBusy)
 			return
 		}
-		c, ok := n.register(t, fp, false)
-		if !ok {
-			turnAway(ErrRefused)
+		c, err := n.register(t, fp, false)
+		if err != nil {
+			turnAway(err.(Answer))
 			return
 		}
 		defer c.Close()
@@ -663,10 +674,10 @@ func (n *Node) Dial(ctx context.Context, id, address string) (*Conn, error) {
 	}
 	if err == nil {
 		t.SetDeadline(time.Time{})
-		c, ok := n.register(t, want, true)
+		var c *Conn
+		c, err = n.register(t, want, true)
 		switch {
-		case !ok:
-			err = ErrRefused
+		case err != nil:
 		case !stop(): // ctx ended meanwhile and the connection is closed
 			c.Close()
 			return nil, ErrNotFound
