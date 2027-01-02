@@ -10,6 +10,7 @@
 #include "profiles.hpp"
 #include "save_later.hpp"
 #include "text_util.hpp"
+#include "ui_i18n.hpp"
 #if defined(__linux__)
   #include "gtk_webkit_abi.hpp"
 #endif
@@ -55,22 +56,74 @@ bool host_matches_suffix(const std::string& host, const std::string& suffix) {
     return false;
 }
 
-void copy_dir_recursive_safe(const fs::path& src, const fs::path& dst) {
+// Copies what it can. False: the source is not there, or something in it could not be copied.
+bool copy_dir_recursive_safe(const fs::path& src, const fs::path& dst,
+                             fs::directory_options options = fs::directory_options::skip_permission_denied) {
     std::error_code ec;
-    if (!fs::exists(src, ec)) return;
+    if (!fs::exists(src, ec)) return false;
     fs::create_directories(dst, ec);
-    for (const auto& entry : fs::recursive_directory_iterator(src, fs::directory_options::skip_permission_denied, ec)) {
-        auto rel = fs::relative(entry.path(), src, ec);
-        if (ec) continue;
-        fs::path target = dst / rel;
-        if (entry.is_directory(ec)) {
-            fs::create_directories(target, ec);
-        } else if (entry.is_regular_file(ec)) {
-            fs::create_directories(target.parent_path(), ec);
-            fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing, ec);
+    if (ec) return false;
+    bool whole = true;
+    fs::recursive_directory_iterator it(src, options, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        std::error_code step;
+        const auto rel = fs::relative(it->path(), src, step);
+        if (step) { whole = false; continue; }
+        const fs::path target = dst / rel;
+        if (it->is_directory(step)) {
+            fs::create_directories(target, step);
+            if (step) whole = false;
+        } else if (it->is_regular_file(step)) {
+            fs::create_directories(target.parent_path(), step);
+            fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing, step);
+            std::error_code gone;  // a file removed while copying (a database journal) is no failure
+            if (step && (fs::exists(it->path(), gone) || gone)) whole = false;
         }
     }
+    return whole && !ec;
 }
+
+// The saved data folder and what replace_dir_copy keeps beside it for a moment: a deletion reaches all three, so that a
+// save that was cut short cannot leave or bring back what the user removed.
+constexpr const char* kDataCopies[] = {"webkit_data", "webkit_data.new", "webkit_data.old"};
+
+void remove_data_copies(const std::string& saved_dir) {
+    std::error_code ec;
+    for (const char* name : kDataCopies) fs::remove_all(fs::path(saved_dir) / name, ec);
+}
+
+#if !defined(_WIN32)
+// A save cut short between its two renames left the old copy under another name only: it comes back.
+void recover_dir_copy(const fs::path& dst) {
+    const fs::path old = dst.string() + ".old";
+    std::error_code ec;
+    if (!fs::exists(dst, ec) && fs::exists(old, ec)) fs::rename(old, dst, ec);
+}
+
+// Puts a copy of `src` in the place of `dst`. The old `dst` goes only once the copy is whole.
+bool replace_dir_copy(const fs::path& src, const fs::path& dst) {
+    const fs::path fresh = dst.string() + ".new", old = dst.string() + ".old";
+    std::error_code ec, ignored;
+    recover_dir_copy(dst);
+    fs::remove_all(fresh, ignored);
+    fs::remove_all(old, ignored);
+    // No skipping here: a folder that cannot be opened makes the copy incomplete.
+    bool done = copy_dir_recursive_safe(src, fresh, fs::directory_options::none);
+    if (done) {
+        fs::permissions(fresh, fs::perms::owner_all, fs::perm_options::replace, ignored);
+        const bool had = fs::exists(dst, ignored);
+        if (had) fs::rename(dst, old, ec);
+        if (!ec) {
+            fs::rename(fresh, dst, ec);
+            if (ec && had) fs::rename(old, dst, ignored);
+        }
+        done = !ec;
+    }
+    fs::remove_all(fresh, ignored);
+    if (done) fs::remove_all(old, ignored);
+    return done;
+}
+#endif
 
 } // namespace
 
@@ -115,6 +168,9 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     // If the user previously ran `:s`, restore saved browsing data (cookies, storage, trackers, tabs).
     // Note: cache is NEVER saved or restored.
     fs::path saved_webkit_data = fs::path(saved_dir_) / "webkit_data";
+#if !defined(_WIN32)
+    recover_dir_copy(saved_webkit_data);
+#endif
 #if defined(_WIN32)
     // Only a session saved with "Save all session data" comes back whole. Of an older "Always save data" copy only
     // the cookies are looked at: the chosen sites' are taken over and the copy is deleted (win_kept.hpp).
@@ -948,7 +1004,7 @@ bool PrivacyManager::remove_saved_site(const std::string& host_or_url) {
         fs::remove_all(fs::path(saved_dir_) / "sites" / host, ec);
         // tabs.txt: a session saved with "Save all session data" (maybe by another window) is never touched
         if (saved_sites_.empty() && !stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
-            fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
+            remove_data_copies(saved_dir_);
         }
     }, true);
     return erased > 0;
@@ -963,7 +1019,7 @@ size_t PrivacyManager::clear_all_saved_sites() {
         fs::remove_all(fs::path(saved_dir_) / "sites", ec);
         fs::remove(fs::path(saved_dir_) / "saved_sites.txt", ec);
         if (!stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
-            fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
+            remove_data_copies(saved_dir_);
         }
     }, true);
     return count;
@@ -991,14 +1047,12 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
     // 2. Copy WebKit persistent data directory (cookies.sqlite, localStorage, IndexedDB, etc.)
     //    NEVER copies cache_dir_ — cache is always auto-deleted on close!
     fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
-    fs::remove_all(dst_webkit, ec);
 #if defined(_WIN32)
+    fs::remove_all(dst_webkit, ec);
     kept_storage::copy_profile(data_dir_, dst_webkit, false);  // the window adds the cookies (win_kept.hpp)
+    const bool copied = true;
 #else
-    copy_dir_recursive_safe(data_dir_, dst_webkit);
-#endif
-#if !defined(_WIN32)
-    fs::permissions(dst_webkit, fs::perms::owner_all, fs::perm_options::replace, ec);
+    const bool copied = replace_dir_copy(data_dir_, dst_webkit);
 #endif
 
     // 3. Save trackers list
@@ -1012,6 +1066,10 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
         persist_history();
     }
 
+    if (!copied) {
+        if (on_done) on_done(ui_i18n::say("Your browsing data could not be saved. The copy saved before is kept."));
+        return;
+    }
     stats_.session_saved = true;
 
 #if defined(__linux__)
@@ -1090,7 +1148,7 @@ void PrivacyManager::remove_trackers(const std::vector<WebKitWebView*>& views,
                                      std::function<void(const std::string& status)> on_done) {
     stats_.tracker_blocking_active = true;
     std::error_code snapshot_ec;
-    fs::remove_all(fs::path(saved_dir_) / "webkit_data", snapshot_ec);
+    remove_data_copies(saved_dir_);
     fs::remove(fs::path(saved_dir_) / "cookies_export.tsv", snapshot_ec);
     stats_.session_saved = false;
     const size_t cleared_hosts = all_trackers().size();
@@ -1239,9 +1297,9 @@ void PrivacyManager::remove_all_cookies(const std::vector<WebKitWebView*>& views
 
     std::error_code ec;
     fs::remove(fs::path(saved_dir_) / "cookies_export.tsv", ec);
-    fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite", ec);
-    fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite-wal", ec);
-    fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite-shm", ec);
+    for (const char* copy : kDataCopies)
+        for (const char* name : {"cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm"})
+            fs::remove(fs::path(saved_dir_) / copy / name, ec);
     kept_cookies::remove_file(saved_dir_);  // the sites stay on the list, their stored sign-ins go
 
     size_t prev = stats_.cookie_count;
