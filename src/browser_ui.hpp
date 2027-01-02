@@ -9,6 +9,7 @@
 #include "history_suggest.hpp"
 #include "tab_groups.hpp"
 #include "tab_order.hpp"
+#include "workspaces.hpp"
 #include "privacy_manager.hpp"
 #include "tor_proxy.hpp"
 
@@ -590,12 +591,18 @@ private:
     void tab_dnd_dest_received(GtkWidget* via, GdkDragContext* ctx, gint x, gint y, GtkSelectionData* data, guint time);
     // [tabs] A55 tab groups: the model is tab_groups.hpp; the strip shows a chip on the first tab of a group.
     TabGroups tab_groups_;
+    // [ws] Workspaces (workspaces.hpp). tabs_ is kept in blocks, the current workspace's tabs first.
+    workspaces::Workspaces ws_;
+    int ws_next_ = 0;  // where the next tab of open_tab goes when it has no opener; 0 = the current one
+    size_t here_count() const;                          // tabs of the current workspace: the strip is tabs_[0 .. here_count())
+    std::pair<size_t, size_t> ws_block(int ws) const;   // begin and end of a workspace's tabs in tabs_
+    void ws_sort();                                     // restores the blocks after workspaces or pins changed
     uint64_t next_tab_id_ = 1;
     // [tabs] tab_order.hpp
     uint64_t link_from_id_ = 0;  // from open_link_tab to open_tab: the page the next tab comes from
     uint64_t shown_id_ = 0;      // the tab shown last, by id
     int64_t shown_count_ = 0;
-    std::vector<tab_order::Ref> tab_order_refs() const;
+    std::vector<tab_order::Ref> tab_order_refs(int ws = 0) const;  // 0 = every tab
     size_t link_tab_place(const BrowserTab& tab);  // strip position of a tab opened from a page; it joins the page's group
     void tab_order_shown(BrowserTab* tab);
     void tab_groups_refresh();                       // chips, group marker and collapsed tabs follow the model

@@ -778,6 +778,8 @@ void BrowserApp::size_tab_label(BrowserTab* tab) {
 void BrowserApp::fit_tabs_to_window() {
     if (!window_ || !tab_bar_ || !tab_scroll_ || !tab_row_ || !new_tab_btn_ || tabs_.empty()) return;
     if (tab_drag_.active) return;  // a drag works with the sizes it measured; tab_drag_end() refits
+    const size_t here = here_count();  // [ws] the strip shows these
+    if (!here) return;
     const double sc = std::clamp(config_.ui_scale, 0.75, 2.0);
     auto px = [sc](int base) { return static_cast<int>(std::lround(base * sc)); };
     const chrome::Place place = chrome::place_of(config_.beta.get(beta::kTabPosition));
@@ -794,7 +796,7 @@ void BrowserApp::fit_tabs_to_window() {
     int speakers = 0, speaker_extra = 0;
     // Pinned tabs have a fixed small width and are left out of the width share.
     size_t n_pinned = 0;
-    for (const auto& t : tabs_) if (t->pinned) ++n_pinned;
+    for (size_t i = 0; i < here; ++i) if (tabs_[i]->pinned) ++n_pinned;
     const int pinned_w = px(chrome::kPinnedTabW);
     const bool active_pinned = current_tab_ && current_tab_->pinned;
     if (!vertical) {
@@ -829,13 +831,13 @@ void BrowserApp::fit_tabs_to_window() {
         const chrome::Metrics m = chrome::metrics(config_.beta.get(beta::kDensity), place);
         const int smallest = px(chrome::tab_min_width(config_.tab_min_size, m));
         const int active_min = active_pinned ? 0 : px(120);  // a pinned active tab needs no extra room from the others
-        fit = chrome::tab_fit_pinned(tabs_.size(), n_pinned, avail, 2, pinned_w, smallest, px(m.tab_max), active_min);
+        fit = chrome::tab_fit_pinned(here, n_pinned, avail, 2, pinned_w, smallest, px(m.tab_max), active_min);
         // A speaker button does not fit on a very small tab: such a tab gets extra room, taken evenly from the others.
-        for (const auto& t : tabs_)
-            if (!t->pinned && t.get() != current_tab_ && t->mute_btn && gtk_widget_get_visible(t->mute_btn)) ++speakers;
+        for (size_t i = 0; i < here; ++i)
+            if (const auto& t = tabs_[i]; !t->pinned && t.get() != current_tab_ && t->mute_btn && gtk_widget_get_visible(t->mute_btn)) ++speakers;
         if (speakers > 0 && fit.tab < px(72)) {
             speaker_extra = px(22);
-            fit = chrome::tab_fit_pinned(tabs_.size(), n_pinned, avail - speakers * speaker_extra, 2, pinned_w, smallest, px(m.tab_max),
+            fit = chrome::tab_fit_pinned(here, n_pinned, avail - speakers * speaker_extra, 2, pinned_w, smallest, px(m.tab_max),
                                          active_min);
             if (fit.tab >= px(72)) speaker_extra = 0;
         }
@@ -844,7 +846,7 @@ void BrowserApp::fit_tabs_to_window() {
         auto* sw = reinterpret_cast<GtkScrolledWindow*>(tab_scroll_);
         int need = -1;
         if (place == chrome::Place::Inline) {
-            const int count = static_cast<int>(tabs_.size() - n_pinned);
+            const int count = static_cast<int>(here - n_pinned);
             const int unpinned_w = count == 0 ? 0 : active_pinned ? count * (fit.tab + 2) : fit.active + (count - 1) * (fit.tab + 2);
             need = std::min(strip_w, (strip_w - avail) + static_cast<int>(n_pinned) * (pinned_w + 2) + unpinned_w + speakers * speaker_extra);
         }
@@ -858,7 +860,8 @@ void BrowserApp::fit_tabs_to_window() {
     set_class("tabs-tight", !vertical && fit.tab < px(72));
 
     const bool only_active = close == "active" || (!vertical && fit.tab < px(112));
-    for (const auto& t : tabs_) {
+    for (size_t i = 0; i < here; ++i) {
+        const auto& t = tabs_[i];
         if (!t->tab_box || !t->tab_row || !t->close_btn) continue;
         const bool active = t.get() == current_tab_;
         if (t->pinned) {
@@ -1863,16 +1866,49 @@ void BrowserApp::duplicate_current_tab() {
     open_tab(current_tab_->uri, true, current_tab_->isolated, current_tab_->tor_enabled);
 }
 
+// ==================== WORKSPACES ====================
+// tabs_ (and the strip's children, same order) is kept in blocks: the tabs of the current workspace first, then those of
+// the others in ws_.rank() order; inside a block the pinned ones first. The strip shows tabs_[0 .. here_count()).
+size_t BrowserApp::here_count() const {
+    if (ws_.count() < 2) return tabs_.size();
+    size_t n = 0;
+    for (const auto& t : tabs_) if (ws_.of(t->tab_id) == ws_.current()) ++n;
+    return n;
+}
+
+std::pair<size_t, size_t> BrowserApp::ws_block(int ws) const {
+    size_t before = 0, in = 0;
+    for (const auto& t : tabs_) {
+        const int of = ws_.of(t->tab_id);
+        if (of == ws) ++in;
+        else if (ws_.rank(of) < ws_.rank(ws)) ++before;
+    }
+    return {before, before + in};
+}
+
+void BrowserApp::ws_sort() {
+    std::stable_sort(tabs_.begin(), tabs_.end(), [this](const auto& a, const auto& b) {
+        const size_t ra = ws_.rank(ws_.of(a->tab_id)), rb = ws_.rank(ws_.of(b->tab_id));
+        return ra != rb ? ra < rb : a->pinned && !b->pinned;
+    });
+    tab_slide_clear(nullptr);
+    if (!tab_strip_) return;
+    for (size_t i = 0; i < tabs_.size(); ++i)
+        gtk_box_reorder_child(reinterpret_cast<GtkBox*>(tab_strip_), tabs_[i]->tab_box, static_cast<gint>(i));
+    tab_groups_refresh();
+}
+
 // ==================== PINNED TABS ====================
 std::vector<bool> BrowserApp::pinned_flags() const {
     std::vector<bool> flags;
-    flags.reserve(tabs_.size());
-    for (const auto& t : tabs_) flags.push_back(t->pinned);
+    const size_t here = here_count();
+    flags.reserve(here);
+    for (size_t i = 0; i < here; ++i) flags.push_back(tabs_[i]->pinned);
     return flags;
 }
 
 size_t BrowserApp::pin_clamped_slot(BrowserTab* tab, size_t target) const {
-    for (size_t i = 0; i < tabs_.size(); ++i)
+    for (size_t i = 0; i < here_count(); ++i)
         if (tabs_[i].get() == tab) return chrome::clamp_drop_slot(pinned_flags(), i, target);
     return target;
 }
@@ -1884,9 +1920,14 @@ void BrowserApp::set_tab_pinned(BrowserTab* tab, bool pinned, bool announce) {
     size_t cur = tabs_.size();
     for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == tab) { cur = i; break; }
     if (cur >= tabs_.size()) return;
-    const size_t slot = chrome::pin_slot(pinned_flags(), cur);
-    tab->pinned = pinned;
-    tab_move_to_index(tab, slot, true);
+    if (cur < here_count()) {
+        const size_t slot = chrome::pin_slot(pinned_flags(), cur);
+        tab->pinned = pinned;
+        tab_move_to_index(tab, slot, true);
+    } else {  // [ws] a tab of a hidden workspace
+        tab->pinned = pinned;
+        ws_sort();
+    }
     update_tab_label(tab);
     update_tab_styles();
     update_tab_audio(tab);  // the speaker button comes back on unpin; this also refits the strip
@@ -1901,7 +1942,7 @@ void BrowserApp::toggle_pin_tab(BrowserTab* tab) {
 void BrowserApp::close_current_tab_guarded() {
     if (!current_tab_) return;
     if (!current_tab_->pinned) { request_close_tab(current_tab_); return; }
-    for (size_t i = 0; i < tabs_.size(); ++i) {
+    for (size_t i = 0; i < here_count(); ++i) {
         if (tabs_[i].get() != current_tab_) continue;
         if (const auto next = chrome::next_unpinned(pinned_flags(), i)) select_tab(tabs_[*next].get());
         else show_status_toast("Pinned tab: unpin it first to close it.", 3000);
@@ -2032,9 +2073,10 @@ bool BrowserApp::ask_before_window_goes(bool downloads_asked) {
 
 void BrowserApp::close_other_tabs(BrowserTab* keep) {
     if (!tab_alive(keep)) return;
-    size_t cur = tabs_.size();
-    for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == keep) { cur = i; break; }
-    if (cur >= tabs_.size()) return;
+    const size_t here = here_count();
+    size_t cur = here;
+    for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == keep) { cur = i; break; }
+    if (cur >= here) return;
     std::vector<BrowserTab*> doomed;  // collect first: closing changes tabs_
     for (size_t i : chrome::close_others_slots(pinned_flags(), cur)) doomed.push_back(tabs_[i].get());
     select_tab(keep);
@@ -2043,9 +2085,10 @@ void BrowserApp::close_other_tabs(BrowserTab* keep) {
 
 void BrowserApp::close_tabs_to_the_right(BrowserTab* from) {
     if (!tab_alive(from)) return;
-    size_t cur = tabs_.size();
-    for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == from) { cur = i; break; }
-    if (cur >= tabs_.size()) return;
+    const size_t here = here_count();
+    size_t cur = here;
+    for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == from) { cur = i; break; }
+    if (cur >= here) return;
     std::vector<BrowserTab*> doomed;
     for (size_t i : chrome::close_right_slots(pinned_flags(), cur)) doomed.push_back(tabs_[i].get());
     request_close_tabs(doomed);
@@ -3225,14 +3268,14 @@ void BrowserApp::toggle_split_screen(const std::string& second_url) {
     BrowserTab* candidate = nullptr;
     if (!second_url.empty()) candidate = open_tab(second_url, false);
     else {
-        for (const auto& t : tabs_) if (t.get() != current_tab_) { candidate = t.get(); break; }
+        for (size_t i = 0, n = here_count(); i < n; ++i) if (tabs_[i].get() != current_tab_) { candidate = tabs_[i].get(); break; }
         if (!candidate) candidate = open_tab("perow://home/", false);
     }
     split_with_tab(candidate);
 }
 
 void BrowserApp::split_with_tab(BrowserTab* tab) {
-    if (!tab || !tab->web_view || tab == current_tab_) return;
+    if (!tab || !tab->web_view || tab == current_tab_ || ws_.of(tab->tab_id) != ws_.current()) return;
     if (split_tab_ == tab) return;
     held_view::put_back(tab->web_view);
     if (split_tab_) close_split_screen();
@@ -5499,11 +5542,12 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
 }
 
 // ==================== TAB ORDER (tab_order.hpp) ====================
-std::vector<tab_order::Ref> BrowserApp::tab_order_refs() const {
+std::vector<tab_order::Ref> BrowserApp::tab_order_refs(int ws) const {
     std::vector<tab_order::Ref> strip;
     strip.reserve(tabs_.size());
     for (const auto& t : tabs_)
-        strip.push_back({t->tab_id, t->opener_id, t->pinned, t->shown_order, tab_groups_.group_of(t->tab_id).value_or(0)});
+        if (!ws || ws_.of(t->tab_id) == ws)  // [ws] places count inside one workspace
+            strip.push_back({t->tab_id, t->opener_id, t->pinned, t->shown_order, tab_groups_.group_of(t->tab_id).value_or(0)});
     return strip;
 }
 
@@ -5513,7 +5557,7 @@ BrowserTab* BrowserApp::open_link_tab(BrowserTab* from, const std::string& url, 
 }
 
 size_t BrowserApp::link_tab_place(const BrowserTab& tab) {
-    const std::vector<tab_order::Ref> strip = tab_order_refs();
+    const std::vector<tab_order::Ref> strip = tab_order_refs(ws_.of(tab.tab_id));
     if (const int group = tab_order::group_of(strip, tab.opener_id)) {
         tab_groups_.assign(tab.tab_id, group);
         tab_groups_.set_collapsed(group, false);  // the new tab must be seen
@@ -5537,6 +5581,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
                                  bool switch_to,
                                  bool force_isolated,
                                  bool force_tor) {
+    const int into = std::exchange(ws_next_, 0);  // [ws]
     if (app_window::active() && !tabs_.empty()) {  // a website app has one page: every other tab is a normal window
         const std::string target = url.empty() ? config_.new_tab_url() : url;
         // The source, page info, QR code and tab list live in this process: a new one would show them empty.
@@ -5663,16 +5708,22 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     BrowserTab* raw = tab.get();
     // Beta "next to current": insert right after the active tab in tabs_ and in tab_strip_ so
     // switching, closing, Ctrl+Tab and Ctrl+1..9 keep following the visible order.
-    size_t insert_at = tabs_.size();
+    // [ws] The tab joins the workspace of the page it comes from, else the current one; places count inside that block.
+    const int ws = link_from_id_ ? ws_.of(link_from_id_) : ws_.find(into) ? into : ws_.current();
+    const auto [begin, end] = ws_block(ws);
+    ws_.assign(tab->tab_id, ws);
+    size_t insert_at = end - begin;
     tab->opener_id = std::exchange(link_from_id_, 0);  // [tabs] set by open_link_tab only
     if (tab->opener_id) {
         insert_at = link_tab_place(*tab);  // [tabs] a tab opened from a page: "Links open", not "New tabs open"
     } else if (ui_ready_ && current_tab_ && config_.beta.get(beta::kNewTabOpens) == "next") {
-        for (size_t i = 0; i < tabs_.size(); ++i) {
-            if (tabs_[i].get() == current_tab_) { insert_at = i + 1; break; }
+        for (size_t i = begin; i < end; ++i) {
+            if (tabs_[i].get() == current_tab_) { insert_at = i - begin + 1; break; }
         }
     }
-    insert_at = chrome::new_tab_slot(pinned_flags(), insert_at);  // new tabs open after the pinned group
+    std::vector<bool> block_pins;
+    for (size_t i = begin; i < end; ++i) block_pins.push_back(tabs_[i]->pinned);
+    insert_at = begin + chrome::new_tab_slot(block_pins, std::min(insert_at, end - begin));  // new tabs open after the pinned group
     if (insert_at < tabs_.size()) {
         tabs_.insert(tabs_.begin() + static_cast<std::ptrdiff_t>(insert_at), std::move(tab));
         gtk_box_reorder_child(reinterpret_cast<GtkBox*>(tab_strip_), raw->tab_box, static_cast<gint>(insert_at));
@@ -5846,8 +5897,10 @@ void BrowserApp::close_tab(BrowserTab* tab) {
                            [tab](const std::unique_ptr<BrowserTab>& p) { return p.get() == tab; });
     if (it == tabs_.end()) return;
     size_t idx = static_cast<size_t>(std::distance(tabs_.begin(), it));
+    const int ws = ws_.of(tab->tab_id);  // [ws]
+    const size_t begin = ws_block(ws).first;
     if (!app_window::active() && closed_tab_storable(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser, true)) {
-        g_closed_tabs.push({tab->uri, tab->title == "New Tab" ? std::string() : tab->title, tab->pinned, static_cast<int>(idx),
+        g_closed_tabs.push({tab->uri, tab->title == "New Tab" ? std::string() : tab->title, tab->pinned, static_cast<int>(idx - begin),
                             static_cast<int64_t>(std::time(nullptr))});
         closed_tabs_save();
     }
@@ -5867,6 +5920,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     if (was_current) current_tab_ = nullptr;  // select_tab() must not touch the freed tab
     tab_groups_.unassign(tab->tab_id);  // [tabs] A55: a group with no tab left goes away
     const uint64_t opener = tab->opener_id;  // [tabs] read before the tab is gone
+    ws_.forget(tab->tab_id);
     tabs_.erase(it);
 
     if (tabs_.empty()) {
@@ -5874,8 +5928,9 @@ void BrowserApp::close_tab(BrowserTab* tab) {
         return;
     }
     playing_update();  // its row goes with it, also while no timer runs
-    if (was_current) {
-        select_tab(tabs_[tab_order::after_close(tab_order_refs(), idx, opener, config_.tab_after_close)].get());
+    const auto [first, last] = ws_block(ws);
+    if (was_current && first < last) {
+        select_tab(tabs_[first + tab_order::after_close(tab_order_refs(ws), idx - begin, opener, config_.tab_after_close)].get());
     } else {
         update_tab_styles();
     }
@@ -5946,7 +6001,7 @@ void BrowserApp::unload_tab(BrowserTab* tab) {
         if (t == current_tab_) {
             std::vector<bool> sleeping;
             size_t at = 0;
-            for (size_t i = 0; i < tabs_.size(); ++i) {
+            for (size_t i = 0, n = here_count(); i < n; ++i) {
                 if (tabs_[i].get() == t) at = i;
                 sleeping.push_back(tabs_[i]->web_view && tab_extra(tabs_[i]->web_view).sleeping);
             }
@@ -6061,7 +6116,7 @@ void BrowserApp::reopen_closed_tab() {
     BrowserTab* t = open_tab(ct->url, true);
     if (t) {
         if (ct->pinned) set_tab_pinned(t, true, false);
-        else if (ct->index >= 0 && static_cast<size_t>(ct->index) < tabs_.size()) tab_move_to_index(t, static_cast<size_t>(ct->index), false);
+        else if (ct->index >= 0 && static_cast<size_t>(ct->index) < here_count()) tab_move_to_index(t, static_cast<size_t>(ct->index), false);
     }
     show_status_toast("REOPENED TAB: " + ct->url);
 }
@@ -6335,7 +6390,7 @@ void BrowserApp::playing_to_corner(WebKitWebView* view, bool say_why) {
             if (!say_why) { video_tools::leave(v); return; }  // by itself: the user is back already and stays
             BrowserTab* other = nullptr;
             for (const auto& o : tabs_)
-                if (o.get() != t && o.get() != split_tab_ && o->web_view && !held_view::is_held(o->web_view) &&
+                if (ws_.of(o->tab_id) == ws_.current() && o.get() != t && o.get() != split_tab_ && o->web_view && !held_view::is_held(o->web_view) &&
                     (!other || o->shown_order > other->shown_order)) other = o.get();
             if (other) select_tab(other);
             else run_action("new_tab");
@@ -6577,8 +6632,8 @@ gboolean BrowserApp::tab_drag_motion(BrowserTab* tab, GdkEvent* event) {
 }
 
 void BrowserApp::tab_drag_reorder() {
-    if (!tab_drag_.tab || tab_drag_.starts.size() != tabs_.size()) return;
-    for (size_t i = 0; i < tabs_.size(); ++i) {
+    if (!tab_drag_.tab || tab_drag_.starts.size() != here_count()) return;
+    for (size_t i = 0; i < here_count(); ++i) {
         if (tabs_[i].get() != tab_drag_.tab) continue;
         const size_t target = pin_clamped_slot(tab_drag_.tab,
             tabdrag::target_index_visual(tab_drag_.starts, tab_drag_.sizes, i, tab_drag_.visual_start));
@@ -6615,7 +6670,7 @@ void BrowserApp::tab_drag_autoscroll(gint64 now_us) {
 void BrowserApp::tab_drag_begin_visual(BrowserTab* tab, const TabPointer& p) {
     tab_drag_.starts.clear();
     tab_drag_.sizes.clear();
-    for (size_t i = 0; i < tabs_.size(); ++i) {
+    for (size_t i = 0; i < here_count(); ++i) {
         GtkWidget* box = tabs_[i]->tab_box;
         gint bx = 0, by = 0;
         gtk_widget_translate_coordinates(box, tab_strip_, 0, 0, &bx, &by);
@@ -6632,7 +6687,7 @@ void BrowserApp::tab_drag_begin_visual(BrowserTab* tab, const TabPointer& p) {
     tab_drag_.along = p.along;
     tab_drag_.view = p.view;
     tab_drag_.scroll_t = 0;
-    for (size_t i = 0; i < tabs_.size(); ++i)
+    for (size_t i = 0; i < here_count(); ++i)
         if (tabs_[i].get() == tab) tab_drag_.visual_start = tab_drag_.starts[i] + s->applied;
     tab_slide_ensure_tick();
 }
@@ -6641,17 +6696,18 @@ void BrowserApp::tab_drag_begin_visual(BrowserTab* tab, const TabPointer& p) {
 void BrowserApp::tab_drag_follow(double along) {
     BrowserTab* tab = tab_drag_.tab;
     if (!tab) return;
-    if (tab_drag_.starts.size() != tabs_.size()) {  // a tab was opened or closed mid-drag: re-measure
+    if (tab_drag_.starts.size() != here_count()) {  // a tab was opened or closed mid-drag: re-measure
         TabPointer p;
         p.vertical = gtk_orientable_get_orientation(reinterpret_cast<GtkOrientable*>(tab_strip_)) == GTK_ORIENTATION_VERTICAL;
         p.along = along;
         p.view = tab_drag_.view;
         tab_drag_begin_visual(tab, p);
-        if (tab_drag_.starts.size() != tabs_.size()) return;
+        if (tab_drag_.starts.size() != here_count()) return;
     }
-    size_t di = tabs_.size();
-    for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == tab) { di = i; break; }
-    if (di >= tabs_.size() || tab_drag_.starts.empty()) return;
+    const size_t here = here_count();
+    size_t di = here;
+    for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == tab) { di = i; break; }
+    if (di >= here || tab_drag_.starts.empty()) return;
     // The tab is drawn only within its own group: pinned tabs at the start, the others behind them.
     const auto range = chrome::group_range(pinned_flags(), di);
     const size_t lo = std::min(range.first, tab_drag_.starts.size() - 1), hi = std::min(range.second, tab_drag_.starts.size() - 1);
@@ -6664,17 +6720,18 @@ void BrowserApp::tab_drag_follow(double along) {
 // place while the dragged tab stays under the pointer. With animations off the neighbours just jump.
 void BrowserApp::tab_drag_move_to(size_t target) {
     BrowserTab* tab = tab_drag_.tab;
-    if (!tab || target >= tabs_.size()) return;
+    const size_t here = here_count();
+    if (!tab || target >= here) return;
     target = pin_clamped_slot(tab, target);
-    size_t cur = tabs_.size();
-    for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == tab) { cur = i; break; }
-    if (cur >= tabs_.size() || cur == target) return;
-    const bool model_ok = tab_drag_.starts.size() == tabs_.size() && tab_drag_.sizes.size() == tabs_.size();
+    size_t cur = here;
+    for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == tab) { cur = i; break; }
+    if (cur >= here || cur == target) return;
+    const bool model_ok = tab_drag_.starts.size() == here && tab_drag_.sizes.size() == here;
     const bool vertical = gtk_orientable_get_orientation(reinterpret_cast<GtkOrientable*>(tab_strip_)) == GTK_ORIENTATION_VERTICAL;
     tabdrag::Reordered r;
     if (model_ok) r = tabdrag::reorder_layout(tab_drag_.starts, tab_drag_.sizes, cur, target);
     if (model_ok && tab_slides_on()) {
-        for (size_t i = 0; i < tabs_.size(); ++i) {
+        for (size_t i = 0; i < here; ++i) {
             if (i == cur || r.deltas[i] == 0) continue;
             TabSlide* s = tab_slide_get(tabs_[i].get(), vertical);
             if (!s) continue;
@@ -6792,8 +6849,8 @@ bool BrowserApp::tab_slide_step(gint64 now_us) {
         TabSlide& s = tab_slides_[i];
         if (!tab_alive(s.tab)) { tab_slide_drop(i); continue; }
         if (s.driven) {
-            if (dragging && tab_drag_.tab == s.tab && tab_drag_.starts.size() == tabs_.size()) {
-                for (size_t k = 0; k < tabs_.size(); ++k)
+            if (dragging && tab_drag_.tab == s.tab && tab_drag_.starts.size() == here_count()) {
+                for (size_t k = 0, n = here_count(); k < n; ++k)
                     if (tabs_[k].get() == s.tab) { tab_slide_apply(s, tab_drag_.visual_start - tab_drag_.starts[k]); break; }
                 continue;
             }
@@ -6942,7 +6999,7 @@ void BrowserApp::tab_dnd_source_end(BrowserTab* tab) {
     const bool cancelled = tab_dnd_.failed && !pull_out;
     const size_t origin = tab_dnd_.origin;
     tab_dnd_reset();
-    if (cancelled && !tabs_.empty()) tab_move_to_index(tab, std::min(origin, tabs_.size() - 1), true);
+    if (cancelled && here_count()) tab_move_to_index(tab, std::min(origin, here_count() - 1), true);
     if (!accepted && !pull_out) return;
     struct Done { BrowserApp* app; BrowserTab* tab; bool close; std::shared_ptr<std::atomic<bool>> alive; };
     // Deferred: the tab's button is still emitting this signal.
@@ -7001,7 +7058,7 @@ void BrowserApp::tab_dnd_dest_motion(GtkWidget* via, gint x, gint y) {
     std::vector<int> starts, sizes;
     if (!tab_layout(starts, sizes)) return;
     const bool vertical = gtk_orientable_get_orientation(reinterpret_cast<GtkOrientable*>(tab_strip_)) == GTK_ORIENTATION_VERTICAL;
-    for (size_t i = 0; i < tabs_.size(); ++i) {
+    for (size_t i = 0; i < here_count(); ++i) {
         if (tabs_[i].get() != tab) continue;
         tab_on_top_ = tab;
         tab_move_to_index(tab, tabdrag::target_index(starts, sizes, i, vertical ? sy : sx), true);
@@ -7068,22 +7125,23 @@ void BrowserApp::tab_dnd_dest_received(GtkWidget* via, GdkDragContext* ctx, gint
         }
         tab_dnd_.dropped_here = true;
         if (measured && config_.tab_drag_mode != "off") {
-            size_t cur = tabs_.size();
-            for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == tab) { cur = i; break; }
-            if (cur < tabs_.size()) tab_move_to_index(tab, tabdrag::target_index(starts, sizes, cur, along), true);
+            const size_t here = here_count();
+            size_t cur = here;
+            for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == tab) { cur = i; break; }
+            if (cur < here) tab_move_to_index(tab, tabdrag::target_index(starts, sizes, cur, along), true);
         }
         gtk_drag_finish(ctx, 1, 0, time);  // no delete: the tab stays
         return;
     }
     // From another window: open it here, under this window's own privacy mode, and slot it under the pointer.
-    size_t slot = tabs_.size();
-    if (measured && !tabs_.empty()) {
+    size_t slot = here_count();
+    if (measured && slot) {
         starts.push_back(starts.back() + sizes.back());  // a stand-in for the new tab at the end
         sizes.push_back(100);
-        slot = tabdrag::target_index(starts, sizes, tabs_.size(), along);
+        slot = tabdrag::target_index(starts, sizes, slot, along);
     }
     BrowserTab* nt = open_tab(payload->url, true);
-    if (nt) tab_move_to_index(nt, std::min(slot, tabs_.size() - 1), false);
+    if (nt) tab_move_to_index(nt, std::min(slot, here_count() - 1), false);
     gtk_drag_finish(ctx, 1, 1, time);  // success + delete: the other window closes its copy
 }
 
@@ -7101,7 +7159,7 @@ void BrowserApp::tab_drop_external(GtkWidget* via, gint x, gint y, const std::st
         const int along = vertical ? sy : sx;
         std::vector<int> starts, sizes;
         if (tab_layout(starts, sizes)) {
-            for (size_t i = 0; i < tabs_.size() && i < starts.size(); ++i)
+            for (size_t i = 0; i < here_count() && i < starts.size(); ++i)
                 if (along >= starts[i] && along < starts[i] + sizes[i]) { hit = tabs_[i].get(); break; }
         }
     }
@@ -7198,7 +7256,7 @@ void BrowserApp::restore_closed_entry(const std::string& url, int64_t closed_at,
         BrowserTab* t = open_tab(ct.url, true);
         if (t) {
             if (ct.pinned) set_tab_pinned(t, true, false);
-            else if (ct.index >= 0 && static_cast<size_t>(ct.index) < tabs_.size()) tab_move_to_index(t, static_cast<size_t>(ct.index), false);
+            else if (ct.index >= 0 && static_cast<size_t>(ct.index) < here_count()) tab_move_to_index(t, static_cast<size_t>(ct.index), false);
         }
         show_status_toast("REOPENED TAB: " + ct.url);
         return;
@@ -7219,6 +7277,10 @@ void BrowserApp::tab_groups_refresh() {
     struct Chip { BrowserApp* app; BrowserTab* tab; };
     for (const auto& t : tabs_) {
         if (!t->tab_box) continue;
+        // [ws] The only place that hides or shows a tab's box.
+        const bool away = ws_.of(t->tab_id) != ws_.current();
+        gtk_widget_set_no_show_all(t->tab_box, away ? 1 : 0);
+        if (away) { gtk_widget_hide(t->tab_box); continue; }
         GtkStyleContext* sc = gtk_widget_get_style_context(t->tab_box);
         const std::optional<int> g = tab_groups_.group_of(t->tab_id);
         if (!g) {
@@ -7282,7 +7344,7 @@ void BrowserApp::tab_group_assign(BrowserTab* tab, int group) {
     if (!now || *now != group) return;  // the group is gone
     std::vector<size_t> others;
     size_t cur = 0;
-    for (size_t i = 0; i < tabs_.size(); ++i) {
+    for (size_t i = 0, here = here_count(); i < here; ++i) {
         if (tabs_[i].get() == tab) cur = i;
         else if (tab_groups_.group_of(tabs_[i]->tab_id) == group) others.push_back(i);
     }
@@ -7446,7 +7508,8 @@ bool BrowserApp::tab_layout(std::vector<int>& starts, std::vector<int>& sizes) c
     sizes.clear();
     if (!tab_strip_) return false;
     const bool vertical = gtk_orientable_get_orientation(reinterpret_cast<GtkOrientable*>(tab_strip_)) == GTK_ORIENTATION_VERTICAL;
-    for (const auto& t : tabs_) {
+    for (size_t i = 0, n = here_count(); i < n; ++i) {
+        const auto& t = tabs_[i];
         GtkWidget* box = t->tab_box;
         const int size = vertical ? gtk_widget_get_allocated_height(box) : gtk_widget_get_allocated_width(box);
         if (size <= 1) return false;
@@ -7464,16 +7527,17 @@ bool BrowserApp::tab_layout(std::vector<int>& starts, std::vector<int>& sizes) c
 // one included) starts at its old place and eases into the new one.
 void BrowserApp::tab_move_to_index(BrowserTab* tab, size_t target, bool animate) {
     target = pin_clamped_slot(tab, target);  // a drop never crosses the border of the pinned group
-    size_t cur = tabs_.size();
-    for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == tab) { cur = i; break; }
-    if (cur >= tabs_.size() || target >= tabs_.size() || cur == target) return;
+    const size_t here = here_count();
+    size_t cur = here;
+    for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == tab) { cur = i; break; }
+    if (cur >= here || target >= here || cur == target) return;
     std::vector<int> starts, sizes;
     const bool measured = tab_layout(starts, sizes);
     bool slid = false;
     if (animate && measured && tab_slides_on()) {
         const bool vertical = gtk_orientable_get_orientation(reinterpret_cast<GtkOrientable*>(tab_strip_)) == GTK_ORIENTATION_VERTICAL;
         const tabdrag::Reordered r = tabdrag::reorder_layout(starts, sizes, cur, target);
-        for (size_t i = 0; i < tabs_.size(); ++i) {
+        for (size_t i = 0; i < here; ++i) {
             if (r.deltas[i] == 0) continue;
             TabSlide* s = tab_slide_get(tabs_[i].get(), vertical);
             if (!s) continue;
@@ -7511,15 +7575,16 @@ void BrowserApp::open_tab_in_new_window(BrowserTab* tab) {
 }
 
 void BrowserApp::cycle_tab(int delta) {
-    if (tabs_.size() <= 1 || !current_tab_) return;
+    const size_t here = here_count();
+    if (here <= 1 || !current_tab_) return;
     size_t cur = 0;
-    for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
-    size_t next = (cur + tabs_.size() + static_cast<size_t>(delta)) % tabs_.size();
+    for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
+    size_t next = (cur + here + static_cast<size_t>(delta)) % here;
     select_tab(tabs_[next].get());
 }
 
 void BrowserApp::select_tab_index(size_t index) {
-    if (index < tabs_.size()) select_tab(tabs_[index].get());
+    if (index < here_count()) select_tab(tabs_[index].get());
 }
 
 BrowserTab* BrowserApp::active_tab() const { return current_tab_; }
@@ -9743,10 +9808,11 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "prev_tab") cycle_tab(-1);
     else if (id == "move_tab_right" || id == "move_tab_left") {
         // One slot along the strip; tab_move_to_index keeps a tab inside its pinned or unpinned group.
-        size_t cur = tabs_.size();
-        for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
+        const size_t here = here_count();
+        size_t cur = here;
+        for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
         const bool right = id == "move_tab_right";
-        if (cur < tabs_.size() && (right ? cur + 1 < tabs_.size() : cur > 0))
+        if (cur < here && (right ? cur + 1 < here : cur > 0))
             tab_move_to_index(current_tab_, right ? cur + 1 : cur - 1, true);
     }
     else if (id == "focus_url" && app_window::active()) {  // no address bar: the line, or the full address
@@ -9834,14 +9900,15 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "duplicate_tab") duplicate_current_tab();
     else if (id == "close_other_tabs" || id == "close_tabs_right") {
         // As in the tab menu: pinned tabs stay. With nothing to close the user is told why.
-        size_t cur = tabs_.size();
-        for (size_t i = 0; i < tabs_.size(); ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
-        if (cur >= tabs_.size()) return;
+        const size_t here = here_count();
+        size_t cur = here;
+        for (size_t i = 0; i < here; ++i) if (tabs_[i].get() == current_tab_) { cur = i; break; }
+        if (cur >= here) return;
         const bool right = id == "close_tabs_right";
         const auto doomed = right ? chrome::close_right_slots(pinned_flags(), cur) : chrome::close_others_slots(pinned_flags(), cur);
         if (!doomed.empty()) {
             if (right) close_tabs_to_the_right(current_tab_); else close_other_tabs(current_tab_);
-        } else if (right ? cur + 1 < tabs_.size() : tabs_.size() > 1) show_status_toast("Only pinned tabs are left. They stay open.", 3000);
+        } else if (right ? cur + 1 < here : here > 1) show_status_toast("Only pinned tabs are left. They stay open.", 3000);
         else show_status_toast(right ? "There are no tabs to the right to close." : "There are no other tabs to close.", 3000);
     }
     else if (id == "copy_address" || id == "copy_clean_address") {
@@ -10029,7 +10096,7 @@ void BrowserApp::open_tab_switcher() {
 
     GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
     gtk_container_add(reinterpret_cast<GtkContainer*>(switcher_win_), outer);
-    GtkWidget* title = gtk_label_new(ui_i18n::say("TABS (" + std::to_string(tabs_.size()) + ")   Arrows/Tab move · Enter opens · Esc closes").c_str());
+    GtkWidget* title = gtk_label_new(ui_i18n::say("TABS (" + std::to_string(here_count()) + ")   Arrows/Tab move · Enter opens · Esc closes").c_str());
     gtk_widget_set_name(title, "switch-title");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(outer), title, 0, 0, 0);
@@ -10040,7 +10107,8 @@ void BrowserApp::open_tab_switcher() {
 
     struct Pick { BrowserApp* app; size_t index; };
     size_t i = 0;
-    for (const auto& t : tabs_) {
+    for (size_t at = 0, here = here_count(); at < here; ++at) {
+        const auto& t = tabs_[at];
         GtkWidget* card = gtk_button_new();
         gtk_style_context_add_class(gtk_widget_get_style_context(card), "switch-card");
         GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
@@ -12305,7 +12373,8 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const std::string dir = sessions_dir();
         if (verb == "session-save") {
             std::vector<SessionTab> tabs;
-            for (const auto& t : app->tabs_) {
+            for (size_t i = 0, here = app->here_count(); i < here; ++i) {
+                const auto& t = app->tabs_[i];
                 if (!t->web_view || t->isolated || t->tor_enabled || t->udp) continue;
                 if (!session_url_ok(t->uri)) continue;
                 tabs.push_back({t->uri, t->title.size() > 300 ? t->title.substr(0, 300) : t->title, t->pinned});
