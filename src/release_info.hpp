@@ -7,14 +7,18 @@
 namespace horeyeus {
 
 // "2.12.0-1". Empty means "not a beta build": no beta line and no "What is new" anywhere.
-inline constexpr const char* kBetaRelease = "2.12.0-6";
+inline constexpr const char* kBetaRelease = "2.12.0-7";
 // The day of the release, YYYY-MM-DD.
 inline constexpr const char* kBetaDate = "2027-01-02";
 // The notes of this release as plain text, in the form of docs/BETA_RELEASES.md: a line with the name of the group
 // ("New", "Easier to use", "Fixed"), then one line "- Title: sentence." per entry.
 inline constexpr const char* kReleaseNotes =
     "New\n"
-    "- Two new looks: \"Ink Night\" and \"Ink Day\", calm colours with one tinted strip. Choose them in Settings under Appearance. More of the new look follows.\n"
+    "- New look everywhere: the toolbar, the tab strip with the window buttons in it, the three-dot menu with tiles and submenus, one address field with a list for the site, popups, questions, bars, the privacy panel, the start page, Settings and the side panel.\n"
+    "- Two new looks: \"Ink Night\" and \"Ink Day\", calm colours with one tinted strip. Choose them in Settings under Appearance.\n"
+    "- Short toolbar: a new profile starts with Ink and only a few toolbar buttons. The card \"Toolbar\" in Settings lets you choose them, and \"Reset settings\" now gives this look too.\n"
+    "- Your look stays: older themes and reskins keep their colours, tabs and button order, and the start page offers the new look. Only the drawing behind a reskin's start page is gone.\n"
+    "- Tab strip: a double click on its free space now maximizes the window. Before, it opened a new tab.\n"
     "- Copycat warning: a bar warns you when a page that asks for a password has nearly the same name as a website you use. The switch is in Settings under Privacy and security.\n"
     "- Screenshot of a part: press Ctrl+Alt+X and drag over the page, then use Mark, Arrow, Cover, Copy or Save.\n"
     "- Ad blocker: PEROW can now block ads itself. It asks before it downloads its block lists, and you can switch it off for one website in the shield panel.\n"
@@ -38,7 +42,9 @@ inline constexpr const char* kReleaseNotes =
     "- Tabs: restored tabs show their titles before they load, and a closed start page tab can be reopened.\n"
     "- Help: searching for \"cut\" or \"crop\" finds the screenshot of a part.\n"
     "- Your settings: they are no longer overwritten when the file could not be read.\n"
-    "- Save all data: the copy you saved before is kept until the new one is complete.\n";
+    "- Save all data: the copy you saved before is kept until the new one is complete.\n"
+    "- Unsaved PDF entries: PEROW now asks about them also before a go:// or goudp:// address, and before you switch tab isolation, Tor or site mode. With Tor for the whole browser it asks again about a PDF you changed after saving.\n"
+    "- Restore bar: after a crash it no longer offers tabs that are already open.\n";
 
 // A release id as it is kept in config.ini: digits, dots and hyphens, at most 32 characters. Empty is allowed ("none").
 inline bool valid_release_id(const std::string& id) {
