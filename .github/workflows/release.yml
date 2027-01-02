@@ -168,7 +168,10 @@ jobs:
           $iscc = if (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe") { "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" } else { "iscc" }
           cmake -B build-win -A x64 "-DWEBVIEW2_DIR=$wv2"
           cmake --build build-win --config Release
+          if ($LASTEXITCODE -ne 0) { throw "the build failed" }
+          $env:PEROW_TESTS_ALL = "1"
           .\build-win\Release\horeyeus_base_tests.exe
+          if ($LASTEXITCODE -ne 0) { throw "tests failed" }
           $stage = "$PWD\dist\perow-windows-x64"
           New-Item -ItemType Directory -Force -Path "$stage\assets" | Out-Null
           Copy-Item build-win\Release\perow.exe "$stage\"

@@ -1,0 +1,5 @@
+# Sources have the same line ends on every system: some tests read them.
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.inc text eol=lf
+*.mm text eol=lf
