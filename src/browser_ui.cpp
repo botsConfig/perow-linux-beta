@@ -5330,27 +5330,33 @@ void BrowserApp::memory_pressure(int level) {
         all.back().front_workspace = i < here;
     }
     const std::vector<uint64_t> order = memory_order::order(all);
-    struct Round { size_t waiting, slept, candidates; int level; };
-    auto round = std::make_shared<Round>(Round{memory_order::how_many(level, order.size()), 0, order.size(), level});
-    const auto finish = [this](const Round& r) {
+    auto round = std::make_shared<memory_order::Round>(order, level);
+    const auto finish = [this, level](const memory_order::Round& r) {
         if (const char* timing = std::getenv("PEROW_TIMING"); timing && std::string(timing) == "1")
-            std::fprintf(stderr, "low memory: level %d, %zu candidates, %zu put to sleep\n", r.level, r.candidates, r.slept);
-        if (r.slept == 0 || memory_said_) return;  // said once per start
+            std::fprintf(stderr, "low memory: level %d, %zu candidates, %zu put to sleep\n", level, r.candidates(), r.slept());
+        if (r.slept() == 0 || memory_said_) return;  // said once per start
         memory_said_ = true;
-        show_status_toast(memory_order::message(r.slept), 5000);
+        show_status_toast(memory_order::message(r.slept()), 5000);
     };
-    if (round->waiting == 0) { finish(*round); return; }
-    const size_t count = round->waiting;  // an answer may come before the loop ends
-    for (size_t i = 0; i < count; ++i)
-        for (const auto& t : tabs_) {
-            if (t->tab_id != order[i]) continue;
-            sleep_after_asking(t->web_view, [facts](BrowserTab* tab) { return !memory_order::stays(facts(tab)); },
-                               [round, finish](bool slept) {
-                                   if (slept) ++round->slept;
-                                   if (--round->waiting == 0) finish(*round);
+    // A tab that refuses (typed text) makes room for the next one, so this calls itself with the answers.
+    const auto next = std::make_shared<std::function<void()>>();
+    *next = [this, round, finish, facts, weak = std::weak_ptr<std::function<void()>>(next)]() {
+        const auto again = weak.lock();  // held by every answer still to come
+        for (const uint64_t id : round->take()) {
+            BrowserTab* found = nullptr;
+            for (const auto& t : tabs_)
+                if (t->tab_id == id) found = t.get();
+            if (!found) { round->answer(false); if (again) (*again)(); continue; }
+            sleep_after_asking(found->web_view, [facts](BrowserTab* tab) { return !memory_order::stays(facts(tab)); },
+                               [round, finish, again](bool slept) {
+                                   round->answer(slept);
+                                   if (again) (*again)();
+                                   if (round->done()) finish(*round);
                                });
-            break;
         }
+    };
+    (*next)();
+    if (round->done()) finish(*round);
 }
 
 // ==================== MAIN LOOP AND TAB WEB VIEW REBUILD ====================
@@ -6276,6 +6282,7 @@ void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint reason, gpo
     for (const auto& t : app->tabs_) {
         if (t->web_view != view) continue;
         perm_drop_view(view);  // the page that asked is gone
+        if (tab_extra(view).sleeping) return;  // a sleeping tab's process is ended on purpose (gtk_tab_memory.hpp)
         if (gtk_hung_page::process_ended(view, reason)) return;  // stopped on purpose: no reload, not a crash
         const auto now = std::chrono::steady_clock::now();
         const bool again = t->last_crash.time_since_epoch().count() != 0 && now - t->last_crash < std::chrono::minutes(1);

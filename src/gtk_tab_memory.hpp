@@ -2,12 +2,16 @@
 // Per-view memory state, the memory saver and the rows of perow://tabs/. Included by browser_ui.cpp only.
 
 #include "gtk_perow_access.hpp"
+#include "app_alive.hpp"
+#include "gtk_process_group.hpp"
 #include "browser_ui.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "tab_reload.hpp"
 #include "tabs_page.hpp"
 #include "ui_i18n.hpp"
 #include "ui_life.hpp"
+
+#include <dlfcn.h>
 
 #include <chrono>
 #include <cstdint>
@@ -77,6 +81,33 @@ static void memory_saver_wake(BrowserTab* tab) {
     }
 }
 
+// about:blank keeps the page's process, so the process is ended too: the next load starts a new one. The history is in
+// TabExtra::state by then. Not for a process that pop-ups use as well.
+static void memory_saver_end_process(WebKitWebView* view) {
+    using Terminate = void (*)(WebKitWebView*);
+    static const auto terminate = reinterpret_cast<Terminate>(dlsym(RTLD_DEFAULT, "webkit_web_view_terminate_web_process"));
+    if (!terminate || !gtk_widget_get_parent(reinterpret_cast<GtkWidget*>(view))) return;  // the tab was closed
+    const TabExtra& ex = tab_extra(view);
+    const gchar* uri = webkit_web_view_get_uri(view);
+    if (!ex.sleeping || ex.lazy || !uri || std::string(uri) != "about:blank" || webkit_web_view_is_loading(view) ||
+        process_group::shared(view))
+        return;  // woken meanwhile, or the process is not this view's alone
+    terminate(view);  // "web-process-terminated" comes at once; a sleeping tab takes it as meant
+}
+
+// Once per view: when the empty page of a sleeping tab has loaded, its process ends (outside the signal).
+static void memory_saver_blank_loaded(WebKitWebView* view, WebKitLoadEvent event, gpointer) {
+    if (event != WEBKIT_LOAD_FINISHED || !tab_extra(view).sleeping) return;
+    struct Later { WebKitWebView* view; std::shared_ptr<std::atomic<bool>> flag; };
+    g_object_ref(view);
+    g_idle_add(+[](gpointer data) -> gboolean {
+        const std::unique_ptr<Later> l(static_cast<Later*>(data));
+        if (l->flag && l->flag->load() && app_alive_flag() && app_alive_flag()->load()) memory_saver_end_process(l->view);
+        g_object_unref(l->view);
+        return 0;
+    }, new Later{view, app_alive_flag()});
+}
+
 // [life] A77: the one place that unloads a view (the idle timer and the tab menu both call it): the history is kept as
 // session state, the view shows about:blank, tab->uri and the title stay. The caller has made all the checks.
 static void memory_saver_put_to_sleep(BrowserTab* tab) {
@@ -86,6 +117,10 @@ static void memory_saver_put_to_sleep(BrowserTab* tab) {
     ex.state = webkit_web_view_get_session_state(tab->web_view);
     ex.sleeping = true;
     if (tab->tab_box) gtk_style_context_add_class(gtk_widget_get_style_context(tab->tab_box), "tab-asleep");  // [gaps] A77: dimmed label
+    if (!g_object_get_data(tab->web_view, "pw-sleep-hook")) {
+        g_object_set_data(tab->web_view, "pw-sleep-hook", tab->web_view);
+        horeyeus_signal_connect(tab->web_view, "load-changed", reinterpret_cast<GCallback>(memory_saver_blank_loaded), nullptr);
+    }
     webkit_web_view_load_uri(tab->web_view, "about:blank");  // frees the page; tab->uri and the title stay for the strip and sessions
 }
 
