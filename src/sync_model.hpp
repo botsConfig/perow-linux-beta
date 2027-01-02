@@ -28,7 +28,8 @@ inline constexpr size_t kMaxTabs = 200;
 inline constexpr size_t kMaxSettingBytes = 200;
 
 // ==================== ADDRESSES AND TEXTS ====================
-// http or https with a host, no control characters or spaces, valid UTF-8, at most kMaxAddressBytes.
+// http or https with a host, no control characters or spaces, valid UTF-8, at most kMaxAddressBytes. Not with a
+// user name or password in it (https://name:password@host/): those stay on this device.
 inline bool web_address(const std::string& url) {
     if (url.size() > kMaxAddressBytes) return false;
     for (size_t i = 0; i < url.size();) {
@@ -45,8 +46,7 @@ inline bool web_address(const std::string& url) {
     else return false;
     const size_t end = url.find_first_of("/?#\\", rest);
     std::string host = url.substr(rest, end == std::string::npos ? std::string::npos : end - rest);
-    const size_t at = host.rfind('@');
-    if (at != std::string::npos) host.erase(0, at + 1);
+    if (host.find('@') != std::string::npos) return false;
     if (!host.empty() && host[0] == '[') return host.find(']') != std::string::npos && host.find(']') > 1;
     return !host.empty() && host[0] != ':';
 }

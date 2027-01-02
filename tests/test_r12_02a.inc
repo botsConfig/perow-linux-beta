@@ -28,7 +28,9 @@ static int run_r12_02a_tests() {
 
     // ---- addresses ----
     CHECK(sm::web_address("https://example.com/a?b=c#d"), "https is a web address");
-    CHECK(sm::web_address("HTTP://user@[::1]:80/"), "scheme case, user and IPv6");
+    CHECK(sm::web_address("HTTP://[::1]:80/"), "scheme case and IPv6");
+    CHECK(!sm::web_address("https://me:secret@example.com/") && !sm::web_address("https://me@example.com/"), "no address with a user name or password");
+    CHECK(sm::web_address("https://example.com/@me"), "an @ in the path is fine");
     for (const char* bad : {"javascript:alert(1)", "file:///etc/passwd", "perow://devices/", "goudp://x", "data:text/html,x",
                             "https://", "https:///path", "https://:80/", "https://a b/", "https://a.b/\n", "https://a\x7f.b/",
                             "https://a\xff.b/", "https://user@/", ""})
