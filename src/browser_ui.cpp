@@ -446,17 +446,17 @@ void apply_spell_to_context(WebKitWebContext* ctx, const UserConfig& cfg) {
 
 // Filter list (Settings -> Privacy): the user's own EasyList-format file, turned into WebKit content rules and kept
 // in <data_root>/filters. Nothing is downloaded. g_filter is added to every tab's content manager by rebuild_user_scripts.
-WebKitUserContentFilter* g_filter = nullptr;
-HostIndex g_filter_hosts;  // the hosts the rules of g_filter stop: changes with it
+gtk_blocking::FilterSet g_filter;  // the user's own list is `ads`
+FilterHosts g_filter_hosts;        // the hosts the rules of g_filter stop: changes with it
 std::function<void(bool changed, const std::string& message)> g_filter_loaded;  // set by init_ui (private access)
 uint64_t g_filter_generation = 0;
 
 void filter_list_reload(const UserConfig& cfg) {
     const uint64_t gen = ++g_filter_generation;
     if (!cfg.adblock_enabled || !cfg.filter_list_file_exists()) {
-        const bool had = g_filter != nullptr;
-        if (g_filter) { webkit_user_content_filter_unref(g_filter); g_filter = nullptr; }
-        g_filter_hosts = HostIndex();
+        const bool had = static_cast<bool>(g_filter);
+        g_filter.clear();
+        g_filter_hosts = FilterHosts();
         if (g_filter_loaded && had) g_filter_loaded(true, cfg.adblock_enabled ? "Filter list: file not found, blocking is off." : "");
         else if (g_filter_loaded && cfg.adblock_enabled) g_filter_loaded(false, "Filter list: choose a file that exists in Settings -> Privacy.");
         return;
@@ -505,9 +505,9 @@ void filter_list_reload(const UserConfig& cfg) {
                     if (g_filter_loaded) g_filter_loaded(false, "The filter list was refused: " + (msg.empty() ? std::string("unknown error") : msg));
                     return;
                 }
-                if (g_filter) webkit_user_content_filter_unref(g_filter);
-                g_filter = f;
-                g_filter_hosts = std::move(sv->hosts);
+                g_filter.clear();
+                g_filter.ads = f;
+                g_filter_hosts.ads = std::move(sv->hosts);
                 if (g_filter_loaded)
                     g_filter_loaded(true, "Filter list loaded: " + std::to_string(sv->rules) + " rules" +
                                               (sv->skipped ? ", " + std::to_string(sv->skipped) + " not supported" : std::string()));
@@ -1591,7 +1591,7 @@ void BrowserApp::rebuild_user_scripts() {
     if (std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) { return t->udp && t->content_manager == manager; }))
         continue;
     webkit_user_content_manager_remove_all_filters(manager);
-    if (g_filter) webkit_user_content_manager_add_filter(manager, g_filter);
+    g_filter.add_to(manager);
     // No .onion name is looked up past Tor, also not for a part of a page (gtk_onion.hpp).
     if (config_.tor_whole_browser || std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
             return t->content_manager == manager && t->tor_enabled; }))
@@ -3499,7 +3499,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         // The page the view shows, in a tab or a pop-up, not an address only asked for.
         host.site = [](WebKitWebView* view) { return SitePrefs::host_of(committed_uri(view)); };
         host.blocked = [](const std::string& url, const std::string& site, bool private_tab) {
-            return gtk_blocking::wants_filter(g_filter != nullptr, private_tab, g_site_prefs.blocking_off(site)) &&
+            return gtk_blocking::wants_filter(static_cast<bool>(g_filter), private_tab, g_site_prefs.blocking_off(site)) &&
                    g_filter_hosts.covers(SitePrefs::host_of(url));
         };
         host.dress = [](WebKitWebView* view, const std::string& site, bool private_tab) {

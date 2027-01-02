@@ -139,4 +139,10 @@ private:
     std::string blocked_, excepted_;  // sorted hosts, each ended by a newline
 };
 
+// The hosts of the two filters ("ads" and "trackers"). An exception counts only inside its own list, as in WebKit.
+struct FilterHosts {
+    HostIndex ads, trackers;
+    bool covers(const std::string& host) const { return ads.covers(host) || trackers.covers(host); }
+};
+
 }  // namespace horeyeus
