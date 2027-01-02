@@ -136,7 +136,7 @@ public:
     // Privacy Tier Features (all OFF / 100% by default, easily toggled ON/OFF)
     void toggle_tab_isolation_mode();
     void toggle_active_tab_isolation();
-    void toggle_tor_whole_browser(std::vector<std::uint64_t> left = {});  // left: tabs whose PDF entries were given up
+    void toggle_tor_whole_browser();
     void toggle_active_tab_tor();
     void toggle_js_blocker();
     void set_window_scale(double scale, bool persist = true);
@@ -355,6 +355,7 @@ private:
     void apply_js_policy_for_tab(BrowserTab* tab);
     void apply_tor_proxy_to_wdm(WebKitWebsiteDataManager* wdm, bool enable, const std::string& proxy_uri);
     void rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool want_tor);
+    std::vector<std::uint64_t> tor_switch_left_;  // toggle_tor_whole_browser: tabs whose PDF entries were given up
     void release_tab_context(BrowserTab* tab);
     std::vector<WebKitWebView*> all_web_views() const;
     std::vector<std::string> all_open_urls() const;

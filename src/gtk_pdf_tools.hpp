@@ -343,6 +343,8 @@ inline void allow(WebKitWebView* view) {
     if (view) g_object_set_data(view, detail::kPass, view);
 }
 
+inline bool allowed(WebKitWebView* view) { return view && g_object_get_data(view, detail::kPass); }
+
 // For a step the engine does not announce (an own page in place of the PDF, a new view for the tab). True: it is held
 // back and nothing of the tab may change; `go` runs later if the answer lets the step happen.
 inline bool hold(WebKitWebView* view, std::function<void(std::uint64_t)> go) {

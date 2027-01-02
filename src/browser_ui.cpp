@@ -3726,9 +3726,10 @@ void BrowserApp::toggle_active_tab_isolation() {
         : "ACTIVE TAB UN-ISOLATED: returned to standard browser session.");
 }
 
-void BrowserApp::toggle_tor_whole_browser(std::vector<std::uint64_t> left) {
+void BrowserApp::toggle_tor_whole_browser() {
     if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
     // Every tab gets a new view: each PDF with unsaved entries is asked about first, one after the other.
+    const std::vector<std::uint64_t> left = std::exchange(tor_switch_left_, {});  // given up, answered just now
     const auto answered = [&left](std::uint64_t id) { return std::find(left.begin(), left.end(), id) != left.end(); };
     for (const auto& tab : tabs_) {
         BrowserTab* t = tab.get();
@@ -3736,9 +3737,10 @@ void BrowserApp::toggle_tor_whole_browser(std::vector<std::uint64_t> left) {
         select_tab(t);
         if (gtk_pdf_tools::hold(t->web_view, [this, left, was = config_.tor_whole_browser](std::uint64_t id) {
                 if (config_.tor_whole_browser != was) return;
-                std::vector<std::uint64_t> more = left;
-                more.push_back(id);
-                toggle_tor_whole_browser(std::move(more));
+                tor_switch_left_ = left;
+                for (const auto& x : tabs_)  // a saved one is asked about again when it was changed since
+                    if (x->tab_id == id && gtk_pdf_tools::allowed(x->web_view)) tor_switch_left_.push_back(id);
+                toggle_tor_whole_browser();
             })) {
             update_privacy_control_buttons();
             if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
