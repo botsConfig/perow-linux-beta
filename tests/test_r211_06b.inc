@@ -22,7 +22,10 @@ static int run_r211_06b_tests() {
     const auto has = [](const std::string& hay, const std::string& needle) { return hay.find(needle) != std::string::npos; };
 
     // ---- the script goes in beside the save listener, under the same condition ----
-    CHECK(has(browser, "        })) {\n        save_login_ui::watch(manager);\n        gtk_sign_in::watch(manager);\n    }\n"),
+    // Elsewhere only the warning on copycat websites may listen: no list and no dot (watch_for_hook).
+    CHECK(has(browser, "        })) {\n        save_login_ui::watch(manager);\n        gtk_sign_in::watch(manager);\n"
+                       "    } else if (config_.copycat_warning) {\n        gtk_sign_in::watch_for_hook(manager);") &&
+              has(fix_01_source("gtk_sign_in.hpp"), "if (g_object_get_data(manager, kHookOnly)) return;"),
           "r211-06b: watched only where passwords may be saved (no private, Tor or goudp tab)");
 
     // ---- what the list is given ----
@@ -73,7 +76,7 @@ static int run_r211_06b_tests() {
     CHECK(has(browser, "\"There is no password to save.\", 4000);\n    }\n    else if (id == \"sign_in\") open_password_menu();\n"),
           "r211-06b: the shortcut opens the same list");
     CHECK(has(r211_06b_part(browser, "void BrowserApp::update_privacy_control_buttons() {", "// ==================== UI STARTUP"),
-              "gtk_sign_in::page_changed(current_tab_->web_view);\n}"),
+              "gtk_sign_in::page_changed(current_tab_->web_view);\n    gtk_copycat::front_changed();\n}"),
           "r211-06b: the dot follows the tab in front");
     const std::string load = r211_06b_part(browser, "void BrowserApp::on_load_changed(", "gtk_sign_in::page_changed(view);");
     CHECK(load.size() < 4000 && has(load, "// The page the view committed to:") && has(load, "video_tools::forget(view);"),
