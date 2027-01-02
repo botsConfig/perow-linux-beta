@@ -269,22 +269,28 @@ inline void leave(WebKitWebView* view, const Step& step) {
     again(view, step);
 }
 
-inline void ask(std::uint64_t id, const Step& step) {
+// The question about the entries of a tab; `saved` after "Save" that worked, `left` after "Leave without saving".
+inline void question(std::uint64_t id, std::function<void()> saved, std::function<void()> left) {
     WebKitWebView* view = host().view(id);
     if (!view || close_question_gtk::pending(id) || !unsaved(view)) return;
     close_question_gtk::show_pdf_box(id, view, pdf_tools::short_file_name(file_name(view, false)), false, {
-        [id, step] {
+        [id, saved] {
             WebKitWebView* v = host().view(id);
             if (!v) return;
-            save(v, [id, step](bool ok) {
+            save(v, [id, saved](bool ok) {
                 if (!close_question_gtk::pdf_box_open(id)) return;  // the page or the question is gone
                 if (!ok) { close_question_gtk::pdf_box_failed(id); return; }
                 close_question_gtk::pdf_box_done(id);
-                if (WebKitWebView* still = host().view(id)) again(still, step);
+                if (host().view(id)) saved();
             });
         },
-        [id, step] { if (WebKitWebView* v = host().view(id)) leave(v, step); },
+        [id, left] { if (host().view(id)) left(); },
         [] {}});
+}
+
+inline void ask(std::uint64_t id, const Step& step) {
+    question(id, [id, step] { if (WebKitWebView* v = host().view(id)) again(v, step); },
+             [id, step] { if (WebKitWebView* v = host().view(id)) leave(v, step); });
 }
 
 // A step that does not take the PDF off the tab.
@@ -331,6 +337,35 @@ inline void on_ended(WebKitWebView* view, gint, gpointer) {
 }
 
 }  // namespace detail
+
+// "Leave without saving" was answered elsewhere: the next step of this view is not asked about.
+inline void allow(WebKitWebView* view) {
+    if (view) g_object_set_data(view, detail::kPass, view);
+}
+
+inline bool allowed(WebKitWebView* view) { return view && g_object_get_data(view, detail::kPass); }
+
+// For a step the engine does not announce (an own page in place of the PDF, a new view for the tab). True: it is held
+// back and nothing of the tab may change; `go` runs later if the answer lets the step happen.
+inline bool hold(WebKitWebView* view, std::function<void(std::uint64_t)> go) {
+    if (!view || g_object_get_data(view, detail::kPass) || !unsaved(view)) return false;
+    host().stayed(view);
+    const std::uint64_t id = host().tab_id(view);
+    if (!id || close_question_gtk::pending(id)) return true;
+    detail::idle([id, go = std::move(go)] {
+        auto run_go = [id, go] {
+            go(id);
+            // A step that loaded nothing must not leave the pass behind (a load ends it in on_load).
+            WebKitWebView* now = host().view(id);
+            if (now && !webkit_web_view_is_loading(now)) g_object_set_data(now, detail::kPass, nullptr);
+        };
+        detail::question(id, run_go, [id, run_go] {
+            allow(host().view(id));
+            run_go();
+        });
+    });
+    return true;
+}
 
 // Once per tab view, before the window's own "decide-policy" handler is connected.
 inline void attach(WebKitWebView* view) {
