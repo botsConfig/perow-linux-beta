@@ -343,6 +343,7 @@ static int run_core_site_tests() {
         fs::remove_all(now, ec);
         put(now / "language.seed", "fr\n");
         put(now / "goruntime.wasm", "new wasm");
+        put(now / "perow-sync", "helper");
         put(prior / "goruntime.wasm", "old wasm");
         CHECK(horeyeus::migrate_data_dir_chain(now.string(), older) && read(now / "bookmarks.tsv") == "prior", "older data joins install files");
         CHECK(read(now / "language.seed") == "fr\n" && read(now / "goruntime.wasm") == "new wasm", "what the install put there stays");
