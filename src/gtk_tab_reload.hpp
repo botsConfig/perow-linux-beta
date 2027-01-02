@@ -30,6 +30,7 @@ struct Host {
     std::function<bool(const BrowserTab*)> find_open;
     std::function<void(BrowserTab*)> relabel;
     std::function<void(const std::string&)> toast;
+    std::function<bool(const BrowserTab*)> unsaved;  // entries in a PDF: counts as typed-in text
 };
 inline Host& host() {
     static Host h;
@@ -132,7 +133,7 @@ inline void answered(WebKitWebView* view, uint64_t generation, bool compare, con
     if (!tab_reload::due(s, memory_saver_now())) return;
     tab_reload::Facts f;
     f.loading = webkit_web_view_is_loading(view) != 0;
-    f.typed = a && a->typed;
+    f.typed = (a && a->typed) || (host().unsaved && host().unsaved(tab));
     f.playing = webkit_web_view_is_playing_audio(view) != 0 || (a && a->playing);
     f.fullscreen = host().fullscreen(tab);
     f.selected = a && a->selected;
@@ -187,6 +188,7 @@ inline bool tick() {
         f.playing = webkit_web_view_is_playing_audio(t->web_view) != 0;
         f.fullscreen = host().fullscreen(t);
         f.find_bar = host().find_open(t);
+        f.typed = host().unsaved && host().unsaved(t);
         f.form_answer = s.form_answer;
         if (tab_reload::blocked(f)) { s.due = now + tab_reload::kRetrySeconds; continue; }
         const gchar* cur = webkit_web_view_get_uri(t->web_view);
