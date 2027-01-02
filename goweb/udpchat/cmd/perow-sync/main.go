@@ -119,6 +119,10 @@ type helper struct {
 
 	outMu sync.Mutex
 
+	// trust is held while a device is forgotten and while an exchange stores
+	// what it got. Never together with mu.
+	trust sync.Mutex
+
 	mu       sync.Mutex
 	closing  bool
 	running  sync.WaitGroup // exchanges
@@ -433,7 +437,7 @@ func (h *helper) set(kinds []string, app string) {
 	go h.node.Serve(h.listener, h.accept)
 	if h.options.medium != nil {
 		h.medium = h.options.medium()
-		h.finder = psync.NewFinder(h.medium, h.port, h.loopback, h.node.Devices, h.now)
+		h.finder = psync.NewFinder(h.medium, h.port, h.loopback, h.node.TrustedDevices, h.now)
 		go h.listen(h.medium, h.finder)
 	}
 }
@@ -660,16 +664,24 @@ func (h *helper) change(c command) error {
 	case "name": // an empty name gives the device its own back
 		err = h.peers.update(d, func(p *peer) { p.Alias = psync.CleanName(c.Name) })
 	case "forget":
-		err = h.node.Forget(d.ID)
-		if e := h.peers.forget(d.ID); err == nil {
-			err = e
-		}
-		if err == nil { // its open tabs do not stay behind
-			h.state.DropTabs(d.ID)
-			err = h.state.Save(h.now().UnixMilli())
-		}
+		err = h.forget(d.ID)
 	}
 	h.listDevices()
+	return err
+}
+
+// forget removes a device. If that cannot be written, nothing else is touched.
+func (h *helper) forget(id string) error {
+	h.trust.Lock()
+	defer h.trust.Unlock()
+	if err := h.node.Forget(id); err != nil {
+		return err
+	}
+	err := h.peers.forget(id)
+	h.state.DropTabs(id) // its open tabs do not stay behind
+	if e := h.state.Save(h.now().UnixMilli()); err == nil {
+		err = e
+	}
 	return err
 }
 
@@ -752,7 +764,7 @@ func (h *helper) sync(id, address string) error {
 	if !started {
 		return errCommand
 	}
-	devices := h.node.Devices()
+	devices := h.node.TrustedDevices()
 	if id != "" {
 		d, ok := h.device(id)
 		if !ok {

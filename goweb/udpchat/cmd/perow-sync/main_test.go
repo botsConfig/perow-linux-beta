@@ -3,7 +3,9 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -14,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -736,5 +739,99 @@ func TestNothingBeforeSet(t *testing.T) {
 	}
 	if logged.String() != strings.Repeat("perow-sync: failed\n", 3) {
 		t.Fatal(logged.String())
+	}
+}
+
+func TestForgetThatCannotBeWritten(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("a folder cannot be made read-only here")
+	}
+	var dir string
+	a, b := inside(t, func(o *options) { dir = o.dir }), inside(t)
+	pair(t, a, b, a.address())
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	// The second time it would be "refused" if the device were gone from the list.
+	for range 2 {
+		a.send(message{"cmd": "forget", "id": b.id})
+		a.fails("forget", "failed")
+	}
+	b.send(message{"cmd": "sync", "id": a.id, "address": a.address()})
+	b.fails("sync", "refused")
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a.send(message{"cmd": "forget", "id": b.id})
+	a.send(message{"cmd": "forget", "id": b.id})
+	a.fails("forget", "refused")
+	node, err := psync.NewNode(psync.Config{Dir: dir})
+	if err != nil || len(node.Devices()) != 0 {
+		t.Fatal("still known:", err)
+	}
+}
+
+func TestNothingStoredForAForgottenDevice(t *testing.T) {
+	dir := t.TempDir()
+	h, err := open(options{dir: dir, loopback: true, out: io.Discard, errOut: io.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.close()
+	other, err := psync.NewNode(psync.Config{Dir: t.TempDir(), Name: "other", Platform: "linux", Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := other.Listen("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go other.Serve(l, func(*psync.Conn) {})
+	offer := other.ShowCode(func(psync.Device, error) {})
+	defer other.CancelCode()
+	d, err := h.node.Join(context.Background(), offer.Code(), l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := psync.LoadState(t.TempDir(), d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	if _, err := theirs.SetTabs([]psync.Tab{{URL: "https://example.org/", Title: "t"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	records := theirs.Records()
+	passes := map[string]bool{psync.KindTabs: true}
+	apply := func() error {
+		return h.whileTrusted(d, func() error {
+			h.apply(records, d.ID, passes, nil, &result{})
+			return nil
+		})
+	}
+	hasTabs := func() bool {
+		return slices.ContainsFunc(h.state.Records(), func(r psync.Record) bool { return r.Kind == psync.KindTabs && r.ID == d.ID })
+	}
+	if err := apply(); err != nil || !hasTabs() {
+		t.Fatal("while paired:", err)
+	}
+	if err := h.change(command{Cmd: "forget", ID: d.ID}); err != nil {
+		t.Fatal(err)
+	}
+	c := &psync.Conn{Peer: d}
+	complete := h.whileTrusted(d, func() error { return h.complete(c, "127.0.0.1:1", hello{}, hello{}, passes) })
+	if !errors.Is(apply(), psync.ErrRefused) || !errors.Is(complete, psync.ErrRefused) {
+		t.Fatal("not refused")
+	}
+	// What the end of an exchange still reads must not make an entry.
+	h.peers.peer(d)
+	if err := h.peers.setPort(1); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, localFile))
+	if err != nil || hasTabs() || bytes.Contains(raw, []byte(d.ID)) {
+		t.Fatal("something of the forgotten device stayed:", err)
 	}
 }

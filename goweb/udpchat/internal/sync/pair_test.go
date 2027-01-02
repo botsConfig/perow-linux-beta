@@ -771,3 +771,47 @@ func TestDamagedFiles(t *testing.T) {
 		t.Fatal("damaged key replaced")
 	}
 }
+
+func TestRemovalThatCannotBeWritten(t *testing.T) {
+	a, b, x := newTestNode(t, "a"), newTestNode(t, "b"), newTestNode(t, "x")
+	pairTwo(t, a, b)
+	pairTwo(t, a, x)
+	dev, _ := a.devices.lookup(mustFingerprint(t, b.ID()))
+	path := a.devices.path
+	a.devices.path = filepath.Join(a.dir, "missing", devicesFile)
+	if err := a.Forget(b.ID()); err == nil {
+		t.Fatal("no error")
+	}
+	if len(a.Devices()) != 2 || len(a.TrustedDevices()) != 1 || a.Trusted(dev) {
+		t.Fatal("listed and not trusted:", a.Devices(), a.TrustedDevices())
+	}
+	if _, err := b.Dial(bg, a.ID(), a.addr); !errors.Is(err, ErrRefused) {
+		t.Fatal("dead:", err)
+	}
+	a.devices.path = path
+	// Added again, it lives.
+	if err := a.devices.add(dev); err != nil || !a.Trusted(dev) {
+		t.Fatal("added again:", err)
+	}
+	a.devices.path = filepath.Join(a.dir, "missing", devicesFile)
+	a.Forget(b.ID())
+	a.devices.path = path
+	// Storing another device writes the list without the dead one.
+	other, _ := a.devices.lookup(mustFingerprint(t, x.ID()))
+	if err := a.devices.add(other); err != nil {
+		t.Fatal(err)
+	}
+	again, err := NewNode(Config{Dir: a.dir})
+	if err != nil || len(again.Devices()) != 1 || again.Devices()[0].ID != x.ID() || len(a.Devices()) != 1 {
+		t.Fatal("the dead one stayed:", err)
+	}
+}
+
+func mustFingerprint(t *testing.T, id string) [32]byte {
+	t.Helper()
+	fp, ok := fingerprintOf(id)
+	if !ok {
+		t.Fatal("not an id")
+	}
+	return fp
+}
