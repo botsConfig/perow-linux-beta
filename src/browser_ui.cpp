@@ -37,6 +37,7 @@
 #include "gtk_kept_cookies.hpp"
 #include "gtk_highlights.hpp"
 #include "gtk_user_scripts.hpp"
+#include "gtk_script_set.hpp"
 #include "gtk_committed_uri.hpp"
 
 #include "builtin_pages.hpp"
@@ -146,6 +147,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <set>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -1540,19 +1543,51 @@ void BrowserApp::rebuild_user_scripts() {
     for (auto& tab : tabs_) if(tab->content_manager) managers.push_back(tab->content_manager);
     if (ai_panel_tab_ && ai_panel_tab_->content_manager) managers.push_back(ai_panel_tab_->content_manager);
     const gtk_user_scripts::Injector own_scripts(user_scripts::all(UserConfig::data_root_dir()));  // those switched on
+    // What is the same for every manager is made once.
+    using script_set::make;
+    const std::string boot_js = page_identity::boot_script(kBootUserScript, config_);
+    const auto boot = make({boot_js, true, false, {}, {}, {}});
+    // While a filter list is loaded: every frame reports the hosts of elements that failed to load (blocked_report.hpp).
+    const auto report = g_filter ? make({blocked_report::script(), true, false, {}, {}, {}}) : script_set::Ref();
+    // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
+    const auto shim = passkeys_ && !passkeys_->shim_script().empty()
+                          ? make({passkeys_->shim_script(), false, false, {}, {}, {}}) : script_set::Ref();
+    // What a page learns about the user (page_identity.hpp). Every page: only the product and the bridge.
+    const auto web = make({page_identity::web_script(), true, false, {}, {}, {}});
+    // The account, theme, version and switches: a second script, only for perow:// and the project's website.
+    const auto own = make({page_identity::own_script(config_, account_, false), false, false, {},
+                           page_identity::allow_list(page_identity::project_origin(account_.api_origin)), {}});
+    // The reskin's colours for a website: only where an extension of the user is active.
+    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
+    const auto skin = skin_js.empty() ? script_set::Ref() : make({skin_js, false, false, {}, {}, {}});
+    const std::string ext_bundle = extensions_.build_all_active_script();
+    const auto extensions = ext_bundle.empty() ? script_set::Ref() : make({ext_bundle, false, true, {}, {}, {}});
+    // Web pages only (the guard in web_pages_only_js): scroll position memory, and the vim-style keys when vim mode is on.
+    const auto scroll = make({web_pages_only_js(scroll_save_js()), false, true, {}, {}, {}});
+    // Text-fragment links (#:~:text=) that the engine did not scroll to itself, and video speed keys in every frame.
+    const auto fragment = make({web_pages_only_js(text_fragment_scroll_js()), false, true, {}, {}, {}});
+    const auto speed = make({web_pages_only_js(video_speed_js()), true, true, {}, {}, {}});
+    // "Use a strong password" button on sign-up forms: only with the password manager on; the page asks, the browser answers.
+    const auto offer = config_.password_manager_enabled
+                           ? make({web_pages_only_js(new_password_offer_js()), false, true, {}, {}, {}}) : script_set::Ref();
+    const auto vim = config_.vim_mode_enabled ? make({web_pages_only_js(vim_scroll_js()), false, true, {}, {}, {}})
+                                              : script_set::Ref();
+    gtk_script_set::Objects objects;
+    std::set<WebKitUserContentManager*> refilled;
+    std::size_t changed = 0, filtered = 0;
     for (auto* manager : managers) {
-    webkit_user_content_manager_remove_all_scripts(manager);
+    script_set::Set want;
     // A goudp:// app holds the chat identity: no extension or other script may run beside it.
-    if (std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) { return t->udp && t->content_manager == manager; }))
+    if (std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) { return t->udp && t->content_manager == manager; })) {
+        want.filters = "udp";
+        if (gtk_script_set::take(manager, want)) {
+            webkit_user_content_manager_remove_all_scripts(manager);
+            changed += manager != ucm_;  // the shared manager is no tab
+        }
         continue;
-    webkit_user_content_manager_remove_all_filters(manager);
-    g_filter.add_to(manager);
-    // No .onion name is looked up past Tor, also not for a part of a page (gtk_onion.hpp).
-    if (config_.tor_whole_browser || std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
-            return t->content_manager == manager && t->tor_enabled; }))
-        gtk_onion::forget(manager);
-    else
-        gtk_onion::attach(manager);
+    }
+    const bool onion = !config_.tor_whole_browser && std::none_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
+        return t->content_manager == manager && t->tor_enabled; });
     // Cookie banners: where a tab shows a page, that page decides (gtk_blocking::sync below). A tab without one yet, the
     // shared manager and the AI panel know no exceptions.
     const bool page_decides = std::any_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
@@ -1560,110 +1595,32 @@ void BrowserApp::rebuild_user_scripts() {
     });
     if (!page_decides) cookie_banners::apply(manager, config_.hide_cookie_banners);
 
-    const std::string boot_js = page_identity::boot_script(kBootUserScript, config_);
-    WebKitUserScript* boot = webkit_user_script_new(
-        boot_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-    webkit_user_content_manager_add_script(manager, boot);
-    webkit_user_script_unref(boot);
-
-    // While a filter list is loaded: every frame reports the hosts of elements that failed to load (blocked_report.hpp).
-    if (g_filter) {
-        WebKitUserScript* report = webkit_user_script_new(
-            blocked_report::script().c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, report);
-        webkit_user_script_unref(report);
-    }
+    want.filters = std::to_string(reinterpret_cast<std::uintptr_t>(g_filter.ads)) + " " +
+                   std::to_string(reinterpret_cast<std::uintptr_t>(g_filter.trackers)) + " " +
+                   std::to_string(g_filter.revision) + (onion ? " onion" : "");
+    const auto put = [&want](const script_set::Ref& r) { if (r) want.scripts.push_back(r); };
+    script_set::collecting() = &want;  // the helpers below give their scripts to the set
+    put(boot);
+    put(report);
     // The tools of the PDF viewer (gtk_pdf_tools.hpp): a tab's manager only.
     for (const auto& t : tabs_)
         if (t->content_manager == manager)
             gtk_pdf_tools::add_script(manager, t->isolated || t->tor_enabled || config_.tor_whole_browser);
-
-    // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
-    if (passkeys_ && !passkeys_->shim_script().empty()) {
-        WebKitUserScript* pk = webkit_user_script_new(
-            passkeys_->shim_script().c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, pk);
-        webkit_user_script_unref(pk);
-    }
-
-    // What a page learns about the user (page_identity.hpp). Every page: only the product and the bridge.
-    const std::string web_js = page_identity::web_script();
-    WebKitUserScript* wscript = webkit_user_script_new(
-        web_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-    webkit_user_content_manager_add_script(manager, wscript);
-    webkit_user_script_unref(wscript);
-    // The account, theme, version and switches: a second script, only for perow:// and the project's website, and none at
-    // all in an isolated or Tor tab.
+    put(shim);
+    put(web);
+    // None of the own script at all in an isolated or Tor tab.
     if (!config_.tor_whole_browser && std::none_of(tabs_.begin(), tabs_.end(), [manager](const auto& t) {
             return t->content_manager == manager && (t->isolated || t->tor_enabled);
-        })) {
-        const std::string own_js = page_identity::own_script(config_, account_, false);
-        const std::vector<std::string> patterns = page_identity::allow_list(page_identity::project_origin(account_.api_origin));
-        std::vector<const gchar*> allowed;
-        for (const std::string& p : patterns) allowed.push_back(p.c_str());
-        allowed.push_back(nullptr);
-        WebKitUserScript* oscript = webkit_user_script_new(
-            own_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, allowed.data(), nullptr);
-        webkit_user_content_manager_add_script(manager, oscript);
-        webkit_user_script_unref(oscript);
-    }
-    // The reskin's colours for a website: only where an extension of the user is active.
-    const std::string skin_js = extensions_.build_if_active_script(reskin::build_skin_broadcast_js(config_));
-    if (!skin_js.empty()) {
-        WebKitUserScript* kscript = webkit_user_script_new(
-            skin_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, kscript);
-        webkit_user_script_unref(kscript);
-    }
-
-    std::string ext_bundle = extensions_.build_all_active_script();
-    if (!ext_bundle.empty()) {
-        WebKitUserScript* escript = webkit_user_script_new(
-            ext_bundle.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, escript);
-        webkit_user_script_unref(escript);
-    }
+        }))
+        put(own);
+    put(skin);
+    put(extensions);
     // User scripts (perow://scripts): ordinary tabs only, and none while Tor is on.
-    if (gtk_user_scripts::manager_may_run(tabs_, manager, config_.tor_whole_browser)) own_scripts.add_to(manager);
-
-    // Web pages only (the guard in web_pages_only_js): scroll position memory, and the vim-style keys when vim mode is on.
-    {
-        const std::string scroll_js = web_pages_only_js(scroll_save_js());
-        WebKitUserScript* sscript = webkit_user_script_new(
-            scroll_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, sscript);
-        webkit_user_script_unref(sscript);
-    }
-    // Text-fragment links (#:~:text=) that the engine did not scroll to itself, and video speed keys in every frame.
-    {
-        const std::string tf_js = web_pages_only_js(text_fragment_scroll_js());
-        WebKitUserScript* tfs = webkit_user_script_new(tf_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, tfs);
-        webkit_user_script_unref(tfs);
-        const std::string speed_js = web_pages_only_js(video_speed_js());
-        WebKitUserScript* vsp = webkit_user_script_new(speed_js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-                                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, vsp);
-        webkit_user_script_unref(vsp);
-    }
-    // "Use a strong password" button on sign-up forms: only with the password manager on; the page asks, the browser answers.
-    if (config_.password_manager_enabled) {
-        const std::string offer_js = web_pages_only_js(new_password_offer_js());
-        WebKitUserScript* pscript = webkit_user_script_new(
-            offer_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, pscript);
-        webkit_user_script_unref(pscript);
-    }
+    if (gtk_user_scripts::manager_may_run(tabs_, manager, config_.tor_whole_browser)) own_scripts.add_to(want);
+    put(scroll);
+    put(fragment);
+    put(speed);
+    put(offer);
     // Offer to save a password (gtk_save_login.hpp): the listener that finds the sent form, never in a private tab.
     if (config_.password_manager_enabled && std::any_of(tabs_.begin(), tabs_.end(), [this, manager](const auto& t) {
             return t->content_manager == manager && !t->isolated && !t->tor_enabled && !config_.tor_whole_browser;
@@ -1675,18 +1632,32 @@ void BrowserApp::rebuild_user_scripts() {
     }
     // [fix] item 1: mouse gestures are recognised by the host (attach_mouse_gestures), not by a page script: on WebKitGTK the page
     // never sees the drag (contextmenu fires on the button press and the menu then grabs the pointer).
-    if (config_.vim_mode_enabled) {
-        const std::string vim_js = web_pages_only_js(vim_scroll_js());
-        WebKitUserScript* vscript = webkit_user_script_new(
-            vim_js.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, vscript);
-        webkit_user_script_unref(vscript);
-    }
+    put(vim);
+    script_set::collecting() = nullptr;
+    if (!gtk_script_set::take(manager, want)) continue;  // it holds exactly this already
+    webkit_user_content_manager_remove_all_scripts(manager);
+    webkit_user_content_manager_remove_all_filters(manager);
+    g_filter.add_to(manager);
+    gtk_blocking::forget(manager);
+    // No .onion name is looked up past Tor, also not for a part of a page (gtk_onion.hpp).
+    if (onion)
+        gtk_onion::attach(manager);
+    else
+        gtk_onion::forget(manager);
+    objects.add_to(manager, want);
+    refilled.insert(manager);
+    changed += manager != ucm_;  // the shared manager is no tab
+    filtered += manager != ucm_;
     }
     g_force_dark_on = config_.force_dark_web;
     for (auto& tab : tabs_)  // the filter was added everywhere above: take it (and the sheet) away where the user switched it off
-        if (tab->web_view && !tab->udp) gtk_blocking::sync(tab->web_view, tab->isolated || tab->tor_enabled || config_.tor_whole_browser);
+        if (tab->web_view && !tab->udp &&
+            gtk_blocking::sync(tab->web_view, tab->isolated || tab->tor_enabled || config_.tor_whole_browser) &&
+            !refilled.count(tab->content_manager))
+            ++filtered;
+    const char* timing = std::getenv("PEROW_TIMING");
+    if (timing && std::string(timing) == "1")
+        std::fprintf(stderr, "scripts: %zu of %zu tabs changed, %zu filters changed\n", changed, managers.size() - 1, filtered);
 }
 
 void BrowserApp::apply_extension_live_to_all_tabs(const HoreyeusExtension& ext) {
@@ -4196,7 +4167,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         config_.save();
     }
     g_filter_loaded = [this](bool changed, const std::string& message) {
-        if (changed) rebuild_user_scripts();
+        if (changed) { ++g_filter.revision; rebuild_user_scripts(); }
         if (!message.empty()) show_status_toast(message, 6000);
     };
     ad_filter::attach({&g_filter, &g_filter_hosts, &g_filter_loaded, &g_filter_generation,
@@ -8490,6 +8461,7 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
             tab->udp = std::make_shared<GoUdpSession>();
             tab->udp->view = tab->web_view;
             webkit_user_content_manager_remove_all_scripts(tab->content_manager);
+            gtk_script_set::drop(tab->content_manager);
             set_link_hints(tab->web_view, false);
             webkit_user_content_manager_register_script_message_handler(tab->content_manager, "horeyeusgoudp");
             set_media_stream(tab->web_view, true);  // calls; every use still asks the user

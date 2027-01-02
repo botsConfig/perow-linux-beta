@@ -11,6 +11,7 @@
 #include "gtk_icons.hpp"
 #include "gtk_page_question.hpp"
 #include "passkeys.hpp"
+#include "script_set.hpp"
 #include "ui_i18n.hpp"
 
 #include <algorithm>
@@ -647,6 +648,7 @@ inline void watch(WebKitUserContentManager* manager) {
     }
     g_object_set_data(manager, detail::kHookOnly, nullptr);
     const std::string source = sign_in::watch_script();
+    if (script_set::collect({source, false, false, sign_in::kWorld, {}, {}})) return;
     WebKitUserScript* script = webkit_user_script_new_for_world(source.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, sign_in::kWorld, nullptr, nullptr);
     webkit_user_content_manager_add_script(manager, script);

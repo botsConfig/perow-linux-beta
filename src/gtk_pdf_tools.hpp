@@ -5,6 +5,7 @@
 // changes what is noted about the tab (a menu row, a question). No path, address or file is taken from it, and PEROW
 // never reads the PDF. Every use of the noted state asks is_pdf() first, which is the browser's own knowledge.
 
+#include "script_set.hpp"
 #include "app_alive.hpp"
 #include "gtk_close_question.hpp"
 #include "gtk_committed_uri.hpp"
@@ -107,7 +108,7 @@ inline void add_script(WebKitUserContentManager* manager, bool private_tab) {
         g_object_set_data_full(manager, detail::kTab, t, +[](gpointer p) { delete static_cast<detail::Tab*>(p); });
     }
     const std::string js = pdf_tools::script(t->token, private_tab);
-    if (js.empty()) return;
+    if (js.empty() || script_set::collect({js, true, false, {}, {}, {}})) return;
     WebKitUserScript* script = webkit_user_script_new(js.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
     webkit_user_content_manager_add_script(manager, script);
