@@ -97,7 +97,7 @@ func TestWrongKeyOfTheOtherSide(t *testing.T) {
 func TestResumedConnectionIsChecked(t *testing.T) {
 	a, b := newTestNode(t, "a"), newTestNode(t, "b")
 	pairTwo(t, a, b)
-	server := a.serverConfig()
+	server := a.syncConfig()
 	if !server.SessionTicketsDisabled || server.MinVersion != tls.VersionTLS13 {
 		t.Fatal("config")
 	}

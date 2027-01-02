@@ -217,7 +217,7 @@ func (h *helper) load() error {
 	_, port := h.peers.self()
 	platform, _ := platformName()
 	h.node, err = psync.NewNode(psync.Config{Dir: h.dir, Name: h.selfName(), Platform: platform,
-		Loopback: h.loopback, Admit: h.admit})
+		Loopback: h.loopback, Admit: h.admit, Now: h.now})
 	if err != nil {
 		return err
 	}

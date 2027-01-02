@@ -10,6 +10,9 @@
 //	n.ShowCode(onEnd) / n.CancelCode() / n.Join(ctx, typed, address)
 //	n.Devices() / n.Forget(id)
 //
+// Who has neither a token of a paired device (see token.go) nor finds a code
+// shown here gets no certificate.
+//
 // Errors carry an Answer (errors.As); only that may be logged.
 //
 // A *Conn reads and writes whole frames. Both sides must not write much at the
@@ -194,7 +197,7 @@ type Config struct {
 	// false answers "busy".
 	Admit func(Device) bool
 
-	// Now and Sleep replace the clock of the pairing code in tests.
+	// Now and Sleep replace the clock of the pairing code and of the tokens in tests.
 	Now   func() time.Time
 	Sleep func(time.Duration)
 }
@@ -208,8 +211,9 @@ type Node struct {
 	mu     sync.Mutex
 	offer  *Offer
 	open   map[*Conn]struct{}
-	setups map[netip.Addr]int // connections in setup, by source address
-	inUse  int                // their sum
+	setups map[netip.Addr]int       // connections in setup, by source address
+	inUse  int                      // their sum
+	nonces map[[nonceLen]byte]int64 // of accepted tokens, with their slot
 }
 
 // NewNode reads or makes the device key and reads the paired devices.
@@ -236,7 +240,8 @@ func NewNode(cfg Config) (*Node, error) {
 		return nil, err
 	}
 	return &Node{cfg: cfg, self: self, devices: devices,
-		open: map[*Conn]struct{}{}, setups: map[netip.Addr]int{}}, nil
+		open: map[*Conn]struct{}{}, setups: map[netip.Addr]int{},
+		nonces: map[[nonceLen]byte]int64{}}, nil
 }
 
 // SetName changes the name this device gives at a pairing.
@@ -339,15 +344,36 @@ func (n *Node) tlsConfig(trusted func(fp [sha256.Size]byte) bool) *tls.Config {
 	}
 }
 
-// serverConfig lets in paired devices, and unknown ones only while a code is shown.
-func (n *Node) serverConfig() *tls.Config {
+// serverConfig decides for one connection, before any certificate: with a token
+// of a paired device it is for sync, else, while a code is shown, for pairing
+// only (pairing is set then), else it is refused.
+func (n *Node) serverConfig(pairing *bool) *tls.Config {
+	return &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			if n.takeName(hello.ServerName) {
+				return n.syncConfig(), nil
+			}
+			if o := n.currentOffer(); o != nil && o.Active() {
+				*pairing = true
+				return n.pairingConfig(), nil
+			}
+			return nil, ErrRefused
+		},
+	}
+}
+
+// syncConfig lets in paired devices.
+func (n *Node) syncConfig() *tls.Config {
 	return n.tlsConfig(func(fp [sha256.Size]byte) bool {
-		if _, ok := n.devices.lookup(fp); ok {
-			return true
-		}
-		o := n.currentOffer()
-		return o != nil && o.Active()
+		_, ok := n.devices.lookup(fp)
+		return ok
 	})
+}
+
+// pairingConfig lets in any key: the proof of the code decides.
+func (n *Node) pairingConfig() *tls.Config {
+	return n.tlsConfig(func([sha256.Size]byte) bool { return true })
 }
 
 // Conn is an accepted connection with a paired device.
@@ -470,7 +496,8 @@ func linger(raw net.Conn) {
 func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 	defer free()
 	raw.SetDeadline(time.Now().Add(firstTimeout))
-	t := tls.Server(raw, n.serverConfig())
+	pairing := false
+	t := tls.Server(raw, n.serverConfig(&pairing))
 	defer t.Close()
 	if t.Handshake() != nil {
 		linger(raw)
@@ -489,6 +516,11 @@ func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 	turnAway := func(why Answer) {
 		free()
 		frames.Write(pairMessage{Do: string(why)})
+	}
+	// A connection does only what it was let in for.
+	if pairing != (first.Do == "pair") {
+		turnAway(ErrRefused)
+		return
 	}
 	switch first.Do {
 	case "pair":
@@ -589,9 +621,10 @@ func (n *Node) store(fp [sha256.Size]byte, theirs pairMessage, exported []byte) 
 	return dev, nil
 }
 
-// connect dials a private address and does the TLS handshake. The returned
+// connect dials a private address and does the TLS handshake; name is the token
+// of Dial, empty for a pairing. The returned
 // function must be called when the setup is over.
-func (n *Node) connect(ctx context.Context, address string, trusted func([sha256.Size]byte) bool) (*tls.Conn, func() bool, error) {
+func (n *Node) connect(ctx context.Context, address, name string, trusted func([sha256.Size]byte) bool) (*tls.Conn, func() bool, error) {
 	ap, err := netip.ParseAddrPort(address) // numbers only: no name is ever looked up
 	if err != nil {
 		return nil, nil, ErrNotFound
@@ -606,7 +639,9 @@ func (n *Node) connect(ctx context.Context, address string, trusted func([sha256
 	}
 	raw.SetDeadline(time.Now().Add(replyTimeout))
 	stop := context.AfterFunc(ctx, func() { raw.Close() })
-	t := tls.Client(raw, n.tlsConfig(trusted))
+	config := n.tlsConfig(trusted)
+	config.ServerName = name
+	t := tls.Client(raw, config)
 	if err := t.HandshakeContext(ctx); err != nil {
 		stop()
 		raw.Close()
@@ -649,10 +684,11 @@ func (n *Node) Dial(ctx context.Context, id, address string) (*Conn, error) {
 	if !ok {
 		return nil, ErrRefused
 	}
-	if _, ok := n.devices.lookup(want); !ok {
+	dev, ok := n.devices.lookup(want)
+	if !ok {
 		return nil, ErrRefused
 	}
-	t, stop, err := n.connect(ctx, address, func(fp [sha256.Size]byte) bool {
+	t, stop, err := n.connect(ctx, address, n.dialName(dev.FindKey, want), func(fp [sha256.Size]byte) bool {
 		_, ok := n.devices.lookup(fp)
 		return ok && hmac.Equal(fp[:], want[:])
 	})
@@ -698,7 +734,7 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 		return Device{}, ErrWrongCode
 	}
 	// The other key is not known yet; the proof below decides about it.
-	t, stop, err := n.connect(ctx, address, func([sha256.Size]byte) bool { return true })
+	t, stop, err := n.connect(ctx, address, "", func([sha256.Size]byte) bool { return true })
 	if err == ErrRefused {
 		err = ErrExpired
 	}
