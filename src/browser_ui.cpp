@@ -542,6 +542,7 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
         for (const bool yes_btn : {true, false}) {
             GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(yes_btn ? yes_label : "Cancel").c_str());
             gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+            gtk_style_context_add_class(gtk_widget_get_style_context(b), yes_btn ? "main-btn" : "soft-btn");
             g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                 if (!app_alive_flag() || !app_alive_flag()->load()) return;
                 std::function<void()> go = d ? g_ask_yes : nullptr;
@@ -551,12 +552,8 @@ void ask_bar_show(GtkWidget* root_box, GtkWidget* after, const std::string& text
             gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_ask_bar), b, 0, 0, 0);
             if (yes_btn) g_object_set_data(reinterpret_cast<GObject*>(g_ask_bar), "yes-btn", b);
         }
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box), g_ask_bar, 0, 1, 0);
-        gint pos = 0, i = 0;
-        GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(root_box));
-        for (GList* it = kids; it; it = it->next, ++i) if (it->data == after) pos = i + 1;
-        g_list_free(kids);
-        gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box), g_ask_bar, pos);
+        bar_stack::add(bar_stack::kAsk, g_ask_bar, 1);
+        (void)after;  // the order is the stack's
         gtk_widget_set_no_show_all(g_ask_bar, 1);
     }
     if (GtkWidget* yb = static_cast<GtkWidget*>(g_object_get_data(reinterpret_cast<GObject*>(g_ask_bar), "yes-btn")))
@@ -4848,11 +4845,12 @@ void BrowserApp::build_window() {
     gtk_label_set_ellipsize(reinterpret_cast<GtkLabel*>(site_bar_lbl_), 3);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_bar_lbl_, 1, 1, 0);
     struct SiteBtn { BrowserApp* app; const char* mode; };
-    for (auto [label, mode, tip] : {std::tuple<const char*, const char*, const char*>{"Always isolated", "iso", "Open this site in its own isolated container, now and every time (1)"},
-                                    {"Always Tor", "tor", "Open this site over Tor, now and every time (2)"},
-                                    {"Neither (standard)", "std", "Open normally and remember it as a standard site (Enter)"}}) {
+    for (auto [label, mode, tip] : {std::tuple<const char*, const char*, const char*>{"Isolated", "iso", "Open this site in its own isolated container, now and every time (1)"},
+                                    {"Over Tor", "tor", "Open this site over Tor, now and every time (2)"},
+                                    {"Normal", "std", "Open normally and remember it as a standard site (Enter)"}}) {
         GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(label).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), std::strcmp(mode, "std") == 0 ? "main-btn" : "soft-btn");
         gtk_widget_set_tooltip_text(b, ui_i18n::say(tip).c_str());
         g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             auto* sb = static_cast<SiteBtn*>(d);
@@ -4864,14 +4862,14 @@ void BrowserApp::build_window() {
     site_bar_noask_ = gtk_check_button_new_with_label(ui_i18n::say("Don't ask again").c_str());
     gtk_widget_set_name(site_bar_noask_, "site-bar-noask");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_bar_noask_, 0, 0, 0);
-    GtkWidget* site_x = gtk_button_new_with_label("x");
-    gtk_style_context_add_class(gtk_widget_get_style_context(site_x), "plain-btn");
+    GtkWidget* site_x = bar_stack::close_button();
     gtk_widget_set_tooltip_text(site_x, ui_i18n::say("Cancel (Esc)").c_str());
     horeyeus_signal_connect(site_x, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         static_cast<BrowserApp*>(d)->answer_site_mode_bar("cancel");
     }), this);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_x, 0, 0, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), site_bar_, 0, 1, 0);
+    bar_stack::create(root_box_, config_.ui_scale);  // all bars under the toolbar stand here (gtk_bar_stack.hpp)
+    bar_stack::add(bar_stack::kSiteMode, site_bar_, 1);
     build_copycat_bar();  // directly above the page; the bars made later go in above it
     {  // A page that does not answer (gtk_hung_page.hpp): the last bar, under the copycat warning.
         gtk_hung_page::Host host;

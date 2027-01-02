@@ -14,6 +14,7 @@
 
 #ifdef __linux__
 #include "app_alive.hpp"
+#include "gtk_bar_stack.hpp"
 #include "gtk_committed_uri.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "script_set.hpp"
@@ -192,25 +193,25 @@ inline void show_bar() {
         const auto button = [&p](const char* text, GCallback clicked) {
             GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(text).c_str());
             gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+            gtk_style_context_add_class(gtk_widget_get_style_context(b), "soft-btn");
             g_signal_connect_data(b, "clicked", clicked, nullptr, nullptr, 0);
             gtk_box_pack_start(reinterpret_cast<GtkBox*>(p.bar), b, 0, 0, 0);
             return b;
         };
         p.yes = button("Save", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { if (app_is_alive()) answer(); }));
+        gtk_style_context_remove_class(gtk_widget_get_style_context(p.yes), "soft-btn");
+        gtk_style_context_add_class(gtk_widget_get_style_context(p.yes), "main-btn");
         button("Never for this site",
                reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { if (app_is_alive()) never_for_site(); }));
-        GtkWidget* close = button("x", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { if (app_is_alive()) end(); }));
+        GtkWidget* close = bar_stack::close_button();
+        g_signal_connect_data(close, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { if (app_is_alive()) end(); }),
+                              nullptr, nullptr, 0);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(p.bar), close, 0, 0, 0);
         gtk_widget_set_tooltip_text(close, ui_i18n::say("Close").c_str());
         horeyeus_signal_connect(p.bar, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) {
             prompt().bar = prompt().label = prompt().yes = nullptr;
         }), nullptr);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(p.host.root_box), p.bar, 0, 1, 0);
-        GtkWidget* above = p.host.bar_above();
-        gint pos = 0, i = 0;
-        GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(p.host.root_box));
-        for (GList* it = kids; it; it = it->next, ++i) if (it->data == above) pos = i + 1;
-        g_list_free(kids);
-        gtk_box_reorder_child(reinterpret_cast<GtkBox*>(p.host.root_box), p.bar, pos);
+        bar_stack::add(bar_stack::kSaveLogin, p.bar, 1);
     }
     gtk_button_set_label(reinterpret_cast<GtkButton*>(p.yes),
                          ui_i18n::say(p.questions.asked.offer.kind == save_login::Offer::Update ? "Update" : "Save").c_str());

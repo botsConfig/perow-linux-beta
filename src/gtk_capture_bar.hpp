@@ -3,6 +3,7 @@
 // bar, the save-password bar and a toast's button (by roman a. s. arco). Included by browser_ui.cpp only.
 
 #include "app_alive.hpp"
+#include "gtk_bar_stack.hpp"
 #include "capture_state.hpp"
 #include "gtk_permission_prompts.hpp"
 #include "gtk_save_login.hpp"
@@ -123,7 +124,7 @@ inline std::vector<capture_state::Use> capture_collect(std::vector<WebKitWebView
 inline bool capture_focus_in(GtkWidget* bar) {
     if (!bar || !g_capture_hooks.window) return false;
     GtkWidget* focus = gtk_window_get_focus(g_capture_hooks.window);
-    return focus && gtk_widget_get_parent(focus) == bar;
+    return focus && bar_stack::bar_of(focus) == bar;
 }
 
 // The toast is about to lose the button that has the keyboard: the page gets it first.
@@ -247,23 +248,15 @@ inline void capture_ensure_bar(GtkWidget* root_box, GtkWidget* after) {
                                      {&g_capture_pause, "Pause"}, {&g_capture_stop, "Stop"}}) {
         GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(name).c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "soft-btn");
         g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton* pressed, gpointer) {
             capture_press(reinterpret_cast<GtkWidget*>(pressed));
         }), nullptr, nullptr, 0);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_capture_bar), b, 0, 0, 0);
         *slot = b;
     }
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box), g_capture_bar, 0, 1, 0);
-    GtkWidget* above = g_perm_bar ? g_perm_bar : after;
-    gint pos = 0, i = 0;
-    GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(root_box));
-    for (GList* it = kids; it; it = it->next) {
-        if (it->data == g_capture_bar) continue;
-        ++i;
-        if (it->data == above) pos = i;
-    }
-    g_list_free(kids);
-    gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box), g_capture_bar, pos);
+    bar_stack::add(bar_stack::kCapture, g_capture_bar, 2);  // the dot and the text
+    (void)after;  // the order is the stack's
     gtk_widget_set_no_show_all(g_capture_bar, 1);
     gtk_widget_hide(g_capture_bar);
 }
@@ -308,12 +301,7 @@ inline void capture_block(const std::string& host, const std::string& kind, cons
 // The buttons of a bar, in their order (only what can take the keyboard now).
 inline std::vector<GtkWidget*> capture_bar_stops(GtkWidget* bar) {
     std::vector<GtkWidget*> stops;
-    GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(bar));
-    for (GList* it = kids; it; it = it->next) {
-        auto* w = static_cast<GtkWidget*>(it->data);
-        if (gtk_widget_get_visible(w) && gtk_widget_get_can_focus(w)) stops.push_back(w);
-    }
-    g_list_free(kids);
+    bar_stack::collect(bar, stops);
     return stops;
 }
 
@@ -325,7 +313,7 @@ inline bool capture_focus_bar() {
                                 g_capture_hooks.toast_bar ? g_capture_hooks.toast_bar() : nullptr};
     std::vector<GtkWidget*> stops[4];
     for (int i = 0; i < 4; ++i)
-        if (bars[i] && gtk_widget_get_visible(bars[i])) stops[i] = capture_bar_stops(bars[i]);
+        if (bars[i] && gtk_widget_is_visible(bars[i])) stops[i] = capture_bar_stops(bars[i]);
     const capture_state::KeyStop first =
         capture_state::first_stop(!stops[0].empty(), !stops[1].empty(), !stops[2].empty(), !stops[3].empty());
     if (first == capture_state::KeyStop::None) return false;
@@ -342,7 +330,7 @@ inline bool capture_bar_key(guint keyval, bool ctrl_or_alt, bool shift) {
     constexpr guint kSpace = 0x20, kKeypadSpace = 0xff80;
     if (ctrl_or_alt || !g_capture_hooks.window) return false;
     GtkWidget* focus = gtk_window_get_focus(g_capture_hooks.window);
-    GtkWidget* bar = focus ? gtk_widget_get_parent(focus) : nullptr;
+    GtkWidget* bar = bar_stack::bar_of(focus);
     GtkWidget* const save = save_login_ui::prompt().bar;
     GtkWidget* const toast = g_capture_hooks.toast_bar ? g_capture_hooks.toast_bar() : nullptr;
     if (!bar || (bar != g_perm_bar && bar != g_capture_bar && bar != save && bar != toast)) return false;

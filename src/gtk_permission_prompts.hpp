@@ -1,6 +1,7 @@
 #pragma once
 // The site permission bar of the Linux window. Included by browser_ui.cpp only.
 
+#include "gtk_bar_stack.hpp"
 #include "gtk_find_and_closed_tabs.hpp"
 #include "gtk_webkit_abi.hpp"
 #include "notice_rule.hpp"
@@ -132,6 +133,7 @@ inline void perm_ensure_bar(GtkWidget* root_box, GtkWidget* after) {
     for (const bool allow : {true, false}) {
         GtkWidget* b = gtk_button_new_with_label(horeyeus::ui_i18n::say(allow ? "Allow" : "Block").c_str());
         gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "soft-btn");
         g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             perm_answer_front(d != nullptr);
         }), allow ? reinterpret_cast<gpointer>(1) : nullptr, nullptr, 0);
@@ -140,8 +142,7 @@ inline void perm_ensure_bar(GtkWidget* root_box, GtkWidget* after) {
     g_perm_remember = gtk_check_button_new_with_label(horeyeus::ui_i18n::say("Remember for this site").c_str());
     gtk_widget_set_name(g_perm_remember, "site-bar-noask");
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_perm_bar), g_perm_remember, 0, 0, 0);
-    GtkWidget* x = gtk_button_new_with_label("x");
-    gtk_style_context_add_class(gtk_widget_get_style_context(x), "plain-btn");
+    GtkWidget* x = bar_stack::close_button();
     gtk_widget_set_tooltip_text(x, horeyeus::ui_i18n::say("Dismiss (blocks this time)").c_str());
     g_signal_connect_data(x, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) {
         // Dismissed = denied this time; nothing is remembered.
@@ -149,13 +150,8 @@ inline void perm_ensure_bar(GtkWidget* root_box, GtkWidget* after) {
         perm_answer_front(false);
     }), nullptr, nullptr, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(g_perm_bar), x, 0, 0, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box), g_perm_bar, 0, 1, 0);
-    // right below the site-mode bar
-    gint pos = 0, i = 0;
-    GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(root_box));
-    for (GList* it = kids; it; it = it->next, ++i) if (it->data == after) pos = i + 1;
-    g_list_free(kids);
-    gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box), g_perm_bar, pos);
+    bar_stack::add(bar_stack::kPermission, g_perm_bar, 1);
+    (void)after;  // the order is the stack's
     gtk_widget_set_no_show_all(g_perm_bar, 1);
     gtk_widget_hide(g_perm_bar);
 }
