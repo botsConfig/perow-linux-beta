@@ -1592,7 +1592,7 @@ void BrowserApp::rebuild_user_scripts() {
 
     want.filters = std::to_string(reinterpret_cast<std::uintptr_t>(g_filter.ads)) + " " +
                    std::to_string(reinterpret_cast<std::uintptr_t>(g_filter.trackers)) + " " +
-                   std::to_string(g_filter.revision) + (onion ? " onion" : "") + (page_decides ? " page" : "");
+                   std::to_string(g_filter.revision) + (onion ? " onion" : "");
     const auto put = [&want](const script_set::Ref& r) { if (r) want.scripts.push_back(r); };
     script_set::collecting() = &want;  // the helpers below give their scripts to the set
     put(boot);
