@@ -411,7 +411,7 @@ ask();
 )SIDE";
 }
 
-inline std::string page_html(const UserConfig& cfg) {
+inline std::string page_html(const UserConfig& cfg, bool apple) {
     const std::string section = section_name(cfg.side_panel_section) ? cfg.side_panel_section : "bookmarks";
     const std::string prefix = cfg.bridge_token.empty() ? std::string() : "@internal:" + cfg.bridge_token + ":";
     auto tab = [&](const char* name, const char* icon, const char* word) {
@@ -441,8 +441,13 @@ inline std::string page_html(const UserConfig& cfg) {
          "</div><p class=\"sr-only\" role=\"status\" id=\"status\"></p>"
       << glyph("read", "check") << glyph("unread", "rotate-cw") << glyph("x", "x")
       << "<script>var SIDE_PREFIX=" << ExtensionsManager::js_string_literal(prefix) << ",SIDE_SECTION='" << section << "';"
-      << page_script() << "</script></body></html>";
+      << page_script()
+      << (apple ? "NONE.bookmarks=" + ExtensionsManager::js_string_literal(mac_sentence(
+                      cfg.ui_language, "No bookmarks yet. Press Ctrl+D on a page to keep it.", "Ctrl+D", true)) + ";"
+                : std::string())
+      << "</script></body></html>";
     return o.str();
 }
+inline std::string page_html(const UserConfig& cfg) { return page_html(cfg, kShortcutsUseMacKeys); }
 
 }  // namespace horeyeus::side_panel

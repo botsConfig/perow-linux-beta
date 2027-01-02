@@ -23,6 +23,20 @@ inline std::string tip(const std::string& name, const std::string& shown) {
     return shown.empty() ? said : said + " (" + keys(shown) + ")";
 }
 
+// The refusal of a shortcut without a modifier (port_common.hpp) names the keys of a PC: the Mac's instead, in the
+// translated sentence. Every other note stays as it is (the window translates it).
+inline std::string modifier_words(const std::string& note) {
+    if (note.find("Add Ctrl, Alt or Super") == std::string::npos) return note;
+    std::string said = ui_i18n::say(note);
+    const std::pair<std::string, std::string> names[] = {{ui_i18n::say_keys("Ctrl"), "\xE2\x8C\x98"}, {"Ctrl", "\xE2\x8C\x98"},
+                                                       {ui_i18n::say_keys("Alt"), "\xE2\x8C\xA5"}, {"Super", "Control"}};
+    for (const auto& [pc, mac] : names) {
+        const size_t at = said.rfind(pc);  // the last one: the refused keys stand before the advice
+        if (at != std::string::npos) said.replace(at, pc.size(), mac);
+    }
+    return said;
+}
+
 // "How should <host> open?". The translated list has it only as the start of Linux's question, whose answers follow
 // after two spaces; the Mac asks with buttons, so only the question is taken.
 inline std::string open_question(const std::string& host) {

@@ -144,13 +144,14 @@ inline std::string report_text(const AboutInfo& info) {
     return out;
 }
 
-inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg) {
+inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg, bool apple = kShortcutsUseMacKeys) {
     namespace d = tools_pages_detail;
     std::ostringstream body;
     body << "<style>.ab-v{font-size:var(--t-h3);line-height:1.2}</style>"
          // Shown only when copying fails. The textarea is also where the script reads the text from.
-         << "<section class=\"card\" id=\"ab-manual\" hidden><label for=\"ab-text\">Copying did not work. Press Ctrl+C to copy "
-            "the selected text.</label><textarea id=\"ab-text\" readonly rows=\"16\" style=\"margin-top:8px\">"
+         << "<section class=\"card\" id=\"ab-manual\" hidden><label for=\"ab-text\">"
+         << d::esc(mac_sentence(cfg.ui_language, "Copying did not work. Press Ctrl+C to copy the selected text.", "Ctrl+C", apple))
+         << "</label><textarea id=\"ab-text\" readonly rows=\"16\" style=\"margin-top:8px\">"
          << d::esc(report_text(info)) << "</textarea></section>"
          << "<section class=\"card\"><div class=\"brand\">" << build_horeyeus_mark_svg(72, cfg.brand_logo)
          << "<div><h2 class=\"ab-v\">PEROW " << d::esc(shown_version(info))

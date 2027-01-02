@@ -906,10 +906,27 @@ inline std::string key_name_from_mac(unsigned short key_code, const std::string&
 // Shortcuts written for Ctrl run with Cmd on macOS. These combinations keep their system meaning there: hide, minimise,
 // quit, app switching, word-wise cursor movement (Option) and the Emacs-style text keys (Control + letter).
 inline bool mac_key_is_reserved(bool cmd, bool control, bool option, const std::string& key) {
+    if (cmd && control) return true;  // never a Ctrl shortcut: Control+Command belongs to the system (lock, full screen, emoji)
     if (cmd && !control && (key == "h" || key == "m" || key == "q" || key == "tab" || key == "space")) return true;
     if (option && !cmd && !control)
         return key == "left" || key == "right" || key == "up" || key == "down" || key == "backspace" || key == "delete";
     return control && !cmd && !option && key.size() == 1 && std::isalpha(static_cast<unsigned char>(key[0]));
+}
+
+// Control+Command+F is full screen on macOS. Command counts as Ctrl here, so it must be told apart before Find.
+inline bool mac_fullscreen_key(bool cmd, bool control, bool option, bool shift, const std::string& key) {
+    return cmd && control && !option && !shift && key == "f";
+}
+
+// The character a menu item takes for a key name of a shortcut ("plus" -> "+"); "" when a menu key cannot stand for it.
+inline std::string mac_menu_key(const std::string& key) {
+    if (key.size() == 1) return key;
+    static const std::pair<const char*, const char*> signs[] = {
+        {"plus", "+"}, {"equal", "="}, {"minus", "-"}, {"comma", ","}, {"period", "."}, {"slash", "/"}, {"backslash", "\\"},
+        {"semicolon", ";"}, {"apostrophe", "'"}, {"bracketleft", "["}, {"bracketright", "]"}, {"grave", "`"}};
+    for (const auto& [name, sign] : signs)
+        if (key == name) return sign;
+    return "";
 }
 
 } // namespace horeyeus::port

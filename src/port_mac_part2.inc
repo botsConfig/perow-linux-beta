@@ -580,6 +580,14 @@ static NSMapTable<WKWebView*, NSDate*>* gP2ThumbDates = nil;
     const NSEventModifierFlags f = event.modifierFlags;
     const bool ctrlOnly = (f & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) && !(f & NSEventModifierFlagOption);
     const bool altOnly = (f & NSEventModifierFlagOption) && !(f & (NSEventModifierFlagCommand | NSEventModifierFlagControl));
+    // Return alone opens what the field reads, also a row the arrows chose in the open list (the list would take the
+    // key for itself and the field's action would not run).
+    const bool modified = f & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
+    const bool composing = [[(NSObject*)field.currentEditor valueForKey:@"hasMarkedText"] boolValue];  // an input method's word
+    if (horeyeus::mac_address::enter_opens(true, composing, modified)) {
+        [self onUrlEnter:field];
+        return YES;
+    }
     if (!ctrlOnly && !altOnly) return NO;
     std::string text = field.stringValue.UTF8String ?: "";
     [self showSuggestions:NO];

@@ -830,6 +830,7 @@ bool mm_corner_open(WKWebView* wv) {
     [box addSubview:title];
 
     mm_eval(wv, video_tools::box_script());  // the video's own full screen button may work from here
+    mm_eval(wv, video_tools::hide_bars_script());
     box.translatesAutoresizingMaskIntoConstraints = NO;
     [root_view addSubview:box];
     mm_box_lead = [box.leadingAnchor constraintEqualToAnchor:pages_view.leadingAnchor constant:16];
@@ -893,6 +894,7 @@ void mm_corner_drop() {
     NSView* box = mm_box;
     NSView* holder = mm_holder;
     mm_corner_clear();
+    mm_eval(wv, video_tools::show_bars_script());
     auto guard = alive;
     Impl* me = this;
     void (^restore)(void) = ^{

@@ -4,6 +4,7 @@
 // so the unit tests run it on every system.
 
 #include <string>
+#include <vector>
 
 namespace horeyeus::mac_address {
 
@@ -29,6 +30,19 @@ inline bool bar_takes(const std::string& now, const std::string& shown, bool typ
     if (committed) return true;
     const std::string origin = origin_prefix(now);
     return !origin.empty() && origin == origin_prefix(shown);
+}
+
+// Return in the address field opens what the field reads. An input method that composes a word keeps its Return, and
+// Return with a modifier is a shortcut of its own.
+inline bool enter_opens(bool in_field, bool composing, bool modified) { return in_field && !composing && !modified; }
+
+// The list of suggestions closes: is the field's text a row the user chose? `chosen` says it closed by Return or by a
+// click in the list (not by Escape or a click elsewhere); `rows` are the rows it showed.
+inline bool list_opens(const std::string& text, const std::vector<std::string>& rows, bool chosen) {
+    if (!chosen || text.empty()) return false;
+    for (const std::string& row : rows)
+        if (row == text) return true;
+    return false;
 }
 
 }  // namespace horeyeus::mac_address

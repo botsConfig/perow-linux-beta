@@ -100,8 +100,26 @@ inline std::string handle_notes_save_file_message(const std::string& body,
 // Themes and backgrounds: soft grid, dots, paper, corkboard, slate, blueprint, custom color.
 // Exports: standalone .html, .pnote.json, .md outline, .svg and .png.
 // Raw string literals are split into <10 KB chunks for MSVC C2026 limits.
+// The keys the page names, as the Mac writes them (its script takes Command wherever it takes Ctrl).
+inline std::string notes_mac_keys(std::string page) {
+    static const std::pair<const char*, const char*> words[] = {
+        {"title=\"Undo (Ctrl+Z)\"", "title=\"Undo (\xE2\x8C\x98Z)\""},
+        {"title=\"Redo (Ctrl+Y)\"", "title=\"Redo (\xE2\x8C\x98Y)\""},
+        {"text: 'Paste an image with Ctrl+V'", "text: 'Paste an image with \xE2\x8C\x98V'"}};
+    for (const auto& [ours, mac] : words) {
+        const size_t at = page.find(ours);
+        if (at != std::string::npos) page.replace(at, std::string(ours).size(), mac);
+    }
+    return page;
+}
+
 inline std::string build_notes_page_html(const UserConfig& cfg,
-                                         const std::string& initial_clip_json = "") {
+                                         const std::string& initial_clip_json = "",
+#if defined(__APPLE__)
+                                         bool apple = true) {
+#else
+                                         bool apple = false) {
+#endif
     const ThemePalette p = cfg.palette();
     const std::string saved_store = load_notes_store_json();
     std::ostringstream out;
@@ -2164,7 +2182,7 @@ R"N7(    else if (k === 'm') { e.preventDefault(); addElement('mindmap'); }
 </html>
 )N7";
 
-    return out.str();
+    return apple ? notes_mac_keys(out.str()) : out.str();
 }
 
 } // namespace horeyeus

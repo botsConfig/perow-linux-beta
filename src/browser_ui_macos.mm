@@ -30,6 +30,7 @@
 #include "page_finish.hpp"
 #include "go_udp_process.hpp"
 #include "history_suggest.hpp"
+#include "mac_view_rules.hpp"
 #include "web_suggest.hpp"
 #include "tab_drag.hpp"
 #include "tab_colors.hpp"
@@ -1197,6 +1198,7 @@ struct BrowserApp::Impl {
     NSLayoutConstraint* toast_h = nil;
     NSLayoutConstraint* cmd_h = nil;
     NSTextField* url_field = nil;
+    NSTimeInterval url_went = 0;  // time of the event whose address was opened from the field
     bool url_typed = false;  // the user has changed the address field's text and it was not used yet
     std::vector<NSButton*> bar_buttons;  // address-bar row buttons, shaped by apply_corner_style()
     NSButton* downloads_btn = nil;       // hidden until a download exists
@@ -1264,6 +1266,7 @@ struct BrowserApp::Impl {
     NSMapTable<WKWebView*, NSString*>* tab_icon_hosts = [NSMapTable weakToStrongObjectsMapTable];
     NSView* split_pane = nil;                         // right half of the window in split screen, hidden otherwise
     WKWebView* split_view = nil;                      // the tab shown there
+    double split_share = 0.5;                         // the part of the window the left half has
     NSTextField* link_bar = nil;                      // hovered link, bottom left of the page (A31)
     std::function<void(WKWebView*)> wake_view;        // loads a tab that was restored or unloaded (A76/A77)
     NSSearchField* find_field = nil;
@@ -2076,10 +2079,15 @@ struct BrowserApp::Impl {
             g_reader_auto = false;
             auto guard = alive;
             Impl* me = this;
-            [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js("Back to page", reader_look::from_config(config), false).c_str()] completionHandler:^(id value, NSError* err) {
+            // As on Linux: the command also closes an open article reader; the choice stored for a site only opens it.
+            [wv evaluateJavaScript:[NSString stringWithUTF8String:reader_extract_js("Back to page", reader_look::from_config(config), allow_fallback).c_str()] completionHandler:^(id value, NSError* err) {
                 if (!guard->load()) return;
-                const bool opened = !err && [value isKindOfClass:[NSNumber class]] && [(NSNumber*)value boolValue];
-                if (opened) { me->show_toast("Reader mode. Esc closes it. Set text and colours in Settings > Tabs and browsing."); return; }
+                std::string answer;
+                if (!err && [value isKindOfClass:[NSString class]]) answer = ((NSString*)value).UTF8String ?: "";
+                else if (!err && [value isKindOfClass:[NSNumber class]]) answer = [(NSNumber*)value boolValue] ? "true" : "false";
+                const mac_view::Reader what = mac_view::reader_answer(answer);
+                if (what == mac_view::Reader::Closed) { me->show_toast("Reader mode closed"); return; }
+                if (what == mac_view::Reader::Opened) { me->show_toast("Reader mode. Esc closes it. Set text and colours in Settings > Tabs and browsing."); return; }
                 if (!allow_fallback) return;
                 [me->reader_views addObject:wv];
                 run_js(wv, port::reader_mode_script(me->config.palette(), true, reader_look::from_config(me->config)));
@@ -2123,6 +2131,19 @@ struct BrowserApp::Impl {
 
     // ==================== SPLIT SCREEN ====================
     // The second tab's page moves into the right pane; its own slot in the tab view holds an empty view meanwhile.
+    // Both halves are placed here (NSSplitView's own rules left the left one a few points wide); the divider keeps the
+    // share it was dragged to and neither half gets narrower than mac_view::kLeastHalf.
+    void layout_split() {
+        if (!split_pane || ![split_pane.superview isKindOfClass:[NSSplitView class]]) return;
+        NSSplitView* split = (NSSplitView*)split_pane.superview;
+        const NSRect all = split.bounds;
+        if (split_pane.hidden) { tab_view.frame = all; return; }
+        const CGFloat divider = split.dividerThickness;
+        const CGFloat left = mac_view::split_left_width(all.size.width, divider, split_share);
+        tab_view.frame = NSMakeRect(0, 0, left, all.size.height);
+        split_pane.frame = NSMakeRect(left + divider, 0, std::max<CGFloat>(0, all.size.width - left - divider), all.size.height);
+    }
+
     void close_split() {
         if (!split_view) return;
         WKWebView* wv = split_view;
@@ -2131,6 +2152,7 @@ struct BrowserApp::Impl {
         const size_t i = index_of(wv);
         if (i < tabs.size()) [tab_view tabViewItemAtIndex:static_cast<NSInteger>(i)].view = wv;
         [split_pane setHidden:YES];
+        layout_split();
     }
 
     void toggle_split() {
@@ -2149,14 +2171,13 @@ struct BrowserApp::Impl {
         if (wake_view) wake_view(wv);  // a restored or unloaded tab loads its page when it is shown here
         [tab_view tabViewItemAtIndex:static_cast<NSInteger>(right)].view = [[NSView alloc] initWithFrame:NSZeroRect];
         [wv removeFromSuperview];
+        [split_pane setHidden:NO];
+        split_share = 0.5;  // both halves start equal
+        layout_split();
         wv.frame = split_pane.bounds;
         wv.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
         [split_pane addSubview:wv];
-        [split_pane setHidden:NO];
         split_view = wv;
-        NSSplitView* split = [split_pane.superview isKindOfClass:[NSSplitView class]] ? (NSSplitView*)split_pane.superview : nil;
-        [split adjustSubviews];
-        [split setPosition:split.bounds.size.width / 2 ofDividerAtIndex:0];
         show_toast("Split screen on. Click the second tab to leave it.");
         if (refresh_tabs) refresh_tabs();
     }
@@ -4263,6 +4284,20 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     self.impl->ms_tab_shown_soon();
 }
 
+// Split screen's divider (Impl::layout_split).
+- (void)splitView:(NSSplitView*)splitView resizeSubviewsWithOldSize:(NSSize)oldSize {
+    if (self.impl) self.impl->layout_split();
+    else [splitView adjustSubviews];
+}
+- (CGFloat)splitView:(NSSplitView*)splitView constrainSplitPosition:(CGFloat)position ofSubviewAt:(NSInteger)index {
+    auto* impl = self.impl;
+    if (!impl) return position;
+    const CGFloat total = splitView.bounds.size.width, divider = splitView.dividerThickness;
+    const CGFloat left = horeyeus::mac_view::split_left_width(total, divider, horeyeus::mac_view::split_share(position, total, divider));
+    impl->split_share = horeyeus::mac_view::split_share(left, total, divider);
+    return left;
+}
+
 // Showing the tab that sits in the right half ends split screen.
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {
     auto* impl = self.impl;
@@ -4617,7 +4652,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     [self printPage];
 }
 - (void)onNewTab:(id)sender {
-    [self createTabWithUrl:[NSString stringWithUTF8String:self.impl->config.new_tab_url().c_str()] isolated:NO tor:NO];
+    WKWebView* wv = [self createTabWithUrl:[NSString stringWithUTF8String:self.impl->config.new_tab_url().c_str()] isolated:NO tor:NO];
+    // As on Linux (open_new_tab): an empty tab has the keyboard in the address bar, unless the bar is not shown.
+    auto* impl = self.impl;
+    NSTextField* field = impl->url_field;
+    if (!wv || wv != impl->active_view() || impl->in_media_fs || !field.window) return;
+    [impl->window makeFirstResponder:field];
+    [field selectText:nil];
 }
 - (void)onNewIsoTab:(id)sender { [self createTabWithUrl:@"perow://home/" isolated:YES tor:NO]; }
 - (void)onNewTorTab:(id)sender { [self createTabWithUrl:@"perow://home/" isolated:YES tor:YES]; }
@@ -5651,9 +5692,39 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)onOpenBeta:(id)sender { [self openPageTab:@"perow://settings/?tab=beta" reusing:@[@"perow://settings", @"perow://extensions"]]; }
 // ==================== CONTROLLER: ADDRESS FIELD AND SUGGESTIONS ====================
 - (void)onUrlEnter:(NSTextField*)sender {
+    const std::string text([[sender stringValue] UTF8String] ?: "");
+    self.impl->url_went = NSApp.currentEvent.timestamp;  // this key or click has opened its address
     [self showSuggestions:NO];
     self.impl->url_typed = false;  // used now: the page's address may follow
-    self.impl->navigate_typed(std::string([[sender stringValue] UTF8String] ?: ""));
+    self.impl->navigate_typed(text);
+}
+
+// A row of the list chosen by Return or by a click: AppKit puts it into the field and does not always send the field's
+// action. Opened after the event, when the field reads the row, and only when nothing else has opened it.
+- (void)comboBoxWillDismiss:(NSNotification*)notification {
+    auto* impl = self.impl;
+    if (!impl || notification.object != impl->url_field) return;
+    NSComboBox* box = (NSComboBox*)impl->url_field;
+    NSEvent* event = NSApp.currentEvent;
+    const bool byReturn = event.type == NSEventTypeKeyDown && (event.keyCode == 36 || event.keyCode == 76) &&
+                          !(event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl |
+                                                   NSEventModifierFlagOption | NSEventModifierFlagShift));
+    const bool byClick = event.type == NSEventTypeLeftMouseUp && event.window && event.window != impl->window;
+    if (!byReturn && !byClick) return;
+    std::vector<std::string> rows;
+    for (id row in box.objectValues)
+        if ([row isKindOfClass:[NSString class]]) rows.push_back(((NSString*)row).UTF8String ?: "");
+    const NSTimeInterval stamp = event.timestamp;
+    auto guard = impl->alive;
+    __weak __typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        __strong __typeof(weakSelf) me = weakSelf;
+        if (!guard->load() || !me || !me.impl || me.impl->url_went == stamp) return;
+        const std::string text(me.impl->url_field.stringValue.UTF8String ?: "");
+        if (!horeyeus::mac_address::list_opens(text, rows, true)) return;
+        [me onUrlEnter:me.impl->url_field];
+        me.impl->url_went = stamp;
+    });
 }
 
 // Suggestions: the address field is an NSComboBox whose list holds up to 8 rows that match what is typed
@@ -6442,6 +6513,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         [self recordShortcut:std::string(cmd || ctl ? "ctrl+" : "") + (opt ? "alt+" : "") + (shift ? "shift+" : "") + key];
         return nil;
     }
+    if (horeyeus::port::mac_fullscreen_key(cmd, ctl, opt, shift, key)) { [self runAction:"fullscreen"]; return nil; }
     if (key == "escape" && impl->find_h.constant > 0 && !cmd && !ctl && !opt) { [self showFind:NO]; return nil; }
     if (impl->mac_panels_key(key, cmd || ctl, opt, shift)) return nil;  // Escape in the side panel, Paste and go
     if (horeyeus::port::mac_key_is_reserved(cmd, ctl, opt, key)) return event;
@@ -6456,7 +6528,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     const std::string action = impl->kb_recording;
     impl->kb_recording.clear();
     const std::string note = horeyeus::port::save_recorded_shortcut(action, combo, impl->keymap, horeyeus::UserConfig::data_root_dir(), &horeyeus::mac_texts::keys);
-    if (!note.empty()) impl->show_toast(note);
+    if (!note.empty()) impl->show_toast(horeyeus::mac_texts::modifier_words(note));
     [self buildMainMenu];
     for (WKWebView* wv : impl->tabs)
         if ([wv.URL.scheme isEqualToString:@"perow"] && [wv.URL.host isEqualToString:@"settings"]) [wv reload];
@@ -6562,8 +6634,9 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         it.representedObject = [NSString stringWithUTF8String:id];
         for (const std::string& combo : impl->keymap.combos(id)) {
             const std::string key = combo.substr(combo.rfind('+') == std::string::npos ? 0 : combo.rfind('+') + 1);
-            if (key.size() != 1 || combo.find("ctrl+") == std::string::npos || horeyeus::port::mac_key_is_reserved(true, false, false, key)) continue;
-            it.keyEquivalent = [NSString stringWithUTF8String:key.c_str()];
+            const std::string sign = horeyeus::port::mac_menu_key(key);
+            if (sign.empty() || combo.find("ctrl+") == std::string::npos || horeyeus::port::mac_key_is_reserved(true, false, false, key)) continue;
+            it.keyEquivalent = [NSString stringWithUTF8String:sign.c_str()];
             it.keyEquivalentModifierMask = NSEventModifierFlagCommand | (combo.find("alt+") != std::string::npos ? NSEventModifierFlagOption : 0) |
                                            (combo.find("shift+") != std::string::npos ? NSEventModifierFlagShift : 0);
             break;
@@ -6629,7 +6702,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     action(view, @"Bookmarks bar", "bookmarks_bar");
     action(view, @"PEROW AI", "ai_panel");
     action(view, @"Mute tab", "mute");
-    fixed(view, @"Full screen", @selector(toggleFullScreen:), @"f", NSEventModifierFlagCommand | NSEventModifierFlagControl);
+    // Not toggleFullScreen: -- AppKit words that item itself, in English whatever the language of the window.
+    fixed(view, @"Full screen", @selector(onFullScreen:), @"f", NSEventModifierFlagCommand | NSEventModifierFlagControl);
 
     NSMenu* history = menu(@"History");
     fixed(history, @"Back", @selector(onBack:), @"[");
@@ -6658,6 +6732,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 }
 - (void)onLockPasswords:(id)sender { self.impl->handle_vault_message("vault_lock:"); }
 - (void)onReader:(id)sender { self.impl->toggle_reader_mode(); }
+- (void)onFullScreen:(id)sender { [self runAction:"fullscreen"]; }
 - (void)onSettingsTab:(id)sender { [self runAction:"settings"]; }
 - (void)onHistoryTab:(id)sender { [self runAction:"history"]; }
 
@@ -6744,6 +6819,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        // The View menu has its own full screen item: AppKit adds no second, English one.
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSFullScreenMenuItemEverywhere": @NO}];
         static HoreyeusBaseMacController* ctrl = [[HoreyeusBaseMacController alloc] init];
         ctrl.impl = impl_.get();
         ctrl.schemeHandler = [[HoreyeusBaseSchemeHandler alloc] init];
@@ -6888,7 +6965,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         impl_->apply_corner_style();
 
         NSTabView* tv = [[NSTabView alloc] initWithFrame:NSZeroRect];
-        tv.translatesAutoresizingMaskIntoConstraints = NO;
+        tv.translatesAutoresizingMaskIntoConstraints = YES;  // the split view's delegate places it (layout_split)
         tv.tabViewType = NSNoTabsNoBorder;  // pages only: the pill tab strip below the toolbar replaces the native tabs
         tv.delegate = ctrl;
         impl_->tab_view = tv;
@@ -6900,6 +6977,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         pages.vertical = YES;
         pages.dividerStyle = NSSplitViewDividerStyleThin;
         pages.translatesAutoresizingMaskIntoConstraints = NO;
+        pages.delegate = (id)ctrl;
         [pages addArrangedSubview:tv];
         [pages addArrangedSubview:pane];
         NSSearchField* find = [[NSSearchField alloc] initWithFrame:NSZeroRect];
