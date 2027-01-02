@@ -162,7 +162,11 @@ func TestImpostorSeesNoCertificate(t *testing.T) {
 		}
 		defer c.Close()
 		c.SetDeadline(time.Now().Add(10 * time.Second))
-		config := m.pairingConfig()
+		config, _, err := m.pairingConfig()
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		config.VerifyConnection = nil
 		config.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error {
 			shown = len(raw) > 0

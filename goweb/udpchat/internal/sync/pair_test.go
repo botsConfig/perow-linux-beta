@@ -389,7 +389,7 @@ func TestSwappedFingerprintRefused(t *testing.T) {
 }
 
 // fakeShower answers one pairing with whatever answer makes of the joiner's frame.
-func fakeShower(t *testing.T, as *testNode, answer func(tc *tls.Conn, joiner [32]byte, m pairMessage) pairMessage) string {
+func fakeShower(t *testing.T, as *testNode, answer func(tc *tls.Conn, joiner [32]byte, m pairMessage) pairMessage, then ...pairMessage) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -414,7 +414,13 @@ func fakeShower(t *testing.T, as *testNode, answer func(tc *tls.Conn, joiner [32
 			return
 		}
 		f.Write(answer(tc, joiner, m))
-		readMessage(f) // the joiner must say nothing more
+		// Without "then" the joiner must say nothing more.
+		if _, err := readMessage(f); err != nil {
+			return
+		}
+		for _, m := range then {
+			f.Write(m)
+		}
 	}()
 	return l.Addr().String()
 }
@@ -452,6 +458,120 @@ func TestFakeShowerRefused(t *testing.T) {
 		}
 	}
 	wantNoDevices(t, b)
+}
+
+// signedAnswer is the "paired" of a shower that knows the code and shows as's
+// key; edit spoils it.
+func signedAnswer(t *testing.T, as *testNode, code string, edit func(m *pairMessage, exported []byte)) func(*tls.Conn, [32]byte, pairMessage) pairMessage {
+	return func(tc *tls.Conn, joiner [32]byte, _ pairMessage) pairMessage {
+		cs := tc.ConnectionState()
+		exported, err := cs.ExportKeyingMaterial(pairExporter, nil, 32)
+		if err != nil {
+			t.Error(err)
+		}
+		m, err := as.introduce("show", exported)
+		if err != nil {
+			t.Error(err)
+		}
+		own := sha256.Sum256(as.self.cert.Leaf.RawSubjectPublicKeyInfo) // its certificate here
+		m.Proof = proofFor(t, tc, code, "show", joiner, own)
+		if edit != nil {
+			edit(&m, exported)
+		}
+		return m
+	}
+}
+
+// badKeys are ways to hand over a key that must not be stored.
+func badKeys(t *testing.T, side, other string, somebody *testNode) map[string]func(*pairMessage, []byte) {
+	sigOf := func(side string, exported []byte) []byte {
+		m, err := somebody.introduce(side, exported)
+		if err != nil {
+			t.Error(err)
+		}
+		return m.Sig
+	}
+	return map[string]func(*pairMessage, []byte){
+		"wrong signature": func(m *pairMessage, _ []byte) { m.Sig = []byte("no signature") },
+		"no key":          func(m *pairMessage, _ []byte) { m.Key, m.Sig = nil, nil },
+		"somebody's key":  func(m *pairMessage, _ []byte) { m.Key = somebody.self.cert.Leaf.RawSubjectPublicKeyInfo },
+		"another side": func(m *pairMessage, e []byte) {
+			m.Key, m.Sig = somebody.self.cert.Leaf.RawSubjectPublicKeyInfo, sigOf(other, e)
+		},
+		"another connection": func(m *pairMessage, _ []byte) {
+			m.Key, m.Sig = somebody.self.cert.Leaf.RawSubjectPublicKeyInfo, sigOf(side, make([]byte, 32))
+		},
+	}
+}
+
+func TestShowerWithoutItsKeyRefused(t *testing.T) {
+	b, m, other := newTestNode(t, "b"), newTestNode(t, "m"), newTestNode(t, "o")
+	code := "K7QM2-XPA9D"
+	for name, edit := range badKeys(t, "show", "join", other) {
+		if _, err := b.Join(bg, code, fakeShower(t, m, signedAnswer(t, m, code, edit))); !errors.Is(err, ErrRefused) {
+			t.Fatal(name, err)
+		}
+		wantNoDevices(t, b)
+	}
+}
+
+func TestJoinerWithoutItsKeyRefused(t *testing.T) {
+	a, m, other := newTestNode(t, "a"), newTestNode(t, "m"), newTestNode(t, "o")
+	for name, edit := range badKeys(t, "join", "show", other) {
+		code := a.show().Code()
+		tc, f, shower := rawDial(t, m, a.addr)
+		r := ask(t, f, pairMessage{Do: "pair", Proof: proofFor(t, tc, code, "join", m.self.fp, shower)})
+		if r.Do != "paired" {
+			t.Fatalf("%s: %+v", name, r)
+		}
+		cs := tc.ConnectionState()
+		exported, err := cs.ExportKeyingMaterial(pairExporter, nil, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine, err := m.introduce("join", exported)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edit(&mine, exported)
+		if err := f.Write(mine); err != nil {
+			t.Fatal(err)
+		}
+		if r, err := readMessage(f); err == nil && r.Do == "ok" {
+			t.Fatalf("%s: %+v", name, r)
+		}
+		if e := a.ended(t); !errors.Is(e.err, ErrBurnt) {
+			t.Fatal(name, e.err)
+		}
+		wantNoDevices(t, a)
+	}
+}
+
+// While a code is shown, a stranger sees a key made for its connection only.
+func TestStrangerDoesNotLearnTheID(t *testing.T) {
+	a, m := newTestNode(t, "a"), newTestNode(t, "m")
+	a.show()
+	_, _, first := rawDial(t, m, a.addr)
+	_, _, second := rawDial(t, m, a.addr)
+	if first == a.self.fp || second == a.self.fp || first == second {
+		t.Fatal("the id shows:", idOf(first), idOf(second), a.ID())
+	}
+}
+
+// Whoever Join reaches sees no key of ours, before or without the code.
+func TestJoinToImpostorDoesNotRevealTheID(t *testing.T) {
+	b, m := newTestNode(t, "b"), newTestNode(t, "m")
+	seen := make(chan [32]byte, 2)
+	note := func(_ *tls.Conn, joiner [32]byte, _ pairMessage) pairMessage {
+		seen <- joiner
+		return pairMessage{Do: "expired"}
+	}
+	for range 2 {
+		b.Join(bg, "K7QM2-XPA9D", fakeShower(t, m, note))
+	}
+	if first, second := <-seen, <-seen; first == b.self.fp || second == b.self.fp || first == second {
+		t.Fatal("our id shows")
+	}
 }
 
 func TestDamagedFiles(t *testing.T) {

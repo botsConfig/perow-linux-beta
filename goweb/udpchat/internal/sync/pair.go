@@ -36,6 +36,7 @@ const (
 
 	pairExporter = "EXPORTER-perow-sync-pair-1"
 	findLabel    = "perow-sync-find-1"
+	keyLabel     = "perow-sync-key-1"
 	pairRounds   = 600_000
 	nameLimit    = 40
 
@@ -142,6 +143,15 @@ func newIdentity(key *ecdsa.PrivateKey) (*identity, error) {
 		fp:   sha256.Sum256(leaf.RawSubjectPublicKeyInfo),
 		id:   idOf(sha256.Sum256(leaf.RawSubjectPublicKeyInfo)),
 	}, nil
+}
+
+// throwaway is the key and certificate of one pairing connection.
+func throwaway() (*identity, error) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	return newIdentity(key)
 }
 
 // storeFile replaces a file as a whole: written new (mode 0600), synced, renamed.
@@ -305,7 +315,8 @@ func pairKey(code string, exported []byte) ([]byte, error) {
 }
 
 // pairProof is HMAC(key, side | fingerprint of the joiner | fingerprint of the shower),
-// where side is "join" or "show". The fingerprints are inside because the TLS
+// where side is "join" or "show" and the fingerprints are those of the throwaway
+// certificates. They are inside because the TLS
 // exporter does not cover the client's certificate.
 func pairProof(key []byte, side string, joiner, shower [sha256.Size]byte) []byte {
 	m := hmac.New(sha256.New, key)
@@ -313,6 +324,44 @@ func pairProof(key []byte, side string, joiner, shower [sha256.Size]byte) []byte
 	m.Write(joiner[:])
 	m.Write(shower[:])
 	return m.Sum(nil)
+}
+
+// keyHash is what a device signs to show that a key is its own, on this
+// connection and this side of it.
+func keyHash(side string, exported []byte) []byte {
+	h := sha256.New()
+	h.Write([]byte(keyLabel))
+	h.Write([]byte(side))
+	h.Write(exported)
+	return h.Sum(nil)
+}
+
+// introduce is the "paired" message of this side: its name and its signed key.
+func (n *Node) introduce(side string, exported []byte) (pairMessage, error) {
+	signer, ok := n.self.cert.PrivateKey.(*ecdsa.PrivateKey)
+	if !ok {
+		return pairMessage{}, errors.New("device key is damaged")
+	}
+	sig, err := ecdsa.SignASN1(rand.Reader, signer, keyHash(side, exported))
+	if err != nil {
+		return pairMessage{}, err
+	}
+	return pairMessage{Do: "paired", Name: n.name(), Platform: n.cfg.Platform,
+		Key: n.self.cert.Leaf.RawSubjectPublicKeyInfo, Sig: sig}, nil
+}
+
+// provenKey is the fingerprint of the key in m, if it is a P-256 key and its
+// owner signed for this connection.
+func provenKey(m pairMessage, side string, exported []byte) (fp [sha256.Size]byte, ok bool) {
+	parsed, err := x509.ParsePKIXPublicKey(m.Key)
+	if err != nil {
+		return fp, false
+	}
+	key, ok := parsed.(*ecdsa.PublicKey)
+	if !ok || key.Curve != elliptic.P256() || !ecdsa.VerifyASN1(key, keyHash(side, exported), m.Sig) {
+		return fp, false
+	}
+	return sha256.Sum256(m.Key), true
 }
 
 func findKey(exported []byte) ([]byte, error) {
@@ -325,6 +374,8 @@ type pairMessage struct {
 	Proof    []byte `json:"proof,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Platform string `json:"platform,omitempty"`
+	Key      []byte `json:"key,omitempty"` // public key of the device, DER
+	Sig      []byte `json:"sig,omitempty"` // by that key, see keyHash
 }
 
 // Offer is a code that is being shown. It allows one pairing, any number of

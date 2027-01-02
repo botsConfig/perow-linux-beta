@@ -13,6 +13,9 @@
 // Who has neither a token of a paired device (see token.go) nor finds a code
 // shown here gets no certificate.
 //
+// A pairing connection has a throwaway certificate on both sides; the device
+// keys travel inside it, signed, each after the other side's proof of the code.
+//
 // Errors carry an Answer (errors.As); only that may be logged.
 //
 // A *Conn reads and writes whole frames. Both sides must not write much at the
@@ -346,8 +349,8 @@ func (n *Node) tlsConfig(trusted func(fp [sha256.Size]byte) bool) *tls.Config {
 
 // serverConfig decides for one connection, before any certificate: with a token
 // of a paired device it is for sync, else, while a code is shown, for pairing
-// only (pairing is set then), else it is refused.
-func (n *Node) serverConfig(pairing *bool) *tls.Config {
+// only (pairing is set to its certificate then), else it is refused.
+func (n *Node) serverConfig(pairing **identity) *tls.Config {
 	return &tls.Config{
 		MinVersion: tls.VersionTLS13,
 		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
@@ -355,8 +358,9 @@ func (n *Node) serverConfig(pairing *bool) *tls.Config {
 				return n.syncConfig(), nil
 			}
 			if o := n.currentOffer(); o != nil && o.Active() {
-				*pairing = true
-				return n.pairingConfig(), nil
+				config, own, err := n.pairingConfig()
+				*pairing = own
+				return config, err
 			}
 			return nil, ErrRefused
 		},
@@ -371,9 +375,16 @@ func (n *Node) syncConfig() *tls.Config {
 	})
 }
 
-// pairingConfig lets in any key: the proof of the code decides.
-func (n *Node) pairingConfig() *tls.Config {
-	return n.tlsConfig(func([sha256.Size]byte) bool { return true })
+// pairingConfig is for one pairing connection, either end: a new throwaway key,
+// and any key of the other side is let in (the proof of the code decides).
+func (n *Node) pairingConfig() (*tls.Config, *identity, error) {
+	own, err := throwaway()
+	if err != nil {
+		return nil, nil, err
+	}
+	config := n.tlsConfig(func([sha256.Size]byte) bool { return true })
+	config.Certificates = []tls.Certificate{own.cert}
+	return config, own, nil
 }
 
 // Conn is an accepted connection with a paired device.
@@ -496,14 +507,14 @@ func linger(raw net.Conn) {
 func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 	defer free()
 	raw.SetDeadline(time.Now().Add(firstTimeout))
-	pairing := false
+	var pairing *identity
 	t := tls.Server(raw, n.serverConfig(&pairing))
 	defer t.Close()
 	if t.Handshake() != nil {
 		linger(raw)
 		return
 	}
-	if pairing { // a slow device needs seconds to stretch the code before its first frame
+	if pairing != nil { // a slow device needs seconds to stretch the code before its first frame
 		t.SetDeadline(time.Now().Add(setupTimeout))
 	}
 	fp, err := peerKey(t.ConnectionState())
@@ -521,13 +532,13 @@ func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 		frames.Write(pairMessage{Do: string(why)})
 	}
 	// A connection does only what it was let in for.
-	if pairing != (first.Do == "pair") {
+	if (pairing != nil) != (first.Do == "pair") {
 		turnAway(ErrRefused)
 		return
 	}
 	switch first.Do {
 	case "pair":
-		n.showPairing(t, frames, fp, first.Proof, free)
+		n.showPairing(t, frames, pairing, fp, first.Proof, free)
 	case "sync":
 		dev, ok := n.devices.lookup(fp)
 		if !ok || handle == nil {
@@ -554,7 +565,7 @@ func (n *Node) serve(raw net.Conn, free func(), handle func(*Conn)) {
 }
 
 // showPairing is the showing side: check the joiner's proof, only then answer with ours.
-func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte, proof []byte, free func()) {
+func (n *Node) showPairing(t *tls.Conn, frames *Frames, own *identity, joiner [sha256.Size]byte, proof []byte, free func()) {
 	o := n.currentOffer()
 	if o == nil {
 		free()
@@ -574,7 +585,7 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 	var key []byte
 	err = o.try(func(code string) bool {
 		k, err := pairKey(code, exported)
-		if err != nil || !hmac.Equal(proof, pairProof(k, "join", joiner, n.self.fp)) {
+		if err != nil || !hmac.Equal(proof, pairProof(k, "join", joiner, own.fp)) {
 			return false
 		}
 		key = k
@@ -592,16 +603,23 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 
 	// The code is used up now, however this ends.
 	dev, err := func() (Device, error) {
-		err := frames.Write(pairMessage{Do: "paired", Proof: pairProof(key, "show", joiner, n.self.fp),
-			Name: n.name(), Platform: n.cfg.Platform})
+		mine, err := n.introduce("show", exported)
 		if err != nil {
+			return Device{}, ErrBurnt
+		}
+		mine.Proof = pairProof(key, "show", joiner, own.fp)
+		if err := frames.Write(mine); err != nil {
 			return Device{}, ErrBurnt
 		}
 		theirs, err := readMessage(frames)
 		if err != nil || theirs.Do != "paired" || o.wasCancelled() {
 			return Device{}, ErrBurnt
 		}
-		return n.store(joiner, theirs, exported)
+		real, ok := provenKey(theirs, "join", exported)
+		if !ok {
+			return Device{}, ErrBurnt
+		}
+		return n.store(real, theirs, exported)
 	}()
 	free()
 	if err == nil {
@@ -624,10 +642,9 @@ func (n *Node) store(fp [sha256.Size]byte, theirs pairMessage, exported []byte) 
 	return dev, nil
 }
 
-// connect dials a private address and does the TLS handshake; name is the token
-// of Dial, empty for a pairing. The returned
-// function must be called when the setup is over.
-func (n *Node) connect(ctx context.Context, address, name string, trusted func([sha256.Size]byte) bool) (*tls.Conn, func() bool, error) {
+// connect dials a private address and does the TLS handshake with config. The
+// returned function must be called when the setup is over.
+func (n *Node) connect(ctx context.Context, address string, config *tls.Config) (*tls.Conn, func() bool, error) {
 	ap, err := netip.ParseAddrPort(address) // numbers only: no name is ever looked up
 	if err != nil {
 		return nil, nil, ErrNotFound
@@ -642,8 +659,6 @@ func (n *Node) connect(ctx context.Context, address, name string, trusted func([
 	}
 	raw.SetDeadline(time.Now().Add(replyTimeout))
 	stop := context.AfterFunc(ctx, func() { raw.Close() })
-	config := n.tlsConfig(trusted)
-	config.ServerName = name
 	t := tls.Client(raw, config)
 	if err := t.HandshakeContext(ctx); err != nil {
 		stop()
@@ -691,10 +706,12 @@ func (n *Node) Dial(ctx context.Context, id, address string) (*Conn, error) {
 	if !ok {
 		return nil, ErrRefused
 	}
-	t, stop, err := n.connect(ctx, address, n.dialName(dev.FindKey, want), func(fp [sha256.Size]byte) bool {
+	config := n.tlsConfig(func(fp [sha256.Size]byte) bool {
 		_, ok := n.devices.lookup(fp)
 		return ok && hmac.Equal(fp[:], want[:])
 	})
+	config.ServerName = n.dialName(dev.FindKey, want)
+	t, stop, err := n.connect(ctx, address, config)
 	if err != nil {
 		return nil, err
 	}
@@ -736,8 +753,11 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 	if !ok {
 		return Device{}, ErrWrongCode
 	}
-	// The other key is not known yet; the proof below decides about it.
-	t, stop, err := n.connect(ctx, address, "", func([sha256.Size]byte) bool { return true })
+	config, own, err := n.pairingConfig()
+	if err != nil {
+		return Device{}, err
+	}
+	t, stop, err := n.connect(ctx, address, config)
 	if err == ErrRefused {
 		err = ErrExpired
 	}
@@ -760,7 +780,7 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 		return Device{}, err
 	}
 	frames := setupFrames(t)
-	if err := frames.Write(pairMessage{Do: "pair", Proof: pairProof(key, "join", n.self.fp, shower)}); err != nil {
+	if err := frames.Write(pairMessage{Do: "pair", Proof: pairProof(key, "join", own.fp, shower)}); err != nil {
 		return Device{}, noAnswer(err, ErrExpired)
 	}
 	theirs, err := readMessage(frames)
@@ -774,15 +794,23 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 	default:
 		return Device{}, ErrExpired
 	}
-	if !hmac.Equal(theirs.Proof, pairProof(key, "show", n.self.fp, shower)) {
+	if !hmac.Equal(theirs.Proof, pairProof(key, "show", own.fp, shower)) {
 		return Device{}, ErrWrongCode // the other side does not know the code
 	}
-	if err := frames.Write(pairMessage{Do: "paired", Name: n.name(), Platform: n.cfg.Platform}); err != nil {
+	real, ok := provenKey(theirs, "show", exported)
+	if !ok {
+		return Device{}, ErrRefused
+	}
+	mine, err := n.introduce("join", exported)
+	if err != nil {
+		return Device{}, err
+	}
+	if err := frames.Write(mine); err != nil {
 		return Device{}, noReply(err, ErrExpired)
 	}
 	done, err := readMessage(frames)
 	if err != nil || done.Do != "ok" {
 		return Device{}, noReply(err, ErrExpired)
 	}
-	return n.store(shower, theirs, exported)
+	return n.store(real, theirs, exported)
 }
