@@ -2,6 +2,7 @@
 // filters. Included by tests/test_unit_1.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/gtk_ad_filter.hpp"
 #include "../src/make_filter.hpp"
+#include "../src/page_actions.hpp"
 #include "../src/page_identity.hpp"
 
 static int run_r12_03b_tests() {
@@ -101,6 +102,13 @@ static int run_r12_03b_tests() {
         CHECK(ua.rfind("mozilla/5.0 (", 0) == 0 && ua.find("perow") == std::string::npos && ua.find("horeyeus") == std::string::npos &&
                   ua.find(horeyeus::updater::kHorEyeUsVersion) == std::string::npos,
               "r12-03b: a general user agent");
+    }
+
+    // ---- the pages keep standing while the lists are loaded ----
+    {
+        const std::string route = horeyeus::page_actions::route_script("tok");
+        CHECK(route.find("'cfg_adblock_auto:'") != std::string::npos && route.find("'adblock-'") != std::string::npos,
+              "r12-03b: no reload after the answer or Renew now");
     }
     return 0;
 }

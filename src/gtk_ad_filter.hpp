@@ -812,6 +812,9 @@ inline void renew() {
     }
 }
 
+// A page of PEROW has just been loaded: what it was made with can be old by now.
+inline void page_loaded() { detail::push(); }
+
 // Tor for the whole browser was switched on: a download that runs without it ends, and what it brought is dropped.
 inline void tor_switched_on() {
     detail::Engine& e = detail::engine();

@@ -13480,6 +13480,8 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
             const std::string js = ui_i18n::page_script(app->config_.ui_language);
             if (!js.empty()) webkit_web_view_evaluate_javascript(view, js.c_str(), -1, "perow_i18n", nullptr, nullptr, nullptr, nullptr);
         }
+        // The state of the ad blocker can have changed between the making of the page and now.
+        if (ev == WEBKIT_LOAD_FINISHED && tab->uri.rfind("perow://", 0) == 0) ad_filter::page_loaded();
         // Two sites that share one icon address give no notify::favicon, so look again at the end.
         if (ev == WEBKIT_LOAD_FINISHED) app->update_tab_icon(tab);
         // A page without <title> gets no title notice: it must not keep the name of the page before it.
