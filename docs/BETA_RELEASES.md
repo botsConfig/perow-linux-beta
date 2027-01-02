@@ -1,5 +1,24 @@
 # PEROW Linux beta releases
 
+## beta-2.12.0-3 (2027-01-02)
+
+New
+- Two new looks: "Ink Night" and "Ink Day", calm colours with one tinted strip. Choose them in Settings under Appearance. More of the new look follows.
+- Copycat warning: a bar warns you when a page that asks for a password has nearly the same name as a website you use. The switch is in Settings under Privacy and security.
+- Screenshot of a part: press Ctrl+Alt+X and drag over the page, then use Mark, Arrow, Cover, Copy or Save.
+
+Fixed
+- Menus: pointing at an entry with an arrow opens its choices on GNOME. It closed the whole menu before.
+- Certificate errors: PEROW no longer offers to open the page without encryption afterwards.
+- Forget this site: it now also removes the website from the lists in Settings.
+- Certificate page and side panel: the certificate page works in Tor tabs, and you can bookmark PEROW pages in the side panel.
+- Start page: a long tile name now takes two lines before it is cut.
+- Full screen: the hint about how to leave it goes away when you leave.
+- Tabs: restored tabs show their titles before they load, and a closed start page tab can be reopened.
+- Help: searching for "cut" or "crop" finds the screenshot of a part.
+- Your settings: they are no longer overwritten when the file could not be read.
+- Save all data: the copy you saved before is kept until the new one is complete.
+
 ## beta-2.12.0-2 (2027-01-02)
 
 New

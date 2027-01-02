@@ -7,7 +7,7 @@
 namespace horeyeus {
 
 // "2.12.0-1". Empty means "not a beta build": no beta line and no "What is new" anywhere.
-inline constexpr const char* kBetaRelease = "2.12.0-2";
+inline constexpr const char* kBetaRelease = "2.12.0-3";
 // The day of the release, YYYY-MM-DD.
 inline constexpr const char* kBetaDate = "2027-01-02";
 // The notes of this release as plain text, in the form of docs/BETA_RELEASES.md: a line with the name of the group
@@ -22,7 +22,13 @@ inline constexpr const char* kReleaseNotes =
     "- Menus: pointing at an entry with an arrow opens its choices on GNOME. It closed the whole menu before.\n"
     "- Certificate errors: PEROW no longer offers to open the page without encryption afterwards.\n"
     "- Forget this site: it now also removes the website from the lists in Settings.\n"
-    "- Certificate page and side panel: the certificate page works in Tor tabs, and you can bookmark PEROW pages in the side panel.\n";
+    "- Certificate page and side panel: the certificate page works in Tor tabs, and you can bookmark PEROW pages in the side panel.\n"
+    "- Start page: a long tile name now takes two lines before it is cut.\n"
+    "- Full screen: the hint about how to leave it goes away when you leave.\n"
+    "- Tabs: restored tabs show their titles before they load, and a closed start page tab can be reopened.\n"
+    "- Help: searching for \"cut\" or \"crop\" finds the screenshot of a part.\n"
+    "- Your settings: they are no longer overwritten when the file could not be read.\n"
+    "- Save all data: the copy you saved before is kept until the new one is complete.\n";
 
 // A release id as it is kept in config.ini: digits, dots and hyphens, at most 32 characters. Empty is allowed ("none").
 inline bool valid_release_id(const std::string& id) {
