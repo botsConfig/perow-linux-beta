@@ -118,7 +118,8 @@ try {
   $left += @(Get-ChildItem $places -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $oldNames } | ForEach-Object FullName)
   $left += @("HKCU:\Software\Clients\StartMenuInternet\Prowseir", "HKCU:\Software\Classes\ProwseirHTML" | Where-Object { Test-Path $_ })
   if ((Get-ItemProperty "HKCU:\Software\RegisteredApplications" -ErrorAction SilentlyContinue).Prowseir) { $left += "RegisteredApplications: Prowseir" }
-  $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-1001-4B5C-8D9E-000000000001}_is1" -ErrorAction SilentlyContinue
+  $entry = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A1B2C3D4-1001-4B5C-8D9E-000000000001}}_is1" -ErrorAction SilentlyContinue
+  Check "upgrade: the uninstall entry is there" ([bool]$entry)
   if ($entry.DisplayName -match $oldNames) { $left += "uninstall entry: $($entry.DisplayName)" }
   Check "upgrade: no file, shortcut or registry name of an earlier release is left ($($left -join '; '))" ($left.Count -eq 0)
 }
