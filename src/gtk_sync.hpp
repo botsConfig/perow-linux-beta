@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include <sys/stat.h>
 
+#include <chrono>
 #include <csignal>
 #include <ctime>
 #include <deque>
@@ -26,6 +27,14 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+// Not in gtk_webkit_abi.hpp: the helper is read in pieces, so that a line has a longest length.
+extern "C" {
+void g_input_stream_read_bytes_async(GInputStream* stream, gsize count, int io_priority, GCancellable* cancellable,
+                                     GAsyncReadyCallback callback, gpointer user_data);
+GBytes* g_input_stream_read_bytes_finish(GInputStream* stream, GAsyncResult* result, GError** error);
+const void* g_bytes_get_data(GBytes* bytes, gsize* size);
+}
 
 namespace horeyeus::gtk_sync {
 
@@ -80,7 +89,10 @@ inline bool alive() {
     return g_state && !g_state->stopped && app_alive_flag() && app_alive_flag()->load();
 }
 
-inline int64_t now_ms() { return g_get_real_time() / 1000; }
+inline int64_t now_ms() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
 
 inline std::filesystem::path sync_dir() { return std::filesystem::path(UserConfig::data_root_dir()) / "sync"; }
 
@@ -398,7 +410,7 @@ inline void changed() {
 
 inline sync_driver::Host driver_host() {
     sync_driver::Host h;
-    h.app = kHorEyeUsVersion;
+    h.app = updater::kHorEyeUsVersion;
     h.now_ms = [] { return now_ms(); };
     h.send = [](const std::string& line) { send(line); };
     h.changed = [] { changed(); };
