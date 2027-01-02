@@ -3,6 +3,8 @@
 // putting them there. The page in the tab decides, never a frame inside it. Isolated and Tor tabs always keep both.
 // All calls run on the GTK main thread.
 
+#include <string>
+
 namespace horeyeus::gtk_blocking {
 
 // The filter list belongs on a view when there is one, unless the user switched blocking off for the page's site.
@@ -16,6 +18,18 @@ inline bool wants_sheet(bool hide_banners, bool private_tab, bool blocking_off) 
     return hide_banners && (private_tab || !blocking_off);
 }
 
+// The switch "Block ads and trackers on this site": `blocker_on` is the setting, `site` the host of the page shown
+// (empty for PEROW's own pages and anything else that is no website). `text` stands under the switch.
+struct SiteSwitch {
+    bool shown, on, enabled;
+    const char* text;
+};
+
+inline SiteSwitch site_switch(bool blocker_on, const std::string& site, bool private_tab, bool blocking_off) {
+    return {blocker_on && !site.empty(), wants_filter(true, private_tab, blocking_off), !private_tab,
+            private_tab ? "Always on in isolated and Tor tabs." : "Cookie blocking and permissions stay as they are."};
+}
+
 }  // namespace horeyeus::gtk_blocking
 
 #if defined(__linux__)
@@ -26,7 +40,6 @@ inline bool wants_sheet(bool hide_banners, bool private_tab, bool blocking_off) 
 #include "site_prefs.hpp"
 
 #include <dlfcn.h>
-#include <string>
 
 namespace horeyeus::gtk_blocking {
 

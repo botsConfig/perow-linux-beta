@@ -106,5 +106,7 @@ TEST_FILE(run_r12_08c_tests)
 TEST_FILE(run_r12_03a_tests)
 #include "test_r12_03b.inc"
 TEST_FILE(run_r12_03b_tests)
+#include "test_r12_03d.inc"
+TEST_FILE(run_r12_03d_tests)
 #include "test_r12_settings_lost.inc"
 TEST_FILE(run_r12_settings_lost_tests)
