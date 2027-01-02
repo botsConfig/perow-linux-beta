@@ -624,6 +624,8 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, own *identity, joiner [s
 	free()
 	if err == nil {
 		frames.Write(pairMessage{Do: "ok"})
+	} else { // nothing is stored here: the joiner takes its entry back
+		frames.Write(pairMessage{Do: string(ErrExpired)})
 	}
 	o.report(dev, err)
 }
@@ -805,12 +807,24 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 	if err != nil {
 		return Device{}, err
 	}
-	if err := frames.Write(mine); err != nil {
-		return Device{}, noReply(err, ErrExpired)
+	// Stored before our "paired" goes out: from then on the shower may have
+	// stored us, so only its "expired" takes the entry back. Silence means paired.
+	older, had := n.devices.lookup(real)
+	dev, err := n.store(real, theirs, exported)
+	if err != nil {
+		return Device{}, err
 	}
-	done, err := readMessage(frames)
-	if err != nil || done.Do != "ok" {
-		return Device{}, noReply(err, ErrExpired)
+	frames.Write(mine)
+	if done, err := readMessage(frames); err == nil && done.Do == string(ErrExpired) {
+		n.takeBack(dev.ID, older, had)
+		return Device{}, ErrExpired
 	}
-	return n.store(real, theirs, exported)
+	return dev, nil
+}
+
+// takeBack undoes a joiner's store; an older pairing of the same key comes back.
+func (n *Node) takeBack(id string, older Device, had bool) {
+	if !had || n.devices.add(older) != nil {
+		n.Forget(id)
+	}
 }

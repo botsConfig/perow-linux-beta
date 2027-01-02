@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"os"
@@ -534,10 +535,7 @@ func TestJoinerWithoutItsKeyRefused(t *testing.T) {
 			t.Fatal(err)
 		}
 		edit(&mine, exported)
-		if err := f.Write(mine); err != nil {
-			t.Fatal(err)
-		}
-		if r, err := readMessage(f); err == nil && r.Do == "ok" {
+		if r := ask(t, f, mine); r.Do != "expired" {
 			t.Fatalf("%s: %+v", name, r)
 		}
 		if e := a.ended(t); !errors.Is(e.err, ErrBurnt) {
@@ -572,6 +570,135 @@ func TestJoinToImpostorDoesNotRevealTheID(t *testing.T) {
 	if first, second := <-seen, <-seen; first == b.self.fp || second == b.self.fp || first == second {
 		t.Fatal("our id shows")
 	}
+}
+
+// cutLastAnswer passes one pairing on to the shower and hangs up in place of its
+// second record after the joiner's Finished: the "ok".
+func cutLastAnswer(t *testing.T, to string) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { l.Close() })
+	record := func(r io.Reader) []byte {
+		head := make([]byte, 5)
+		if _, err := io.ReadFull(r, head); err != nil {
+			return nil
+		}
+		body := make([]byte, int(head[3])<<8|int(head[4]))
+		if _, err := io.ReadFull(r, body); err != nil {
+			return nil
+		}
+		return append(head, body...)
+	}
+	const applicationData = 23
+	go func() {
+		in, err := l.Accept()
+		if err != nil {
+			return
+		}
+		defer in.Close()
+		out, err := net.Dial("tcp", to)
+		if err != nil {
+			return
+		}
+		defer out.Close()
+		var finished atomic.Bool
+		go func() {
+			for p := record(in); p != nil; p = record(in) {
+				if p[0] == applicationData {
+					finished.Store(true)
+				}
+				out.Write(p)
+			}
+		}()
+		n := 0
+		for p := record(out); p != nil; p = record(out) {
+			if finished.Load() && p[0] == applicationData {
+				if n++; n == 2 {
+					return
+				}
+			}
+			in.Write(p)
+		}
+	}()
+	return l.Addr().String()
+}
+
+// The last answer is lost: both have stored each other.
+func TestLostLastAnswerStillPairs(t *testing.T) {
+	a, b := newTestNode(t, "a"), newTestNode(t, "b")
+	got, err := b.Join(bg, a.show().Code(), cutLastAnswer(t, a.addr))
+	e := a.ended(t)
+	if err != nil || e.err != nil || got.ID != a.ID() || len(a.Devices()) != 1 || len(b.Devices()) != 1 {
+		t.Fatal("joiner:", err, len(b.Devices()), "shower:", e.err, len(a.Devices()))
+	}
+}
+
+func TestExpiredTakesTheEntryBack(t *testing.T) {
+	b, m := newTestNode(t, "b"), newTestNode(t, "m")
+	code := "K7QM2-XPA9D"
+	refuse := func() error {
+		_, err := b.Join(bg, code, fakeShower(t, m, signedAnswer(t, m, code, nil), pairMessage{Do: "expired"}))
+		return err
+	}
+	if err := refuse(); !errors.Is(err, ErrExpired) {
+		t.Fatal(err)
+	}
+	wantNoDevices(t, b)
+
+	pairTwo(t, m, b)
+	older := b.Devices()[0]
+	if err := refuse(); !errors.Is(err, ErrExpired) {
+		t.Fatal(err)
+	}
+	again, err := NewNode(Config{Dir: b.dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range [][]Device{b.Devices(), again.Devices()} {
+		if len(d) != 1 || d[0].ID != older.ID || d[0].Added != older.Added || !bytes.Equal(d[0].FindKey, older.FindKey) {
+			t.Fatalf("the older entry is gone: %+v", d)
+		}
+	}
+}
+
+// A shower that cannot store says so, and the joiner keeps nothing.
+func TestShowerThatCannotStore(t *testing.T) {
+	a, b := newTestNode(t, "a"), newTestNode(t, "b")
+	a.devices.path = filepath.Join(a.dir, "missing", devicesFile)
+	if _, err := b.Join(bg, a.show().Code(), a.addr); !errors.Is(err, ErrExpired) {
+		t.Fatal(err)
+	}
+	if e := a.ended(t); e.err == nil {
+		t.Fatal("reported as paired")
+	}
+	wantNoDevices(t, a, b)
+}
+
+// A code cancelled while the joiner answers stores nothing.
+func TestCancelledWhilePairing(t *testing.T) {
+	a, m := newTestNode(t, "a"), newTestNode(t, "m")
+	code := a.show().Code()
+	tc, f, shower := rawDial(t, m, a.addr)
+	if r := ask(t, f, pairMessage{Do: "pair", Proof: proofFor(t, tc, code, "join", m.self.fp, shower)}); r.Do != "paired" {
+		t.Fatalf("%+v", r)
+	}
+	cs := tc.ConnectionState()
+	exported, err := cs.ExportKeyingMaterial(pairExporter, nil, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := m.introduce("join", exported)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.CancelCode()
+	if r := ask(t, f, mine); r.Do != "expired" {
+		t.Fatalf("%+v", r)
+	}
+	wantNoDevices(t, a)
 }
 
 func TestDamagedFiles(t *testing.T) {
