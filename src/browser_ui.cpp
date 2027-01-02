@@ -4231,6 +4231,9 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     filter_list_reload(config_);
     update_privacy_badge();
     update_privacy_control_buttons();
+    // [life] B92: offer the tabs of a crashed window and write this window's lock. Only here: the tabs of the start are
+    // open, so none of them is offered again.
+    life_recovery_start();
     ui_ready_ = true;
     if (config_.restored_from_copy)
         show_status_toast(ui_i18n::say("Your settings were lost and have been restored from the last good copy."), 9000);
@@ -5218,8 +5221,7 @@ void BrowserApp::build_window() {
         if (p->second && p->second->load()) p->first->fetch_missing_bookmark_icons();
         return 0;
     }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
-    // [life] B92: offer the tabs of a crashed window, write this window's lock, and keep it in step with the open tabs.
-    life_recovery_start();
+    // [life] B92: keep this window's lock in step with the open tabs (init_ui writes it first, after the start's tabs).
     // [life] B92 recovery file every 20 s; every third step also the autosave and the memory saver (quiet_timers.hpp).
     struct Quiet { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; unsigned long steps; };
     g_timeout_add_seconds(quiet_timers::kStepSeconds, +[](gpointer d) -> gboolean {
@@ -6577,7 +6579,8 @@ void BrowserApp::life_recovery_start() {
     if (!config_.tor_whole_browser) life_lock_path_ = (fs::path(root) / ui_life::recovery_lock_name(me)).string();
     life_recovery_write(true);
     std::vector<std::string> open_urls;
-    for (const auto& t : tabs_) open_urls.push_back(t->uri);
+    for (const auto& t : tabs_)  // the addresses as a lock holds them
+        if (!t->isolated && !t->tor_enabled) open_urls.push_back(life_session_address(t.get()));
     const std::vector<ui_life::RecoveryTab> offer = ui_life::recovery_to_offer(found, open_urls);
     if (offer.empty()) return;
     ask_bar_show(root_box_, site_bar_, ui_life::recovery_offer_text(offer.size()), "Restore", [this, offer]() {
