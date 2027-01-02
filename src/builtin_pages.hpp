@@ -2806,6 +2806,12 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Ask before closing a window with several tabs", "A message asks you first, so a stray click does not close your tabs. PEROW always asks while files are downloading.",
                         "confirm close window tabs ask warn several many",
                         settings_switch("cfg_confirm_close", cfg.confirm_close_tabs, "Ask before closing a window with several tabs"))
+#if defined(__linux__)
+        << settings_row("Ask before closing a page with typed text",
+                        "PEROW asks when a longer text on the page is not sent or saved. The text itself is never stored.",
+                        "typed text form lost close tab ask unsaved",
+                        settings_switch("cfg_ask_typed", cfg.ask_typed_text, "Ask before closing a page with typed text"))
+#endif
         << link_tab_rows_html(cfg)
         << settings_row_noted("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
                         "dark mode websites force dark night theme invert experimental",

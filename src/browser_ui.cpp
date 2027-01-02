@@ -12982,6 +12982,10 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->rebuild_user_scripts();
         app->sync_theme_to_webviews();
         app->show_status_toast(std::string("VIM ':' MODE -> ") + (app->config_.vim_mode_enabled ? "ON (press : to open command bar)" : "OFF (DEFAULT)"));
+    } else if (msg.rfind("cfg_ask_typed:", 0) == 0) {
+        app->config_.ask_typed_text = (msg.substr(14) == "1");
+        app->config_.save();
+        app->show_status_toast(std::string("ASK ABOUT TYPED TEXT -> ") + (app->config_.ask_typed_text ? "ON" : "OFF"));
     } else if (msg.rfind("cfg_confirm_close:", 0) == 0) {
         app->config_.confirm_close_tabs = (msg.substr(18) == "1");
         app->config_.save();

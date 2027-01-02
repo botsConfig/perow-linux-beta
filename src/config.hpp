@@ -298,6 +298,7 @@ struct UserConfig {
 
     // Friendlier defaults and start page tidy-up
     bool confirm_close_tabs = true;   // ask before closing a window that has several tabs
+    bool ask_typed_text = true;       // ask before closing a page with typed text that is not sent or saved
     bool force_dark_web = false;      // experimental: draw websites dark (Settings -> Tabs and browsing)
     bool aid_contrast = false;        // reading aids for websites (reading_aids.hpp): strong colours
     bool aid_spacing = false;         // more space in text
@@ -1429,6 +1430,8 @@ struct UserConfig {
                 permission_defaults = permission_defaults::sanitize(v);
             } else if (k == "confirm_close_tabs") {
                 confirm_close_tabs = !(v == "0" || v == "false" || v == "off");
+            } else if (k == "ask_typed_text") {
+                ask_typed_text = !(v == "0" || v == "false" || v == "off");
             } else if (k == "force_dark_web") {
                 force_dark_web = (v == "1" || v == "true" || v == "on");
             } else if (k == "aid_contrast") {
@@ -1627,6 +1630,7 @@ private:
             << "hide_cookie_banners=" << (hide_cookie_banners ? "1" : "0") << "\n"
             << "permission_defaults=" << permission_defaults::sanitize(permission_defaults) << "\n"
             << "confirm_close_tabs=" << (confirm_close_tabs ? "1" : "0") << "\n"
+            << "ask_typed_text=" << (ask_typed_text ? "1" : "0") << "\n"
             << "force_dark_web=" << (force_dark_web ? "1" : "0") << "\n"
             << "aid_contrast=" << (aid_contrast ? "1" : "0") << "\n"
             << "aid_spacing=" << (aid_spacing ? "1" : "0") << "\n"

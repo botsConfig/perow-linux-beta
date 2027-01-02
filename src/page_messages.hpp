@@ -102,7 +102,8 @@ inline const std::vector<Message>& all() {
         {"history-remove:", kAll},
         {"autofill-save:", kAll}, {"autofill-delete", kAll},
         // Settings pages (cfg_* follow the usual pattern) and later beta pages.
-        {"cfg_confirm_close:", kAll}, {"cfg_force_dark:", kAll}, {"cfg_gpc:", kAll}, {"cfg_search_keywords:", kAll}, {"cfg_reset_defaults", kAll},
+        {"cfg_confirm_close:", kAll}, {"cfg_ask_typed:", kLinux},
+        {"cfg_force_dark:", kAll}, {"cfg_gpc:", kAll}, {"cfg_search_keywords:", kAll}, {"cfg_reset_defaults", kAll},
         {"totp-refresh:", kAll}, {"totp-set:", kAll}, {"history-export:", kAll}, {"download-retry:", kAll},
         {"hide-element:", kAll}, {"gesture:", kPending},  // [fix] item 1: no page posts it and no port handles it; Linux recognises mouse gestures in the host
         {"blocked-hosts:", kLinux | kMac},  // the script of blocked_report.hpp: hosts of elements that failed to load

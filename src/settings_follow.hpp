@@ -65,6 +65,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"bookmarks_bar_mode", kBookmarksBar}, {"bookmarks_bar_enabled", kBookmarksBar}, {"homepage", kBookmarksBar},
         {"new_tab_page", kBookmarksBar}, {"tab_min_size", kTabs}, {"tab_close_button", kTabs},
         {"tab_drag_mode", kNone}, {"tab_links_open", kNone}, {"tab_after_close", kNone}, {"confirm_close_tabs", kNone},
+        {"ask_typed_text", kNone},
         {"restore_tabs", kClosedTabs}, {"startup_url", kNone}, {"startup_pages", kNone},
         {"unload_idle_tabs_minutes", kNone}, {"mouse_gestures", kNone},
         {"side_panel_open", kNone}, {"side_panel_section", kNone}, {"side_panel_width", kNone},

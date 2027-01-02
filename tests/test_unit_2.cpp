@@ -110,3 +110,6 @@ TEST_FILE(run_r12_09a_tests)
 
 #include "test_r12_09b.inc"
 TEST_FILE(run_r12_09b_tests)
+
+#include "test_r12_10.inc"
+TEST_FILE(run_r12_10_tests)
