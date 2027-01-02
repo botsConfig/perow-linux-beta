@@ -8915,6 +8915,18 @@ void BrowserApp::close_privacy_panel() {
     gtk_style_context_remove_class(gtk_widget_get_style_context(privacy_btn_), "panel-active");
 }
 
+bool BrowserApp::set_site_blocking(const std::string& site, bool off) {
+    // What asked can be older than the page: a choice is stored only for the site that is still shown.
+    if (!current_tab_ || !current_tab_->web_view || SitePrefs::host_of(current_tab_->uri) != site) return false;
+    if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // this also undoes another window's choice
+    g_site_prefs.set_blocking_off(site, off);
+    site_prefs_save();
+    rebuild_user_scripts();
+    go_step_view_ = current_tab_->web_view;
+    webkit_web_view_reload(current_tab_->web_view);
+    return true;
+}
+
 void BrowserApp::render_privacy_panel() {
     clear_container(privacy_body_box_);
     const auto& st = privacy_.stats();
@@ -8960,24 +8972,34 @@ void BrowserApp::render_privacy_panel() {
         add_btn(std::string("STAY SIGNED IN: ") + (keep_on ? "ON (" : "OFF (") + keep_site + ")", keep_on ? "toggle-on" : "",
                 [this]() { toggle_save_current_site(); });
     }
-    const std::string page_site = current_tab_ && !cur_iso && !cur_tor && !config_.tor_whole_browser ? SitePrefs::host_of(current_tab_->uri) : std::string();
-    if (!page_site.empty()) {
-        const bool off = g_site_prefs.blocking_off(page_site);
-        add_btn(off ? "BLOCKING ON THIS SITE: OFF (Turn ON)" : "BLOCKING ON THIS SITE: ON (Turn OFF)", off ? "toggle-warn" : "",
-                [this, page_site, off]() {
-                    // The panel can be older than the page: a choice is stored only for the site that is still shown.
-                    if (current_tab_ && current_tab_->web_view && SitePrefs::host_of(current_tab_->uri) == page_site) {
-                        if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // this click also undoes another window's choice
-                        g_site_prefs.set_blocking_off(page_site, !off);
-                        site_prefs_save();
-                        rebuild_user_scripts();
-                        go_step_view_ = current_tab_->web_view;
-                        webkit_web_view_reload(current_tab_->web_view);
-                    }
-                    render_privacy_panel();
-                });
+    const std::string page_site = current_tab_ ? SitePrefs::host_of(current_tab_->uri) : std::string();
+    const gtk_blocking::SiteSwitch blocking = gtk_blocking::site_switch(
+        config_.adblock_enabled, page_site, cur_iso || cur_tor || config_.tor_whole_browser,
+        !page_site.empty() && g_site_prefs.blocking_off(page_site));
+    if (blocking.shown) {
+        const std::string name = ui_i18n::say("Block ads and trackers on this site");
+        GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), make_wrapped_lbl(name, "", 32), 1, 1, 0);
+        GtkWidget* sw = gtk_switch_new();
+        gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
+        gtk_switch_set_active(reinterpret_cast<GtkSwitch*>(sw), blocking.on ? 1 : 0);  // before connecting: no callback
+        gtk_widget_set_sensitive(sw, blocking.enabled ? 1 : 0);
+        page_question_gtk::set_accessible(sw, name, false);
+        struct SiteSw { BrowserApp* app; std::string site; };
+        g_signal_connect_data(sw, "notify::active", reinterpret_cast<GCallback>(+[](gpointer swp, gpointer, gpointer d) {
+            auto* s = static_cast<SiteSw*>(d);
+            if (!app_alive_flag() || !app_alive_flag()->load()) return;
+            if (s->app->set_site_blocking(s->site, !gtk_switch_get_active(reinterpret_cast<GtkSwitch*>(swp)))) return;
+            // The panel was older than the page: drawn again, once the switch is done with its own signal.
+            g_idle_add(+[](gpointer app) -> gboolean {
+                if (app_alive_flag() && app_alive_flag()->load()) static_cast<BrowserApp*>(app)->render_privacy_panel();
+                return 0;
+            }, s->app);
+        }), new SiteSw{this, page_site}, +[](gpointer d, void*) { delete static_cast<SiteSw*>(d); }, 0);
+        gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), sw, 0, 0, 0);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), row, 0, 1, 2);
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl(ui_i18n::say("Strict cookie blocking and permissions stay as they are."), "panel-meta"), 0, 1, 2);
+                           make_wrapped_lbl(ui_i18n::say(blocking.text), "panel-meta"), 0, 1, 2);
     }
     add_btn("MANAGE SAVED SITES & PRIVACY SETTINGS", "", [this]() { open_settings("privacy"); });
 

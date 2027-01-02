@@ -137,6 +137,9 @@ public:
     void open_account_page();
     void share_current_url(BrowserTab* tab = nullptr);  // nullptr = the current tab
     void toggle_save_current_site();
+    // Blocking off or on for `site`, then the page is loaded again. False, with nothing done, when the tab in front
+    // shows another site by now.
+    bool set_site_blocking(const std::string& site, bool off);
     void toggle_mute_current_tab();
     void toggle_mute_tab(BrowserTab* tab);
     // Pinned tabs: a group at the start of the strip (see chrome::pin_slot and friends in chrome_layout.hpp).
