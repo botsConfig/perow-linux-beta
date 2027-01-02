@@ -1348,7 +1348,10 @@ body{overflow-x:hidden}
 .hero h1{font-size:64px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
 .searchpill{margin:24px 0 0;border:0;background:var(--field)}
 .searchpill:focus-within{box-shadow:0 0 0 2px var(--focus)}
-.searchpill input{order:1;font-size:14px}
+.searchpill input{order:1;font-size:14px;text-overflow:ellipsis}
+.searchpill input::placeholder{text-overflow:ellipsis}
+.hint kbd{white-space:nowrap}
+@media(max-width:639px){.eng-badge{min-width:32px;justify-content:center;font-size:0;gap:0}}
 .pill-ico{display:flex;padding-left:12px;color:var(--muted)}
 .eng{order:2}.go{order:3}
 .eng-badge{background:transparent;padding:0 8px}
@@ -2183,13 +2186,13 @@ html[lang=fr] .side .input{padding:8px;font-size:13px}
 .art-row{flex-wrap:wrap}.art-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px;flex:1 1 100%}.art-pick{display:flex;flex-direction:column;gap:4px;padding:4px 4px 8px;border:0;border-radius:12px;background:var(--card);color:var(--fg);font:500 13px var(--font);cursor:pointer}.art-pick:hover{background:color-mix(in srgb,var(--fg) 8%,var(--card))}.art-pick.on{box-shadow:inset 0 0 0 2px var(--accent)}.art-pick img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:8px}
 .logo-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.logo-pick{align-items:center;padding:12px 4px 8px;text-align:center}
 .config-note{align-self:center}
-@media(max-width:900px){.settings{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}.side{position:static;min-width:0}.side nav{flex-direction:row;overflow-x:auto;padding:2px}.navlink{flex:none;min-height:40px;white-space:nowrap}.sec-chip,.settings #sec-art{display:none}}
+@media(max-width:899px){.settings .brand{justify-content:flex-end}.settings{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}.side{position:static;min-width:0}.side nav{flex-direction:row;overflow-x:auto;padding:2px}.navlink{flex:none;min-height:40px;white-space:nowrap}.sec-chip,.settings #sec-art{display:none}}
 @media(max-width:640px){.settings .row{flex-direction:column;align-items:flex-start}.settings .row>*,.settings .row>:first-child,.settings .row>.row-ctl.row-ctl{flex:0 0 auto;min-width:0;max-width:100%}.settings .row>div{width:100%}.settings .row>.row-ctl{justify-content:flex-start}}
 .rh{position:fixed;bottom:16px;z-index:51;width:calc(min(100%,1192px) - 368px);pointer-events:none}
 .rh.on{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:48px;padding:8px 8px 8px 16px;background:var(--card);color:var(--fg);border-radius:var(--r-card);box-shadow:var(--e2);font-size:14px;pointer-events:auto}
 .rh-text{flex:1 1 200px;min-width:0}.rh-acts{display:flex;gap:8px;margin-left:auto}.btn.rh-x{width:32px;padding:0}
 .main.rh-open{padding-bottom:80px}.main.rh-open #hy-saved{bottom:88px}
-@media(max-width:900px){.rh{width:calc(100% - 32px)}}
+@media(max-width:899px){.rh{width:calc(100% - 32px)}}
 @media(max-width:640px){.rh{left:8px;width:calc(100% - 16px)}.rh.on{flex-direction:column;align-items:stretch}.rh-text{flex:none}.rh-acts{justify-content:flex-end}.main.rh-open #hy-saved{bottom:120px}}
 @media(prefers-reduced-motion:no-preference){.rh.on{animation:rh-in var(--m-base) var(--ease-out)}html.hy-noenter .rh.on{animation:none}@keyframes rh-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 )CSS";

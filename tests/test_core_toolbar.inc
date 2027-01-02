@@ -613,7 +613,7 @@ static int run_core_toolbar_tests() {
             CHECK(sq.find("horeyeus-corners") != std::string::npos && sq.find("horeyeus-corners") < sq.find("</head>") &&
                       sq.find("border-radius:0!important") != std::string::npos,
                   "Square injects a radius reset before </head>");
-            CHECK(corners::page_css("round").find("border-radius:10px") != std::string::npos, "Round rounds elements");
+            CHECK(corners::page_css("round").empty() && corners::apply_to_page(pg, "round") == pg, "Round keeps the shapes of the pages");
             CHECK(corners::page_css("angle-s").find("--hx-cut:4px") != std::string::npos &&
                       corners::page_css("angle-l").find("--hx-cut:9px") != std::string::npos &&
                       corners::page_css("angle-l").find("clip-path:polygon(") != std::string::npos,

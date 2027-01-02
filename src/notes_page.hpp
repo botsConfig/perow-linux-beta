@@ -178,7 +178,7 @@ textarea{border-radius:12px}
 select{appearance:none;-webkit-appearance:none;padding:0 32px 0 12px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 input[type="text"]:focus,select:focus{outline:0;box-shadow:0 0 0 2px var(--focus)}
 @media(prefers-contrast:more){input,textarea,select{box-shadow:inset 0 0 0 1px var(--muted)}}
-input::placeholder,textarea::placeholder{color:inherit;opacity:.55}
+input::placeholder,textarea::placeholder{color:var(--muted);opacity:1}
 input[type="range"]{width:100%;accent-color:var(--accent)}
 input[type="checkbox"]{width:16px;height:16px;margin:0;accent-color:var(--accent)}
 input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer}
@@ -239,6 +239,7 @@ input[type="color"]{width:36px;height:36px;flex:none;padding:3px;border:1px soli
 .el-check-list{flex:1;min-height:0;overflow-y:auto;padding:4px 12px 12px;display:flex;flex-direction:column;gap:2px}
 .el-check-row{display:flex;align-items:center;gap:8px;font-size:.95em}
 .el-check-row input[type="text"]{flex:1;min-width:0;min-height:28px;padding:0;border:0;border-radius:0;box-shadow:none;background:transparent;color:inherit;font-family:inherit;font-size:inherit;user-select:text}
+.el-card input[type="text"]{text-overflow:ellipsis}
 .el-check-row.done input[type="text"]{text-decoration:line-through;opacity:.6}
 .el-mini{flex:none;min-width:24px;min-height:24px;padding:0 4px;border:0;border-radius:6px;background:transparent;color:inherit;font:500 13px var(--font);opacity:.65;cursor:pointer}
 .el-mini:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
