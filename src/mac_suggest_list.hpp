@@ -30,16 +30,18 @@ static const CGFloat kHySuggestRow = 30, kHySuggestEdge = 4;
     [super updateTrackingAreas];
     for (NSTrackingArea* area in [self.trackingAreas copy]) [self removeTrackingArea:area];
     [self addTrackingArea:[[NSTrackingArea alloc] initWithRect:self.bounds
-                                                       options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow
+                                                       options:NSTrackingMouseEnteredAndExited | NSTrackingMouseMoved | NSTrackingActiveInKeyWindow
                                                          owner:self userInfo:nil]];
 }
-- (void)mouseEntered:(NSEvent*)event { self.hovered = YES; [self paint]; }
+// Only a pointer that moves lights a row: one that rests where the list opens would look like a choice.
+- (void)mouseMoved:(NSEvent*)event { if (!self.hovered) { self.hovered = YES; [self paint]; } }
 - (void)mouseExited:(NSEvent*)event { self.hovered = NO; [self paint]; }
 @end
 
 @interface HoreyeusSuggestList : NSView
 @property (nonatomic, copy) void (^picked)(NSInteger row);
 @property (nonatomic, strong) NSMutableArray<HoreyeusSuggestRow*>* rowViews;
+@property (nonatomic, strong) NSLayoutConstraint* tall;  // the height belongs to this view itself and outlives its removal
 - (void)showRows:(NSArray<NSString*>*)rows at:(NSView*)box fill:(NSColor*)fill border:(NSColor*)border text:(NSColor*)text tint:(NSColor*)tint;
 - (void)mark:(NSInteger)row;
 - (BOOL)holds:(NSEvent*)event;  // a click of the mouse that lands in the list
@@ -49,7 +51,8 @@ static const CGFloat kHySuggestRow = 30, kHySuggestEdge = 4;
 // Under the address box, or above it when the box stands at the bottom of the window. On top of the page.
 - (void)showRows:(NSArray<NSString*>*)rows at:(NSView*)box fill:(NSColor*)fill border:(NSColor*)border text:(NSColor*)text tint:(NSColor*)tint {
     NSView* content = box.window.contentView;
-    [self removeFromSuperview];  // and with it the constraints of the time before
+    [self removeFromSuperview];  // and with it the constraints to the window of the time before
+    self.tall.active = NO;       // but not the height: it would keep the list as tall as it was at first
     if (!content || rows.count == 0) return;
     for (NSView* old in self.rowViews) [old removeFromSuperview];
     self.rowViews = [NSMutableArray arrayWithCapacity:rows.count];
@@ -92,13 +95,14 @@ static const CGFloat kHySuggestRow = 30, kHySuggestEdge = 4;
             [row.heightAnchor constraintEqualToConstant:kHySuggestRow],
         ]];
     }
+    self.tall = [self.heightAnchor constraintEqualToConstant:height];
     [content addSubview:self];
     const NSRect at = [box convertRect:box.bounds toView:nil];  // window coordinates: y counts from the bottom
     const BOOL below = at.origin.y >= height + kHySuggestEdge;
     [NSLayoutConstraint activateConstraints:@[
         [self.leadingAnchor constraintEqualToAnchor:box.leadingAnchor],
         [self.trailingAnchor constraintEqualToAnchor:box.trailingAnchor],
-        [self.heightAnchor constraintEqualToConstant:height],
+        self.tall,
         below ? [self.topAnchor constraintEqualToAnchor:box.bottomAnchor constant:kHySuggestEdge]
               : [self.bottomAnchor constraintEqualToAnchor:box.topAnchor constant:-kHySuggestEdge],
     ]];
@@ -106,6 +110,7 @@ static const CGFloat kHySuggestRow = 30, kHySuggestEdge = 4;
 - (void)mark:(NSInteger)row {
     for (NSUInteger i = 0; i < self.rowViews.count; ++i) {
         self.rowViews[i].chosen = static_cast<NSInteger>(i) == row;
+        self.rowViews[i].hovered = NO;  // the keys have the say until the pointer moves again
         [self.rowViews[i] paint];
     }
 }
