@@ -115,7 +115,7 @@ inline const char* style_css() {
 .item{display:flex;align-items:flex-start;gap:16px;margin-bottom:8px;padding:12px 16px}.item[hidden]{display:none}
 .item .tile-icon{width:40px;height:40px;font-size:15px;flex:none;border-radius:var(--r-ctl)}
 .copy{min-width:0;flex:1}.link{display:block;font-weight:500;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--fg);text-decoration:none}.link:hover{color:var(--accent-text)}
-.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:2px}
+.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-top:2px}
 .row-btns{display:flex;align-items:flex-start;gap:8px;flex:none}
 .rd-more{width:152px}.rd-more>summary{list-style:none;width:100%}.rd-more>summary::-webkit-details-marker{display:none}
 .rd-more>summary::after{content:"";width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}

@@ -111,8 +111,8 @@ inline const char* page_css() {
            "#sc-list .sc-main{overflow-wrap:anywhere}#sc-list .confirm span{overflow-wrap:anywhere;min-width:0}"
            "#sc-list .badge,#sc-list .pill{margin:var(--s1) 0}"
            "#sc-list pre{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:var(--s2) 0 0;"
-           "padding:var(--s3);border:1px solid var(--border);border-radius:var(--r-ctl);background:var(--bg);color:var(--fg);"
-           "font:12px ui-monospace,'DejaVu Sans Mono',monospace}";
+           "padding:var(--s3);border-radius:var(--r-ctl);background:var(--bg);color:var(--fg);"
+           "font:13px ui-monospace,'DejaVu Sans Mono',monospace}";
 }
 
 // Runs in <head>; BRIDGE_PREFIX and post() come from the page frame.

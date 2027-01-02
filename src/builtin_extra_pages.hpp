@@ -969,12 +969,12 @@ inline std::string build_history_page_dated_html(const std::vector<HistoryEntry>
         << "<title>History // PEROW</title><style>"
         << build_extra_page_css(pal)
         << R"HCSS(
-.hist-row{gap:12px;padding:8px 0}.hist-t{flex:none;width:40px;font-variant-numeric:tabular-nums}
+.hist-row{gap:12px;padding:8px 0;min-height:0}.hist-t{flex:none;width:40px;font-variant-numeric:tabular-nums}
 .hist-m{min-width:0;flex:1}.hist-a{display:block;color:var(--fg);font-weight:500;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist-a:hover{color:var(--accent-text)}
 .hist-s{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hist-s a:hover{color:var(--accent-text)}
 .hist-row>.badge,.hist-row>.btn{flex:none;white-space:nowrap}
 .hist-menu{position:relative}.hist-menu>summary{list-style:none}.hist-menu>summary::-webkit-details-marker{display:none}.hist-menu>summary::after{content:"";width:6px;height:6px;margin-top:-3px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg)}
-.hist-list{position:absolute;right:0;top:calc(100% + 4px);z-index:6;display:grid;gap:4px;min-width:176px;padding:8px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-card);box-shadow:var(--e2)}.hist-list .btn{justify-content:flex-start}
+.hist-list{position:absolute;right:0;top:calc(100% + 4px);z-index:6;display:grid;gap:4px;min-width:176px;padding:8px;background:var(--panel);border-radius:var(--r-card);box-shadow:var(--e2)}.hist-list .btn{justify-content:flex-start}
 .hist-tips{margin:0 0 12px}.hist-tips>summary{cursor:pointer;width:max-content}.hist-tips>div{margin-top:4px}
 )HCSS"
         << "</style>" << history_select::style_html() << "<script>"
@@ -1197,7 +1197,7 @@ inline std::string build_saved_sites_settings_section(const PrivacyManager* pm, 
                                                               pm ? pm->saved_sites() : std::vector<std::string>());
     std::ostringstream out;
     out << "<style>.keep-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s5);margin-bottom:var(--s3)}"
-           ".keep-list .row{padding:var(--s1) 0;border-bottom:0;flex-wrap:nowrap}.keep-list .row-title{overflow-wrap:anywhere}"
+           ".keep-list .row{padding:var(--s1) 0;min-height:0;flex-wrap:nowrap}.keep-list .row-title{overflow-wrap:anywhere}"
            ".keep-ask{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:var(--s2) 0}.keep-ask[hidden]{display:none}"
            "@media(max-width:640px){.keep-list{grid-template-columns:minmax(0,1fr)}}</style>"
         << "<div class=\"card\" id=\"stay-signed-in\" data-keywords=\"cookies stay signed in sign login keep sites remember saved\">"
@@ -1868,7 +1868,7 @@ inline std::string build_ai_page_html(const UserConfig& cfg, bool panel = false)
             "html,body{height:100%;overflow:hidden;}body{animation:none;}"
             ".wrap{display:flex;flex-direction:column;height:100%;box-sizing:border-box;max-width:none;margin:0;padding:8px;}"
             ".top{flex:0 0 auto;flex-wrap:nowrap;gap:8px;margin-bottom:8px;}.top h1{font-size:15px;}"
-            ".top .eyebrow{display:none;}.top .muted{margin:0;font-size:12px;}"
+            ".top .eyebrow{display:none;}.top .muted{margin:0;font-size:13px;}"
             ".brand{gap:8px;min-width:0;}.brand img,.brand svg{width:auto!important;height:28px!important;flex:0 0 auto;}"
             // No page-level background artwork behind the compact panel (the full page may have a large outline layer).
             "html::before,body::before,body::after{content:none!important;display:none!important;}"
