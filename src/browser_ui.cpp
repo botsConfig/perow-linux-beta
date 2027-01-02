@@ -57,6 +57,8 @@
 #include "reskin_runtime.hpp"
 #include "ui_i18n.hpp"
 #include "gtk_icons.hpp"
+#include "gtk_site_popover.hpp"  // the popup of the site button
+#include "gtk_url_field.hpp"     // the rounded address field with its buttons
 #include "close_guard.hpp"
 #include "gtk_close_ask.hpp"
 #include "corner_style.hpp"
@@ -137,6 +139,7 @@
 #include "gtk_pdf_tools.hpp"  // the tools of the PDF viewer in a tab
 #include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
 #include "gtk_hung_page.hpp"  // the bar "This page is not answering."
+#include "gtk_privacy_panel.hpp"  // what stands in the privacy panel
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_low_memory.hpp"     // the system's low-memory warning
@@ -354,10 +357,6 @@ void force_dark_apply_to_view(WebKitWebView* view) {
         webkit_web_view_evaluate_javascript(v, force_dark_apply_js().c_str(), -1, nullptr, nullptr, nullptr, nullptr, nullptr);
     });
 }
-
-// The badge sits in a clear event box (g_sec_box) so it can be clicked; layout code moves and hides the box.
-GtkWidget* g_sec_box = nullptr;
-GtkWidget* sec_w(GtkWidget* badge) { return g_sec_box ? g_sec_box : badge; }
 
 // Page info target, picked at the click and checked again when the page is served.
 std::string g_page_info_target;
@@ -1032,17 +1031,17 @@ void BrowserApp::apply_beta_layout() {
 int BrowserApp::homebar_fit_rank(GtkWidget* w) const {
     if (!w) return 0;
     if (w == playing_btn_) return 1;  // sound of a website must never push the security label out
-    if (w == share_btn_ || w == sec_w(sec_badge_)) return 2;
+    if (w == share_btn_) return 2;
     if (w == forward_btn_ || w == downloads_btn_ || w == cmd_toggle_btn_ || w == passwords_btn_ || w == ai_btn_) return 3;
-    if (w == home_btn_ || w == bookmark_btn_ || w == privacy_btn_ || w == extensions_btn_) return 4;
+    if (w == home_btn_ || w == privacy_btn_ || w == extensions_btn_) return 4;
     if (w == side_btn_) return 3;
     return 0;
 }
 
 std::vector<GtkWidget*> BrowserApp::homebar_fit_hidden() const {
     std::vector<GtkWidget*> out;
-    for (GtkWidget* w : {playing_btn_, share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
-                         home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_, side_btn_}) {
+    for (GtkWidget* w : {playing_btn_, share_btn_, forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
+                         home_btn_, privacy_btn_, extensions_btn_, side_btn_}) {
         const int rank = homebar_fit_rank(w);
         if (rank > 0 && rank <= homebar_fit_tier_) out.push_back(w);
     }
@@ -1066,8 +1065,8 @@ int BrowserApp::homebar_fit_width(GtkWidget* w) {
 // Hides the buttons of the current tier and brings back the ones a wider window has room for again. Only buttons
 // this function hid itself come back, so a button that is off for another reason (setting, toolbar style) stays off.
 void BrowserApp::apply_homebar_fit() {
-    for (GtkWidget* w : {playing_btn_, share_btn_, sec_w(sec_badge_), forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
-                         home_btn_, bookmark_btn_, privacy_btn_, extensions_btn_, side_btn_}) {
+    for (GtkWidget* w : {playing_btn_, share_btn_, forward_btn_, downloads_btn_, cmd_toggle_btn_, passwords_btn_, ai_btn_,
+                         home_btn_, privacy_btn_, extensions_btn_, side_btn_}) {
         const int rank = homebar_fit_rank(w);
         if (rank == 0) continue;
         const auto took = std::find(homebar_fit_took_.begin(), homebar_fit_took_.end(), w);
@@ -1113,7 +1112,7 @@ void BrowserApp::fit_homebar_to_window() {
         gint min_w = 0, nat_w = 0;
         gtk_widget_get_preferred_width(w, &min_w, &nat_w);
         // The address bar keeps a width one can still read and type in; tabs in the toolbar keep their smallest share.
-        if (w == url_entry_) min_w = std::max(static_cast<int>(min_w), px(240)) + 4;
+        if (w == url_box_) min_w = std::max(static_cast<int>(min_w), px(240)) + 4;
         else if (w == tab_bar_) min_w = px(140);
         fixed += min_w + gap;
     }
@@ -1165,7 +1164,7 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
         switch (it) {
             case I::Back: return back_btn_;          case I::Forward: return forward_btn_;
             case I::Reload: return reload_btn_;      case I::Home: return home_btn_;
-            case I::Security: return sec_w(sec_badge_);     case I::Address: return url_entry_;
+            case I::Security: return nullptr;  /* inside the address field */  case I::Address: return url_box_;
             case I::Bookmark: return bookmark_btn_;  case I::Downloads: return downloads_btn_;
             case I::Share: return share_btn_;        case I::Passwords: return passwords_btn_;
             case I::Ai: return ai_btn_;
@@ -1180,6 +1179,7 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
     struct Slot { GtkWidget* w; bool expand; guint pad; };
     std::vector<Slot> order;
     for (const auto& s : plan.order) {
+        if (s.item == chrome::Item::Bookmark) continue;  // stays inside the address field
         if (GtkWidget* w = widget(s.item)) order.push_back({w, s.expand, s.item == chrome::Item::Address ? 2u : 0u});
     }
     std::vector<GtkWidget*> hidden;
@@ -1188,14 +1188,7 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
     for (size_t i = 0; i < order.size(); ++i) {
         beta_move_into_box(order[i].w, home_bar_, static_cast<gint>(i), order[i].expand, order[i].pad);
     }
-    // [fix2] 2: the zoom chip is not part of the plan; keep it right of the address bar (the loop above would leave it at the end).
-    if (g_zoom_box && gtk_widget_get_parent(g_zoom_box) == home_bar_) {
-        for (size_t i = 0; i < order.size(); ++i) {
-            if (order[i].w == url_entry_) { gtk_box_reorder_child(reinterpret_cast<GtkBox*>(home_bar_), g_zoom_box, static_cast<gint>(i) + 1); break; }
-        }
-    }
-
-    side_panel_gtk::place_button(home_bar_, bookmark_btn_, side_btn_);  // not part of the plan either
+    side_panel_gtk::place_button(home_bar_, url_box_, side_btn_);  // not part of the plan either
     // "What is playing" is not part of the plan either: right of the downloads button, wherever that one is now.
     if (playing_btn_ && gtk_widget_get_parent(playing_btn_) == home_bar_) {
         GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(home_bar_));
@@ -1216,7 +1209,7 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
     gtk_entry_set_max_width_chars(entry, centered ? 96 : -1);
 
     homebar_fit_took_.clear();  // every button is shown again below; apply_homebar_fit() hides what does not fit
-    for (GtkWidget* w : {forward_btn_, home_btn_, sec_w(sec_badge_), bookmark_btn_, passwords_btn_, ai_btn_, privacy_btn_, settings_btn_, extensions_btn_}) {
+    for (GtkWidget* w : {forward_btn_, home_btn_, bookmark_btn_, passwords_btn_, ai_btn_, privacy_btn_, settings_btn_, extensions_btn_}) {
         if (w) gtk_widget_show(w);
     }
     if (cmd_toggle_btn_) {
@@ -4380,6 +4373,7 @@ void BrowserApp::build_window() {
             }
             if (effects & sf::kPasswords) {
                 if (vault_) vault_->set_enabled(config_.password_manager_enabled);  // off also locks
+                update_security_badge();  // the key in the address field
                 if (passwords_btn_) {
                     if (config_.password_manager_enabled) gtk_widget_show(passwords_btn_);
                     else gtk_widget_hide(passwords_btn_);
@@ -4610,19 +4604,9 @@ void BrowserApp::build_window() {
     home_btn_ = make_plain("house", "Home", reinterpret_cast<GCallback>(on_home_clicked), this);
 
     sec_badge_ = gtk_label_new(ui_i18n::say("Local").c_str());
-    gtk_widget_set_name(sec_badge_, "sec-badge");
+    gtk_widget_set_name(sec_badge_, "sec-label");
     gtk_widget_set_valign(sec_badge_, GTK_ALIGN_CENTER);
-    // The badge opens the page info of the tab when clicked (a label takes no clicks, so it sits in a clear event box).
-    g_sec_box = gtk_event_box_new();
-    gtk_event_box_set_visible_window(g_sec_box, 0);
-    gtk_container_add(reinterpret_cast<GtkContainer*>(g_sec_box), sec_badge_);
-    gtk_widget_add_events(g_sec_box, GDK_BUTTON_PRESS_MASK);
-    gtk_widget_set_tooltip_text(g_sec_box, ui_i18n::say("Page info").c_str());
-    g_signal_connect_data(g_sec_box, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer, gpointer d) -> gboolean {
-        static_cast<BrowserApp*>(d)->run_action("page_info");
-        return 1;
-    }), this, nullptr, 0);
-
+    // The word "Not secure" of the site button in the address field (gtk_url_field.hpp); a click opens open_site_popup().
     url_entry_ = gtk_entry_new();
     gtk_widget_set_name(url_entry_, "url-entry");
     gtk_entry_set_placeholder_text(reinterpret_cast<GtkEntry*>(url_entry_),
@@ -4745,25 +4729,31 @@ void BrowserApp::build_window() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), forward_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), reload_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), home_btn_, 0, 0, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), sec_w(sec_badge_), 0, 0, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), url_entry_, 1, 1, 2);
-    // [keys] B60: zoom chip right of the address bar, shown only while the tab's zoom differs from the default. It reuses the
-    // address bar's "sec-badge" look (same widget name) and click-to-reset like Ctrl+0.
+    // [keys] B60: zoom chip in the address field, shown only while the tab's zoom differs from the default;
+    // click-to-reset like Ctrl+0.
     g_zoom_chip = gtk_label_new("");
-    gtk_widget_set_name(g_zoom_chip, "sec-badge");
     gtk_widget_set_valign(g_zoom_chip, GTK_ALIGN_CENTER);
-    g_zoom_box = gtk_event_box_new();
-    gtk_event_box_set_visible_window(g_zoom_box, 0);
+    g_zoom_box = gtk_button_new();
+    gtk_widget_set_name(g_zoom_box, "url-zoom");
+    gtk_widget_set_focus_on_click(g_zoom_box, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(g_zoom_box), g_zoom_chip);
-    gtk_widget_add_events(g_zoom_box, GDK_BUTTON_PRESS_MASK);
-    g_signal_connect_data(g_zoom_box, "button-press-event", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer, gpointer d) -> gboolean {
+    g_signal_connect_data(g_zoom_box, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
         static_cast<BrowserApp*>(d)->run_action("zoom_reset");
-        return 1;
     }), this, nullptr, 0);
     gtk_widget_set_no_show_all(g_zoom_box, 1);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), g_zoom_box, 0, 0, 0);
+    {   // The address field: [site button][entry][zoom][key][bookmark].
+        GtkWidget* key = make_plain("key", "Password manager", reinterpret_cast<GCallback>(on_passwords_btn_clicked), this);
+        gtk_widget_show(static_cast<GtkWidget*>(g_object_get_data(key, "icon")));  // show_all passes this button by
+        url_box_ = gtk_url_field::make(url_entry_, sec_badge_, g_zoom_box, key, bookmark_btn_, config_.ui_scale);
+        horeyeus_signal_connect(gtk_url_field::field().site, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+            static_cast<BrowserApp*>(d)->open_site_popup();
+        }), this);
+        gtk_popover_set_relative_to(reinterpret_cast<GtkPopover*>(url_suggest_pop_), url_box_);  // as wide as the field
+        gtk_sign_in::address_key().key = key;
+        gtk_sign_in::address_key().saved = [](bool saved) { gtk_url_field::show_key(saved); };
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), url_box_, 1, 1, 2);
+    }
     apply_shortcut_tips();
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), bookmark_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), side_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), downloads_btn_, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), playing_btn_, 0, 0, 0);
@@ -4786,7 +4776,16 @@ void BrowserApp::build_window() {
     // so its real width reaches fit_homebar_to_window(), which then hides buttons that no longer fit.
     home_bar_scroll_ = gtk_scrolled_window_new(nullptr, nullptr);
     gtk_scrolled_window_set_policy(reinterpret_cast<GtkScrolledWindow*>(home_bar_scroll_), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
-    gtk_container_add(reinterpret_cast<GtkContainer*>(home_bar_scroll_), home_bar_);
+    // The load bar lies over the last 2 px of the toolbar, so it never moves the page.
+    GtkWidget* over_bar = gtk_overlay_new();
+    gtk_container_add(reinterpret_cast<GtkContainer*>(over_bar), home_bar_);
+    load_bar_ = gtk_progress_bar_new();
+    gtk_widget_set_name(load_bar_, "load-bar");
+    gtk_widget_set_size_request(load_bar_, -1, 2);
+    gtk_widget_set_valign(load_bar_, GTK_ALIGN_END);
+    gtk_overlay_add_overlay(over_bar, load_bar_);
+    gtk_overlay_set_overlay_pass_through(over_bar, load_bar_, 1);
+    gtk_container_add(reinterpret_cast<GtkContainer*>(home_bar_scroll_), over_bar);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), home_bar_scroll_, 0, 1, 0);
 
     // ==================== BOOKMARKS BAR ====================
@@ -4805,11 +4804,6 @@ void BrowserApp::build_window() {
         if (static_cast<GtkAllocation*>(alloc)->width != app->bm_fit_width_) bm_schedule_fit(app);
     }), this);
     rebuild_bookmarks_bar();
-
-    load_bar_ = gtk_progress_bar_new();
-    gtk_widget_set_name(load_bar_, "load-bar");
-    gtk_widget_set_size_request(load_bar_, -1, 3);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), load_bar_, 0, 1, 0);
 
     // ==================== SITE-MODE BAR ====================
     // Site-mode bar: asks how a never-visited site should open (typed links only).
@@ -5055,17 +5049,16 @@ void BrowserApp::build_window() {
     // ==================== PRIVACY PANEL ====================
     privacy_panel_ = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_set_name(privacy_panel_, "privacy-panel");
-    gtk_widget_set_size_request(privacy_panel_, 380, -1);
+    gtk_widget_set_size_request(privacy_panel_, privacy_panel::kWidth, -1);
 
     GtkWidget* hdr = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
     gtk_widget_set_name(hdr, "privacy-header");
-    GtkWidget* title = gtk_label_new("PEROW // SHIELD");
+    GtkWidget* title = gtk_label_new(ui_i18n::say("Privacy").c_str());
     gtk_style_context_add_class(gtk_widget_get_style_context(title), "panel-title");
     gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(title), 0.0f);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(hdr), title, 1, 1, 0);
 
-    GtkWidget* close_btn = gtk_button_new_with_label("X");
-    gtk_style_context_add_class(gtk_widget_get_style_context(close_btn), "plain-btn");
+    GtkWidget* close_btn = bar_stack::close_button();
     horeyeus_signal_connect(close_btn, "clicked",
                             reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                                 static_cast<BrowserApp*>(d)->close_privacy_panel();
@@ -8476,6 +8469,7 @@ void BrowserApp::toggle_password_manager() {
     config_.save();
     if (vault_) vault_->set_enabled(config_.password_manager_enabled);  // off also locks
     rebuild_user_scripts();  // the sign-up password button comes and goes with the manager (applies to pages loaded from now on)
+    update_security_badge();  // the key in the address field
     if (passwords_btn_) {
         if (config_.password_manager_enabled) gtk_widget_show(passwords_btn_);
         else gtk_widget_hide(passwords_btn_);
@@ -8571,7 +8565,7 @@ void BrowserApp::handle_import_message(const std::string& msg) {
 // ==================== SECURITY BADGE AND NAVIGATION ====================
 void BrowserApp::update_security_badge() {
     if (!sec_badge_ || !current_tab_) return;
-    GtkStyleContext* sc = gtk_widget_get_style_context(sec_badge_);
+    GtkStyleContext* sc = gtk_widget_get_style_context(gtk_url_field::field().site);
     gtk_style_context_remove_class(sc, "sec-https");
     gtk_style_context_remove_class(sc, "sec-local");
     gtk_style_context_remove_class(sc, "sec-http");
@@ -8579,7 +8573,8 @@ void BrowserApp::update_security_badge() {
     // "pw-error-page" == 2: the view shows the built-in load-error page (set in on_load_failed/on_load_changed).
     const bool load_failed = current_tab_->web_view &&
         reinterpret_cast<intptr_t>(g_object_get_data(current_tab_->web_view, "pw-error-page")) == 2;
-    switch (addrbar::security_state(is_goudp_url(u) ? std::string("goudp://") : u, load_failed)) {
+    const addrbar::Security security = addrbar::security_state(is_goudp_url(u) ? std::string("goudp://") : u, load_failed);
+    switch (security) {
         case addrbar::Security::Driftline:
             gtk_label_set_text(reinterpret_cast<GtkLabel*>(sec_badge_), "Driftline");
             gtk_style_context_add_class(sc, "sec-https");
@@ -8597,6 +8592,52 @@ void BrowserApp::update_security_badge() {
             gtk_style_context_add_class(sc, "sec-http");
             break;
     }
+    gtk_url_field::show_site(url_field::site_of(security, u, current_tab_->tor_enabled || config_.tor_whole_browser));
+    gtk_url_field::show_key(current_tab_->web_view && gtk_sign_in::saved_here(current_tab_->web_view));
+    gtk_site_popover::page_is(SitePrefs::host_of(current_tab_->uri));
+}
+
+// The popup of the site button. The switches have the rules and callbacks of the menu and the privacy panel.
+void BrowserApp::open_site_popup() {
+    if (!current_tab_) return;
+    const url_field::Site look = gtk_url_field::field().shown;
+    const std::string site = SitePrefs::host_of(current_tab_->uri);
+    const bool website = url_field::has_website(look) && !site.empty();
+    gtk_site_popover::View v;
+    v.title = website ? site : ui_i18n::say(url_field::name_of(look));
+    if (website) {
+        v.line = ui_i18n::say(look == url_field::Site::NotSecure
+                                  ? "The connection is not encrypted. Others in the network can read along."
+                                  : "The connection is encrypted.");
+        const bool iso = current_tab_->isolated, tor = current_tab_->tor_enabled || config_.tor_whole_browser;
+        const gtk_blocking::SiteSwitch blocking =
+            gtk_blocking::site_switch(config_.adblock_enabled, site, iso || tor, g_site_prefs.blocking_off(site));
+        v.blocking_shown = blocking.shown;
+        v.blocking_on = blocking.on;
+        v.blocking_enabled = blocking.enabled;
+        v.blocking_label = ui_i18n::say("Block ads and trackers on this site");
+        v.blocking_text = ui_i18n::say(blocking.text);
+        v.blocking_set = [this, site](bool on) {
+            if (!set_site_blocking(site, !on)) gtk_site_popover::close();  // the popup was older than the page
+        };
+        const std::string keep_site =
+            tor || iso ? std::string() : site_modes::base_domain(PrivacyManager::extract_site_host(current_tab_->uri));
+        v.keep_shown = true;
+        v.keep_enabled = !keep_site.empty();
+        v.keep_on = !keep_site.empty() && gtk_kept::is_on(config_, privacy_, keep_site);
+        v.keep_label = ui_i18n::say(tor ? "Stay signed in (not while Tor is on)"
+                                    : iso ? "Stay signed in (not in isolated tabs)"
+                                    : keep_site.empty() ? "Stay signed in (open a website first)"
+                                                        : "Stay signed in on " + keep_site);
+        v.keep_toggle = [this]() { toggle_save_current_site(); };
+    }
+    if (!app_window::active()) v.rows.push_back({ui_i18n::say("Page info"), "", [this]() { run_action("page_info"); }});
+    if (website && !app_window::active()) {
+        v.rows.push_back({ui_i18n::say("Site settings"), "", [this]() { open_tab("perow://site-settings/", true); }});
+        v.rows.push_back({ui_i18n::say("Privacy panel"), std::to_string(privacy_.stats().observed_trackers),
+                          [this]() { open_privacy_panel(); }});
+    }
+    gtk_site_popover::show(gtk_url_field::field().site, site, std::move(v), std::clamp(config_.ui_scale, 0.75, 2.0));
 }
 
 void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
@@ -9734,181 +9775,86 @@ bool BrowserApp::set_site_blocking(const std::string& site, bool off) {
 }
 
 void BrowserApp::render_privacy_panel() {
+    const std::string focus_key = privacy_panel::focused_key(privacy_body_box_);
     clear_container(privacy_body_box_);
+    const double scale = std::clamp(config_.ui_scale, 0.75, 2.0);
+    gtk_widget_set_size_request(privacy_panel_, static_cast<int>(std::round(privacy_panel::kWidth * scale)), -1);
     const auto& st = privacy_.stats();
-    int scale_pct = static_cast<int>(std::round(config_.ui_scale * 100.0));
     bool cur_iso = current_tab_ && current_tab_->isolated;
     bool cur_tor = current_tab_ && current_tab_->tor_enabled;
+    const bool switches = !app_window::active();  // an app window has no switches for tabs and Tor
 
     std::string cur_host = current_tab_ ? PrivacyManager::extract_site_host(current_tab_->uri) : "";
-    bool cur_saved = !cur_host.empty() && privacy_.is_site_saved(cur_host);
 
-    std::ostringstream info;
-    info << "PEROW // PRIVACY SHIELD\n"
-         << "Tab Isolation : " << (config_.isolate_tabs ? "ON (All New Tabs)" : (cur_iso ? "ACTIVE TAB [ISO]" : "OFF (default)")) << "\n"
-         << "Tor Routing   : " << (config_.tor_whole_browser ? ("WHOLE BROWSER (" + active_tor_proxy_uri_ + ")")
-                                                             : (cur_tor ? ("ACTIVE TAB (" + active_tor_proxy_uri_ + ")") : "OFF (default)")) << "\n"
-         << "JS Blocker    : " << (config_.js_blocker_enabled ? "BLOCKING EXTERNAL JS" : "OFF (default)") << "\n"
-         << "Saved Sites   : " << privacy_.saved_sites().size() << (cur_saved ? (" (current: " + cur_host + ")") : "") << "\n"
-         << "Window Scale  : " << scale_pct << "%\n"
-         << "Cache Policy  : AUTO-DELETE ON EXIT\n"
-         << "Trackers / Ck : " << st.observed_trackers << " trackers | " << st.cookie_count << " cookies";
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(info.str()), "panel-summary"), 0, 1, 2);
-
-    auto add_btn = [&](const std::string& lbl, const char* cls, std::function<void()> fn) {
-        GtkWidget* b = gtk_button_new();
-        GtkWidget* text = make_wrapped_lbl(ui_i18n::say(lbl), "", 44);  // wraps: a long word must not widen the panel
-        gtk_label_set_xalign(reinterpret_cast<GtkLabel*>(text), 0.5f);
-        gtk_container_add(reinterpret_cast<GtkContainer*>(b), text);
-        gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
-        if (cls && *cls) gtk_style_context_add_class(gtk_widget_get_style_context(b), cls);
-        auto* cb = new std::function<void()>(std::move(fn));
-        g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
-            (*static_cast<std::function<void()>*>(d))();
-        }), cb, +[](gpointer d, void*) { delete static_cast<std::function<void()>*>(d); }, 0);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), b, 0, 1, 2);
-    };
-
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl(ui_i18n::say("PER-SITE DATA & OPT-IN PRIVACY:"), "panel-title"), 0, 1, 4);
+    privacy_panel::View v;
+    v.trackers = st.observed_trackers;
+    v.cookies = st.cookie_count;
+    v.saved_sites = privacy_.saved_sites().size();
+    v.site_saved = !cur_host.empty() && privacy_.is_site_saved(cur_host);
 
     if (!cur_host.empty() && !cur_iso && !cur_tor && !config_.tor_whole_browser) {
-        const std::string keep_site = site_modes::base_domain(cur_host);
-        const bool keep_on = gtk_kept::is_on(config_, privacy_, keep_site);
-        add_btn(std::string("STAY SIGNED IN: ") + (keep_on ? "ON (" : "OFF (") + keep_site + ")", keep_on ? "toggle-on" : "",
-                [this]() { toggle_save_current_site(); });
+        v.stay_site = site_modes::base_domain(cur_host);
+        v.stay_on = gtk_kept::is_on(config_, privacy_, v.stay_site);
+        v.stay_toggle = [this]() { toggle_save_current_site(); };
     }
     const std::string page_site = current_tab_ ? SitePrefs::host_of(current_tab_->uri) : std::string();
     const gtk_blocking::SiteSwitch blocking = gtk_blocking::site_switch(
         config_.adblock_enabled, page_site, cur_iso || cur_tor || config_.tor_whole_browser,
         !page_site.empty() && g_site_prefs.blocking_off(page_site));
-    if (blocking.shown) {
-        const std::string name = ui_i18n::say("Block ads and trackers on this site");
-        GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-        gtk_style_context_add_class(gtk_widget_get_style_context(row), "switch-row");  // the look of the menu's switches
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), make_wrapped_lbl(name, "", 32), 1, 1, 0);
-        GtkWidget* sw = gtk_switch_new();
-        gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
-        gtk_switch_set_active(reinterpret_cast<GtkSwitch*>(sw), blocking.on ? 1 : 0);  // before connecting: no callback
-        gtk_widget_set_sensitive(sw, blocking.enabled ? 1 : 0);
-        page_question_gtk::set_accessible(sw, name, false);
-        struct SiteSw { BrowserApp* app; std::string site; };
-        g_signal_connect_data(sw, "notify::active", reinterpret_cast<GCallback>(+[](gpointer swp, gpointer, gpointer d) {
-            auto* s = static_cast<SiteSw*>(d);
-            if (!app_alive_flag() || !app_alive_flag()->load()) return;
-            if (s->app->set_site_blocking(s->site, !gtk_switch_get_active(reinterpret_cast<GtkSwitch*>(swp)))) return;
-            // The panel was older than the page: drawn again, once the switch is done with its own signal.
-            g_idle_add(+[](gpointer app) -> gboolean {
-                if (app_alive_flag() && app_alive_flag()->load()) static_cast<BrowserApp*>(app)->render_privacy_panel();
-                return 0;
-            }, s->app);
-        }), new SiteSw{this, page_site}, +[](gpointer d, void*) { delete static_cast<SiteSw*>(d); }, 0);
-        gtk_box_pack_end(reinterpret_cast<GtkBox*>(row), sw, 0, 0, 0);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), row, 0, 1, 2);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl(ui_i18n::say(blocking.text), "panel-meta"), 0, 1, 2);
-    }
-    add_btn("MANAGE SAVED SITES & PRIVACY SETTINGS", "", [this]() { open_settings("privacy"); });
-
-    add_btn(config_.isolate_tabs ? "TAB ISOLATION: ON (Click to Turn OFF)" : "TAB ISOLATION: OFF (Isolate New Tabs)",
-            config_.isolate_tabs ? "toggle-on" : "",
-            [this]() { toggle_tab_isolation_mode(); });
-
-    if (!app_window::active()) {  // no switch in an app window
-        add_btn(cur_iso ? "ACTIVE TAB: ISOLATED [ISO] (Turn OFF)" : "ISOLATE ACTIVE TAB",
-                cur_iso ? "toggle-on" : "",
-                [this]() { toggle_active_tab_isolation(); });
-    }
-
-    if (!app_window::active()) {
-        add_btn("+ OPEN NEW ISOLATED TAB", "",
-                [this]() { open_tab("perow://home/", true, true, false); });
-    }
-
-    if (!app_window::active()) {  // no switch in an app window
-        add_btn(config_.tor_whole_browser ? "WHOLE-BROWSER TOR: ON (Click to Turn OFF)" : "WHOLE-BROWSER TOR: OFF (Route All Tabs)",
-                config_.tor_whole_browser ? "toggle-tor" : "",
-                [this]() { toggle_tor_whole_browser(); });
-    }
-
-    if (!app_window::active()) {  // no switch in an app window
-        add_btn(cur_tor ? "ACTIVE TAB TOR: ON [TOR] (Turn OFF)" : "RUN ACTIVE TAB IN TOR",
-                cur_tor ? "toggle-tor" : "",
-                [this]() { toggle_active_tab_tor(); });
-    }
-
-    if (!app_window::active()) {
-        add_btn("+ OPEN NEW TOR TAB", "",
-                [this]() { open_tab("perow://home/", true, true, true); });
-    }
-
-    add_btn(config_.js_blocker_enabled ? "JS BLOCKER: ON (Click to Turn OFF)" : "JS BLOCKER: OFF (Block Site JS)",
-            config_.js_blocker_enabled ? "toggle-warn" : "",
-            [this]() { toggle_js_blocker(); });
-
-    // Window Scale Changer row
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl(ui_i18n::say("WINDOW SCALE CHANGER (" + std::to_string(scale_pct) + "%):"), "panel-title"), 0, 1, 4);
-    GtkWidget* srow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-    auto add_scale_btn = [&](const char* lbl, double val, bool is_delta) {
-        GtkWidget* b = gtk_button_new_with_label(lbl);
-        gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
-        auto* cb = new std::function<void()>([this, val, is_delta]() {
-            if (is_delta) adjust_window_scale(val, false);
-            else set_window_scale(val, true);
-        });
-        g_signal_connect_data(b, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
-            (*static_cast<std::function<void()>*>(d))();
-        }), cb, +[](gpointer d, void*) { delete static_cast<std::function<void()>*>(d); }, 0);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(srow), b, 1, 1, 0);
+    v.blocking_shown = blocking.shown;
+    v.blocking_on = blocking.on;
+    v.blocking_enabled = blocking.enabled;
+    v.blocking_text = blocking.text;
+    v.blocking_set = [this, page_site](bool on) {
+        if (set_site_blocking(page_site, !on)) return;
+        // The panel was older than the page: drawn again, once the switch is done with its own signal.
+        g_idle_add(+[](gpointer app) -> gboolean {
+            if (app_alive_flag() && app_alive_flag()->load()) static_cast<BrowserApp*>(app)->render_privacy_panel();
+            return 0;
+        }, this);
     };
-    add_scale_btn("-10%", -0.10, true);
-    add_scale_btn("100%", 1.00, false);
-    add_scale_btn("+10%", 0.10, true);
-    add_scale_btn("150%", 1.50, false);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), srow, 0, 1, 2);
 
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl(ui_i18n::say("SESSION & TRACKER SHIELD:"), "panel-title"), 0, 1, 4);
-    add_btn("SAVE ALL BROWSING DATA", "", [this]() { execute_command("s"); });
-    add_btn("REMOVE TRACKERS ONLY", "", [this]() { execute_command("rt"); });
-    add_btn("REMOVE ALL COOKIES", "", [this]() { execute_command("rc"); });
-    add_btn("PURGE CACHE NOW", "", [this]() { execute_command("c"); });
-    add_btn("SETTINGS, THEMES & EXTENSIONS", "", [this]() { open_settings("general"); });
-    add_btn("SPLIT-SCREEN TABS", "", [this]() { toggle_split_screen(); });
+    v.tab_isolated = {switches, cur_iso, [this]() { toggle_active_tab_isolation(); }};
+    v.tab_tor = {switches, cur_tor, [this]() { toggle_active_tab_tor(); }};
+    v.isolate_all = {true, config_.isolate_tabs, [this]() { toggle_tab_isolation_mode(); }};
+    v.tor_all = {switches, config_.tor_whole_browser, [this]() { toggle_tor_whole_browser(); }};
+    v.javascript = {true, config_.js_blocker_enabled, [this]() { toggle_js_blocker(); }};
+    if (cur_tor || config_.tor_whole_browser) v.tor_proxy = active_tor_proxy_uri_;
+    v.after_switch = [this]() {
+        g_idle_add(+[](gpointer app) -> gboolean {
+            auto* self = static_cast<BrowserApp*>(app);
+            if (app_alive_flag() && app_alive_flag()->load() && gtk_widget_is_visible(self->privacy_panel_)) self->render_privacy_panel();
+            return 0;
+        }, this);
+    };
 
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                       make_wrapped_lbl(ui_i18n::say(with_keys("All settings & site data controls are built into Settings", shown_keys("settings")) + "."), "panel-meta"), 0, 1, 4);
-
-    {   // [gaps] A48: the top 3 blocked trackers and the top 3 kept from storing cookies of this session (memory only) as
-        // plain rows, and a link row to the full page
-        auto list = [&](const char* title, const std::vector<std::string>& rows, const char* none) {
-            gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(title), "panel-title"), 0, 1, 4);
-            if (rows.empty()) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(none), "panel-meta"), 0, 1, 2);
-            for (const auto& r : rows) gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_), make_wrapped_lbl(ui_i18n::say(r), "panel-meta"), 0, 1, 2);
-        };
-        list("TOP BLOCKED TRACKERS (THIS SESSION):", ui_gaps::top_blocked_rows(privacy_.top_blocked(3), 3), "Nothing blocked yet.");
-        list("KEPT FROM STORING COOKIES (THIS SESSION):",
-             ui_gaps::top_blocked_rows(privacy_.top_cookies_refused(3), 3, " time", " times"), "Nothing kept from storing cookies yet.");
-        add_btn("PRIVACY REPORT", "", [this]() { open_tab("perow://privacy-report/", true); });
+    if (switches) {
+        v.actions.emplace_back("New isolated tab", [this]() { open_tab("perow://home/", true, true, false); });
+        v.actions.emplace_back("New Tor tab", [this]() { open_tab("perow://home/", true, true, true); });
     }
+    v.actions.emplace_back("Save this session", [this]() { execute_command("s"); });
+    v.actions.emplace_back("Delete trackers", [this]() { execute_command("rt"); });
+    v.actions.emplace_back("Delete all cookies", [this]() { execute_command("rc"); });
+    v.actions.emplace_back("Empty the cache", [this]() { execute_command("c"); });
+    v.actions.emplace_back("Split screen", [this]() { toggle_split_screen(); });
+    v.actions.emplace_back("Saved sites and privacy settings", [this]() { open_settings("privacy"); });
+    v.actions.emplace_back("All settings", [this]() { open_settings("general"); });
+    v.actions.emplace_back("Privacy report", [this]() { open_tab("perow://privacy-report/", true); });
 
-    if (!privacy_.observed_trackers().empty()) {
-        std::ostringstream tl;
-        tl << "Observed Tracker Hosts (" << privacy_.observed_trackers().size() << "):\n";
-        for (const auto& h : privacy_.observed_trackers()) tl << "  - " << h << "\n";
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl(ui_i18n::say(tl.str()), "panel-meta"), 0, 1, 4);
-    }
-    if (!privacy_.saved_trackers().empty()) {
-        std::ostringstream tl;
-        tl << "From saved data (" << privacy_.saved_trackers().size() << "):\n";
-        for (const auto& h : privacy_.saved_trackers()) tl << "  - " << h << "\n";
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(privacy_body_box_),
-                           make_wrapped_lbl(ui_i18n::say(tl.str()), "panel-meta"), 0, 1, 4);
-    }
+    v.scale_percent = static_cast<int>(std::round(config_.ui_scale * 100.0));
+    v.smaller = [this]() { adjust_window_scale(-0.10, false); };
+    v.reset_size = [this]() { set_window_scale(1.00, true); };
+    v.larger = [this]() { adjust_window_scale(0.10, false); };
+    v.size_150 = [this]() { set_window_scale(1.50, true); };
 
-    gtk_widget_show_all(privacy_body_box_);
+    v.hint = ui_i18n::say(with_keys("All settings & site data controls are built into Settings", shown_keys("settings")) + ".");
+    // [gaps] A48: the top 3 blocked trackers and the top 3 kept from storing cookies of this session (memory only)
+    v.top_blocked = ui_gaps::top_blocked_rows(privacy_.top_blocked(3), 3);
+    v.top_cookies = ui_gaps::top_blocked_rows(privacy_.top_cookies_refused(3), 3, " time", " times");
+    v.seen.assign(privacy_.observed_trackers().begin(), privacy_.observed_trackers().end());
+    v.from_saved.assign(privacy_.saved_trackers().begin(), privacy_.saved_trackers().end());
+
+    privacy_panel::build(privacy_body_box_, v, focus_key);
 }
 
 std::vector<WebKitWebView*> BrowserApp::all_web_views() const {
@@ -11513,8 +11459,8 @@ void BrowserApp::url_suggest_show(const std::vector<Suggestion>& rows, bool anim
             if (g_scope.types[i] == suggest_scope::RowType::Tab) g_sugg.switch_rows[i] = true;
     }
     struct Pick { BrowserApp* app; size_t index; };
-    // As wide as the entry (popover padding 4px + border 1px on each side, see build_theme_css).
-    const gint w = gtk_widget_get_allocated_width(url_entry_);
+    // As wide as the address field (popover padding 4px + border 1px on each side, see build_theme_css).
+    const gint w = gtk_widget_get_allocated_width(url_box_);
     const int box_w = w > 260 ? w - 10 : 250;
     // [look] What is bold, and the icons: an isolated or Tor tab does not look its websites' icons up.
     const std::string typed = sugg_typed_text(url_entry_);

@@ -92,10 +92,10 @@ static int run_r211_09a_tests() {
     CHECK(drawn != std::string::npos && set != std::string::npos && drawn < set &&
               set < panel.find("gtk_widget_show_all(privacy_panel_);") && !has(panel, "pw - 390"),
           "r211-09a: the divider is left unset before the panel is shown");
-    const std::string buttons = body(ui, "void BrowserApp::render_privacy_panel(");
-    CHECK(has(buttons, "GtkWidget* text = make_wrapped_lbl(ui_i18n::say(lbl), \"\", 44);") &&
-              has(buttons, "gtk_container_add(reinterpret_cast<GtkContainer*>(b), text);") &&
-              !has(buttons, "gtk_button_new_with_label(ui_i18n::say(lbl)"),
+    const std::string buttons = source("gtk_privacy_panel.hpp");
+    CHECK(has(buttons, "gtk_label_set_line_wrap(l, 1);") &&
+              has(buttons, "gtk_container_add(reinterpret_cast<GtkContainer*>(b), label(ui_i18n::say(name), \"\"));") &&
+              !has(buttons, "gtk_button_new_with_label(ui_i18n::say("),
           "r211-09a: the buttons of the panel wrap");
     return 0;
 }

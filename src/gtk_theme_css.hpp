@@ -251,6 +251,20 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
       // The focus ring inside: the scroller cuts what stands outside a row.
       << "#menu-pop .menu-row:focus, #menu-pop .menu-tile:focus, #menu-pop .menu-zoom-btn:focus { outline: " << px(2) << "px solid "
       << pal.focus << "; outline-offset: -" << px(2) << "px; }\n";
+    // Switch rows (gtk_switch_row.hpp). The switch is 36 by 20: off, a muted outline and knob; on, filled with the accent.
+    c << ".switch-line { background-color: transparent; background-image: none; color: " << pal.fg << "; border: none; border-radius: "
+      << px(8) << "px; -gtk-outline-radius: " << px(8) << "px; padding: 0px " << px(8) << "px; min-height: " << px(38) << "px; }\n"
+      << ".switch-line:checked, .switch-line:active { background-color: transparent; background-image: none; color: " << pal.fg << "; }\n"
+      << ".switch-line:hover { background-color: " << pal.card << "; }\n"
+      << ".switch-line label { font-size: " << px(13) << "px; font-weight: 400; }\n"
+      << ".switch-line:focus" << ring_inside(pal.focus)
+      << ".switch-track { min-width: " << px(36) - 2 * px(2) << "px; min-height: " << px(20) - 2 * px(2) << "px; border: " << px(2)
+      << "px solid " << pal.muted << "; border-radius: 999px; }\n"
+      << ".switch-knob { min-width: " << px(12) << "px; min-height: " << px(12) << "px; margin: 0px " << px(2)
+      << "px; border-radius: 999px; background-color: " << pal.muted << "; }\n"
+      << ".switch-line:checked .switch-track { background-color: " << pal.accent << "; border-color: " << pal.accent << "; }\n"
+      << ".switch-line:checked .switch-knob { background-color: " << pal.accent_fg << "; }\n"
+      << ".switch-line:disabled .switch-track { opacity: 0.55; }\n";
     return c.str();
 }
 
@@ -349,6 +363,37 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
         line(tab + ".tab-split, " + tab + ".tab-split-peer", colour, false, true);
         line(tab + ".tab-grouped.tab-split, " + tab + ".tab-grouped.tab-split-peer", colour, true, true);
     }
+    return c.str();
+}
+
+// The address field (gtk_url_field.hpp): [site button][entry][zoom][key][bookmark] in one rounded box.
+template <typename Px>
+inline std::string build_url_field_css(const ThemePalette& pal, Px px, bool animate) {
+    const std::string danger_text = best_text_on(pal.danger);
+    const std::string tor = tabcolors::step_to_contrast(pal.mark_tor, pal.fg, pal.field, 3.0);
+    std::ostringstream c;
+    c << "#url-box { background-color: " << pal.field << "; border: none; border-radius: 999px; padding: 0px " << px(4)
+      << "px; min-height: " << px(36) << "px; }\n"
+      << "#url-box-hit:hover #url-box { background-color: " << tabcolors::mix_hex(pal.field, pal.fg, 0.04) << "; }\n"
+      << "#url-box.url-focus { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.focus << "; }\n"
+      << "#url-box #url-entry, #url-box #url-entry:focus { background-color: transparent; background-image: none; border: none;"
+      << " box-shadow: none; padding: 0px " << px(8) << "px; font-size: " << px(14) << "px; font-weight: 500; }\n"
+      << "#url-box button { background-color: transparent; background-image: none; color: " << pal.fg << "; border: none; box-shadow: none;"
+      << " border-radius: 999px; -gtk-outline-radius: 999px; padding: 0px; margin: 0px; min-width: " << px(28) << "px; min-height: "
+      << px(28) << "px; }\n"
+      << "#url-box button:hover { background-color: " << pal.card << "; }\n"
+      << "#url-box button:focus { outline: " << px(2) << "px solid " << pal.focus << "; outline-offset: -" << px(2) << "px; }\n"
+      << "#url-box .icon { min-width: " << px(16) << "px; min-height: " << px(16) << "px; }\n"
+      << "#url-box #url-zoom { padding: 0px " << px(8) << "px; }\n"
+      << "#url-zoom label { font-size: " << px(12) << "px; font-weight: 600; }\n"
+      << "#url-box #sec-badge { background-color: transparent; color: " << pal.fg << "; border: none; margin: 0px; padding: 0px; }\n"
+      << "#url-box #sec-badge.url-tor { color: " << tor << "; }\n"
+      << "#url-box #sec-badge.sec-http { color: " << danger_text << "; background-color: " << pal.danger << "; padding: 0px "
+      << px(8) << "px; }\n"
+      << "#sec-label { font-size: " << px(12) << "px; font-weight: 600; }\n"
+      << "#site-pop-title { font-size: " << px(14) << "px; font-weight: 700; padding: 0px " << px(8) << "px; }\n"
+      << "#site-pop-line { font-size: " << px(13) << "px; color: " << pal.muted << "; padding: 0px " << px(8) << "px; }\n";
+    if (animate) c << "#url-box, #url-box button { transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }\n";
     return c.str();
 }
 
@@ -494,14 +539,15 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "popover.suggest-popover { padding: " << px(4) << "px; margin: 0px; }\n"
         << ".suggest-row .icon-sm { color: " << muted << "; }\n"
         << ".suggest-row.suggest-sel { background-color: " << card << "; }\n"
+        << ".suggest-row { min-height: " << px(38) << "px; }\n"
         << ".suggest-row .icon-sm { min-width: " << px(18) << "px; min-height: " << px(18) << "px; }\n"
         // The line "Search with" under the rows.
         << ".suggest-engines { padding: " << px(4) << "px " << px(10) << "px; }\n"
-        << ".suggest-engines.with-rows { border-top: 1px solid " << border << "; margin-top: " << px(4) << "px; padding-top: " << px(8) << "px; }\n"
-        << ".suggest-engine { background-color: transparent; background-image: none; color: " << fg << "; border: 1px solid " << border
-        << "; border-radius: " << px(8) << "px; padding: 0px " << px(8) << "px; min-height: " << px(28) << "px; min-width: 0px; }\n"
-        << ".suggest-engine label { font-size: " << px(12) << "px; font-weight: 500; }\n"
-        << ".suggest-engine:hover { background-color: " << card << "; }\n"
+        << ".suggest-engines.with-rows { margin-top: " << px(4) << "px; }\n"
+        << ".suggest-engine { background-color: " << card << "; background-image: none; color: " << fg << "; border: 1px solid transparent"
+        << "; border-radius: 999px; padding: 0px " << px(12) << "px; min-height: " << px(28) - 2 << "px; min-width: 0px; }\n"
+        << ".suggest-engine label { font-size: " << px(12) << "px; font-weight: 600; }\n"
+        << ".suggest-engine:hover { background-color: " << border << "; }\n"
         << ".suggest-engine.suggest-sel { background-color: " << card << "; border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
         << accent << "; }\n"
         << ".suggest-row.suggest-sel .icon-sm { color: " << accent_text << "; }\n"
@@ -563,10 +609,15 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         // Text-only toolbar buttons (the command-bar toggle) read at the same size as the icons.
         << "#home-bar .icon-btn label { font-size: " << px(18) << "px; font-weight: 500; }\n"
         << "#privacy-btn .badge { margin-left: " << px(4) << "px; }\n"
-        << "#load-bar trough { background-color: " << bg << "; min-height: 3px; border: none; }\n"
-        << "#load-bar progress { background-color: " << accent << "; min-height: 3px; }\n"
-        << "#privacy-panel { background-color: " << panel << "; border-left: 1px solid " << border << "; padding: " << px(10) << "px; }\n"
-        << "#privacy-header { border-bottom: 1px solid " << border << "; padding-bottom: 6px; margin-bottom: 6px; }\n"
+        << "#load-bar trough { background-color: transparent; min-height: " << px(2) << "px; border: none; }\n"
+        << "#load-bar progress { background-color: " << accent_text << "; min-height: " << px(2) << "px; border: none; }\n"
+        << "#privacy-panel { background-color: " << panel << "; border: none; padding: " << px(16) << "px; }\n"
+        << "#privacy-header { margin-bottom: " << px(8) << "px; }\n"
+        << "#privacy-panel .panel-row { padding: " << px(4) << "px " << px(8) << "px; }\n"
+        << "#privacy-panel .panel-meta { padding: 0px " << px(8) << "px " << px(4) << "px " << px(8) << "px; }\n"
+        << "#privacy-panel .panel-head { color: " << muted << "; font-weight: 600; font-size: " << px(13) << "px; padding: " << px(12)
+        << "px " << px(8) << "px " << px(4) << "px " << px(8) << "px; }\n"
+        << "#privacy-panel .menu-row { padding: 0px " << px(8) << "px; }\n"
         << "#side-panel { background-color: " << panel << "; border-right: 1px solid " << border << "; }\n"
         << ".panel-title { color: " << fg << "; font-weight: bold; font-size: " << px(14) << "px; }\n"
         << ".panel-summary { color: " << fg << "; background-color: " << card << "; border: 1px solid " << border << "; padding: " << px(8) << "px; font-size: " << px(12) << "px; }\n"
@@ -690,6 +741,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "scrollbar slider { background-color: " << border << "; min-width: 6px; min-height: 6px; }\n"
         << "scrollbar { background-color: transparent; border: none; }\n";
     css << build_part_css(pal, px);
+    css << build_url_field_css(pal, px, animations_enabled());  // after the parts: its buttons are smaller
     const std::string tabs_at = layout_on ? cfg.beta.get(beta::kTabPosition) : std::string();
     const bool own_tabs = own_tab_look(cfg);
     if (!own_tabs) css << build_strip_css(pal, tabs_at, px);
