@@ -82,6 +82,8 @@ TEST_FILE(run_r12_13e_tests)
 TEST_FILE(run_r12_13h_tests)
 #include "test_r12_13m.inc"
 TEST_FILE(run_r12_13m_tests)
+#include "test_r12_13u.inc"
+TEST_FILE(run_r12_13u_tests)
 
 #include "test_r12_12.inc"
 TEST_FILE(run_r12_12_tests)

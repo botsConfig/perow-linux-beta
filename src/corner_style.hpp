@@ -119,7 +119,7 @@ inline std::string gtk_css(const std::string& style, double ui_scale, int reskin
     // (angled). Named explicitly so reskin rules cannot override them; their sizes are left untouched.
     if (style == "round" && reskin_radius >= 0) r = px(reskin_radius);
     const std::string bar_r = (style == "round" && reskin_radius < 0) ? "999px" : (std::to_string(r) + "px");
-    css += ".plain-btn, .icon-btn, #downloads-btn, #share-btn, #menu-btn, #privacy-btn, #sec-badge, #url-entry, "
+    css += ".plain-btn, .icon-btn, #downloads-btn, #share-btn, #menu-btn, #privacy-btn, #sec-badge, #url-entry, #url-box, "
            "#downloads-btn.dl-active, #privacy-btn.panel-active" + radius(bar_r);
     return css;
 }

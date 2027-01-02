@@ -504,6 +504,8 @@ private:
     GtkWidget* home_btn_ = nullptr;
     GtkWidget* sec_badge_ = nullptr;
     GtkWidget* url_entry_ = nullptr;
+    GtkWidget* url_box_ = nullptr;  // the address field in the toolbar (gtk_url_field.hpp); the entry is inside
+    void open_site_popup();
     // Address-bar suggestions: a non-modal themed popover under the entry (focus stays in the entry).
     GtkWidget* url_suggest_pop_ = nullptr;
     GtkWidget* url_suggest_box_ = nullptr;

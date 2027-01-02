@@ -231,6 +231,37 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
     return c.str();
 }
 
+// The address field (gtk_url_field.hpp): [site button][entry][zoom][key][bookmark] in one rounded box.
+template <typename Px>
+inline std::string build_url_field_css(const ThemePalette& pal, Px px, bool animate) {
+    const std::string danger_text = best_text_on(pal.danger);
+    const std::string tor = tabcolors::step_to_contrast(pal.mark_tor, pal.fg, pal.field, 3.0);
+    std::ostringstream c;
+    c << "#url-box { background-color: " << pal.field << "; border: none; border-radius: 999px; padding: 0px " << px(4)
+      << "px; min-height: " << px(36) << "px; }\n"
+      << "#url-box-hit:hover #url-box { background-color: " << tabcolors::mix_hex(pal.field, pal.fg, 0.04) << "; }\n"
+      << "#url-box.url-focus { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.focus << "; }\n"
+      << "#url-box #url-entry, #url-box #url-entry:focus { background-color: transparent; background-image: none; border: none;"
+      << " box-shadow: none; padding: 0px " << px(8) << "px; font-size: " << px(14) << "px; font-weight: 500; }\n"
+      << "#url-box button { background-color: transparent; background-image: none; color: " << pal.fg << "; border: none; box-shadow: none;"
+      << " border-radius: 999px; -gtk-outline-radius: 999px; padding: 0px; margin: 0px; min-width: " << px(28) << "px; min-height: "
+      << px(28) << "px; }\n"
+      << "#url-box button:hover { background-color: " << pal.card << "; }\n"
+      << "#url-box button:focus { outline: " << px(2) << "px solid " << pal.focus << "; outline-offset: -" << px(2) << "px; }\n"
+      << "#url-box .icon { min-width: " << px(16) << "px; min-height: " << px(16) << "px; }\n"
+      << "#url-box #url-zoom { padding: 0px " << px(8) << "px; }\n"
+      << "#url-zoom label { font-size: " << px(12) << "px; font-weight: 600; }\n"
+      << "#url-box #sec-badge { background-color: transparent; color: " << pal.fg << "; border: none; margin: 0px; padding: 0px; }\n"
+      << "#url-box #sec-badge.url-tor { color: " << tor << "; }\n"
+      << "#url-box #sec-badge.sec-http { color: " << danger_text << "; background-color: " << pal.danger << "; padding: 0px "
+      << px(8) << "px; }\n"
+      << "#sec-label { font-size: " << px(12) << "px; font-weight: 600; }\n"
+      << "#site-pop-title { font-size: " << px(14) << "px; font-weight: 700; padding: 0px " << px(8) << "px; }\n"
+      << "#site-pop-line { font-size: " << px(13) << "px; color: " << pal.muted << "; padding: 0px " << px(8) << "px; }\n";
+    if (animate) c << "#url-box, #url-box button { transition: background-color 120ms ease-out, box-shadow 120ms ease-out; }\n";
+    return c.str();
+}
+
 inline std::string build_theme_css(const UserConfig& cfg) {
     const ThemePalette pal = cfg.palette();
     const double sc = std::clamp(cfg.ui_scale, 0.75, 2.0);
@@ -373,14 +404,15 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "popover.suggest-popover { padding: " << px(4) << "px; margin: 0px; }\n"
         << ".suggest-row .icon-sm { color: " << muted << "; }\n"
         << ".suggest-row.suggest-sel { background-color: " << card << "; }\n"
+        << ".suggest-row { min-height: " << px(38) << "px; }\n"
         << ".suggest-row .icon-sm { min-width: " << px(18) << "px; min-height: " << px(18) << "px; }\n"
         // The line "Search with" under the rows.
         << ".suggest-engines { padding: " << px(4) << "px " << px(10) << "px; }\n"
-        << ".suggest-engines.with-rows { border-top: 1px solid " << border << "; margin-top: " << px(4) << "px; padding-top: " << px(8) << "px; }\n"
-        << ".suggest-engine { background-color: transparent; background-image: none; color: " << fg << "; border: 1px solid " << border
-        << "; border-radius: " << px(8) << "px; padding: 0px " << px(8) << "px; min-height: " << px(28) << "px; min-width: 0px; }\n"
-        << ".suggest-engine label { font-size: " << px(12) << "px; font-weight: 500; }\n"
-        << ".suggest-engine:hover { background-color: " << card << "; }\n"
+        << ".suggest-engines.with-rows { margin-top: " << px(4) << "px; }\n"
+        << ".suggest-engine { background-color: " << card << "; background-image: none; color: " << fg << "; border: 1px solid transparent"
+        << "; border-radius: 999px; padding: 0px " << px(12) << "px; min-height: " << px(28) - 2 << "px; min-width: 0px; }\n"
+        << ".suggest-engine label { font-size: " << px(12) << "px; font-weight: 600; }\n"
+        << ".suggest-engine:hover { background-color: " << border << "; }\n"
         << ".suggest-engine.suggest-sel { background-color: " << card << "; border-color: " << accent << "; box-shadow: inset 0px 0px 0px 1px "
         << accent << "; }\n"
         << ".suggest-row.suggest-sel .icon-sm { color: " << accent_text << "; }\n"
@@ -442,8 +474,8 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         // Text-only toolbar buttons (the command-bar toggle) read at the same size as the icons.
         << "#home-bar .icon-btn label { font-size: " << px(18) << "px; font-weight: 500; }\n"
         << "#privacy-btn .badge { margin-left: " << px(4) << "px; }\n"
-        << "#load-bar trough { background-color: " << bg << "; min-height: 3px; border: none; }\n"
-        << "#load-bar progress { background-color: " << accent << "; min-height: 3px; }\n"
+        << "#load-bar trough { background-color: transparent; min-height: " << px(2) << "px; border: none; }\n"
+        << "#load-bar progress { background-color: " << accent_text << "; min-height: " << px(2) << "px; border: none; }\n"
         << "#privacy-panel { background-color: " << panel << "; border: none; padding: " << px(16) << "px; }\n"
         << "#privacy-header { margin-bottom: " << px(8) << "px; }\n"
         << "#privacy-panel .panel-row { padding: " << px(4) << "px " << px(8) << "px; }\n"
@@ -574,6 +606,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "scrollbar slider { background-color: " << border << "; min-width: 6px; min-height: 6px; }\n"
         << "scrollbar { background-color: transparent; border: none; }\n";
     css << build_part_css(pal, px);
+    css << build_url_field_css(pal, px, animations_enabled());  // after the parts: its buttons are smaller
     css << "#win-row { background-color: " << bar << "; min-height: " << px(28) << "px; padding: 0px " << px(12) << "px; }\n"
         << "#win-btns .traffic { min-width: " << px(12) << "px; min-height: " << px(12) << "px; padding: 0px; margin: 0px " << px(4) << "px; border-radius: 999px; border: 1px solid alpha(#000000, 0.12); background-image: none; box-shadow: none; }\n"
         << "#win-btns .traffic-close { background-color: " << kTrafficClose << "; }\n"

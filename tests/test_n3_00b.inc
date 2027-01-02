@@ -60,7 +60,7 @@ static int n3_00b_test_calls() {
 static int n3_00b_test_ranks() {
     const std::string ui = n3_00b_source("browser_ui.cpp");
     const std::string rank = n3_00b_body(ui, "\nint BrowserApp::homebar_fit_rank(");
-    CHECK(rank.find("sec_w(sec_badge_)) return 2;") != std::string::npos && rank.find("w == ai_btn_) return 3;") != std::string::npos &&
+    CHECK(rank.find("if (w == share_btn_) return 2;") != std::string::npos && rank.find("sec_badge_") == std::string::npos && rank.find("w == ai_btn_) return 3;") != std::string::npos &&
               rank.find("w == extensions_btn_) return 4;") != std::string::npos,
           "n3-00b: the buttons that had ranks 1 to 3 have 2 to 4");
     CHECK(rank.find("if (w == playing_btn_) return 1;") != std::string::npos && n3_00b_count(rank, "return 1;") == 1,

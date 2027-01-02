@@ -54,6 +54,16 @@ struct List {
     guint armed_key = 0;
 };
 
+// The key inside the address field: the list hangs on it when the toolbar button is not there, and `saved` says whether
+// the page in front has a saved login.
+struct AddressKey {
+    GtkWidget* key = nullptr;
+    std::function<void(bool)> saved;
+};
+inline AddressKey& address_key() {
+    static AddressKey k;
+    return k;
+}
 inline List*& open_list() {
     static List* list = nullptr;
     return list;
@@ -97,6 +107,7 @@ inline void refresh_dot(Tab& tab) {
     sign_in::State state;
     std::string site;
     if (!ask(tab, state, site, "seen")) return;  // the button shows the tab in front
+    if (address_key().saved) address_key().saved(state.logins > 0);
     set_dot(tab.key, tab.has_field && sign_in::decide(state) == sign_in::Show::Dot);
 }
 
@@ -505,16 +516,18 @@ inline void on_shadowed(GtkWidget* pop, gboolean was_grabbed, gpointer data) {
 inline void show(Tab& tab, const sign_in::State& state, const std::string& site, bool by_hand) {
     close_open(false);
     static uint64_t numbers = 0;
-    const bool on_key = tab.key && gtk_widget_get_visible(tab.key) && gtk_widget_get_mapped(tab.key);
+    const auto there = [](GtkWidget* w) { return w && gtk_widget_get_visible(w) && gtk_widget_get_mapped(w); };
+    GtkWidget* key = there(tab.key) ? tab.key : address_key().key;
+    const bool on_key = there(key);
     auto* list = new List;
     list->number = ++numbers;
     list->view = tab.view;
-    list->key = tab.key;
+    list->key = key;
     list->host = tab.host;
     list->site = site;
     list->by_hand = by_hand;
     list->on_key = on_key;
-    list->pop = gtk_popover_new(on_key ? tab.key : widget_of(tab.view));
+    list->pop = gtk_popover_new(on_key ? key : widget_of(tab.view));
     auto* popover = reinterpret_cast<GtkPopover*>(list->pop);
     g_object_set_data_full(list->pop, kList, list, +[](gpointer p) { delete static_cast<List*>(p); });
     gtk_widget_set_name(list->pop, "sign-in-pop");
@@ -540,7 +553,7 @@ inline void show(Tab& tab, const sign_in::State& state, const std::string& site,
         }), list);
     }
     gtk_popover_popup(popover);
-    if (on_key) add_class(tab.key, "panel-active");
+    if (on_key) add_class(key, "panel-active");
     tab.shown_here = true;
     if (by_hand) {
         if (!list->stops.empty()) gtk_widget_grab_focus(list->stops.front());
@@ -673,6 +686,17 @@ inline void attach(WebKitWebView* view, GtkWidget* key_button, Host host) {
     tab->key = key_button;
     tab->host = std::move(host);
     if (WebKitUserContentManager* manager = detail::manager_of(view)) g_object_set_data(manager, detail::kViewOf, view);
+}
+
+inline detail::AddressKey& address_key() { return detail::address_key(); }
+
+// The page in this view has a saved login (false while the passwords are locked or off).
+inline bool saved_here(WebKitWebView* view) {
+    detail::Tab* tab = detail::tab_of(view);
+    if (!tab) return false;
+    sign_in::State state;
+    std::string site;
+    return detail::ask(*tab, state, site, "") && state.logins > 0;
 }
 
 // The key button or the shortcut: always opens, with the keyboard in the list.
