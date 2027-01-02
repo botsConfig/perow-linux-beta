@@ -154,6 +154,7 @@ public:
     void save_page_pdf();  // [save] A65: the page as a PDF file
     // Page screenshot as a PNG in the downloads folder (and on the clipboard); `full` = whole page, not the visible part.
     void take_screenshot(bool full);
+    void take_screenshot_part();
     void fill_password(const std::string& entry_id);
     void open_password_menu();
     void toggle_password_manager();

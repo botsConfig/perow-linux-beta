@@ -409,6 +409,16 @@ private:
     std::optional<Mark> draft_;
 };
 
+// ==================== PAGES THAT REFUSE ====================
+enum class Refusal { None, Secret, Loading };
+
+// Pages with passwords or passkeys and Driftline tabs are never written to a picture, loaded or not; another page has to
+// be loaded first.
+inline Refusal refusal(const std::string& page_url, bool driftline_tab, bool loading) {
+    if (driftline_tab || page_url.rfind("goudp://", 0) == 0 || port::screenshot_blocked_for(page_url)) return Refusal::Secret;
+    return loading ? Refusal::Loading : Refusal::None;
+}
+
 // ==================== FILE NAME ====================
 // The name of today's screenshots. Isolated and Tor tabs get no site name: the file says "page".
 inline std::string file_name(const std::string& page_url, bool private_tab, const std::tm& when) {

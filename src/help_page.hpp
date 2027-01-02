@@ -96,6 +96,11 @@ inline const std::vector<Entry>& entries() {
          "Menu, Page, Print or save as PDF", ""},
         {kPages, "Screenshot, take a screenshot", "Screenshot", "Of the visible part or the whole page.", "",
          "screenshot screenshot_full", "Menu, Page, Screenshot", ""},
+#if defined(__linux__)
+        {kPages, "Screenshot, snip, crop", "Screenshot of a part",
+         "Choose a part, cover what nobody should see, then copy or save it.", "", "screenshot_part",
+         "Menu, Page tools, Screenshot of a part", ""},
+#endif
         {kPages, "View page source", "View page source", "Shows the code of the page.", "", "view_source",
          "Menu, Page, View page source", ""},
 #if defined(__APPLE__)
