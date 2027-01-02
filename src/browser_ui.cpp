@@ -12078,7 +12078,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     }
     else if (msg.rfind("resources:",0)==0) { if(msg.size()>4106)return; }
     else if (msg.rfind("blocked-hosts:",0)==0) { if(msg.size()>blocked_report::kMaxMessage)return; }
-    else if (msg.rfind(pdf_tools::kPrefix,0)==0) { if(msg.size()>pdf_tools::kMaxMessage)return; }
+    else if (msg.rfind("pdf-state:",0)==0) { if(msg.size()>pdf_tools::kMaxMessage)return; }
     else if (msg.rfind("scroll-pos:", 0) == 0) {
         // Plain web content (the page's own script): never trusted, only ever a number that is remembered in memory.
         if (msg.size() > 64 || !is_web_uri(source_uri) || sender->udp) return;
@@ -13661,7 +13661,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 for (const auto& h : hosts) if (PrivacyManager::is_tracker_domain(h)) app->privacy_.note_cookies_refused(h);
             app->update_privacy_badge();
         }
-    } else if (msg.rfind(pdf_tools::kPrefix, 0) == 0) {
+    } else if (msg.rfind("pdf-state:", 0) == 0) {
         // From the PDF viewer, or a page that claims to be it: only its token counts (gtk_pdf_tools.hpp).
         gtk_pdf_tools::on_message(sender->web_view, sender->content_manager, msg);
     } else if (msg.rfind("blocked-hosts:", 0) == 0) {
