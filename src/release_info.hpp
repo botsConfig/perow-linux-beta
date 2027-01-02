@@ -7,7 +7,7 @@
 namespace horeyeus {
 
 // "2.12.0-1". Empty means "not a beta build": no beta line and no "What is new" anywhere.
-inline constexpr const char* kBetaRelease = "2.12.0-5";
+inline constexpr const char* kBetaRelease = "2.12.0-6";
 // The day of the release, YYYY-MM-DD.
 inline constexpr const char* kBetaDate = "2027-01-02";
 // The notes of this release as plain text, in the form of docs/BETA_RELEASES.md: a line with the name of the group
@@ -23,6 +23,10 @@ inline constexpr const char* kReleaseNotes =
     "- Settings safety: PEROW keeps a last good copy of your settings and uses it if the settings file is missing or damaged.\n"
     "- Workspaces: keep your tabs in groups with their own names and colours, and switch between them with Ctrl+Alt+Page Up or Page Down.\n"
     "- PDF tools: mark, write, comment, draw, add a picture or sign a PDF in a tab, then save it with your entries. PEROW asks before unsaved entries are lost.\n"
+    "- Quieter when idle: the browser wakes your computer far less often when you are not using it.\n"
+    "- Sleeping tabs: a tab that is asleep now really frees its memory.\n"
+    "- Low memory: when your computer runs short of memory, PEROW puts idle tabs to sleep.\n"
+    "- Battery saving: on battery, moving pages are drawn at 60 pictures a second. The switch is in Settings and is on by default.\n"
     "\n"
     "Fixed\n"
     "- Menus: pointing at an entry with an arrow opens its choices on GNOME. It closed the whole menu before.\n"
