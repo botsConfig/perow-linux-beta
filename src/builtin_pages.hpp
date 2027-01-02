@@ -11,6 +11,7 @@
 #include "builtin_extra_pages.hpp"
 #include "changed_settings.hpp"
 #include "config.hpp"
+#include "frame_rate.hpp"
 #include "corner_style.hpp"
 #include "keybinds.hpp"
 #include "site_modes.hpp"
@@ -2237,6 +2238,12 @@ inline std::string build_layout_settings_cards_html(const UserConfig& cfg) {
                                       "Smallest text on websites"))
       << settings_row("Animations", "Fades and slides on the built-in pages", "animations motion reduce transitions",
                       settings_switch("cfg_motion", cfg.page_animations, "Animations"))
+      << (frame_rate::has_battery()  // Linux only: no other port asks for the battery
+              ? settings_row("Draw less often on battery",
+                             "At most 60 pictures a second while the computer runs on battery. Full-screen videos and games are left out.",
+                             "battery power laptop frames smooth saving",
+                             settings_switch("cfg_battery_drawing", cfg.battery_less_drawing, "Draw less often on battery"))
+              : std::string())
       << "</div>";
     return o.str();
 }

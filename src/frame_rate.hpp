@@ -15,6 +15,29 @@ inline int64_t interval_us(int millihertz) {
     return 1000000000LL / millihertz;
 }
 
+// The same while drawing is limited (on battery): a faster monitor gets 60 pictures a second, one at about 60 Hz or
+// slower keeps its own rate.
+inline int64_t interval_us(int millihertz, bool limited) {
+    const int64_t own = interval_us(millihertz);
+    return limited && own && millihertz > 61000 ? kDefaultIntervalUs : own;
+}
+
+// What is known about the power supply; filled by gtk_power.hpp. A port that does not ask has no battery.
+struct Power {
+    bool battery = false;     // the computer has one
+    bool on_battery = false;  // and runs on it now
+};
+inline Power& power() {
+    static Power p;
+    return p;
+}
+inline bool has_battery() { return power().battery; }
+
+// Whether a window draws less often: the setting is on, the computer runs on its battery, and no page fills the screen.
+inline bool limits(bool setting, const Power& p, bool full_screen_page) {
+    return setting && p.battery && p.on_battery && !full_screen_page;
+}
+
 // Whether the frame clock needs help. On X11 GDK asks the window manager, and there it is right already.
 inline bool helps_on(const char* display_type) {
     return display_type && std::strcmp(display_type, "GdkWaylandDisplay") == 0;

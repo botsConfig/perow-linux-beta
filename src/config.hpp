@@ -328,6 +328,7 @@ struct UserConfig {
     std::string bookmarks_bar_mode = "never";   // always | new_tab_only | never. Source of truth with bookmarks_bar_enabled (see bookmarks_bar_mode_effective)
     int min_font_size = 0;            // smallest text size on websites in px: 0 = off, otherwise 9..24 (Settings -> Appearance -> Text and motion)
     bool smooth_scrolling = true;     // animated scrolling in web pages (Settings -> Tabs and browsing -> Media); applies webkit enable-smooth-scrolling
+    bool battery_less_drawing = true;  // on battery at most 60 pictures a second (Linux; frame_rate.hpp)
     int reader_size = 2, reader_width = 2;    // Reader mode: steps 0..4 (reader_look.hpp), Settings -> Tabs and browsing
     std::string reader_font = "serif";        // serif | sans | mono
     std::string reader_colors = "auto";       // auto | light | sepia | dark
@@ -1509,6 +1510,8 @@ struct UserConfig {
             } else if (k == "autofill_profile") {
                 const std::string text = unescape_config_line(v);
                 autofill_profile = valid_autofill_profile(text) ? text : "";
+            } else if (k == "battery_less_drawing") {
+                battery_less_drawing = !(v == "0" || v == "false" || v == "off");
             } else if (k == "smooth_scrolling") {
                 smooth_scrolling = !(v == "0" || v == "false" || v == "off");
             } else if (k == "reader_size") {
@@ -1672,6 +1675,7 @@ private:
             << "autofill_enabled=" << (autofill_enabled ? "1" : "0") << "\n"
             << "autofill_profile=" << escape_config_line(autofill_profile) << "\n"
             << "smooth_scrolling=" << (smooth_scrolling ? "1" : "0") << "\n"
+            << "battery_less_drawing=" << (battery_less_drawing ? "1" : "0") << "\n"
             << "reader_size=" << std::to_string(reader_size) << "\n"
             << "reader_width=" << std::to_string(reader_width) << "\n"
             << "reader_font=" << reader_font << "\n"

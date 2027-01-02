@@ -71,7 +71,7 @@ inline const std::map<std::string, unsigned>& table() {
         {"side_panel_open", kNone}, {"side_panel_section", kNone}, {"side_panel_width", kNone},
         // read where they are used
         {"download_dir", kNone}, {"ask_download_location", kNone}, {"remember_downloads", kDownloads},
-        {"downloads_popup", kNone},
+        {"downloads_popup", kNone}, {"battery_less_drawing", kNone},
         {"history_keep", kNone}, {"search_keywords", kNone}, {"web_suggestions_enabled", kNone},
         {"email_links", kNone}, {"email_links_url", kNone}, {"autofill_enabled", kNone},
         {"auto_update_enabled", kNone}, {"update_manifest_url", kNone}, {"extensions_store_url", kNone},

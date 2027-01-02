@@ -53,6 +53,7 @@ struct Window {
     GdkFrameClock* clock = nullptr;
     gulong before_paint = 0;
     bool known_layout = true;
+    bool full_page = false;  // a page fills the screen (video, game)
     frame_rate::OnShow on_show;
     void* callback = nullptr;            // the frame request that is not answered yet
     std::vector<GtkWidget*> gpu_filled;  // only while the window draws: the pages left out of its background
@@ -64,6 +65,12 @@ inline std::vector<GtkWidget*>& views() {  // every watched page view, until it 
 }
 inline Window* window_of(GtkWidget* view) {
     return static_cast<Window*>(g_object_get_data(gtk_widget_get_toplevel(view), "perow-frame-rate"));
+}
+
+// The setting "Draw less often on battery", read for every frame; nullptr: none given.
+inline const bool*& less_drawing_setting() {
+    static const bool* setting = nullptr;
+    return setting;
 }
 
 // ==================== THE FRAME CLOCK ====================
@@ -95,7 +102,8 @@ inline void before_paint(GdkFrameClock* clock, gpointer data) {
     ask_if_on_show(w, window, now);
     if (!on_show) return;
     GdkMonitor* monitor = gdk_display_get_monitor_at_window(gdk_window_get_display(window), window);
-    const int64_t interval = frame_rate::interval_us(monitor ? gdk_monitor_get_refresh_rate(monitor) : 0);
+    const bool limited = frame_rate::limits(less_drawing_setting() && *less_drawing_setting(), frame_rate::power(), w->full_page);
+    const int64_t interval = frame_rate::interval_us(monitor ? gdk_monitor_get_refresh_rate(monitor) : 0, limited);
     if (interval == 0) return;
     w->known_layout = frame_rate::put_interval(
         reinterpret_cast<int64_t*>(timings), gdk_frame_timings_get_frame_counter(timings),
@@ -201,6 +209,12 @@ inline void watch_view(WebKitWebView* view) {
         auto& v = views();
         v.erase(std::remove(v.begin(), v.end(), gone), v.end());
     }), nullptr);
+}
+
+// When a page of this window starts or stops filling the screen.
+inline void set_full_page(GtkWidget* window, bool full) {
+    if (!window) return;
+    if (auto* w = static_cast<Window*>(g_object_get_data(window, "perow-frame-rate"))) w->full_page = full;
 }
 
 // For every window with pages, before it is shown. `own_frame`: GTK draws no title bar and no shadow for it.

@@ -114,6 +114,7 @@
 #include "gtk_tab_reload.hpp"
 #include "gtk_engine_switch.hpp"
 #include "gtk_frame_rate.hpp"  // windows draw as often as their monitor shows a picture
+#include "gtk_power.hpp"       // on battery: less often
 #include "gtk_site_blocking.hpp"
 #include "gtk_ad_filter.hpp"
 #include "gtk_https_only.hpp"
@@ -1426,6 +1427,7 @@ void BrowserApp::enter_media_fullscreen(WebKitWebView* view, bool from_auto_medi
     is_html_fullscreen_ = true;
     is_auto_media_fullscreen_ = from_auto_media;
     fullscreen_view_ = view;
+    gtk_frame_rate::set_full_page(window_, view != nullptr);
 
     if (tab_bar_) gtk_widget_hide(tab_bar_);
     if (win_row_) gtk_widget_hide(win_row_);
@@ -1467,6 +1469,7 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
     is_html_fullscreen_ = false;
     is_auto_media_fullscreen_ = false;
     fullscreen_view_ = nullptr;
+    gtk_frame_rate::set_full_page(window_, false);
 
     if (window_) {
         gtk_style_context_remove_class(gtk_widget_get_style_context(window_), "horeyeus-fullscreen");
@@ -5160,8 +5163,10 @@ void BrowserApp::build_window() {
     gtk_box_pack_end(reinterpret_cast<GtkBox*>(root_box_), cmd_bar_, 0, 1, 0);
 
     // ==================== INITIAL VISIBILITY ====================
+    gtk_frame_rate::less_drawing_setting() = &config_.battery_less_drawing;
     gtk_frame_rate::watch_window(window_, true);
     gtk_widget_show_all(window_);
+    gtk_power::start();
     apply_bookmarks_bar();  // the bar is no_show_all: shown only when the setting is on
     // A few seconds after the window is up: fetch the icons of bookmarks that have none yet (not blocking startup).
     g_timeout_add(4000, +[](gpointer d) -> gboolean {
@@ -11119,11 +11124,13 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     horeyeus_signal_connect(popup_wv, "enter-fullscreen", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) -> gboolean {
         auto* p = static_cast<PopupData*>(d);
         if (p->bar) gtk_widget_hide(p->bar);
+        gtk_frame_rate::set_full_page(p->win, true);
         gtk_window_fullscreen(reinterpret_cast<GtkWindow*>(p->win));
         return 0;
     }), pd);
     horeyeus_signal_connect(popup_wv, "leave-fullscreen", reinterpret_cast<GCallback>(+[](WebKitWebView*, gpointer d) -> gboolean {
         auto* p = static_cast<PopupData*>(d);
+        gtk_frame_rate::set_full_page(p->win, false);
         gtk_window_unfullscreen(reinterpret_cast<GtkWindow*>(p->win));
         if (p->bar) gtk_widget_show(p->bar);
         return 0;

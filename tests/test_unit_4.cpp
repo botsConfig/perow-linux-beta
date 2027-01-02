@@ -88,3 +88,6 @@ TEST_FILE(run_r12_06c_tests)
 
 #include "test_r12_06d.inc"
 TEST_FILE(run_r12_06d_tests)
+
+#include "test_r12_06f.inc"
+TEST_FILE(run_r12_06f_tests)
