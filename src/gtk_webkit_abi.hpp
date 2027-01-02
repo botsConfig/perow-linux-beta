@@ -810,6 +810,8 @@ void webkit_web_view_restore_session_state(WebKitWebView* web_view, const WebKit
 void webkit_web_view_session_state_unref(WebKitWebViewSessionState* state);
 WebKitBackForwardList* webkit_web_view_get_back_forward_list(WebKitWebView* web_view);
 WebKitBackForwardListItem* webkit_back_forward_list_get_current_item(WebKitBackForwardList* back_forward_list);
+WebKitBackForwardListItem* webkit_back_forward_list_get_nth_item(WebKitBackForwardList* back_forward_list, gint index);
+const gchar* webkit_back_forward_list_item_get_uri(WebKitBackForwardListItem* list_item);
 void webkit_web_view_go_to_back_forward_list_item(WebKitWebView* web_view, WebKitBackForwardListItem* list_item);
 void webkit_web_view_go_back(WebKitWebView* web_view);
 void webkit_web_view_go_forward(WebKitWebView* web_view);
@@ -912,6 +914,7 @@ WebKitDownload* webkit_web_context_download_uri(WebKitWebContext* context, const
 // "Pictures on this page": a download in the view's own context (an isolated or Tor tab stays in its own), and what was sent.
 WebKitDownload* webkit_web_view_download_uri(WebKitWebView* web_view, const gchar* uri);
 const gchar* webkit_uri_response_get_mime_type(WebKitURIResponse* response);
+const gchar* webkit_uri_response_get_suggested_filename(WebKitURIResponse* response);
 // Pause and Continue of downloads (gtk_download_resume.hpp): the request for the missing part and its answer.
 WebKitWebView* webkit_download_get_web_view(WebKitDownload* download);
 void webkit_web_view_load_request(WebKitWebView* web_view, WebKitURIRequest* request);

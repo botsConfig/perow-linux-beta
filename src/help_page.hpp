@@ -214,6 +214,12 @@ inline const std::vector<Entry>& entries() {
 #endif
         {kPages, "Scroll to top, go to bottom of page", "Go to the top or end of the page", "Jumps to the start or the end of a long page.",
          "", "scroll_top scroll_bottom", "Quick find, Go to the top of the page", "scroll up down"},
+#if defined(__linux__)
+        {kPages, "PDF, fill in form, annotate, sign, signature, Acrobat", "Fill in or sign a PDF",
+         "Open the PDF in a tab. Mark, write, comment and sign with the buttons above it. This puts your signature on "
+         "the page as a picture. It is not a digital certificate signature.",
+         "", "", "Menu, Page", ""},
+#endif
         {kPages, "Install site as app, create shortcut, web app, PWA", "Website apps",
          "A website gets its own window and its own icon among your programs.", "perow://apps/", "",
          "Menu, Tabs, Make this website an app", "desktop"},

@@ -129,6 +129,7 @@
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "gtk_close_question.hpp"  // closing a tab with something unsent in it
+#include "gtk_pdf_tools.hpp"  // the tools of the PDF viewer in a tab
 #include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
 #include "gtk_hung_page.hpp"  // the bar "This page is not answering."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
@@ -1559,6 +1560,10 @@ void BrowserApp::rebuild_user_scripts() {
         webkit_user_content_manager_add_script(manager, report);
         webkit_user_script_unref(report);
     }
+    // The tools of the PDF viewer (gtk_pdf_tools.hpp): a tab's manager only.
+    for (const auto& t : tabs_)
+        if (t->content_manager == manager)
+            gtk_pdf_tools::add_script(manager, t->isolated || t->tor_enabled || config_.tor_whole_browser);
 
     // PEROW Passkeys shim: top frame only, document start, carries the per-session token.
     if (passkeys_ && !passkeys_->shim_script().empty()) {
@@ -1913,7 +1918,8 @@ void BrowserApp::close_current_tab_guarded() {
 static close_question_gtk::Tab close_question_tab(BrowserTab* t) {
     bool unloaded = false;
     if (t->web_view) unloaded = tab_extra(t->web_view).sleeping || tab_extra(t->web_view).lazy;
-    return {t->tab_id, t->web_view, t->tab_btn, unloaded || t->udp || t->uri.rfind("perow://", 0) == 0};
+    return {t->tab_id, t->web_view, t->tab_btn, unloaded || t->udp || t->uri.rfind("perow://", 0) == 0,
+            t->web_view && gtk_pdf_tools::unsaved(t->web_view)};
 }
 
 // Closing by the user: asks first when something unsent would be lost. close_tab stays the one place that removes a tab.
@@ -1942,6 +1948,24 @@ void BrowserApp::request_close_tab(BrowserTab* tab, std::function<void()> kept, 
             BrowserTab* t = find(r.id);
             if (t && r.kept && kept) kept();
             if (!t || r.kept) continue;
+            if (r.reason == close_question::Reason::Pdf) {
+                front(r.id);
+                const std::string file = pdf_tools::short_file_name(gtk_pdf_tools::file_name(t->web_view, false));
+                close_question_gtk::show_pdf_box(r.id, t->web_view, file, true, {
+                    [find, close, id = r.id]() {
+                        BrowserTab* still = find(id);
+                        if (!still) return;
+                        gtk_pdf_tools::save(still->web_view, [find, close, id](bool ok) {
+                            if (!close_question_gtk::pdf_box_open(id)) return;  // the page or the question is gone
+                            if (!ok) { close_question_gtk::pdf_box_failed(id); return; }
+                            close_question_gtk::pdf_box_done(id);
+                            if (BrowserTab* now = find(id)) close(now);
+                        });
+                    },
+                    [find, close, id = r.id]() { if (BrowserTab* still = find(id)) close(still); },
+                    [kept]() { if (kept) kept(); }});
+                continue;
+            }
             if (r.reason != close_question::Reason::Typed) { close(t); continue; }
             front(r.id);
             const std::string name = close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri);
@@ -1973,7 +1997,9 @@ void BrowserApp::ask_tabs(const std::vector<BrowserTab*>& list, CloseIds nothing
                 if (t->tab_id != r.id) continue;
                 ids.push_back(r.id);
                 if (r.reason == close_question::Reason::None) clear.push_back(r.id);
-                else rows.push_back({r.id, close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri),
+                else rows.push_back({r.id, r.reason == close_question::Reason::Pdf
+                                               ? pdf_tools::short_file_name(gtk_pdf_tools::file_name(t->web_view, false))
+                                               : close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri),
                                      close_question::name_of(std::string(), t->uri), r.reason, t->isolated, t->tor_enabled});
             }
         }
@@ -2600,6 +2626,22 @@ void BrowserApp::rebuild_three_dots_menu() {
     add(menu_entry("Print or save as PDF", key("print"), "printer"), false, [this]() { print_current_page(); });
     add(menu_entry("Save page as\xE2\x80\xA6", key("save_page")), false, [this]() { save_page_as(); });
     add(menu_entry("Save as PDF\xE2\x80\xA6", key("save_pdf")), false, [this]() { save_page_pdf(); });
+    if (current_tab_ && current_tab_->web_view) {  // a PDF in front: the tools of its viewer (gtk_pdf_tools.hpp)
+        const std::vector<std::string> found = gtk_pdf_tools::tools(current_tab_->web_view);
+        for (const pdf_tools::MenuRow& row : pdf_tools::menu_rows()) {
+            if (std::find(found.begin(), found.end(), row.tool) == found.end()) continue;
+            add(menu_entry(row.label, "", row.icon), false, [this, tool = std::string(row.tool)]() {
+                if (!current_tab_ || !current_tab_->web_view) return;
+                static bool signed_said = false;  // once per start
+                if (tool == "sign" && !signed_said) {
+                    signed_said = true;
+                    show_status_toast(pdf_tools::sign_notice(), 8000);
+                }
+                gtk_pdf_tools::run(current_tab_->web_view, tool);
+                gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+            });
+        }
+    }
     if (current_tab_ && !current_tab_->udp && !current_tab_->isolated && !current_tab_->tor_enabled && !config_.tor_whole_browser &&
         is_web_uri(current_tab_->uri) && !SitePrefs::host_of(current_tab_->uri).empty()) {
         // [save] A86: autoplay per site (the same switch as in Site settings); a blocked site needs a click before media plays.
@@ -3519,13 +3561,37 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     if (ui_i18n::consume_language_seed(config_, UserConfig::data_root_dir())) config_.save();
     ui_i18n::ui_language_source() = &config_.ui_language;  // the texts GTK draws follow it
     gtk_save_later::start([this](const std::string& text) { show_status_toast(text, 7000); });  // a write that failed
+    gtk_pdf_tools::host() = {
+        [this](WebKitWebView* v) -> uint64_t { for (const auto& t : tabs_) if (t->web_view == v) return t->tab_id; return 0; },
+        [this](uint64_t id) -> WebKitWebView* { for (const auto& t : tabs_) if (t->tab_id == id) return t->web_view; return nullptr; },
+        [this](WebKitWebView* v) -> WebKitUserContentManager* {
+            for (const auto& t : tabs_) if (t->web_view == v) return t->content_manager;
+            return nullptr;
+        },
+        [this](WebKitWebView* v) { for (const auto& t : tabs_) if (t->web_view == v) return t->uri; return std::string(); },
+        [this](WebKitWebView* v) {  // as after a refused load: the address bar names the page that is shown
+            if (go_step_view_ == v) go_step_view_ = nullptr;
+            for (const auto& t : tabs_) {
+                if (t->web_view != v) continue;
+                t->uri = committed_uri(v);
+                if (t.get() != current_tab_) continue;
+                gtk_entry_set_text(reinterpret_cast<GtkEntry*>(url_entry_), t->uri.c_str());
+                update_security_badge();
+                update_bookmark_button();
+            }
+        },
+        [this](WebKitWebView* v) { go_step_view_ = v; },
+        [this](WebKitWebView* v, const std::string& address) {
+            for (const auto& t : tabs_) if (t->web_view == v) { load_uri_in_tab(t.get(), address); return; }
+        }};
     gtk_tab_reload::host() = {
         [this]() { std::vector<BrowserTab*> out; for (const auto& t : tabs_) out.push_back(t.get()); return out; },
         [this](const BrowserTab* t) { return t == current_tab_ || t == split_tab_ || held_view::is_held(t->web_view); },
         [this](const BrowserTab* t) { return t->web_view == fullscreen_view_; },
         [this](const BrowserTab* t) { return t == current_tab_ && find_bar_ && gtk_widget_get_visible(find_bar_); },
         [this](BrowserTab* t) { update_tab_label(t); },
-        [this](const std::string& text) { show_status_toast(text, 4000); }};
+        [this](const std::string& text) { show_status_toast(text, 4000); },
+        [](const BrowserTab* t) { return t->web_view && gtk_pdf_tools::unsaved(t->web_view); }};
     site_rules_.load(UserConfig::data_root_dir());
     keymap_.load(UserConfig::data_root_dir());
     closed_tabs_load(UserConfig::data_root_dir(), config_);
@@ -4862,7 +4928,7 @@ void BrowserApp::build_window() {
             BrowserTab* t = by_id[id - 1];
             // A page with typed-in text stays loaded (see memory_saver_unsaved_js).
             eval_js_bool(t->web_view, memory_saver_unsaved_js(), [app](WebKitWebView* view, bool unsaved) {
-                if (unsaved) return;
+                if (unsaved || gtk_pdf_tools::unsaved(view)) return;
                 BrowserTab* tab = nullptr;
                 for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
                 if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
@@ -5162,6 +5228,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     horeyeus_signal_connect(tab->web_view, "notify::estimated-load-progress",
                             reinterpret_cast<GCallback>(on_progress_notify), this);
     refuse_tab_drops(reinterpret_cast<GtkWidget*>(tab->web_view));
+    gtk_pdf_tools::attach(tab->web_view);  // before on_decide_policy: unsaved PDF entries hold a step back
     horeyeus_signal_connect(tab->web_view, "decide-policy", reinterpret_cast<GCallback>(on_decide_policy), this);
     page_question_gtk::attach(tab->web_view, false);
     attach_mouse_gestures(tab);  // [fix] item 1
@@ -5940,7 +6007,7 @@ void BrowserApp::unload_tab(BrowserTab* tab) {
         BrowserTab* t = nullptr;
         for (const auto& x : tabs_) if (x->web_view == view) { t = x.get(); break; }
         if (!t) return;
-        if (unsaved) { show_status_toast(ui_life::unsaved_input_refusal_text(), 5000); return; }
+        if (unsaved || gtk_pdf_tools::unsaved(view)) { show_status_toast(ui_life::unsaved_input_refusal_text(), 5000); return; }
         const ui_life::UnloadVerdict again = ui_life::unload_verdict(facts_for(t, asked));  // the page may have changed meanwhile
         if (again != ui_life::UnloadVerdict::Ok) { show_status_toast(ui_life::unload_refusal_text(again), 4000); return; }
         if (t == current_tab_) {
@@ -10214,6 +10281,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
     app->active_downloads_.push_back({item.id, download});
     DownloadResume::instance().watch(download, item.id, from_ctx, from_ctx != app->web_ctx_);
     app->update_downloads_button();
+    gtk_pdf_tools::download_started(download);
     if (g_downloads_push) g_downloads_push(true);
     {   // The list opens by itself for a moment, without taking the keyboard.
         downloads_panel::When when;
@@ -10249,6 +10317,8 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             }
             // [sugg] B54: the suggested name keeps letters of every alphabet; "../", device names and control characters are made safe.
             fs::path dest = sugg_safe_download_path(c->app->config_.download_folder(platform::downloads_dir()), suggested ? suggested : "");
+            if (const std::string own = gtk_pdf_tools::destination_name(dl, suggested); !own.empty())
+                dest = sugg_safe_download_path(c->app->config_.download_folder(platform::downloads_dir()), own);
             bool ask = c->app->config_.ask_download_location;
             const bool picture = picture_destination(dl, dest, ask);  // "Pictures on this page": own name, one folder for all
             if (ask) {
@@ -10269,6 +10339,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                     const std::string sugg_name = picture ? dest.filename().string() : fs::path(suggested ? suggested : "").filename().string();
                     for (auto& entry : c->app->downloads_) if (entry.id == c->id) { entry.status = "canceled"; if (!sugg_name.empty()) entry.filename = sugg_name; break; }
                     picture_folder_refused(dl);
+                    gtk_pdf_tools::download_ended(dl, false);
                     webkit_download_cancel(dl);
                     return 1;
                 }
@@ -10340,6 +10411,7 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
             std::string name = "download";
             bool canceled = false;
             download_live_forget(c->id);
+            gtk_pdf_tools::download_ended(dl, false);
             const int held = DownloadResume::instance().stopped(c->id, dl, err ? err->code : 0);  // 1 paused, 2 stopped: the word stays
             for (auto& entry : c->app->downloads_) {
                 if (entry.id == c->id) {
@@ -10388,8 +10460,13 @@ void BrowserApp::on_download_started(WebKitWebContext* from_ctx, WebKitDownload*
                 c->app->active_downloads_.end());
             c->app->update_downloads_button();
             if (g_downloads_push) g_downloads_push(true);
+            gtk_pdf_tools::download_ended(dl, completed);
             // [gaps] B91: the toast gets an "Open" button; the same safe open as the notification button (see gaps_open_download)
-            if (completed && !dest.empty() && !gtk_downloads_panel::is_open()) {  // the open list already says it
+            if (completed && !gtk_downloads_panel::is_open() && gtk_pdf_tools::is_pdf_save(dl)) {
+                BrowserApp* tapp = c->app;
+                tapp->show_status_toast_action(pdf_tools::saved_text(name), "Show",
+                                               [tapp]() { tapp->open_downloads_page(); }, 7000);
+            } else if (completed && !dest.empty() && !gtk_downloads_panel::is_open()) {  // the open list already says it
                 BrowserApp* tapp = c->app;
                 const std::string tdest = dest;
                 const bool folder = !ui_gaps::download_openable(tdest);  // a program: the toast offers its folder
@@ -12001,6 +12078,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
     }
     else if (msg.rfind("resources:",0)==0) { if(msg.size()>4106)return; }
     else if (msg.rfind("blocked-hosts:",0)==0) { if(msg.size()>blocked_report::kMaxMessage)return; }
+    else if (msg.rfind("pdf-state:",0)==0) { if(msg.size()>pdf_tools::kMaxMessage)return; }
     else if (msg.rfind("scroll-pos:", 0) == 0) {
         // Plain web content (the page's own script): never trusted, only ever a number that is remembered in memory.
         if (msg.size() > 64 || !is_web_uri(source_uri) || sender->udp) return;
@@ -13583,6 +13661,9 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 for (const auto& h : hosts) if (PrivacyManager::is_tracker_domain(h)) app->privacy_.note_cookies_refused(h);
             app->update_privacy_badge();
         }
+    } else if (msg.rfind("pdf-state:", 0) == 0) {
+        // From the PDF viewer, or a page that claims to be it: only its token counts (gtk_pdf_tools.hpp).
+        gtk_pdf_tools::on_message(sender->web_view, sender->content_manager, msg);
     } else if (msg.rfind("blocked-hosts:", 0) == 0) {
         // Page content: hosts of elements that failed to load. Only those the loaded filter list names count as blocked.
         // A page of a site with blocking off adds nothing.

@@ -2,11 +2,13 @@
 // Closing a tab with something unsent in it: which reason wins, the texts of the box and the script that looks for typed
 // text (by roman a. s. arco). No GTK here; gtk_close_question.hpp asks the pages and draws the box.
 //
+//  * Entries in a PDF that are not saved come before everything else: the page is not asked then.
 //  * The page's own question ("beforeunload") comes first, in its own box, so there are never two boxes about one tab.
 //  * A page that does not answer is closed after kAnswerMs.
 //  * Of the typed text only "yes" or "no" leaves the page. Of the page only its cleaned title is shown.
 
 #include "page_question.hpp"
+#include "pdf_tools.hpp"
 
 #include <cstddef>
 #include <string>
@@ -14,21 +16,24 @@
 namespace horeyeus::close_question {
 
 // ==================== REASONS ====================
-enum class Reason { None, Typed, Page };
+enum class Reason { None, Typed, Page, Pdf };
 
 struct ReasonRow {
     Reason reason;
     const char* words;  // behind the title in the list of several tabs, for ui_i18n::say(); "" = the box's title says it
 };
-// The first reason that holds wins. A reason for PDFs gets its row here.
-inline constexpr ReasonRow kReasons[] = {
+// The first reason that holds wins.
+inline const ReasonRow kReasons[] = {
+    {Reason::Pdf, pdf_tools::list_words()},
     {Reason::Page, "asks before leaving"},
     {Reason::Typed, ""},
 };
 
-inline Reason winner(bool page_asks, bool typed) {
+inline Reason winner(bool page_asks, bool typed, bool pdf = false) {
     for (const ReasonRow& row : kReasons)
-        if ((row.reason == Reason::Page && page_asks) || (row.reason == Reason::Typed && typed)) return row.reason;
+        if ((row.reason == Reason::Page && page_asks) || (row.reason == Reason::Typed && typed) ||
+            (row.reason == Reason::Pdf && pdf))
+            return row.reason;
     return Reason::None;
 }
 inline const char* reason_words(Reason reason) {

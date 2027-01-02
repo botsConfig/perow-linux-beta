@@ -4,7 +4,8 @@
 // ask() puts the same two questions to a list of tabs: "is there typed text?" (a script in a world of its own, which
 // answers only yes or no) and the engine's try_close, which runs the page's "beforeunload". Every tab is named by its
 // tab_id; nothing of the app is touched here, the caller gets the results in `done`, from an idle, and only while the
-// app lives. show_box() is PEROW's own box about one tab, show_several() the one about several tabs. The text a user typed never leaves the page.
+// app lives. show_box() is PEROW's own box about one tab, show_pdf_box()
+// the one about entries in a PDF, show_several() the one about several tabs. The text a user typed never leaves the page.
 
 #include "app_alive.hpp"
 #include "close_question.hpp"
@@ -27,6 +28,7 @@ struct Tab {
     WebKitWebView* view = nullptr;
     GtkWidget* title = nullptr;  // dimmed while the page is asked
     bool at_once = false;        // nothing to ask: asleep, never loaded, a page of PEROW, Driftline
+    bool pdf = false;            // the tab's PDF has entries that are not saved
 };
 
 struct Result {
@@ -50,6 +52,12 @@ struct Row {
 struct SeveralAnswers {
     std::function<void()> all, others, cancel;
     std::function<void(std::uint64_t)> go;  // a click on a line
+};
+
+// What the buttons of the box about a PDF do. Each runs from an idle, only while the app lives. `save` leaves the box
+// open: pdf_box_done() or pdf_box_failed() says how it went.
+struct PdfAnswers {
+    std::function<void()> save, leave, keep;
 };
 
 namespace detail {
@@ -81,6 +89,10 @@ struct Box {
     bool shown = false;
     gint64 shown_at = 0;
     std::function<void()> on_close, on_keep;
+    // The box about a PDF only: close is "Close without saving", keep is "Cancel".
+    GtkWidget *save = nullptr, *text = nullptr;
+    bool saving = false;
+    std::function<void()> on_save;
 };
 
 struct Several {
@@ -297,7 +309,7 @@ inline GtkWidget* line_button(const Row& row) {
 
 inline gboolean take_focus(gpointer data) {
     for (const auto& b : g_boxes)
-        if (b->id == static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(data)) && b->shown) gtk_widget_grab_focus(b->keep);
+        if (b->id == static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(data)) && b->shown) gtk_widget_grab_focus(b->save ? b->save : b->keep);
     return 0;
 }
 
@@ -328,6 +340,104 @@ inline GtkWidget* box_button(GtkWidget* row, const char* words, std::uint64_t id
     }), new Press{id, close}, +[](gpointer d, void*) { delete static_cast<Press*>(d); }, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), b, 0, 0, 0);
     return b;
+}
+
+// ---- the box about a PDF
+inline Box* pdf_box(std::uint64_t id) {
+    for (const auto& b : g_boxes)
+        if (b->id == id && b->save) return b.get();
+    return nullptr;
+}
+
+inline void set_saving(Box& b, bool saving) {
+    b.saving = saving;
+    for (GtkWidget* button : {b.keep, b.close, b.save}) gtk_widget_set_sensitive(button, !saving);
+}
+
+// The box stays. Looked up again in the idle: a box that went away meanwhile saves nothing.
+inline void press_save(std::uint64_t id) {
+    Box* b = pdf_box(id);
+    if (!b || b->saving) return;
+    gtk_button_set_label(reinterpret_cast<GtkButton*>(b->save), ui_i18n::say(pdf_tools::saving_button()).c_str());
+    set_saving(*b, true);
+    later([id] {
+        const Box* open = pdf_box(id);
+        if (!open || !open->saving) return;
+        const std::function<void()> save = open->on_save;  // may end the box
+        if (save) save();
+    });
+}
+
+inline GtkWidget* pdf_button(GtkWidget* row, const char* words, std::uint64_t id) {
+    GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(words).c_str());
+    gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+    g_object_set_data(b, "pw-box-id", reinterpret_cast<gpointer>(static_cast<std::uintptr_t>(id)));
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), b, 0, 0, 0);
+    return b;
+}
+
+inline void pdf_clicked(GtkButton* button, gpointer) {
+    const auto id = static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(g_object_get_data(button, "pw-box-id")));
+    const Box* b = pdf_box(id);
+    if (!b) return;
+    GtkWidget* pressed = reinterpret_cast<GtkWidget*>(button);
+    if (pressed == b->save) press_save(id);
+    else if (pressed == b->keep) answer(id, false);
+    else if (g_get_monotonic_time() - b->shown_at >= kPressGraceUs) answer(id, true);
+}
+
+// A key press while the box about a PDF is on screen; as key() below.
+inline int pdf_key(const Box& b, GtkWidget* focus, guint keyval, bool ctrl_or_alt, bool shift) {
+    GtkWidget* const stops[] = {b.keep, b.close, b.save};
+    const auto at = static_cast<std::size_t>(std::find(std::begin(stops), std::end(stops), focus) - std::begin(stops));
+    const bool inside = at < 3;
+    const bool ours = inside || focus == reinterpret_cast<GtkWidget*>(b.view) || (b.saving && !focus);
+    if (ctrl_or_alt || !ours) return -1;
+    const bool press = keyval == 0xff0d || keyval == 0xff8d || keyval == 0xfe34 || keyval == 0x20 || keyval == 0xff80;  // Enter, Space
+    const bool tab = keyval == 0xff09 || keyval == 0xfe20;
+    if (keyval == 0xff1b) {  // Escape: Cancel
+        if (!b.saving) answer(b.id, false);
+        return 1;
+    }
+    if (tab) {
+        const std::size_t step = (shift || keyval == 0xfe20) ? 2 : 1;
+        if (!b.saving) gtk_widget_grab_focus(inside ? stops[(at + step) % 3] : b.save);
+        return 1;
+    }
+    if (b.saving && press) return 1;
+    if (!inside) return -1;
+    if (press) {
+        if (focus == b.keep || g_get_monotonic_time() - b.shown_at >= kPressGraceUs)
+            gtk_button_clicked(reinterpret_cast<GtkButton*>(focus));
+        return 1;
+    }
+    return keyval >= 0xffbe && keyval <= 0xffe0 ? -1 : 0;  // F1 ... F35
+}
+
+// The frame of a box about one tab: title, text and `row` of buttons; over the page area while its tab is on screen.
+inline void place_box(std::unique_ptr<Box> b, const std::string& title, const std::string& words, GtkWidget* row) {
+    using page_question_gtk::wrapped;
+    b->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    g_object_ref(b->box);
+    gtk_widget_set_name(b->box, "page-question");
+    GtkWidget* head = gtk_label_new(title.c_str());
+    gtk_widget_set_name(head, "page-question-title");
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(b->box), wrapped(head), 0, 0, 0);
+    b->text = gtk_label_new(words.c_str());
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(b->box), wrapped(b->text), 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(b->box), row, 0, 0, 0);
+    page_question_gtk::set_accessible(b->box, title + ". " + words, true);
+    gtk_widget_show_all(b->box);
+    gtk_widget_hide(b->box);
+    gtk_widget_set_no_show_all(b->box, 1);
+    gtk_widget_set_halign(b->box, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(b->box, GTK_ALIGN_START);
+    gtk_widget_set_margin_top(b->box, 8);
+    gtk_widget_set_margin_start(b->box, 8);
+    gtk_widget_set_margin_end(b->box, 8);
+    gtk_overlay_add_overlay(page_question_gtk::g_tab_area, b->box);
+    g_boxes.push_back(std::move(b));
+    sync_boxes();
 }
 
 // The view is gone, crashed or shows something else: what waits for it or asks about it ends.
@@ -402,6 +512,7 @@ inline void ask(const std::vector<Tab>& tabs, bool quiet, bool ask_typed, Front 
         e.tab = t;
         if (e.tab.title) g_object_ref(e.tab.title);
         if (t.at_once || !t.view || !try_close || gone(t.view)) resolve(e, close_question::Reason::None, false);
+        else if (t.pdf) resolve(e, close_question::Reason::Pdf, false);  // the page is not asked
         b.entries.push_back(e);
     }
     g_batches.push_back(std::move(owned));
@@ -469,41 +580,66 @@ inline void ask(const std::vector<Tab>& tabs, bool quiet, bool ask_typed, Front 
 // to the front; `on_close` runs from an idle after "Close anyway".
 inline void show_box(std::uint64_t id, WebKitWebView* view, const std::string& name, std::function<void()> on_close,
                      std::function<void()> on_keep = {}) {
-    using page_question_gtk::g_tab_area;
-    using page_question_gtk::wrapped;
-    if (!g_tab_area || !view || detail::g_several || pending(id)) return;
+    if (!page_question_gtk::g_tab_area || !view || detail::g_several || pending(id)) return;
     auto b = std::make_unique<detail::Box>();
     b->id = id;
     b->view = view;
     b->on_close = std::move(on_close);
     b->on_keep = std::move(on_keep);
-    const std::string title = ui_i18n::say(close_question::one_title());
-    const std::string words = ui_i18n::say(close_question::one_text(name));
-    b->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    g_object_ref(b->box);
-    gtk_widget_set_name(b->box, "page-question");
-    GtkWidget* head = gtk_label_new(title.c_str());
-    gtk_widget_set_name(head, "page-question-title");
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(b->box), wrapped(head), 0, 0, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(b->box), wrapped(gtk_label_new(words.c_str())), 0, 0, 0);
     GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     gtk_widget_set_halign(row, GTK_ALIGN_END);
     b->close = detail::box_button(row, close_question::one_close_button(), id, true);
     b->keep = detail::box_button(row, close_question::one_keep_button(), id, false);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(b->box), row, 0, 0, 0);
-    page_question_gtk::set_accessible(b->box, title + ". " + words, true);
-    gtk_widget_show_all(b->box);
-    gtk_widget_hide(b->box);
-    gtk_widget_set_no_show_all(b->box, 1);
-    gtk_widget_set_halign(b->box, GTK_ALIGN_CENTER);
-    gtk_widget_set_valign(b->box, GTK_ALIGN_START);
-    gtk_widget_set_margin_top(b->box, 8);
-    gtk_widget_set_margin_start(b->box, 8);
-    gtk_widget_set_margin_end(b->box, 8);
-    gtk_overlay_add_overlay(g_tab_area, b->box);
-    detail::g_boxes.push_back(std::move(b));
-    detail::sync_boxes();
+    detail::place_box(std::move(b), ui_i18n::say(close_question::one_title()), ui_i18n::say(close_question::one_text(name)), row);
 }
+
+// PEROW's box "Save your entries?" about the PDF of a tab, on the terms of show_box(). `file_name` is short plain text;
+// `closing` false: the tab goes elsewhere. "Save" keeps the box open and busy until one of the two calls below.
+inline void show_pdf_box(std::uint64_t id, WebKitWebView* view, const std::string& file_name, bool closing, PdfAnswers answers) {
+    GtkWidget* area = reinterpret_cast<GtkWidget*>(page_question_gtk::g_tab_area);
+    if (!area || !view || detail::g_several || pending(id)) return;
+    auto b = std::make_unique<detail::Box>();
+    b->id = id;
+    b->view = view;
+    b->on_save = std::move(answers.save);
+    b->on_close = std::move(answers.leave);
+    b->on_keep = std::move(answers.keep);
+    const bool narrow = gtk_widget_get_allocated_width(area) < 480;  // the buttons under each other
+    GtkWidget* row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 6);
+    if (!narrow) gtk_widget_set_halign(row, GTK_ALIGN_END);
+    b->keep = detail::pdf_button(row, pdf_tools::cancel_button(), id);
+    b->close = detail::pdf_button(row, closing ? pdf_tools::close_button() : pdf_tools::leave_button(), id);
+    b->save = detail::pdf_button(row, pdf_tools::save_button(), id);
+    gtk_style_context_add_class(gtk_widget_get_style_context(b->save), "page-question-main");
+    for (GtkWidget* button : {b->keep, b->close, b->save})
+        g_signal_connect_data(button, "clicked", reinterpret_cast<GCallback>(detail::pdf_clicked), nullptr, nullptr, 0);
+    detail::place_box(std::move(b), ui_i18n::say(pdf_tools::question_title()), ui_i18n::say(pdf_tools::question_text(file_name)), row);
+}
+
+// The save did not work: the box says so and offers it again.
+inline void pdf_box_failed(std::uint64_t id) {
+    detail::Box* b = detail::pdf_box(id);
+    if (!b) return;
+    const std::string words = ui_i18n::say(pdf_tools::failed_text());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(b->text), words.c_str());
+    gtk_button_set_label(reinterpret_cast<GtkButton*>(b->save), ui_i18n::say(pdf_tools::retry_button()).c_str());
+    page_question_gtk::set_accessible(b->box, ui_i18n::say(pdf_tools::question_title()) + ". " + words, true);
+    detail::set_saving(*b, false);
+    if (b->shown) gtk_widget_grab_focus(b->save);
+}
+
+// Removes the box; nothing of it is called.
+inline void pdf_box_done(std::uint64_t id) {
+    for (std::size_t i = 0; i < detail::g_boxes.size(); ++i) {
+        const detail::Box& b = *detail::g_boxes[i];
+        if (b.id != id || !b.save) continue;
+        if (b.shown) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(b.view));
+        detail::remove_box(i);
+        return;
+    }
+}
+
+inline bool pdf_box_open(std::uint64_t id) { return detail::pdf_box(id) != nullptr; }
 
 // The box about several tabs: `rows` of the `closing` tabs have something to lose. It is seen whatever tab is in front
 // and goes with the window; while one is open a second call does nothing.
@@ -536,6 +672,11 @@ inline void show_several(const std::vector<Row>& rows, std::size_t closing, Seve
     gtk_scrolled_window_set_propagate_natural_height(sw, 1);
     gtk_container_add(reinterpret_cast<GtkContainer*>(scroll), list);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(s->box), scroll, 0, 0, 0);
+    if (std::any_of(rows.begin(), rows.end(), [](const Row& row) { return row.reason == close_question::Reason::Pdf; })) {
+        GtkWidget* note = gtk_label_new(ui_i18n::say(pdf_tools::list_note()).c_str());
+        gtk_widget_set_name(note, "close-question-site");
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(s->box), wrapped(note), 0, 0, 0);
+    }
     const bool narrow = gtk_widget_get_allocated_width(g_tab_area) < 480;  // the buttons under each other, Cancel on top
     GtkWidget* buttons = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 6);
     if (!narrow) gtk_widget_set_halign(buttons, GTK_ALIGN_END);
@@ -599,6 +740,7 @@ inline int key(GtkWindow* window, guint keyval, bool ctrl_or_alt, bool shift) {
     for (const auto& b : detail::g_boxes) {
         if (!b->shown || page_question_gtk::window_of(b->box) != window) continue;
         GtkWidget* focus = gtk_window_get_focus(window);
+        if (b->save) return detail::pdf_key(*b, focus, keyval, ctrl_or_alt, shift);
         const bool on_button = focus && (focus == b->close || focus == b->keep);
         if (ctrl_or_alt || (!on_button && focus != reinterpret_cast<GtkWidget*>(b->view))) return -1;
         if (keyval == 0xff1b) { detail::answer(b->id, false); return 1; }  // Escape
