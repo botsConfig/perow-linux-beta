@@ -127,6 +127,7 @@
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
+#include "gtk_close_question.hpp"  // closing a tab with something unsent in it
 #include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
@@ -1961,13 +1962,47 @@ void BrowserApp::toggle_pin_tab(BrowserTab* tab) {
 // Ctrl+W: a pinned tab is never closed by accident. It hands over to the next unpinned tab, or does nothing.
 void BrowserApp::close_current_tab_guarded() {
     if (!current_tab_) return;
-    if (!current_tab_->pinned) { close_tab(current_tab_); return; }
+    if (!current_tab_->pinned) { request_close_tab(current_tab_); return; }
     for (size_t i = 0; i < tabs_.size(); ++i) {
         if (tabs_[i].get() != current_tab_) continue;
         if (const auto next = chrome::next_unpinned(pinned_flags(), i)) select_tab(tabs_[*next].get());
         else show_status_toast("Pinned tab: unpin it first to close it.", 3000);
         return;
     }
+}
+
+// What gtk_close_question.hpp needs of one tab.
+static close_question_gtk::Tab close_question_tab(BrowserTab* t) {
+    bool unloaded = false;
+    if (t->web_view) unloaded = tab_extra(t->web_view).sleeping || tab_extra(t->web_view).lazy;
+    return {t->tab_id, t->web_view, t->tab_btn, unloaded || t->udp || t->uri.rfind("perow://", 0) == 0};
+}
+
+// Closing by the user: asks first when something unsent would be lost. close_tab stays the one place that removes a tab.
+void BrowserApp::request_close_tab(BrowserTab* tab) {
+    if (!tab_alive(tab) || close_question_gtk::pending(tab->tab_id)) return;
+    const close_question_gtk::Tab asked = close_question_tab(tab);
+    if (asked.at_once || !asked.view || !close_question_gtk::can_ask()) { close_tab(tab); return; }
+    const auto find = [this](uint64_t id) -> BrowserTab* {
+        for (const auto& t : tabs_) if (t->tab_id == id) return t.get();
+        return nullptr;
+    };
+    const auto front = [this, find](uint64_t id) {
+        if (BrowserTab* t = find(id); t && t != current_tab_ && t != split_tab_) select_tab(t);
+    };
+    close_question_gtk::ask({asked}, false, config_.ask_typed_text, front,
+                            [this, find, front](std::vector<close_question_gtk::Result> results) {
+        for (const auto& r : results) {
+            BrowserTab* t = find(r.id);
+            if (!t || r.kept) continue;
+            if (r.reason != close_question::Reason::Typed) { close_tab(t); continue; }
+            front(r.id);
+            const std::string name = close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri);
+            close_question_gtk::show_box(r.id, t->web_view, name, [this, find, id = r.id]() {
+                if (BrowserTab* still = find(id)) close_tab(still);
+            });
+        }
+    });
 }
 
 void BrowserApp::close_other_tabs(BrowserTab* keep) {
@@ -3060,7 +3095,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
             item(menu, "Remove from group", [](BrowserApp* app, BrowserTab* t) { app->tab_groups_.unassign(t->tab_id); app->tab_groups_refresh(); });
     }
     sep(menu);
-    item(menu, "Close tab", [](BrowserApp* app, BrowserTab* t) { app->close_tab(t); });
+    item(menu, "Close tab", [](BrowserApp* app, BrowserTab* t) { app->request_close_tab(t); });
     item(menu, "Close other tabs", [](BrowserApp* app, BrowserTab* t) { app->close_other_tabs(t); });
     item(menu, "Close tabs to the right", [](BrowserApp* app, BrowserTab* t) { app->close_tabs_to_the_right(t); });
     gtk_widget_show_all(menu);
@@ -5340,6 +5375,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     horeyeus_signal_connect(tab->web_view, "leave-fullscreen", reinterpret_cast<GCallback>(on_leave_fullscreen), this);
     horeyeus_signal_connect(tab->web_view, "web-process-terminated",
                             reinterpret_cast<GCallback>(on_web_process_terminated), this);
+    close_question_gtk::attach(tab->web_view);
 
     if (tab == current_tab_) {
         gint pg = gtk_notebook_page_num(reinterpret_cast<GtkNotebook*>(notebook_),
@@ -5558,7 +5594,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
             g_idle_add(+[](gpointer p) -> gboolean {
                 std::unique_ptr<Close> c(static_cast<Close*>(p));
                 // A pinned tab ignores a middle click: it is too easy to hit by accident.
-                if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned) c->app->close_tab(c->tab);
+                if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned) c->app->request_close_tab(c->tab);
                 return 0;
             }, new Close{tc->app, tc->tab, app_alive_flag()});
             return 1;
@@ -5642,7 +5678,8 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     g_signal_connect_data(raw->close_btn, "clicked",
                           reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                               auto* td = static_cast<TabCbData*>(d);
-                              if (!td->tab->pinned) td->app->close_tab(td->tab);
+                              // A second click on × while PEROW's box about the tab is open keeps it.
+                              if (!td->tab->pinned && !close_question_gtk::keep(td->tab->tab_id)) td->app->request_close_tab(td->tab);
                           }),
                           cls, +[](gpointer d, void*) { delete static_cast<TabCbData*>(d); }, 0);
 
@@ -9203,6 +9240,8 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
     if (!app->switcher_win_) {
         const int used = page_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
         if (used >= 0) return used;
+        const int closing = close_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
+        if (closing >= 0) return closing;
     }
     if (!app->switcher_win_ && gtk_cut_out::key(keyval, state)) return 1;  // "Screenshot of a part" while it is open
 
@@ -11765,7 +11804,7 @@ void BrowserApp::run_mouse_gesture(BrowserTab* sender, const std::string& name) 
         struct Close { BrowserApp* app; BrowserTab* tab; std::shared_ptr<std::atomic<bool>> alive; };
         g_idle_add(+[](gpointer p) -> gboolean {
             std::unique_ptr<Close> c(static_cast<Close*>(p));
-            if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned && c->app->tabs_.size() > 1) c->app->close_tab(c->tab);
+            if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned && c->app->tabs_.size() > 1) c->app->request_close_tab(c->tab);
             return 0;
         }, new Close{this, sender, app_alive_flag()});
     }

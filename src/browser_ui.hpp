@@ -100,6 +100,7 @@ public:
     // [tabs] A tab opened from the page of `from` (tab_order.hpp): placed by the setting "Links open", remembers that page.
     BrowserTab* open_link_tab(BrowserTab* from, const std::string& url, bool switch_to, bool isolated, bool tor);
     void close_tab(BrowserTab* tab);
+    void request_close_tab(BrowserTab* tab);  // the user closes it: asks first when something unsent would be lost
     bool may_stop_downloads();  // asks while downloads run; false = keep the window
     void reopen_closed_tab();
     // [life] A77 "Unload tab" (tab menu), A76 lazy session restore, B92 crash recovery offer.
