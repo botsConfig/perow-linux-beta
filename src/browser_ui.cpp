@@ -14176,7 +14176,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         const bool tried = req_view && !held.empty() && gtk_perow_access::text(req_view, "pw-tor-again") == held;
         send_html(build_tor_blocked_page_html(app->config_, !app_window::active() && !onion::is_onion_url(held),
                                               tor_page::has_address(held), app_window::active(),
-                                              tried ? tor_page::Retry::Failed : tor_page::Retry::Waits)); return;
+                                              tried ? tor_page::Retry::Failed
+                                              : held.empty() ? tor_page::Retry::Plain : tor_page::Retry::Waits)); return;
     }
     if (host == "home" || host.empty()) {
         const EngagementStats eng_stats = engagement_open_home(app->config_);
