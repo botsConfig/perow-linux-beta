@@ -402,7 +402,7 @@ func TestStateManyBookmarks(t *testing.T) {
 	if left != 0 || n != 20000 {
 		t.Fatal(left, n)
 	}
-	if took := time.Since(start); took > 5*time.Second {
+	if took := time.Since(start); took > 5*time.Second && !raceEnabled {
 		t.Fatalf("took %v", took)
 	}
 }
