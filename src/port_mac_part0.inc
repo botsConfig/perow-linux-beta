@@ -1025,6 +1025,12 @@ void notice_window_if_unfocused(NSWindow* window) {
 
     // ---- fullscreen hint ----
     void p0_fullscreen_hint() { show_toast("Press F11 or Esc to exit full screen"); }
+    // Out of full screen the hint goes; any other message stays.
+    void p0_fullscreen_hint_gone() {
+        if (!toast_label || ![toast_label.stringValue isEqualToString:hy_mac_say("Press F11 or Esc to exit full screen")]) return;
+        toast_up = false;
+        toast_fit();
+    }
 
     // ---- per-site autoplay entry of the menu ----
     void p0_toggle_autoplay_here() {

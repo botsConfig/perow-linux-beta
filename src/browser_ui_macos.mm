@@ -4339,7 +4339,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 // The window left full screen by the system's own means (its green button, the View menu) while media full screen had
 // hidden the toolbar and the tabs: they come back.
 - (void)windowDidExitFullScreen:(NSNotification*)notification {
-    if (self.impl && notification.object == self.impl->window) self.impl->leave_media_fullscreen();
+    if (self.impl && notification.object == self.impl->window) {
+        self.impl->leave_media_fullscreen();
+        self.impl->p0_fullscreen_hint_gone();
+    }
 }
 
 // ==================== CONTROLLER: NAVIGATION POLICY AND PASSKEY HOOKS ====================

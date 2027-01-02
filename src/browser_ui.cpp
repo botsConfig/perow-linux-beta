@@ -1495,6 +1495,13 @@ void BrowserApp::enter_media_fullscreen(WebKitWebView* view, bool from_auto_medi
     if (fs_first_entry && !is_window_fullscreen_) show_status_toast("Press F11 or Esc to exit full screen", 3000);
 }
 
+// Out of full screen the hint about leaving it goes; any other message in the toast bar stays.
+static void hide_fullscreen_hint(GtkWidget* bar, GtkWidget* label) {
+    if (!bar || !label) return;
+    const gchar* shown = gtk_label_get_text(reinterpret_cast<GtkLabel*>(label));
+    if (shown && ui_i18n::say("Press F11 or Esc to exit full screen") == shown) gtk_widget_hide(bar);
+}
+
 void BrowserApp::leave_media_fullscreen(bool notify_js) {
     if (!is_html_fullscreen_) return;
     WebKitWebView* prev_view = fullscreen_view_;
@@ -1512,6 +1519,7 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
         app_window::keep_bars_hidden(tab_bar_, home_bar_scroll_);
         apply_bookmarks_bar();
         if (window_) gtk_window_unfullscreen(reinterpret_cast<GtkWindow*>(window_));
+        hide_fullscreen_hint(toast_bar_, toast_lbl_);
     }
     if (notebook_ && fs_restore_notebook_) gtk_widget_show(notebook_);
     if (fs_restore_split_ && split_tab_) {
@@ -1561,6 +1569,7 @@ void BrowserApp::toggle_browser_fullscreen() {
     } else {
         gtk_style_context_remove_class(gtk_widget_get_style_context(window_), "horeyeus-fullscreen");
         gtk_window_unfullscreen(reinterpret_cast<GtkWindow*>(window_));
+        hide_fullscreen_hint(toast_bar_, toast_lbl_);
         if (tab_bar_) gtk_widget_show(tab_bar_);
         if (win_row_) gtk_widget_show(win_row_);
         if (home_bar_scroll_) gtk_widget_show(home_bar_scroll_);
