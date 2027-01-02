@@ -78,6 +78,7 @@
 #include "mac_pages.hpp"
 #include "download_panel_rows.hpp"
 #include "mac_panels_logic.hpp"
+#include "mac_address_rules.hpp"
 #include "toolbar_tips.hpp"
 #include "mac_texts.hpp"      // the words the program draws, in the language of the settings
 #include "passkey_texts.hpp"  // the sentences of the passkey question, as on Linux
@@ -1196,6 +1197,7 @@ struct BrowserApp::Impl {
     NSLayoutConstraint* toast_h = nil;
     NSLayoutConstraint* cmd_h = nil;
     NSTextField* url_field = nil;
+    bool url_typed = false;  // the user has changed the address field's text and it was not used yet
     std::vector<NSButton*> bar_buttons;  // address-bar row buttons, shaped by apply_corner_style()
     NSButton* downloads_btn = nil;       // hidden until a download exists
     NSButton* bookmark_btn = nil;        // star / star.fill for the active page
@@ -1222,6 +1224,8 @@ struct BrowserApp::Impl {
     std::function<void()> close_ai_panel;     // closes the AI drop-down
     NSTextField* cmd_field = nil;
     NSTextField* toast_label = nil;
+    bool toast_up = false;           // the status line says something; it goes after its time, as on Linux
+    unsigned long long toast_gen = 0;
     NSTabView* tab_view = nil;
     WKWebsiteDataStore* shared_store = nil;
     std::vector<WKWebView*> tabs;
@@ -1625,12 +1629,11 @@ struct BrowserApp::Impl {
         if (tab_strip) [tab_strip setHidden:(enter ? YES : NO)];
         if (strip_h) strip_h.constant = enter ? 0 : metrics_now().strip_h;
         if (strip_w) strip_w.constant = enter ? 0 : metrics_now().side_w;
-        if (toast_label) [toast_label setHidden:(enter ? YES : NO)];
+        toast_fit();
         if (cmd_field) [cmd_field setHidden:((enter || !config.vim_mode_enabled) ? YES : NO)];
         if (bar_h) bar_h.constant = enter ? 0 : metrics_now().toolbar_h;
         apply_bookmarks_bar();
         mac_sp_layout();
-        if (toast_h) toast_h.constant = enter ? 0 : 18;
         if (cmd_h) cmd_h.constant = (enter || !config.vim_mode_enabled) ? 0 : 26;
         // A window that was in full screen before stays in it (Linux: the same).
         BOOL isWinFs = (([window styleMask] & NSWindowStyleMaskFullScreen) != 0);
@@ -1771,7 +1774,62 @@ struct BrowserApp::Impl {
     void show_toast(const std::string& msg) {
         if (!toast_label) return;
         NSString* ns = hy_mac_say(msg);  // every toast of the program is worded here
-        dispatch_async(dispatch_get_main_queue(), ^{ [toast_label setStringValue:ns ?: @""]; p2::toast_action_hide(); });  // a plain toast has no action button
+        auto guard = alive;
+        Impl* me = this;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!guard || !guard->load()) return;
+            [me->toast_label setStringValue:ns ?: @""];
+            p2::toast_action_hide();  // a plain toast has no action button
+            me->toast_for(7500);      // the usual time, as on Linux
+        });
+    }
+    // The status line takes room only while it says something (never in a page's full screen).
+    void toast_fit() {
+        const bool on = toast_up && !in_media_fs;
+        if (toast_label) toast_label.hidden = !on;
+        if (toast_h) toast_h.constant = on ? 18 : 0;
+    }
+    void toast_for(int ms) {
+        toast_up = toast_label.stringValue.length > 0;
+        toast_fit();
+        const unsigned long long gen = ++toast_gen;
+        auto guard = alive;
+        Impl* me = this;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, static_cast<int64_t>(std::max(1, ms)) * static_cast<int64_t>(NSEC_PER_MSEC)),
+                       dispatch_get_main_queue(), ^{
+            if (!guard || !guard->load() || gen != me->toast_gen) return;  // a later message has its own time
+            me->toast_up = false;
+            me->toast_fit();
+        });
+    }
+
+    // ==================== ADDRESS FIELD ====================
+    // Every address the program puts into the field goes through here. A field that has the keyboard keeps it, and the
+    // new address is selected, so that typing replaces it.
+    void address_write(NSString* address) {
+        url_typed = false;
+        if (!url_field || !address || [url_field.stringValue isEqualToString:address]) return;
+        const bool focused = url_field.currentEditor != nil;
+        url_field.stringValue = address;
+        if (focused) [url_field selectText:nil];
+    }
+    // The address of a tab: a sleeping or never loaded one keeps the address it waits for.
+    std::string address_of(WKWebView* wv) {
+        const std::string kept = life_session_address(wv);
+        return kept.empty() && wv.URL.absoluteString ? std::string(wv.URL.absoluteString.UTF8String ?: "") : kept;
+    }
+    // Another tab is shown: the field says its address, whatever stood there.
+    void address_tab_shown(WKWebView* wv) {
+        address_write([NSString stringWithUTF8String:address_of(wv).c_str()] ?: @"");
+    }
+    // The shown page loads or changes its own address (mac_address_rules.hpp says which address the field takes).
+    void follow_address(WKWebView* wv, bool committed) {
+        if (!url_field || !wv || wv != active_view()) return;
+        const std::string now = address_of(wv);
+        if (wv.loading && now == "about:blank") return;  // a tab that wakes: its page is on the way
+        const std::string shown(url_field.stringValue.UTF8String ?: "");
+        if (mac_address::bar_takes(now, shown, url_typed && url_field.currentEditor != nil, committed))
+            address_write([NSString stringWithUTF8String:now.c_str()] ?: @"");
     }
 
     void apply_popup_setting() {
@@ -2287,7 +2345,7 @@ struct BrowserApp::Impl {
         NSURL* url = [NSURL URLWithString:[NSString stringWithUTF8String:u.c_str()]];
         if (url) {
             [wv loadRequest:ms_request(url)];
-            if (url_field && wv == active_view()) [url_field setStringValue:[NSString stringWithUTF8String:u.c_str()]];
+            if (wv == active_view()) address_write([NSString stringWithUTF8String:u.c_str()]);
         }
     }
 
@@ -3173,6 +3231,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 @implementation HoreyeusBaseMacController
 - (void)webView:(WKWebView*)wv didFailProvisionalNavigation:(WKNavigation*)nav withError:(NSError*)error {
     if (self.impl) self.impl->ms_ended(wv);
+    // Stopped, or turned into a download: the page from before stays, and the address field says its address again.
+    if (self.impl && !wv.loading && (error.code == NSURLErrorCancelled || error.code == 102)) self.impl->follow_address(wv, true);
     if (horeyeus::p3::load_failed_hook(self, wv, error)) return;  // port part 3: HTTP fallback, search offer, download hand-off
     horeyeus::debuglog::log("load", "load failed, code " + std::to_string((long)error.code));
     // A page that did not load gets the artwork page with the reason (as on Linux). Cancelled loads (a click that
@@ -3307,7 +3367,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     item.view = wv;
     impl->tabs[i] = wv;
     [wv loadRequest:impl->ms_request(url)];
-    if (impl->url_field && i == impl->active_index()) [impl->url_field setStringValue:url.absoluteString];
+    if (i == impl->active_index()) impl->address_write(url.absoluteString);
 }
 
 // ==================== CONTROLLER: PILL TAB STRIP ====================
@@ -3690,7 +3750,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (idx < 0 || static_cast<size_t>(idx) >= impl->tabs.size()) return;
     [impl->tab_view selectTabViewItemAtIndex:idx];
     WKWebView* wv = impl->tabs[static_cast<size_t>(idx)];
-    if (impl->url_field && wv.URL.absoluteString) [impl->url_field setStringValue:wv.URL.absoluteString];
+    impl->follow_address(wv, true);
     [self rebuildTabStrip];
     impl->update_toolbar_state();
 }
@@ -4153,8 +4213,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     impl->tab_pinned.erase(impl->tab_pinned.begin() + static_cast<std::ptrdiff_t>(i));
     impl->pending_tor_urls.erase(impl->pending_tor_urls.begin() + static_cast<std::ptrdiff_t>(i));
     if (i == activeBefore) [impl->tab_view selectTabViewItemAtIndex:static_cast<NSInteger>(follows)];  // chosen above
-    WKWebView* cur = impl->active_view();
-    if (impl->url_field && cur.URL.absoluteString) [impl->url_field setStringValue:cur.URL.absoluteString];
+    impl->follow_address(impl->active_view(), true);
     [self rebuildTabStrip];
     impl->update_toolbar_state();
 }
@@ -4172,6 +4231,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     }
     NSURL* u = [NSURL URLWithString:[NSString stringWithUTF8String:first.c_str()] ?: @"perow://home/"];
     if (u) [wv loadRequest:self.impl->ms_request(u)];
+    if (u && wv == self.impl->active_view()) self.impl->address_write(u.absoluteString);
     return wv;
 }
 
@@ -4206,7 +4266,10 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 // Showing the tab that sits in the right half ends split screen.
 - (void)tabView:(NSTabView*)tabView didSelectTabViewItem:(NSTabViewItem*)item {
     auto* impl = self.impl;
-    if ([item.view isKindOfClass:[WKWebView class]]) [self p1TabShown:(WKWebView*)item.view];  // last used time; an unloaded tab loads
+    if ([item.view isKindOfClass:[WKWebView class]]) {
+        impl->address_tab_shown((WKWebView*)item.view);  // before it wakes: an unloaded tab still knows its address
+        [self p1TabShown:(WKWebView*)item.view];         // last used time; an unloaded tab loads
+    }
     impl->ms_tab_shown_soon();
     impl->mm_tab_shown();  // the video in the corner: back to its tab, or away with the one just left
     horeyeus::pt::tab_selected(self);  // page tools: what floated over the other page goes
@@ -4446,7 +4509,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
         return nil;
     }
     const BOOL iso = impl->tab_isolated[i], tor = impl->tab_tor[i];
-    WKWebView* wv = [[WKWebView alloc] initWithFrame:NSZeroRect configuration:configuration];
+    HoreyeusP1WebView* wv = [[HoreyeusP1WebView alloc] initWithFrame:NSZeroRect configuration:configuration];
+    wv.controller = self;  // the same page view as every tab's: its address is followed, it has the page menu
     wv.customUserAgent = webView.customUserAgent;
     [self adoptWebView:wv];
     impl->ms_link_from = impl->ms_id(webView);
@@ -4511,6 +4575,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)webView:(WKWebView*)webView didCommitNavigation:(WKNavigation*)navigation {
     if (self.impl->media_fs_by_page && webView == self.impl->media_fs_view) self.impl->set_media_fullscreen(false);
     if (self.impl->passkey_bridge) self.impl->passkey_bridge->on_navigation(webView, horeyeus::passkeys::NavEvent::Committed);
+    self.impl->follow_address(webView, true);
     [self.impl->reader_views removeObject:webView];  // reader mode covers one page
     self.impl->mm_document_left(webView);  // filled video, sound and the corner box belong to the old document
     self.impl->perm_drop_view(webView);  // a prompt of the old page is answered "deny" (port_mac_part0.inc)
@@ -4605,7 +4670,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             NSURL* u = [NSURL URLWithString:url];
             [impl->tab_view selectTabViewItemAtIndex:static_cast<NSInteger>(i)];
             if (u) [impl->tabs[i] loadRequest:[NSURLRequest requestWithURL:u]];
-            if (impl->url_field) [impl->url_field setStringValue:url];
+            impl->address_write(url);
             [self rebuildTabStrip];
             impl->update_toolbar_state();
             return;
@@ -5587,6 +5652,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 // ==================== CONTROLLER: ADDRESS FIELD AND SUGGESTIONS ====================
 - (void)onUrlEnter:(NSTextField*)sender {
     [self showSuggestions:NO];
+    self.impl->url_typed = false;  // used now: the page's address may follow
     self.impl->navigate_typed(std::string([[sender stringValue] UTF8String] ?: ""));
 }
 
@@ -5605,6 +5671,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)controlTextDidChange:(NSNotification*)note {
     if (self.paletteField && note.object == self.paletteField) { [self paletteRefill]; return; }
     NSTextField* field = self.impl->url_field;
+    if (note.object == field) self.impl->url_typed = true;
     if (note.object != field || ![field isKindOfClass:[NSComboBox class]]) return;
     NSComboBox* box = (NSComboBox*)field;
     const std::string typed = field.stringValue.UTF8String ?: "";
@@ -5673,7 +5740,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (note.object == self.impl->url_field) self.impl->apply_url_box_style(true);
 }
 - (void)controlTextDidEndEditing:(NSNotification*)note {
-    if (note.object == self.impl->url_field) { ++self.impl->suggest_gen; [self showSuggestions:NO]; }
+    if (note.object == self.impl->url_field) { self.impl->url_typed = false; ++self.impl->suggest_gen; [self showSuggestions:NO]; }
     self.impl->apply_url_box_style(false);
 }
 - (void)onCmdEnter:(NSTextField*)sender {
@@ -6853,7 +6920,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         strip.translatesAutoresizingMaskIntoConstraints = NO;
         [strip setClippingResistancePriority:NSLayoutPriorityDefaultLow forOrientation:NSLayoutConstraintOrientationHorizontal];
         impl_->tab_strip = strip;
-        NSTextField* toast = [NSTextField labelWithString:hy_mac_say("PEROW // 100% Free Native Browser (All Privacy Controls Opt-In)")];
+        NSTextField* toast = [NSTextField labelWithString:@""];  // the status line: empty and hidden until a message
+        toast.hidden = YES;
         toast.translatesAutoresizingMaskIntoConstraints = NO;
         impl_->toast_label = toast;
         NSTextField* cmd = [[NSTextField alloc] initWithFrame:NSZeroRect];
@@ -6864,7 +6932,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         [cmd setHidden:!impl_->config.vim_mode_enabled];
 
         impl_->bar_h = [bar.heightAnchor constraintEqualToConstant:52];
-        impl_->toast_h = [toast.heightAnchor constraintEqualToConstant:18];
+        impl_->toast_h = [toast.heightAnchor constraintEqualToConstant:0];
         impl_->cmd_h = [cmd.heightAnchor constraintEqualToConstant:(impl_->config.vim_mode_enabled ? 26 : 0)];
         NSView* spl = [[NSView alloc] initWithFrame:NSZeroRect];
         NSView* spr = [[NSView alloc] initWithFrame:NSZeroRect];
@@ -6981,6 +7049,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         ctrl.keyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskKeyDown | NSEventMaskFlagsChanged)
                                                                 handler:^NSEvent*(NSEvent* e) { return [controller handleKey:e]; }];
         [win makeKeyAndOrderFront:nil];
+        // The keyboard starts in the page, not in the address field (Linux: the shown tab takes it).
+        if (WKWebView* page = impl_->active_view()) [win makeFirstResponder:page];
         [NSApp activateIgnoringOtherApps:YES];
         [ctrl flushPendingOpenUrls];
     }

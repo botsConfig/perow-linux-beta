@@ -165,8 +165,28 @@ static NSColor* p1_group_color(int idx) {
 // ==================== PART 1: CONTEXT MENU, CMD+WHEEL (A44, B61) ====================
 // The hovered-link script (A31) is added in makeWebViewIsolated:tor:; it posts `link_hover:<href>`.
 
+static void* const kHoreyeusUrlContext = (void*)&kHoreyeusUrlContext;
+
 @implementation HoreyeusP1WebView {
     double _wheelAcc;
+}
+// The view watches its own address: a page that changes it without loading (pushState, #fragments) calls no
+// navigation delegate, and the address field must follow it all the same. Added and removed with the view.
+- (instancetype)initWithFrame:(CGRect)frame configuration:(WKWebViewConfiguration*)configuration {
+    if ((self = [super initWithFrame:frame configuration:configuration]))
+        [self addObserver:self forKeyPath:@"URL" options:0 context:kHoreyeusUrlContext];
+    return self;
+}
+- (void)dealloc {
+    [self removeObserver:self forKeyPath:@"URL" context:kHoreyeusUrlContext];
+}
+- (void)observeValueForKeyPath:(NSString*)keyPath ofObject:(id)object change:(NSDictionary<NSString*, id>*)change context:(void*)context {
+    if (context != kHoreyeusUrlContext) {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+    HoreyeusBaseMacController* c = self.controller;
+    if (c && c.impl) c.impl->follow_address(self, false);
 }
 // Page context menu (A44): entries after WebKit's own. The link under the pointer is the last one the hover script reported.
 - (void)willOpenMenu:(NSMenu*)menu withEvent:(NSEvent*)event {

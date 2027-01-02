@@ -166,7 +166,7 @@
         tab.question_url = secure;
         p3::mark_error_page(wv);
         [wv loadHTMLString:html baseURL:base];
-        if (url_field && wv == active_view()) [url_field setStringValue:[NSString stringWithUTF8String:secure.c_str()] ?: @""];
+        if (wv == active_view()) address_write([NSString stringWithUTF8String:secure.c_str()] ?: @"");
     }
     void ms_announce(const std::string& host, bool private_tab) {
         const std::string text = https_only::unprotected_notice(host, private_tab);
