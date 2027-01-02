@@ -127,6 +127,7 @@
 #include "gtk_video_tools.hpp"
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
+#include "gtk_workspaces.hpp"  // the workspace button, its list and the question before deleting one
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "gtk_close_question.hpp"  // closing a tab with something unsent in it
 #include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
@@ -1896,6 +1897,179 @@ void BrowserApp::ws_sort() {
     for (size_t i = 0; i < tabs_.size(); ++i)
         gtk_box_reorder_child(reinterpret_cast<GtkBox*>(tab_strip_), tabs_[i]->tab_box, static_cast<gint>(i));
     tab_groups_refresh();
+}
+
+// The next open_tab comes from this page: it goes into that tab's workspace, without changing where it stands there.
+void BrowserApp::ws_from(WebKitWebView* view) {
+    for (const auto& t : tabs_)
+        if (t->web_view == view) { ws_next_ = ws_.of(t->tab_id); return; }
+}
+
+// The workspace's name as shown.
+std::string BrowserApp::ws_name(int id) const {
+    const auto* w = ws_.find(id);
+    return w ? workspaces_gtk::label(*w) : std::string();
+}
+
+// After the current workspace, its colour or the list changed.
+void BrowserApp::ws_changed() {
+    const auto* now = ws_.find(ws_.current());
+    const int colour = now && ws_.count() > 1 ? now->colour : 0;
+    if (config_.workspace_color != colour) {
+        config_.workspace_color = colour;
+        apply_theme_css();
+        for (const auto& t : tabs_)  // the start page draws the colour itself
+            if (ws_.of(t->tab_id) == ws_.current() && t->web_view && t->uri.rfind("perow://home", 0) == 0 &&
+                !tab_extra(t->web_view).lazy && !tab_extra(t->web_view).sleeping)
+                load_uri_in_tab(t.get(), t->uri);
+    }
+    life_recovery_write(false);
+}
+
+// Makes `id` the current workspace without choosing a tab: the caller does that.
+void BrowserApp::ws_enter(int id) {
+    if (!ws_.find(id) || id == ws_.current()) return;
+    if (tab_drag_.tab) tab_drag_end(false);
+    if (tab_dnd_.tab) tab_dnd_reset();
+    hover_card_hide();
+    close_split_screen();
+    ws_.set_current(id);
+    ws_sort();
+    ws_changed();
+}
+
+void BrowserApp::ws_show(int id) {
+    if (!ws_.find(id) || id == ws_.current()) return;
+    const uint64_t want = ws_.find(id)->selected;
+    ws_enter(id);
+    const auto [first, last] = ws_block(id);
+    if (first == last) { open_new_tab(); return; }
+    std::vector<uint64_t> ids;
+    for (size_t i = first; i < last; ++i) ids.push_back(tabs_[i]->tab_id);
+    select_tab(tabs_[first + workspaces::tab_to_select(ids, want)].get());
+}
+
+int BrowserApp::ws_new(bool with_tab) {
+    if (app_window::active() || !ws_.can_add()) return 0;
+    const int id = ws_.add(ui_i18n::say("Workspace") + " " + std::to_string(ws_.next_number()));
+    if (with_tab) ws_show(id);  // it is empty: a new tab
+    else ws_changed();
+    update_tab_styles();
+    return id;
+}
+
+void BrowserApp::ws_move(const std::vector<BrowserTab*>& chosen, int id) {
+    if (!ws_.find(id)) return;
+    std::set<uint64_t> moving;
+    for (BrowserTab* t : chosen) {
+        if (!tab_alive(t) || ws_.of(t->tab_id) == id) continue;
+        moving.insert(t->tab_id);
+        const std::optional<int> g = tab_groups_.group_of(t->tab_id);
+        if (g && tab_groups_.collapsed(*g))  // a collapsed group moves as a whole
+            for (const auto& o : tabs_)
+                if (tab_groups_.group_of(o->tab_id) == g) moving.insert(o->tab_id);
+    }
+    if (moving.empty()) return;
+    // A group that does not go with all its tabs stays behind, without the ones that leave.
+    std::set<int> stays;
+    for (const auto& t : tabs_)
+        if (const auto g = tab_groups_.group_of(t->tab_id); g && !moving.count(t->tab_id)) stays.insert(*g);
+    for (const uint64_t tab : moving)
+        if (const auto g = tab_groups_.group_of(tab); g && stays.count(*g)) tab_groups_.unassign(tab);
+    if (tab_drag_.tab) tab_drag_end(false);
+    if (tab_dnd_.tab) tab_dnd_reset();
+    const auto goes = [&moving](const BrowserTab* t) { return t && moving.count(t->tab_id) != 0; };
+    if (split_tab_ && (goes(split_tab_) || goes(current_tab_))) close_split_screen();
+    // The shown tab leaves: the next one of its workspace comes to the front, else the one before.
+    BrowserTab* next = nullptr;
+    const bool shown_goes = goes(current_tab_) && ws_.of(current_tab_->tab_id) == ws_.current();
+    if (shown_goes) {
+        bool past = false;
+        for (size_t i = 0, here = here_count(); i < here; ++i) {
+            BrowserTab* t = tabs_[i].get();
+            if (t == current_tab_) past = true;
+            if (goes(t)) continue;
+            next = t;
+            if (past) break;
+        }
+    }
+    for (const uint64_t tab : moving) {
+        if (const auto* from = ws_.find(ws_.of(tab)); from && from->selected == tab) ws_.set_selected(from->id, 0);
+        ws_.assign(tab, id);
+    }
+    std::stable_partition(tabs_.begin(), tabs_.end(), [&](const auto& t) { return !goes(t.get()); });  // to the end there
+    if (shown_goes && !next) {  // nothing stays behind: go with the tabs
+        const uint64_t front = current_tab_->tab_id;
+        ws_sort();
+        ws_.set_selected(id, front);
+        ws_show(id);
+        update_tab_styles();
+        return;
+    }
+    ws_sort();
+    if (next) select_tab(next);
+    update_tab_styles();
+    ws_changed();
+    show_status_toast_action((moving.size() == 1 ? std::string("Moved to \"") : std::to_string(moving.size()) + " tabs moved to \"") +
+                                 ws_name(id) + "\".",
+                             "Go there", [this, id]() { ws_show(id); }, 5000);
+}
+
+// Where "Move them to ..." goes: Main, or the first other one.
+int BrowserApp::ws_other(int id) const {
+    for (const auto& w : ws_.list())
+        if (w.id != id && w.name.empty()) return w.id;
+    for (const auto& w : ws_.list())
+        if (w.id != id) return w.id;
+    return 0;
+}
+
+void BrowserApp::ws_delete(int id) {
+    if (ws_.count() < 2 || !ws_.find(id)) return;
+    std::vector<uint64_t> ids;
+    bool blank = true;
+    for (const auto& t : tabs_) {
+        if (ws_.of(t->tab_id) != id) continue;
+        ids.push_back(t->tab_id);
+        blank = blank && (t->uri.rfind("perow://home", 0) == 0 || t->uri == config_.new_tab_url());
+    }
+    if (!blank) return;
+    const workspaces::Workspace gone = *ws_.find(id);
+    const size_t at = ws_.index_of(id);
+    const std::string name = ws_name(id);
+    if (ws_.current() == id) ws_show(ws_.previous(id));
+    close_ids(ids);
+    ws_.remove(id);
+    ws_sort();
+    update_tab_styles();
+    ws_changed();
+    show_status_toast_action("Deleted \"" + name + "\".", "Undo", [this, gone, at]() {
+        if (!ws_.put_back(gone, at)) return;
+        update_tab_styles();
+        ws_changed();
+    }, 5000);
+}
+
+// The answer to the question about a workspace with tabs: 1 close them, 2 move them to ws_other().
+void BrowserApp::ws_delete_answer(int id, int answer) {
+    if ((answer != 1 && answer != 2) || ws_.count() < 2 || !ws_.find(id)) return;
+    const int target = ws_other(id);
+    if (ws_.current() == id) ws_show(target);
+    std::vector<BrowserTab*> list;
+    for (const auto& t : tabs_) if (ws_.of(t->tab_id) == id) list.push_back(t.get());
+    if (answer == 1 && !list.empty()) {
+        ws_doomed_ = id;  // close_tab removes it with its last tab; a tab that stays keeps it
+        request_close_tabs(list, [this]() { if (app_alive_flag() && app_alive_flag()->load()) ws_doomed_ = 0; });
+        return;
+    }
+    std::set<uint64_t> moving;
+    for (BrowserTab* t : list) moving.insert(t->tab_id);
+    for (const uint64_t tab : moving) ws_.assign(tab, target);
+    std::stable_partition(tabs_.begin(), tabs_.end(), [&](const auto& t) { return moving.count(t->tab_id) == 0; });
+    ws_.remove(id);
+    ws_sort();
+    update_tab_styles();
+    ws_changed();
 }
 
 // ==================== PINNED TABS ====================
@@ -5929,8 +6103,18 @@ void BrowserApp::close_tab(BrowserTab* tab) {
     }
     playing_update();  // its row goes with it, also while no timer runs
     const auto [first, last] = ws_block(ws);
+    if (ws == ws_doomed_ && first == last && ws != ws_.current()) {  // [ws] "Close the tabs" of a deleted workspace
+        ws_doomed_ = 0;
+        ws_.remove(ws);
+        ws_sort();
+        ws_changed();
+    }
     if (was_current && first < last) {
         select_tab(tabs_[first + tab_order::after_close(tab_order_refs(ws), idx - begin, opener, config_.tab_after_close)].get());
+    } else if (ws == ws_.current() && first == last) {
+        ws_show(ws_.previous(ws));  // [ws] the last tab of a workspace: back to the one used before
+    } else if (was_current) {
+        select_tab(tabs_.front().get());
     } else {
         update_tab_styles();
     }
@@ -6474,6 +6658,8 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (!tab) return;
     gtk_find_list::tab_selected(tab->web_view);
     downloads_page_in_front(tab);
+    ws_enter(ws_.of(tab->tab_id));  // [ws] a tab of a hidden workspace brings its workspace along
+    ws_.set_selected(ws_.current(), tab->tab_id);
     held_view::put_back(gtk_peek::view());  // [peek] the card's page stays behind, or comes to the front, as an ordinary tab
     if (is_html_fullscreen_ && tab->web_view != fullscreen_view_) leave_media_fullscreen(true);
     gtk_tab_reload::seen(tab);
@@ -10493,7 +10679,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
         WebKitURIRequest* r = action ? webkit_navigation_action_get_request(action) : nullptr;
         const std::string want = r && webkit_uri_request_get_uri(r) ? webkit_uri_request_get_uri(r) : "";
         const gtk_perow_access::Step step = gtk_perow_access::new_window(view, want);
-        if (step == gtk_perow_access::Step::PageLink) app->open_tab(perow_access::linked_address(want), true);
+        if (step == gtk_perow_access::Step::PageLink) { app->ws_from(view); app->open_tab(perow_access::linked_address(want), true); }
         if (step != gtk_perow_access::Step::Pass) return nullptr;
     }
     // A website app: only after a click, and one window for each (app_window.hpp). The pop-up setting counts below.
@@ -10509,7 +10695,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
                 if (r && webkit_uri_request_get_uri(r)) want = webkit_uri_request_get_uri(r);
             }
             static ui_data::OpenAllBurst burst;
-            if (ui_data::open_all_address_ok(want) && burst.allow(g_get_monotonic_time() / 1000)) app->open_tab(want, false);
+            if (ui_data::open_all_address_ok(want) && burst.allow(g_get_monotonic_time() / 1000)) { app->ws_from(view); app->open_tab(want, false); }
             return nullptr;  // no new window either way
         }
     }
@@ -10569,7 +10755,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
                                                                          type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION);
         if (step == gtk_perow_access::Step::Pass) return 0;
         webkit_policy_decision_ignore(decision);
-        if (step == gtk_perow_access::Step::PageLink) app->open_tab(perow_access::linked_address(uri), true);
+        if (step == gtk_perow_access::Step::PageLink) { app->ws_from(v); app->open_tab(perow_access::linked_address(uri), true); }
         return 1;
     }), app);
     WebKitSettings* st = webkit_web_view_get_settings(popup_wv);
@@ -13937,6 +14123,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
             const ui_life::LinkOpen lo = ui_life::link_open_mode(
                 webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED,
                 true, webkit_navigation_action_get_mouse_button(action), webkit_navigation_action_get_modifiers(action));
+            app->ws_from(view);  // [ws]
             for (const auto& t : app->tabs_) {
                 if (t->web_view != view) continue;
                 if (app_window::goes_out(action, to, new_window)) app->open_tab(to, true);
@@ -14019,7 +14206,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
         for (const auto& t : app->tabs_) {
             if (t->web_view != view) continue;
             const std::string to = migrate_legacy_scheme(uri);
-            if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) app->open_tab(to, true, t->isolated, t->tor_enabled);
+            if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) { app->ws_from(view); app->open_tab(to, true, t->isolated, t->tor_enabled); }
             else app->load_uri_in_tab(t.get(), to);
             break;
         }
@@ -14039,7 +14226,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
             const ui_life::TabMode m = ui_life::inherited_tab_mode(t->isolated, t->tor_enabled, app->config_.tor_whole_browser);
             const external_links::Step step = external_links::plan(uri, app->config_.email_links, app->config_.email_links_url,
                                                                    t->tor_enabled || app->config_.tor_whole_browser);
-            if (step.what == external_links::Step::WebMail) app->open_tab(step.url, true, m.isolated, m.tor);
+            if (step.what == external_links::Step::WebMail) { app->ws_from(view); app->open_tab(step.url, true, m.isolated, m.tor); }
             else if (step.what == external_links::Step::Ask)
                 app->show_status_toast_action(step.text, "Open", [url = step.url]() {
                     if (external_links::safe_for_launch(url)) open_path_detached(url);
@@ -14057,6 +14244,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
     }
     if (app_leaves && !app_window::hold(view, action, uri, type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION)) {
         webkit_policy_decision_ignore(decision);
+        app->ws_from(view);
         app->open_tab(uri, true);
         return 1;
     }
@@ -14077,7 +14265,7 @@ gboolean BrowserApp::on_decide_policy(WebKitWebView* view,
         if (!webkit_navigation_action_is_user_gesture(action)) return 1;
         for (const auto& t : app->tabs_) {
             if (t->web_view != view) continue;
-            if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) app->open_tab(uri, true, t->isolated, t->tor_enabled);
+            if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) { app->ws_from(view); app->open_tab(uri, true, t->isolated, t->tor_enabled); }
             else app->load_uri_in_tab(t.get(), uri);
             break;
         }

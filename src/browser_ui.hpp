@@ -597,6 +597,17 @@ private:
     size_t here_count() const;                          // tabs of the current workspace: the strip is tabs_[0 .. here_count())
     std::pair<size_t, size_t> ws_block(int ws) const;   // begin and end of a workspace's tabs in tabs_
     void ws_sort();                                     // restores the blocks after workspaces or pins changed
+    int ws_doomed_ = 0;  // "Close the tabs": this workspace goes with its last tab
+    void ws_from(WebKitWebView* view);                  // before open_tab for a page's own request
+    std::string ws_name(int id) const;
+    int ws_other(int id) const;
+    void ws_changed();                                  // colour, recovery file, button
+    void ws_enter(int id);                              // current without choosing a tab
+    void ws_show(int id);
+    int ws_new(bool with_tab);                          // 0 when full
+    void ws_move(const std::vector<BrowserTab*>& chosen, int id);
+    void ws_delete(int id);                             // asks when it has more than start pages
+    void ws_delete_answer(int id, int answer);
     uint64_t next_tab_id_ = 1;
     // [tabs] tab_order.hpp
     uint64_t link_from_id_ = 0;  // from open_link_tab to open_tab: the page the next tab comes from
