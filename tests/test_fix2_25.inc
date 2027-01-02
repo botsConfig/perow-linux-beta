@@ -1,5 +1,6 @@
 // Tests of fix fix2_25. Its helpers body, count and source come from test_shared.hpp.
 // An app follows its website's rule "over Tor" or "isolated", and leaves out what an app window only refuses.
+#include "../src/menu_pages.hpp"
 #include "../src/site_modes.hpp"
 #include "test_shared.hpp"
 
@@ -63,8 +64,9 @@ static int run_fix2_25_tests() {
           "fix2-25: a website with a private rule is not put on the keep list");
     CHECK(ui.find("build_tor_blocked_page_html(app->config_, !app_window::active() && ") != std::string::npos,
           "fix2-25: the window says which blocked page to build");
-    CHECK(ui.find("if (!app_window::active()) {  // an app window opens neither\n        add(menu_entry(\"New isolated tab\"") !=
-              std::string::npos,
+    CHECK(!horeyeus::menu_pages::find("isolated_tab")->cond.holds(horeyeus::menu_pages::kAppWindow) &&
+              !horeyeus::menu_pages::find("tor_tab")->cond.holds(horeyeus::menu_pages::kAppWindow) &&
+              ui.find("flag(menu_pages::kAppWindow, app_window::active());") != std::string::npos,
           "fix2-25: the menu of an app window has no New isolated tab and no New Tor tab");
     CHECK(ui.find("(app_window::active() && (id == \"new_iso_tab\" || id == \"new_tor_tab\"))) return;") != std::string::npos,
           "fix2-25: the command palette of an app window has neither");
