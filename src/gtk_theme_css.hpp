@@ -389,6 +389,9 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "window.popup.csd { background-color: transparent; }\n"
         << "window.popup.csd decoration { background-color: transparent; border: none; box-shadow: none; }\n"
         << "menu { background-color: " << panel << "; color: " << fg << "; border: 1px solid " << border << "; border-radius: " << px(12) << "px; padding: " << px(4) << "px; }\n"
+        // A submenu must overlap its menu: GTK places it (menu padding left + right + offset) from the row's end, and GNOME's
+        // compositor (mutter) closes the whole menu when a popup does not touch its parent. 2 px over, at every interface size.
+        << "menu { -GtkMenu-horizontal-offset: -" << (px(4) + 2) << "; }\n"
         << "menu menuitem { background-color: transparent; background-image: none; color: " << fg << "; padding: 0px " << px(12) << "px; min-height: " << px(36) << "px; border: none; border-radius: " << px(8) << "px; }\n"
         << "menu menuitem:hover { background-color: " << card << "; color: " << fg << "; }\n"
         << "menu menuitem:disabled, menu menuitem:disabled:hover { background-color: transparent; color: alpha(" << muted << ", 0.6); }\n"
