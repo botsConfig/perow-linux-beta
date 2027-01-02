@@ -455,6 +455,11 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "menu menuitem radio { border-radius: 999px; }\n"
         << "menu menuitem check:checked, menu menuitem radio:checked { background-color: " << accent << "; border-color: " << accent << "; }\n"
         << "menu separator { background-color: " << border << "; min-height: 1px; margin: " << px(4) << "px " << px(8) << "px; padding: 0px; }\n"
+        // The side panel: no frame beside the page; the handle is one line, and 8 px wide to grab.
+        << "#side-panel { background-color: " << bar << "; }\n"
+        << "#side-paned > separator { min-width: " << px(1) << "px; margin: 0px -" << px(7) << "px 0px 0px; padding: 0px " << px(7)
+        << "px 0px 0px; border: none; box-shadow: none; background-color: transparent; background-image: linear-gradient(" << border << ", "
+        << border << "); background-repeat: no-repeat; background-position: left; background-size: " << px(1) << "px 100%; }\n"
         << "menu > arrow { background-color: " << panel << "; color: " << muted << "; min-height: " << px(16) << "px; }\n"
         << "window:not(.dialog) treeview.view { background-color: " << panel << "; color: " << fg << "; padding: " << px(8) << "px " << px(12) << "px; border: none; border-radius: 0px; }\n"
         << "window:not(.dialog) treeview.view:hover, window:not(.dialog) treeview.view:selected { background-color: " << card << "; color: " << fg << "; }\n"
