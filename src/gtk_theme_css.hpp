@@ -505,6 +505,11 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "; border: 1px solid " << border << "; }\n"
         << "#page-question .plain-btn { border-color: " << border << "; min-width: " << px(64) << "px; }\n"
         << "#page-question .plain-btn.page-question-main { border-color: " << accent << "; }\n"
+        // The box about several tabs (gtk_close_question.hpp): the lines of its list, and "Close all".
+        << "#page-question .plain-btn.close-question-line { border-color: transparent; }\n"
+        << "#close-question-name { font-size: " << px(13) << "px; }\n"
+        << "#close-question-site { color: " << muted << "; font-size: " << px(12) << "px; }\n"
+        << "#page-question .plain-btn.close-question-all { color: " << danger << "; }\n"
         << "#cmd-bar { background-color: " << bg << "; border-top: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
         << "#cmd-prefix { color: " << accent_text << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
         << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text << "; border: none; padding: 2px 4px; font-weight: bold; }\n"

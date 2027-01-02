@@ -4,10 +4,11 @@
 // ask() puts the same two questions to a list of tabs: "is there typed text?" (a script in a world of its own, which
 // answers only yes or no) and the engine's try_close, which runs the page's "beforeunload". Every tab is named by its
 // tab_id; nothing of the app is touched here, the caller gets the results in `done`, from an idle, and only while the
-// app lives. show_box() is PEROW's own box about one tab. The text a user typed never leaves the page.
+// app lives. show_box() is PEROW's own box about one tab, show_several() the one about several tabs. The text a user typed never leaves the page.
 
 #include "app_alive.hpp"
 #include "close_question.hpp"
+#include "gtk_icons.hpp"
 #include "gtk_page_question.hpp"
 #include "page_identity.hpp"
 
@@ -37,6 +38,20 @@ struct Result {
 using Done = std::function<void(std::vector<Result>)>;
 using Front = std::function<void(std::uint64_t)>;  // brings a tab to the front
 
+// One line of the box about several tabs: a tab that has something to lose.
+struct Row {
+    std::uint64_t id = 0;
+    std::string name, site;  // close_question::name_of() and the host; plain text
+    close_question::Reason reason = close_question::Reason::None;
+    bool isolated = false, tor = false;
+};
+
+// What the buttons of that box do. Each runs from an idle, only while the app lives.
+struct SeveralAnswers {
+    std::function<void()> all, others, cancel;
+    std::function<void(std::uint64_t)> go;  // a click on a line
+};
+
 namespace detail {
 
 struct Entry {
@@ -65,11 +80,20 @@ struct Box {
     GtkWidget *close = nullptr, *keep = nullptr;
     bool shown = false;
     gint64 shown_at = 0;
-    std::function<void()> on_close;
+    std::function<void()> on_close, on_keep;
+};
+
+struct Several {
+    GtkWidget* box = nullptr;  // a reference of our own
+    std::vector<GtkWidget*> stops;  // the lines, then Cancel, Close the others, Close all
+    std::vector<std::uint64_t> listed;
+    gint64 shown_at = 0;
+    SeveralAnswers answers;
 };
 
 inline std::vector<std::unique_ptr<Batch>> g_batches;
 inline std::vector<std::unique_ptr<Box>> g_boxes;
+inline std::unique_ptr<Several> g_several;  // at most one
 inline std::uint64_t g_numbers = 0;
 
 constexpr gint64 kPressGraceUs = 500 * 1000;  // fast typing closes nothing
@@ -192,25 +216,81 @@ inline void remove_box(std::size_t at) {
     g_object_unref(b->box);
 }
 
+inline void later(std::function<void()> fn) {
+    if (!fn) return;
+    struct Later { std::shared_ptr<std::atomic<bool>> alive; std::function<void()> fn; };
+    g_idle_add(+[](gpointer d) -> gboolean {  // closing destroys the button that is being handled
+        const std::unique_ptr<Later> l(static_cast<Later*>(d));
+        if (l->alive && l->alive->load()) l->fn();
+        return 0;
+    }, new Later{app_alive_flag(), std::move(fn)});
+}
+
 inline void answer(std::uint64_t id, bool close) {
     for (std::size_t i = 0; i < g_boxes.size(); ++i) {
         if (g_boxes[i]->id != id) continue;
         WebKitWebView* view = g_boxes[i]->view;
         std::function<void()> on_close = std::move(g_boxes[i]->on_close);
+        std::function<void()> on_keep = std::move(g_boxes[i]->on_keep);
         const bool shown = g_boxes[i]->shown;
         remove_box(i);
         if (!close) {
             if (shown) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(view));
+            later(std::move(on_keep));
             return;
         }
-        struct Later { std::shared_ptr<std::atomic<bool>> alive; std::function<void()> fn; };
-        g_idle_add(+[](gpointer d) -> gboolean {  // closing destroys the button that is being handled
-            const std::unique_ptr<Later> l(static_cast<Later*>(d));
-            if (l->alive && l->alive->load() && l->fn) l->fn();
-            return 0;
-        }, new Later{app_alive_flag(), std::move(on_close)});
+        later(std::move(on_close));
         return;
     }
+}
+
+// ---- the box about several tabs
+// `what`: the index in Several::stops.
+inline void press_several(std::size_t what) {
+    if (!g_several || what >= g_several->stops.size()) return;
+    const std::size_t lines = g_several->listed.size();
+    const bool closes = what > lines;
+    if (closes && g_get_monotonic_time() - g_several->shown_at < kPressGraceUs) return;
+    const std::unique_ptr<Several> s = std::move(g_several);
+    gtk_widget_destroy(s->box);
+    g_object_unref(s->box);
+    if (what == lines) later(s->answers.cancel);
+    else if (what == lines + 1) later(s->answers.others);
+    else if (what == lines + 2) later(s->answers.all);
+    else if (s->answers.go) later([go = s->answers.go, id = s->listed[what]] { go(id); });
+}
+
+inline void press_when_clicked(GtkWidget* button, std::size_t what) {
+    g_signal_connect_data(button, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
+        press_several(static_cast<std::size_t>(reinterpret_cast<std::uintptr_t>(d)));
+    }), reinterpret_cast<gpointer>(static_cast<std::uintptr_t>(what)), nullptr, 0);
+}
+
+inline GtkWidget* line_label(const std::string& text, const char* name, int chars) {
+    GtkWidget* label = gtk_label_new(text.c_str());
+    gtk_widget_set_name(label, name);
+    GtkLabel* l = reinterpret_cast<GtkLabel*>(label);
+    gtk_label_set_ellipsize(l, 3);  // PANGO_ELLIPSIZE_END
+    gtk_label_set_max_width_chars(l, chars);
+    gtk_label_set_xalign(l, 0.0f);
+    return label;
+}
+
+inline GtkWidget* line_button(const Row& row) {
+    GtkWidget* b = gtk_button_new();
+    gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+    gtk_style_context_add_class(gtk_widget_get_style_context(b), "close-question-line");
+    GtkWidget* line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkBox* in = reinterpret_cast<GtkBox*>(line);
+    if (row.isolated || row.tor) gtk_box_pack_start(in, gtk_icons::make(row.tor ? "globe" : "shield", false, 14), 0, 0, 0);
+    const std::string name = row.name.empty() ? ui_i18n::say(close_question::no_name()) : row.name;
+    gtk_box_pack_start(in, line_label(name, "close-question-name", 28), 0, 0, 0);
+    if (!row.site.empty() && row.site != row.name) gtk_box_pack_start(in, line_label(row.site, "close-question-site", 20), 0, 0, 0);
+    const std::string why = close_question::reason_words(row.reason);
+    if (!why.empty()) gtk_box_pack_start(in, line_label(ui_i18n::say(why), "close-question-site", 24), 0, 0, 0);
+    gtk_container_add(reinterpret_cast<GtkContainer*>(b), line);
+    page_question_gtk::set_accessible(b, ui_i18n::say(close_question::go_to(row.name)), false);
+    return b;
 }
 
 inline gboolean take_focus(gpointer data) {
@@ -273,6 +353,17 @@ inline bool pending(std::uint64_t id) {
             if (e.tab.id == id) return true;
     for (const auto& b : detail::g_boxes)
         if (b->id == id) return true;
+    if (detail::g_several)
+        for (const std::uint64_t listed : detail::g_several->listed)
+            if (listed == id) return true;
+    return false;
+}
+
+// True while several tabs are asked or the box about them is open.
+inline bool several_pending() {
+    if (detail::g_several) return true;
+    for (const auto& b : detail::g_batches)
+        if (b->quiet) return true;
     return false;
 }
 
@@ -288,6 +379,14 @@ inline bool keep(std::uint64_t id) {
 inline void ask(const std::vector<Tab>& tabs, bool quiet, bool ask_typed, Front front, Done done) {
     using namespace detail;
     static const auto try_close = reinterpret_cast<void (*)(WebKitWebView*)>(dlsym(RTLD_DEFAULT, "webkit_web_view_try_close"));
+    if (quiet)  // what was already asked about one of these tabs alone ends: this round asks again
+        for (const Tab& t : tabs) {
+            keep(t.id);
+            if (!t.view) continue;
+            Batch* of = nullptr;
+            if (const Entry* e = waiting(t.view, &of); e && !of->quiet && e->answers.page_asks) page_question_gtk::drop(t.view);
+            left(t.view, false);
+        }
     auto owned = std::make_unique<Batch>();
     Batch& b = *owned;
     const std::uint64_t number = b.number = ++g_numbers;
@@ -356,8 +455,9 @@ inline void ask(const std::vector<Tab>& tabs, bool quiet, bool ask_typed, Front 
         bool asks = false;
         for (const auto& q : page_question_gtk::g_questions)
             if (q->view == view && q->kind == page_question::Kind::BeforeUnload) asks = true;
-        if (asks) came_up(view);
-        else try_close(view);
+        if (!asks) try_close(view);
+        else if (quiet) note_only(view);
+        else came_up(view);
     }
     b.starting = false;
     finish_if_done(number);
@@ -365,14 +465,16 @@ inline void ask(const std::vector<Tab>& tabs, bool quiet, bool ask_typed, Front 
 
 // PEROW's own box "Close this tab?" over the page area. `name` is close_question::name_of(). The caller brings the tab
 // to the front; `on_close` runs from an idle after "Close anyway".
-inline void show_box(std::uint64_t id, WebKitWebView* view, const std::string& name, std::function<void()> on_close) {
+inline void show_box(std::uint64_t id, WebKitWebView* view, const std::string& name, std::function<void()> on_close,
+                     std::function<void()> on_keep = {}) {
     using page_question_gtk::g_tab_area;
     using page_question_gtk::wrapped;
-    if (!g_tab_area || !view || pending(id)) return;
+    if (!g_tab_area || !view || detail::g_several || pending(id)) return;
     auto b = std::make_unique<detail::Box>();
     b->id = id;
     b->view = view;
     b->on_close = std::move(on_close);
+    b->on_keep = std::move(on_keep);
     const std::string title = ui_i18n::say(close_question::one_title());
     const std::string words = ui_i18n::say(close_question::one_text(name));
     b->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
@@ -401,9 +503,97 @@ inline void show_box(std::uint64_t id, WebKitWebView* view, const std::string& n
     detail::sync_boxes();
 }
 
+// The box about several tabs: `rows` of the `closing` tabs have something to lose. It is seen whatever tab is in front
+// and goes with the window; while one is open a second call does nothing.
+inline void show_several(const std::vector<Row>& rows, std::size_t closing, SeveralAnswers answers) {
+    using page_question_gtk::g_tab_area;
+    using page_question_gtk::wrapped;
+    if (!g_tab_area || rows.empty() || detail::g_several) return;
+    while (!detail::g_boxes.empty()) detail::answer(detail::g_boxes.front()->id, false);  // never two boxes about tabs
+    auto s = std::make_unique<detail::Several>();
+    s->answers = std::move(answers);
+    const std::string title = ui_i18n::say(close_question::several_title(rows.size(), closing));
+    s->box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    g_object_ref(s->box);
+    gtk_widget_set_name(s->box, "page-question");
+    GtkWidget* head = gtk_label_new(title.c_str());
+    gtk_widget_set_name(head, "page-question-title");
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(s->box), wrapped(head), 0, 0, 0);
+    GtkWidget* list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    for (const Row& row : rows) {
+        GtkWidget* line = detail::line_button(row);
+        detail::press_when_clicked(line, s->stops.size());
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(list), line, 0, 0, 0);
+        s->stops.push_back(line);
+        s->listed.push_back(row.id);
+    }
+    GtkWidget* scroll = gtk_scrolled_window_new(nullptr, nullptr);
+    GtkScrolledWindow* sw = reinterpret_cast<GtkScrolledWindow*>(scroll);
+    gtk_scrolled_window_set_policy(sw, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_width(sw, 1);
+    gtk_scrolled_window_set_propagate_natural_height(sw, 1);
+    gtk_container_add(reinterpret_cast<GtkContainer*>(scroll), list);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(s->box), scroll, 0, 0, 0);
+    const bool narrow = gtk_widget_get_allocated_width(g_tab_area) < 480;  // the buttons under each other, Cancel on top
+    GtkWidget* buttons = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 6);
+    if (!narrow) gtk_widget_set_halign(buttons, GTK_ALIGN_END);
+    for (const char* words : {close_question::cancel_button(), close_question::close_others_button(), close_question::close_all_button()}) {
+        GtkWidget* b = gtk_button_new_with_label(ui_i18n::say(words).c_str());
+        gtk_style_context_add_class(gtk_widget_get_style_context(b), "plain-btn");
+        if (s->stops.size() == rows.size()) gtk_style_context_add_class(gtk_widget_get_style_context(b), "page-question-main");
+        if (s->stops.size() == rows.size() + 2) gtk_style_context_add_class(gtk_widget_get_style_context(b), "close-question-all");
+        detail::press_when_clicked(b, s->stops.size());
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(buttons), b, 0, 0, 0);
+        s->stops.push_back(b);
+    }
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(s->box), buttons, 0, 0, 0);
+    page_question_gtk::set_accessible(s->box, title, true);
+    gtk_widget_set_halign(s->box, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(s->box, GTK_ALIGN_START);
+    gtk_widget_set_margin_top(s->box, 8);
+    gtk_widget_set_margin_start(s->box, 8);
+    gtk_widget_set_margin_end(s->box, 8);
+    horeyeus_signal_connect(s->box, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget* box, gpointer) {
+        if (!detail::g_several || detail::g_several->box != box) return;  // else: the window is going away
+        const std::unique_ptr<detail::Several> gone = std::move(detail::g_several);
+        g_object_unref(gone->box);
+    }), nullptr);
+    gtk_overlay_add_overlay(g_tab_area, s->box);
+    gtk_widget_show_all(s->box);
+    // At most five lines, then the list scrolls.
+    static const auto height = reinterpret_cast<void (*)(GtkWidget*, gint*, gint*)>(dlsym(RTLD_DEFAULT, "gtk_widget_get_preferred_height"));
+    gint least = 0, line = 32;
+    if (height) height(s->stops.front(), &least, &line);
+    gtk_scrolled_window_set_max_content_height(sw, line * 5);
+    s->shown_at = g_get_monotonic_time();
+    detail::g_several = std::move(s);
+    g_idle_add(+[](gpointer) -> gboolean {
+        if (detail::g_several) gtk_widget_grab_focus(detail::g_several->stops[detail::g_several->listed.size()]);  // Cancel
+        return 0;
+    }, nullptr);
+}
+
 // A key press of the browser window, like page_question_gtk::key. -1: not about the box; 0: for the widget; 1: used up.
 inline int key(GtkWindow* window, guint keyval, bool ctrl_or_alt, bool shift) {
-    (void)shift;  // two buttons: forwards and backwards are the same
+    if (const detail::Several* s = detail::g_several.get(); s && page_question_gtk::window_of(s->box) == window) {
+        GtkWidget* focus = gtk_window_get_focus(window);
+        const auto at = static_cast<std::size_t>(std::find(s->stops.begin(), s->stops.end(), focus) - s->stops.begin());
+        const bool inside = at < s->stops.size();
+        if (ctrl_or_alt || (!inside && !(focus && g_type_check_instance_is_a(focus, webkit_web_view_get_type())))) return -1;
+        if (keyval == 0xff1b) { detail::press_several(s->listed.size()); return 1; }  // Escape: Cancel
+        if (keyval == 0xff09 || keyval == 0xfe20) {                                  // Tab
+            const std::size_t step = (shift || keyval == 0xfe20) ? s->stops.size() - 1 : 1;
+            gtk_widget_grab_focus(s->stops[inside ? (at + step) % s->stops.size() : s->listed.size()]);
+            return 1;
+        }
+        if (!inside) return -1;
+        if (keyval == 0xff0d || keyval == 0xff8d || keyval == 0xfe34 || keyval == 0x20 || keyval == 0xff80) {  // Enter, Space
+            if (g_get_monotonic_time() - s->shown_at >= detail::kPressGraceUs)
+                gtk_button_clicked(reinterpret_cast<GtkButton*>(focus));
+            return 1;
+        }
+        return keyval >= 0xffbe && keyval <= 0xffe0 ? -1 : 0;
+    }
     for (const auto& b : detail::g_boxes) {
         if (!b->shown || page_question_gtk::window_of(b->box) != window) continue;
         GtkWidget* focus = gtk_window_get_focus(window);
