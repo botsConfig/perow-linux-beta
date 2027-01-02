@@ -266,8 +266,12 @@ inline const char* script() {
     return R"JS(
 (function(){
 const el=id=>document.getElementById(id);
-function clock(){const d=el('home-date');if(!d)return;const now=new Date(),f=o=>new Intl.DateTimeFormat(d.dataset.lang,o).format(now);
- const s=[f({weekday:'long'}),f({day:'numeric',month:'long'}),f({hour:'2-digit',minute:'2-digit',hourCycle:'h23'})].join(', ');if(d.textContent!==s)d.textContent=s;}
+// Looks again at the next minute, at the latest after 15 s (the computer may have slept); not at all while hidden.
+let parts=null,clockTimer=0;
+function clock(){const d=el('home-date');clearTimeout(clockTimer);if(!d||document.hidden)return;const now=new Date();
+ parts=parts||[{weekday:'long'},{day:'numeric',month:'long'},{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}].map(o=>new Intl.DateTimeFormat(d.dataset.lang,o));
+ const s=parts.map(f=>f.format(now)).join(', ');if(d.textContent!==s)d.textContent=s;
+ clockTimer=setTimeout(clock,Math.min(15000,60020-now.getTime()%60000));}
 let list=[],pend={},undo=null,undoTimer=0;
 const field=()=>el('todo-new');
 const rowOf=id=>Array.from(document.querySelectorAll('.todo-row')).find(r=>r.dataset.id===id);
@@ -319,7 +323,7 @@ document.addEventListener('click',opened);document.addEventListener('auxclick',o
 function ask(){if(el('home-todo'))post('todo-list');}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){ask();clock();}});
 window.addEventListener('focus',ask);window.addEventListener('pageshow',e=>{if(e.persisted)ask();});
-document.addEventListener('DOMContentLoaded',()=>{clock();if(el('home-date'))setInterval(clock,1000);
+document.addEventListener('DOMContentLoaded',()=>{clock();
  const tile=el('tile-undo');if(tile)new MutationObserver(()=>{if(!tile.hidden)hideUndo();}).observe(tile,{attributes:true,attributeFilter:['hidden']});
  const box=el('home-todo');if(box){try{window.todoSet(JSON.parse(box.dataset.state));}catch(_){}}});
 })();
