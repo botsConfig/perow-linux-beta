@@ -469,6 +469,13 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#copycat-icon { color: " << danger << "; min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
         << "#copycat-title { color: " << fg << "; font-weight: 700; font-size: " << px(14) << "px; }\n"
         << "#copycat-line { color: " << fg << "; font-weight: 400; font-size: " << px(13) << "px; }\n"
+        // A page that does not answer (gtk_hung_page.hpp).
+        << "#hung-bar { background-color: " << bar << "; color: " << fg << "; border: none; padding: " << px(8) << "px " << px(12)
+        << "px; min-height: " << px(52) - 2 * px(8) << "px; }\n"
+        << "#hung-icon { color: " << muted << "; min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
+        << "#hung-title { color: " << fg << "; font-weight: 600; font-size: " << px(14) << "px; }\n"
+        << "#hung-line { color: " << fg << "; font-weight: 400; font-size: " << px(13) << "px; }\n"
+        << "#hung-stop, #hung-stop label { color: " << danger << "; }\n"
         << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
         // What is playing (gtk_playing.hpp): the list under its button and the video in the corner.
         << "#playing-box { min-width: " << px(360) << "px; }\n"

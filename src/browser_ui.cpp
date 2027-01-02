@@ -128,6 +128,7 @@
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
 #include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
+#include "gtk_hung_page.hpp"  // the bar "This page is not answering."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
@@ -772,7 +773,7 @@ void BrowserApp::apply_js_policy_for_tab(BrowserTab* tab) {
     if (!tab || !tab->web_view) return;
     WebKitSettings* settings = webkit_web_view_get_settings(tab->web_view);
     if (!settings) return;
-    bool is_internal = (tab->uri.rfind("perow://", 0) == 0);
+    bool is_internal = (tab->uri.rfind("perow://", 0) == 0) || gtk_hung_page::shows_page(tab->web_view);
     bool allow_js = is_internal || !config_.js_blocker_enabled;
     webkit_settings_set_enable_javascript(settings, 1);
     webkit_settings_set_enable_javascript_markup(settings, allow_js ? 1 : 0);
@@ -4394,6 +4395,58 @@ void BrowserApp::build_window() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_x, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), site_bar_, 0, 1, 0);
     build_copycat_bar();  // directly above the page; the bars made later go in above it
+    {  // A page that does not answer (gtk_hung_page.hpp): the last bar, under the copycat warning.
+        gtk_hung_page::Host host;
+        host.config = &config_;
+        host.info = [this](WebKitWebView* view, gtk_hung_page::Info& info) {
+            for (const auto& t : tabs_) {
+                if (t->web_view != view) continue;
+                info.address = t->uri;
+                info.title = tab_page_name(*t);
+                info.isolated = t->isolated;
+                return !t->udp && t->uri.rfind("perow://", 0) != 0;
+            }
+            return false;
+        };
+        host.front = [this]() -> WebKitWebView* { return current_tab_ ? current_tab_->web_view : nullptr; };
+        host.views = [this]() {
+            std::vector<WebKitWebView*> views;
+            for (const auto& t : tabs_)
+                if (t->web_view) views.push_back(t->web_view);
+            return views;
+        };
+        host.page = [this](const gtk_hung_page::Info& info, const std::string& stopped_with) {
+            return finish_builtin_page(build_stopped_page_html(config_, info.address, info.isolated, stopped_with), config_, false);
+        };
+        host.reload = [this](WebKitWebView* view) {
+            for (const auto& t : tabs_) {
+                if (t->web_view != view) continue;
+                const std::string address = t->uri;
+                if (t->tor_enabled || config_.tor_whole_browser) {  // as "Retry Tor" does it: never a direct connection
+                    const auto st = tor_.ensure_tor_ready(config_.tor_socks_port);
+                    if (!st.running) {
+                        show_status_toast(st.message);
+                        t->pending_tor_url = address;
+                        load_uri_in_tab(t.get(), "perow://tor-blocked/");
+                        return;
+                    }
+                    active_tor_proxy_uri_ = st.proxy_uri;
+                    t->pending_tor_url.clear();
+                    if (t->tor_enabled) { rebuild_tab_webview(t.get(), true, true); return; }
+                }
+                load_uri_in_tab(t.get(), address);
+                return;
+            }
+        };
+        host.apply_js = [this](WebKitWebView* view) {
+            for (const auto& t : tabs_)
+                if (t->web_view == view) apply_js_policy_for_tab(t.get());
+        };
+        host.focus_page = [this]() {
+            if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        };
+        gtk_hung_page::build(root_box_, std::move(host));
+    }
 
     // ==================== SPLIT WORKSPACE ====================
     // content_row_ is a plain horizontal wrapper; the beta "left" tab placement packs the tab bar
@@ -5340,6 +5393,7 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     horeyeus_signal_connect(tab->web_view, "leave-fullscreen", reinterpret_cast<GCallback>(on_leave_fullscreen), this);
     horeyeus_signal_connect(tab->web_view, "web-process-terminated",
                             reinterpret_cast<GCallback>(on_web_process_terminated), this);
+    gtk_hung_page::attach(tab->web_view);
 
     if (tab == current_tab_) {
         gint pg = gtk_notebook_page_num(reinterpret_cast<GtkNotebook*>(notebook_),
@@ -5658,11 +5712,12 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
 }
 
 // Reload a tab whose page process crashed or ran out of memory, at most once a minute.
-void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint, gpointer data) {
+void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint reason, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     for (const auto& t : app->tabs_) {
         if (t->web_view != view) continue;
         perm_drop_view(view);  // the page that asked is gone
+        if (gtk_hung_page::process_ended(view, reason)) return;  // stopped on purpose: no reload, not a crash
         const auto now = std::chrono::steady_clock::now();
         const bool again = t->last_crash.time_since_epoch().count() != 0 && now - t->last_crash < std::chrono::minutes(1);
         t->last_crash = now;
@@ -6321,6 +6376,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (tab->web_view != g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);
     if (tab != g_site_bar_tab) answer_site_mode_bar("cancel");  // an answer would load the address in this tab
     capture_refresh();  // the bar says whether its page is the one in front
+    gtk_hung_page::front_changed();
 }
 
 // Ctrl+T, the + button, the menu, the empty tab strip, the pages' "new tab" and ":t": an empty tab with the keyboard in
@@ -9269,6 +9325,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
     if (capture_bar_key(keyval, ctrl || alt, shift)) return 1;  // Tab, Enter, Space and Escape inside the bars and the toast
     if (gtk_copycat::bar_key(keyval, ctrl || alt)) return 1;  // the same inside the copycat bar
+    if (gtk_hung_page::bar_key(keyval, ctrl || alt)) return 1;  // and inside the bar of a hanging page
     if (app_window::key(keyval, ctrl || alt)) return 1;  // the same on the address line of an app window
     if (keyval == GDK_KEY_Escape && !ctrl && !alt) {
         if (app->menu_popover_ && gtk_widget_is_visible(app->menu_popover_)) {
@@ -9590,7 +9647,7 @@ void BrowserApp::run_action(const std::string& id) {
         gtk_widget_grab_focus(url_entry_);
         gtk_editable_select_region(reinterpret_cast<GtkEditable*>(url_entry_), 0, -1);
     }
-    else if (id == "reload") { if (wv) { go_step_view_ = wv; webkit_web_view_reload(wv); } }
+    else if (id == "reload") { if (wv && !gtk_hung_page::load_again(wv)) { go_step_view_ = wv; webkit_web_view_reload(wv); } }
     else if (id == "close_window") { if (window_) gtk_window_close(reinterpret_cast<GtkWindow*>(window_)); }  // [keys] B42: the delete-event handler asks first
     else if (id == "quit_app") { if (window_) gtk_window_close(reinterpret_cast<GtkWindow*>(window_)); }  // [fix5] 3: same as the close button
     else if (id == "caret_browsing" || id == "zoom_text_only") {  // [keys] A85 / A87: session only, every open tab and every new one
@@ -9644,7 +9701,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "zoom_in") adjust_zoom(0.1, false);
     else if (id == "zoom_out") adjust_zoom(-0.1, false);
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
-    else if (id == "question_bar") { if (!gtk_copycat::focus_bar() && !capture_focus_bar()) show_status_toast("There is no question right now."); }
+    else if (id == "question_bar") { if (!gtk_copycat::focus_bar() && !gtk_hung_page::focus_bar() && !capture_focus_bar()) show_status_toast("There is no question right now."); }
     else if (id == "fullscreen") toggle_browser_fullscreen();
     else if (id == "reading_line") {
         if (!wv || current_tab_->udp || !(is_web_uri(current_tab_->uri) || current_tab_->uri.rfind("file://", 0) == 0)) {
@@ -9979,7 +10036,7 @@ void BrowserApp::on_reload_clicked(GtkButton*, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     if (!app->current_tab_ || !app->current_tab_->web_view) return;
     if (app->page_is_loading_) webkit_web_view_stop_loading(app->current_tab_->web_view);
-    else {
+    else if (!gtk_hung_page::load_again(app->current_tab_->web_view)) {
         app->go_step_view_ = app->current_tab_->web_view;
         // [keys] B82: Shift+click reloads without the cache
         guint mods = 0;
@@ -10317,6 +10374,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
     WebKitWebView* popup_wv = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "related-view", view, nullptr));
+    gtk_hung_page::related(popup_wv, view);
     watch_committed(popup_wv);
     // [perow] The same wall as in a tab. Connected before the other handlers of this view.
     gtk_perow_access::watch(popup_wv);
@@ -11791,6 +11849,11 @@ void BrowserApp::on_script_message(WebKitUserContentManager* manager, WebKitJava
         sender = app->ai_panel_tab_.get();
     }
     if (!sender || !sender->web_view || sender->udp) return;
+    // "Load again" of the stopped page: it stands at the website's address, so only its own tab state lets it through.
+    if (msg == "@internal:" + app->config_.bridge_token + ":" + "hung-reload") {
+        gtk_hung_page::load_again(sender->web_view);
+        return;
+    }
     // [tor] "Retry Tor" comes over the bridge so that its page keeps saying "Connecting…". It may replace the view, so it
     // is handled after this signal.
     if (msg == "@internal:" + app->config_.bridge_token + ":tor_retry") {
@@ -13478,7 +13541,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                     offline_copy = fix3::is_offline_copy_uri(tab->uri, off.string()) ||
                                    fix3::is_offline_copy_uri(tab->uri, fs::weakly_canonical(off, oec).string());
                 }
-                const bool own = gtk_tab_reload::own_load(view);  // a reload by itself is no new visit
+                const bool own = gtk_tab_reload::own_load(view) || gtk_hung_page::shows_page(view);  // no new visit
                 if (should_record_history(tab->uri, false) && !offline_copy && !own) app->privacy_.record_history(tab->uri);
                 side_panel_gtk::changed();
                 if (!own) engagement_note_page(app->config_, tab->uri);
@@ -13591,6 +13654,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
     if (!title || !*title) return;
     for (const auto& t : app->tabs_) {
         if (t->web_view == view) {
+            if (gtk_hung_page::shows_page(view) && !t->title.empty()) break;  // the strip keeps the old title
             t->title = title;
             // [fix4] 3: same conditions as privacy_.record_history on load commit: normal tabs, web pages only; memory only.
             if (!t->udp && !t->isolated && !t->tor_enabled && !app->config_.tor_whole_browser && should_record_history(t->uri, false)) {
