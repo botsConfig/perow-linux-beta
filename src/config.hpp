@@ -2176,7 +2176,7 @@ inline AccountSession load_account_session(const std::string& data_dir = UserCon
 // choices): not a profile yet, so older data still moves in beside those files.
 inline bool holds_only_install_files(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
-    static const char* const kInstalled[] = {"goruntime.wasm", "horeyeus-udp", "chatd", "app.wasm", "icons",
+    static const char* const kInstalled[] = {"goruntime.wasm", "horeyeus-udp", "chatd", "perow-sync", "app.wasm", "icons",
                                              "language.seed", "reskins.seed"};
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return false;

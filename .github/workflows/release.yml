@@ -82,6 +82,7 @@ jobs:
           GOARCH=$([ "${{ matrix.arch }}" = "arm64" ] && echo arm64 || echo amd64)
           (cd goweb/udpchat && GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=darwin GOARCH=$GOARCH \
             go build -buildvcs=false -trimpath -ldflags="-s -w" -o "../../$APP/Contents/MacOS/horeyeus-udp" ./cmd/horeyeus-udp &&
+            GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=darwin GOARCH=$GOARCH go build -buildvcs=false -o /dev/null ./cmd/perow-sync &&
             GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=darwin GOARCH=$GOARCH \
             go build -buildvcs=false -trimpath -ldflags="-s -w" -o "../../$APP/Contents/MacOS/chatd" ./cmd/chatd &&
             GOPROXY=off GOTOOLCHAIN=local GOOS=js GOARCH=wasm \
@@ -183,6 +184,8 @@ jobs:
           Push-Location goweb/udpchat
           go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$stage\horeyeus-udp.exe" ./cmd/horeyeus-udp
           if ($LASTEXITCODE -ne 0) { throw "horeyeus-udp build failed" }
+          go build -buildvcs=false -o NUL ./cmd/perow-sync
+          if ($LASTEXITCODE -ne 0) { throw "perow-sync build failed" }
           go build -buildvcs=false -trimpath -ldflags="-s -w" -o "$stage\chatd.exe" ./cmd/chatd
           if ($LASTEXITCODE -ne 0) { throw "chatd build failed" }
           $env:GOOS = "js"; $env:GOARCH = "wasm"
