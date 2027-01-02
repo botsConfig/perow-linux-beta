@@ -4335,6 +4335,9 @@ void BrowserApp::build_window() {
         };
         host.toast = [this](const std::string& text) { show_status_toast(text, 4000); };
         host.front_address = [this]() { return current_tab_ ? committed_uri(current_tab_->web_view) : std::string(); };
+        host.front_private = [this]() {
+            return current_tab_ ? side_panel::private_kind(current_tab_->isolated, current_tab_->tor_enabled || config_.tor_whole_browser) : 0;
+        };
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(content_row_), side_panel_gtk::build(std::move(host), paned_), 1, 1, 0);
         side_panel_gtk::set_button(side_btn_);
     }
@@ -11682,6 +11685,18 @@ void BrowserApp::on_script_message(WebKitUserContentManager* manager, WebKitJava
         sender = app->ai_panel_tab_.get();
     }
     if (!sender || !sender->web_view || sender->udp) return;
+    // [tor] "Retry Tor" comes over the bridge so that its page keeps saying "Connecting…". It may replace the view, so it
+    // is handled after this signal.
+    if (msg == "@internal:" + app->config_.bridge_token + ":tor_retry") {
+        struct Later { BrowserApp* app; BrowserTab* tab; std::string source, msg; };
+        g_idle_add(+[](gpointer d) -> gboolean {
+            std::unique_ptr<Later> l(static_cast<Later*>(d));
+            if (app_alive_flag() && app_alive_flag()->load() && l->app->tab_alive(l->tab))
+                handle_page_message(l->app, l->tab, l->source, l->msg);
+            return 0;
+        }, new Later{app, sender, committed_uri(sender->web_view), msg});
+        return;
+    }
     handle_page_message(app, sender, committed_uri(sender->web_view), std::move(msg));
 }
 
@@ -11781,7 +11796,13 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if(target.empty())return;
         if(msg=="tor_retry") {
             auto st=app->tor_.ensure_tor_ready(app->config_.tor_socks_port);
-            if(!st.running){app->show_status_toast(st.message);return;}
+            if(!st.running){
+                app->show_status_toast(st.message);
+                // The page is loaded again with its line "Still no connection to Tor."
+                gtk_perow_access::set_text(sender->web_view,"pw-tor-again",target);
+                app->load_uri_in_tab(sender,"perow://tor-blocked/");
+                return;
+            }
             app->active_tor_proxy_uri_=st.proxy_uri;
         } else if(app_window::active()) { app->show_status_toast(app_window::kNoSwitch); return; }  // "Open directly" leaves Tor
         if(sender->web_view==gtk_peek::view()) app->select_tab(sender);  // [peek] the rebuilt tab would load behind, unseen
@@ -13793,7 +13814,9 @@ gboolean BrowserApp::on_load_failed(WebKitWebView* view, WebKitLoadEvent,
                                                       tor ? app->active_tor_proxy_uri_ : std::string(), uri, error))
             return 1;
     }
-    for(auto& tab:app->tabs_) if(tab->web_view==view && (tab->tor_enabled || app->config_.tor_whole_browser) && uri.rfind("perow://",0)!=0) {
+    // A certificate or TLS error came from the site through Tor, so the certificate page below says what happened.
+    const bool site_error = error && tor_page::reached_the_site(g_quark_to_string(error->domain));
+    for(auto& tab:app->tabs_) if(tab->web_view==view && (tab->tor_enabled || app->config_.tor_whole_browser) && uri.rfind("perow://",0)!=0 && !site_error) {
         tab->pending_tor_url=uri;app->load_uri_in_tab(tab.get(),"perow://tor-blocked/");return 1;
     }
     {
@@ -13868,7 +13891,8 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
                 // So does perow://scripts: a pasted script can be larger than a perow://act/ address may be.
                 (host == "ai" || host == "scripts" ? std::string()
                               : page_actions::route_script(app->config_.bridge_token,
-                                    lang_picker ? page_actions::settings_direct_messages() : std::vector<std::string>())),
+                                    lang_picker ? page_actions::settings_direct_messages()
+                                    : host == "tor-blocked" ? std::vector<std::string>{"tor_retry"} : std::vector<std::string>())),
             html_mime);
     };
 
@@ -14146,11 +14170,13 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         return;
     }
     if (host == "tor-blocked") {
-        bool onion_held = false;  // a .onion address is never offered over a direct connection
+        std::string held;  // the address the tab holds back; a .onion address is never offered over a direct connection
         WebKitWebView* req_view = webkit_uri_scheme_request_get_web_view(request);
-        for (auto& t : app->tabs_) if (t->web_view == req_view) onion_held = onion::is_onion_url(t->pending_tor_url);
-        send_html(onion_held ? build_tor_blocked_page_html(app->config_, false)
-                             : build_tor_blocked_page_html(app->config_, !app_window::active())); return;
+        for (auto& t : app->tabs_) if (t->web_view == req_view) held = t->pending_tor_url;
+        const bool tried = req_view && !held.empty() && gtk_perow_access::text(req_view, "pw-tor-again") == held;
+        send_html(build_tor_blocked_page_html(app->config_, !app_window::active() && !onion::is_onion_url(held),
+                                              tor_page::has_address(held), app_window::active(),
+                                              tried ? tor_page::Retry::Failed : tor_page::Retry::Waits)); return;
     }
     if (host == "home" || host.empty()) {
         const EngagementStats eng_stats = engagement_open_home(app->config_);

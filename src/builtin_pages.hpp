@@ -34,6 +34,7 @@
 #include "search_presets.hpp"
 #include "shortcut_groups.hpp"
 #include "text_util.hpp"
+#include "tor_page.hpp"
 #include "gtk_icons.hpp"
 
 #include <algorithm>
@@ -794,17 +795,31 @@ if(location.hash==='#vote')openVote();else{try{history.scrollRestoration='manual
 }
 
 // ==================== TOR BLOCKED PAGE AND START PAGE SCRIPT ====================
-inline std::string build_tor_blocked_page_html(const UserConfig& cfg, bool offer_direct = true) {
+// offer_direct: a normal connection may be offered (never in an app window, never for a .onion address). has_address: an
+// address is held back; a new tab has none, and an app window is not told about one.
+inline std::string build_tor_blocked_page_html(const UserConfig& cfg, bool offer_direct = true, bool has_address = true,
+                                               bool app_window = false, tor_page::Retry retry = tor_page::Retry::Plain) {
+    const bool direct = offer_direct && has_address && !app_window;
     std::ostringstream o;
     o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-      << "<title>Tor blocked // PEROW</title><style>" << page_base_css(cfg.palette()) << "</style></head><body>"
-      << "<main class=\"page\"><header class=\"page-head\"><div><h1>Tor blocked</h1><p>Fail-closed: nothing was sent.</p></div></header>"
-      << "<div class=\"card art-split\">" << art::img("error/blocked", cfg.palette().is_light, 180, 108) << "<div>"
-      // An app window has no way around Tor, so nothing here offers one.
-      << (offer_direct ? "<p>The requested address has not been opened because Tor is not available. "
-                         "Restore Tor and retry, or choose to open it over a normal (clearnet) connection.</p>" : "")
-      << "<div class=\"btn-row\"><button type=\"button\" class=\"btn btn-primary\" onclick=\"post('tor_retry')\">Retry Tor</button>"
-      << (offer_direct ? "<button type=\"button\" class=\"btn\" onclick=\"post('tor_direct')\">Open directly (clearnet)</button>" : "")
+      << "<title>Tor is not running // PEROW</title><style>" << page_base_css(cfg.palette())
+      << ".tor-still{display:flex;align-items:center;gap:8px;color:var(--danger)}</style></head><body>"
+      << "<main class=\"page\"><header class=\"page-head\"><div><h1>Tor is not running</h1><p>Nothing was sent.</p></div></header>"
+      << "<div class=\"card art-split\">" << art::img("error/blocked", cfg.palette().is_light, 180, 108) << "<div><p>"
+      << (app_window ? "Start Tor to open this app."
+          : direct   ? "The address has not been opened, because Tor is not available. Start Tor and try again, or open it "
+                       "over a normal connection. Then the website sees your internet address."
+                     : "Start it to use this tab.")
+      << "</p>";
+    if (retry == tor_page::Retry::Failed)
+        o << "<p class=\"tor-still\" role=\"alert\">" << page_icon("warning") << "<span>Still no connection to Tor.</span></p>";
+    // The short wait before the message lets "Connecting…" be drawn before the browser is busy looking for Tor.
+    o << "<div class=\"btn-row\"><button type=\"button\" class=\"btn btn-primary\" autofocus onclick=\""
+      << (retry == tor_page::Retry::Plain ? "post('tor_retry')"
+                                          : "this.disabled=true;this.textContent='Connecting\xE2\x80\xA6';"
+                                            "setTimeout(function(){post('tor_retry')},60)")
+      << "\">Retry Tor</button>"
+      << (direct ? "<button type=\"button\" class=\"btn\" onclick=\"post('tor_direct')\">Open directly (clearnet)</button>" : "")
       << "</div></div></div></main>"
       << "<script>function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage("
       << ExtensionsManager::js_string_literal("@internal:" + cfg.bridge_token + ":") << "+m)}catch(_){}}</script></body></html>";
@@ -2025,6 +2040,13 @@ html[lang=fr] .side .input{padding:8px;font-size:13px}
 .logo-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}.logo-pick{align-items:center;padding:12px 4px 8px;text-align:center}
 .config-note{align-self:center}
 @media(max-width:900px){.settings{grid-template-columns:1fr;gap:16px;padding:16px}.side{position:static}.side nav{flex-direction:row;flex-wrap:wrap}}
+.rh{position:fixed;bottom:16px;z-index:51;width:calc(min(100%,1120px) - 316px);pointer-events:none}
+.rh.on{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:48px;padding:8px 8px 8px 16px;background:var(--card);color:var(--fg);border-radius:var(--r-card);box-shadow:var(--e2);font-size:14px;pointer-events:auto}
+.rh-text{flex:1 1 200px;min-width:0}.rh-acts{display:flex;gap:8px;margin-left:auto}.btn.rh-x{width:32px;padding:0}
+.main.rh-open{padding-bottom:80px}.main.rh-open #hy-saved{bottom:88px}
+@media(max-width:900px){.rh{width:calc(100% - 32px)}}
+@media(max-width:640px){.rh{left:8px;width:calc(100% - 16px)}.rh.on{flex-direction:column;align-items:stretch}.rh-text{flex:none}.rh-acts{justify-content:flex-end}.main.rh-open #hy-saved{bottom:120px}}
+@media(prefers-reduced-motion:no-preference){.rh.on{animation:rh-in var(--m-base) var(--ease-out)}html.hy-noenter .rh.on{animation:none}@keyframes rh-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}}
 )CSS";
 }
 
@@ -2387,7 +2409,13 @@ window.addEventListener('hashchange',gotoHash);
 // A privacy change only reaches pages loaded from now on: say so and offer to reload the open tabs. The flag survives the page reload some switches cause.
 // Only the switches where a reload changes the open pages; a note that is there for another switch stays.
 const RH_NEEDS=['cfg_https_only','cfg_strict_trk','cfg_cleantrack','cfg_gpc','cfg_adblock','priv_js_toggle'];
-function reloadHint(on){const h=document.getElementById('reload-hint');if(h)h.hidden=!on;try{if(on)sessionStorage.setItem('hy_rh','1');else sessionStorage.removeItem('hy_rh');}catch(_){}}
+function reloadHint(on){const h=document.getElementById('reload-hint');
+ if(h){const was=h.classList.contains('on'),t=document.getElementById('rh-text');h.classList.toggle('on',on);h.querySelector('.rh-acts').hidden=!on;h.parentElement.classList.toggle('rh-open',on);
+  if(!on){t.textContent='';clearTimeout(RH_T);}else{if(!was)t.textContent='Applies to pages you load from now on.';rhWait();}}
+ try{if(on)sessionStorage.setItem('hy_rh','1');else sessionStorage.removeItem('hy_rh');}catch(_){}}
+// The note leaves by itself after 20 seconds without the pointer or the focus in it.
+let RH_T=0;
+function rhWait(){clearTimeout(RH_T);RH_T=setTimeout(()=>{const h=document.getElementById('reload-hint');if(h.matches(':hover')||h.contains(document.activeElement))rhWait();else reloadHint(false);},20000);}
 function reloadTabs(){post('reload_tabs');reloadHint(false);flashSaved();}
 // The name has a dash, so it is built here (the page-message scan reads only [a-z_] names in post('...')).
 const DEFAULT_BROWSER_MSG='set-default-browser';
@@ -2429,6 +2457,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const y=Math.max(0,Number(o.y)||0);if(y){window.scrollTo(0,y);window.addEventListener('load',()=>window.scrollTo(0,y));}}}catch(_){}
  document.querySelectorAll('.navlink').forEach(b=>b.addEventListener('click',()=>setSection(b.dataset.sec)));
  if(!back) gotoHash();
+ const rh=document.getElementById('reload-hint');if(rh)['pointerleave','focusout'].forEach(n=>rh.addEventListener(n,()=>{if(rh.classList.contains('on'))rhWait();}));
  try{if(sessionStorage.getItem('hy_rh'))reloadHint(true);}catch(_){}
  const ps=document.getElementById('sec-privacy');if(ps)ps.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('.row')&&RH_NEEDS.includes(t.dataset.post||t.dataset.msg))reloadHint(true);});
  const q=document.getElementById('s-q');if(q){q.addEventListener('input',()=>filterSettings(q.value));q.addEventListener('keydown',e=>{if(e.key==='Escape'){q.value='';filterSettings('');}});}
@@ -2634,9 +2663,6 @@ document.addEventListener('DOMContentLoaded',()=>{
 
     // ==================== PRIVACY AND SECURITY ====================
     out << sec_open("privacy", "Privacy and security")
-        << "<p class=\"muted\" id=\"reload-hint\" role=\"status\" aria-live=\"polite\" hidden>Applies to pages you load from now on. "
-           "<button type=\"button\" class=\"btn btn-sm\" onclick=\"reloadTabs()\">Reload open tabs</button> "
-           "<button type=\"button\" class=\"btn btn-ghost btn-sm\" onclick=\"reloadHint(false)\">Dismiss</button></p>"
         << privacy_checkup::card_html(cfg)
         << "<div class=\"card\">" << card_title("blocked", "Tracking protection") << ""
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
@@ -2917,7 +2943,13 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << "<button class=\"btn btn-primary\" onclick=\"importConfigIni()\">Import and apply config</button>"
         << "<span class=\"muted config-note\">Active file: " << html_escape(cfg.config_path()) << "</span></div></div>";
     if (beta::dev_enabled()) out << build_beta_settings_pane_html(cfg);
-    out << "</section></main></div></body></html>";
+    // The note after a privacy change: a bar at the window's bottom edge, outside the sections, so that it stays when
+    // they change and moves nothing. The status line is empty until it is shown.
+    out << "</section>"
+           "<div id=\"reload-hint\" class=\"rh\"><span id=\"rh-text\" class=\"rh-text\" role=\"status\"></span><span class=\"rh-acts\" hidden>"
+           "<button type=\"button\" class=\"btn btn-sm btn-primary\" onclick=\"reloadTabs()\">Reload open tabs</button>"
+           "<button type=\"button\" class=\"btn btn-sm btn-ghost rh-x\" onclick=\"reloadHint(false)\" aria-label=\"Close\" title=\"Close\">"
+        << page_icon("x") << "</button></span></div></main></div></body></html>";
     return out.str();
 }
 

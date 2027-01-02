@@ -44,7 +44,7 @@ static int run_fix2_25_tests() {
               app.find("tor_direct") == std::string::npos && app.find("clearnet") == std::string::npos &&
               app.find("Open directly") == std::string::npos,
           "fix2-25: the blocked page offers the direct way in a normal window only");
-    CHECK(app.find("<h1>Tor blocked</h1><p>Fail-closed: nothing was sent.</p>") != std::string::npos &&
+    CHECK(app.find("<h1>Tor is not running</h1><p>Nothing was sent.</p>") != std::string::npos &&
               app.find("post('tor_retry')\">Retry Tor</button></div>") != std::string::npos &&
               app.find("@internal:fix225token:") != std::string::npos,
           "fix2-25: the app window keeps the heading and Retry Tor");
@@ -61,7 +61,7 @@ static int run_fix2_25_tests() {
     CHECK(ui.find("if (rule == \"iso\" || rule == \"tor\") {\n            step.toast = \"Isolated tabs always forget your sign-ins.\";") !=
               std::string::npos,
           "fix2-25: a website with a private rule is not put on the keep list");
-    CHECK(ui.find("build_tor_blocked_page_html(app->config_, !app_window::active())") != std::string::npos,
+    CHECK(ui.find("build_tor_blocked_page_html(app->config_, !app_window::active() && ") != std::string::npos,
           "fix2-25: the window says which blocked page to build");
     CHECK(ui.find("if (!app_window::active()) {  // an app window opens neither\n        add(menu_entry(\"New isolated tab\"") !=
               std::string::npos,

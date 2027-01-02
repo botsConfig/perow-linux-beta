@@ -57,6 +57,7 @@ struct Host {
     std::function<void()> save_page, focus_page;
     std::function<void(const std::string&)> drop_offline, toast;
     std::function<std::string()> front_address;  // of the page the tab in front shows
+    std::function<int()> front_private;          // of the tab in front (side_panel::private_kind)
 };
 
 struct Ui {
@@ -71,6 +72,7 @@ struct Ui {
     std::string stamp;      // what the sent list was made from (list_stamp)
     std::uint64_t titles = 0;  // page titles that came
     int can_save = -1;      // what the page was told about "Save this page"; -1: nothing yet
+    int told_private = -1;  // what it was told about the tab in front; -1: nothing yet
     bool shown = false, narrow = false, measured = false, full = false;
     bool focus_pending = false, flush_pending = false, save_pending = false;
 };
@@ -166,9 +168,19 @@ inline void sync_save() {
     run(only_internal(can ? "sideCanSave(true);" : "sideCanSave(false);"));
 }
 
+// The line above the history: told like "Save this page", and again when a tab of another kind comes to the front.
+inline void sync_private() {
+    if (!g_ui.view || !g_ui.shown || !g_ui.last.ok || !g_ui.host.front_private || committed_uri(g_ui.view) != kPageUrl) return;
+    const int kind = g_ui.host.front_private();
+    if (kind == g_ui.told_private) return;
+    g_ui.told_private = kind;
+    run(only_internal("sidePrivate(" + std::to_string(kind) + ");"));
+}
+
 // Something the panel lists, or the tab in front, may have changed. Several calls in a row make one answer.
 inline void changed() {
     sync_save();
+    sync_private();
     if (!g_ui.shown || g_ui.flush_pending) return;
     g_ui.flush_pending = true;
     g_timeout_add(200, +[](gpointer) -> gboolean {
@@ -185,6 +197,7 @@ inline void load() {
     g_ui.last = side_panel::List();
     g_ui.sent.clear();
     g_ui.can_save = -1;
+    g_ui.told_private = -1;
     g_ui.key = page_key();
     webkit_web_view_set_zoom_level(g_ui.view, scale());
     gtk_perow_access::loading(g_ui.view, kPageUrl);
@@ -269,6 +282,7 @@ inline void ensure_view() {
             load();
         } else {
             sync_save();
+            sync_private();
             refresh();
         }
         return 1;
@@ -343,6 +357,7 @@ inline void on_message(WebKitUserContentManager*, WebKitJavascriptResult* res, g
         }
         flush(true);
         sync_save();
+        sync_private();
     } else if (rest("side-open:", json)) {
         const side_panel::Act act = side_panel::parse_act(json);
         if (act.ok && g_ui.last.ok && listed(g_ui.last.section, act.url)) g_ui.host.open(act.url, act.flag);

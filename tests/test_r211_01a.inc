@@ -30,7 +30,7 @@ static int run_r211_01a_tests() {
         CHECK(sp::parse_act("{\"url\":\"" + head + std::string(2048 - head.size(), 'a') + "\"}").ok, "side panel: 2,048 bytes pass");
         CHECK(!sp::parse_act("{\"url\":\"" + head + std::string(2049 - head.size(), 'a') + "\"}").ok, "side panel: 2,049 refused");
         for (const char* bad : {"javascript:alert(1)", "JavaScript:alert(1)", " javascript:alert(1)", "java\\tscript:alert(1)",
-                                "perow://settings/", "PEROW://side/", "horeyeus://settings/", "data:text/html,x", "example.org", ""})
+                                "perow://act/?m=x", "PEROW://side/", "data:text/html,x", "example.org", ""})
             CHECK(!sp::parse_act(std::string("{\"url\":\"") + bad + "\"}").ok, std::string("side panel: refused address ") + bad);
     }
 
@@ -80,7 +80,7 @@ static int run_r211_01a_tests() {
         l.section = "bookmarks";
         std::vector<sp::Row> marks = {row("bookmark", "https://loose.example/", "Loose"), row("bookmark", "https://one.example/", "One"),
                                       row("bookmark", "https://two.example/", "Two"), row("bookmark", "https://three.example/", "\xc3\x84pfel"),
-                                      row("bookmark", "javascript:void(0)", "Script"), row("bookmark", "perow://notes/", "Notes")};
+                                      row("bookmark", "javascript:void(0)", "Script"), row("bookmark", "perow://side/", "Panel")};
         marks[1].group = "Work";
         marks[2].group = "Home";
         marks[3].group = "Work";
