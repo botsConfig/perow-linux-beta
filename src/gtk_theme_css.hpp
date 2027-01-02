@@ -180,7 +180,12 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
     // Workspace button: .ws-pill. Gap 8 between its icon, name and arrow (the button's box).
     c << ".ws-pill { background-color: " << pal.pill << "; background-image: none; color: " << pal.on_pill << "; font-size: " << px(13)
       << "px; font-weight: 700; min-height: " << px(32) << "px; padding: 0px " << px(12)
-      << "px; border: none; border-radius: 999px; -gtk-outline-radius: 999px; }\n";
+      << "px; border: none; border-radius: 999px; -gtk-outline-radius: 999px; }\n"
+      << ".ws-pill:hover { background-color: " << tabcolors::mix_hex(pal.pill, pal.on_pill, .08) << "; }\n"
+      << ".ws-pill:active, .ws-pill.ws-open { background-color: " << tabcolors::mix_hex(pal.pill, pal.on_pill, .16) << "; }\n";
+    // The list of workspaces: the current name is bold, "Delete" is in the colour of danger.
+    c << ".menu-row label.ws-name-current { font-weight: 700; }\n"
+      << ".menu-row.ws-delete label { color: " << pal.danger << "; }\n";
     // Workspace dot: .ws-dot with .ws-0 to .ws-4. The chosen one (.ws-chosen, or a checked toggle) holds the icon "check",
     // which takes the white of the dot; its ring stands off by a 2px gap in the colour of the menu header under it.
     c << ".ws-dot { min-width: " << px(28) << "px; min-height: " << px(28)
@@ -189,6 +194,9 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
         const ink::WorkspaceColour& w = ink::kWorkspaceColours[i];
         c << ".ws-dot.ws-" << i << " { background-color: " << (pal.is_light ? w.accent_light : w.accent_dark) << "; }\n";
     }
+    // Smaller ones in the list of workspaces: 16 at a row, 24 under "Colour".
+    c << ".ws-dot.ws-small { min-width: " << px(16) << "px; min-height: " << px(16) << "px; }\n"
+      << ".ws-dot.ws-mid { min-width: " << px(24) << "px; min-height: " << px(24) << "px; }\n";
     c << ".ws-dot.ws-chosen, .ws-dot:checked { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.strip << ", 0px 0px 0px " << px(4) << "px "
       << pal.on_strip << "; }\n";
     // Focus ring: 2px in `focus`, 1px outside the control. On the strip it is `on_strip`; on a filled control it is drawn
