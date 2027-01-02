@@ -78,3 +78,6 @@ TEST_FILE(run_fix2_24_tests)
 
 #include "test_r12_02a.inc"
 TEST_FILE(run_r12_02a_tests)
+
+#include "test_r12_02d.inc"
+TEST_FILE(run_r12_02d_tests)
