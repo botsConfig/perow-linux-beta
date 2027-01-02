@@ -244,24 +244,21 @@ func TestTwoHelpers(t *testing.T) {
 	a.next("devices")
 	b.next("devices")
 
-	// A wrong code five times burns it.
+	// A wrong code does not use the shown one up.
 	a.send(message{"cmd": "pair-show"})
 	shown := a.next("code")
 	code := shown["code"].(string)
 	if shown["seconds"] != 180.0 || shown["addresses"].([]any)[0] != a.address() {
 		t.Fatal(shown)
 	}
-	for left := 4; left >= 0; left-- {
+	for range 2 {
 		b.send(message{"cmd": "pair-join", "code": wrongFor(code), "address": a.address()})
-		want(t, b.fails("pair-join", "wrong-code"), message{"left": float64(left)})
+		if e := b.fails("pair-join", "wrong-code"); e["left"] != nil {
+			t.Fatal(e)
+		}
 	}
-	a.fails("pair-show", "code-burnt")
-	b.send(message{"cmd": "pair-join", "code": code, "address": a.address()})
-	b.fails("pair-join", "expired")
 
-	// A new code, typed with small letters and spaces.
-	a.send(message{"cmd": "pair-show"})
-	code = a.next("code")["code"].(string)
+	// The right one, typed with small letters and spaces.
 	b.send(message{"cmd": "pair-join", "code": " " + strings.ToLower(code) + " ", "address": a.address()})
 	platform, _ := platformName()
 	want(t, b.next("paired"), message{"id": a.id, "name": "Secret-desk", "platform": platform})
@@ -519,9 +516,9 @@ func TestOneTryPerShower(t *testing.T) {
 
 	a.send(message{"cmd": "pair-show"})
 	code := a.next("code")["code"].(string)
-	for _, left := range []float64{4, 3} {
+	for range 2 {
 		b.send(message{"cmd": "pair-join", "code": wrongFor(code)})
-		want(t, b.fails("pair-join", "wrong-code"), message{"left": left})
+		b.fails("pair-join", "wrong-code")
 	}
 }
 

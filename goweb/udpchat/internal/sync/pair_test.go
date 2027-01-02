@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -182,51 +183,74 @@ func TestPairStoresBothSides(t *testing.T) {
 	}
 }
 
-func TestFiveTries(t *testing.T) {
+func TestNoTryLimit(t *testing.T) {
 	a, b := newTestNode(t, "a"), newTestNode(t, "b")
 	o := a.show()
 	code := o.Code()
-	for left := CodeTries - 1; left >= 0; left-- {
-		_, err := b.Join(bg, wrongFor(code), a.addr)
-		var wrong *WrongCode
-		if !errors.As(err, &wrong) || wrong.Left != left || !errors.Is(err, ErrWrongCode) {
-			t.Fatalf("left %d: %v %+v", left, err, wrong)
+	const wrong = 7
+	for i := range wrong {
+		if _, err := b.Join(bg, wrongFor(code), a.addr); !errors.Is(err, ErrWrongCode) {
+			t.Fatal(i, err)
 		}
 	}
-	if e := a.ended(t); !errors.Is(e.err, ErrBurnt) {
-		t.Fatal("show:", e.err)
+	if !o.Active() || len(a.ends) != 0 {
+		t.Fatal("wrong tries do not end the code")
 	}
-	if _, err := b.Join(bg, code, a.addr); !errors.Is(err, ErrExpired) {
-		t.Fatal("the right code after five wrong ones:", err)
+	if _, err := b.Join(bg, code, a.addr); err != nil {
+		t.Fatal("the right code after seven wrong ones:", err)
 	}
 	// Tries one second apart: the test clock stood still, so all but the first waited.
-	if s := a.clock.sleeps; len(s) != CodeTries-1 || s[0] != time.Second {
+	if s := a.clock.sleeps; len(s) != wrong || s[0] != time.Second {
 		t.Fatal("waits", s)
 	}
-	wantNoDevices(t, a, b)
+}
+
+func TestEmptyTriesCostNothing(t *testing.T) {
+	a, b, m := newTestNode(t, "a"), newTestNode(t, "b"), newTestNode(t, "m")
+	o := a.show()
+	code := o.Code()
+	o.gate.Lock() // as if a real try were running: an empty one does not wait for it
+	for _, size := range []int{0, 0, 0, 0, 0, 0, 31, 33} {
+		_, f, _ := rawDial(t, m, a.addr)
+		if r := ask(t, f, pairMessage{Do: "pair", Proof: make([]byte, size)}); r.Do != "wrong-code" {
+			t.Fatalf("%d bytes: %+v", size, r)
+		}
+	}
+	o.gate.Unlock()
+	if _, err := b.Join(bg, code, a.addr); err != nil {
+		t.Fatal("the owner:", err)
+	}
+	if s := a.clock.sleeps; len(s) != 0 {
+		t.Fatal("waits", s)
+	}
 }
 
 func TestTriesInParallel(t *testing.T) {
 	a := newTestNode(t, "a")
 	o := a.show()
-	var mu sync.Mutex
 	var wg sync.WaitGroup
-	counted := 0
-	for range 20 {
+	var running atomic.Int32
+	const tries = 20
+	for range tries {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			err := o.try(func(string) bool { return false })
-			if errors.Is(err, ErrWrongCode) {
-				mu.Lock()
-				counted++
-				mu.Unlock()
+			err := o.try(func(string) bool {
+				if running.Add(1) != 1 {
+					t.Error("two tries at once")
+				}
+				time.Sleep(time.Millisecond)
+				running.Add(-1)
+				return false
+			})
+			if !errors.Is(err, ErrWrongCode) {
+				t.Error(err)
 			}
 		}()
 	}
 	wg.Wait()
-	if counted != CodeTries || o.Active() {
-		t.Fatal("tries", counted)
+	if s := a.clock.sleeps; len(s) != tries-1 || !o.Active() {
+		t.Fatal("waits", s)
 	}
 }
 
@@ -279,7 +303,7 @@ func TestCancel(t *testing.T) {
 func TestNotACode(t *testing.T) {
 	a, b := newTestNode(t, "a"), newTestNode(t, "b")
 	o := a.show()
-	if _, err := b.Join(bg, "hello", a.addr); !errors.Is(err, ErrWrongCode) || o.left != CodeTries {
+	if _, err := b.Join(bg, "hello", a.addr); !errors.Is(err, ErrWrongCode) || !o.lastTry.IsZero() {
 		t.Fatal(err)
 	}
 }
@@ -337,7 +361,7 @@ func TestReplayedProofRefused(t *testing.T) {
 	first, _, shower := rawDial(t, m, a.addr)
 	good := proofFor(t, first, code, "join", m.self.fp, shower)
 	_, second, _ := rawDial(t, m, a.addr)
-	if r := ask(t, second, pairMessage{Do: "pair", Proof: good}); r.Do != "wrong-code" || r.Left != CodeTries-1 {
+	if r := ask(t, second, pairMessage{Do: "pair", Proof: good}); r.Do != "wrong-code" {
 		t.Fatalf("%+v", r)
 	}
 	wantNoDevices(t, a)
@@ -404,8 +428,7 @@ func TestManInTheMiddleRefused(t *testing.T) {
 		return ask(t, f, fromB)
 	})
 	_, err := b.Join(bg, o.Code(), addr)
-	var wrong *WrongCode
-	if !errors.As(err, &wrong) || wrong.Left != CodeTries-1 {
+	if !errors.Is(err, ErrWrongCode) {
 		t.Fatal(err)
 	}
 	wantNoDevices(t, a, b, m)

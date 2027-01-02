@@ -526,6 +526,11 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 		frames.Write(pairMessage{Do: string(ErrExpired)})
 		return
 	}
+	if len(proof) != sha256.Size { // cannot be right: no try, no waiting
+		free()
+		frames.Write(pairMessage{Do: string(ErrWrongCode)})
+		return
+	}
 	cs := t.ConnectionState()
 	exported, err := cs.ExportKeyingMaterial(pairExporter, nil, sha256.Size)
 	if err != nil {
@@ -542,13 +547,9 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 	})
 	t.SetDeadline(time.Now().Add(setupTimeout)) // the try may have had to wait
 	if err != nil {
-		var wrong *WrongCode
 		var answer Answer
 		free()
-		switch {
-		case errors.As(err, &wrong):
-			frames.Write(pairMessage{Do: string(ErrWrongCode), Left: wrong.Left})
-		case errors.As(err, &answer):
+		if errors.As(err, &answer) {
 			frames.Write(pairMessage{Do: string(answer)})
 		}
 		return
@@ -694,7 +695,7 @@ func (n *Node) Dial(ctx context.Context, id, address string) (*Conn, error) {
 func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) {
 	code, ok := NormalizeCode(typed)
 	if !ok {
-		return Device{}, &WrongCode{Left: -1}
+		return Device{}, ErrWrongCode
 	}
 	// The other key is not known yet; the proof below decides about it.
 	t, stop, err := n.connect(ctx, address, func([sha256.Size]byte) bool { return true })
@@ -730,14 +731,12 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 	switch theirs.Do {
 	case "paired":
 	case string(ErrWrongCode):
-		return Device{}, &WrongCode{Left: min(max(theirs.Left, 0), CodeTries-1)}
-	case string(ErrBurnt):
-		return Device{}, ErrBurnt
+		return Device{}, ErrWrongCode
 	default:
 		return Device{}, ErrExpired
 	}
 	if !hmac.Equal(theirs.Proof, pairProof(key, "show", n.self.fp, shower)) {
-		return Device{}, &WrongCode{Left: -1} // the other side does not know the code
+		return Device{}, ErrWrongCode // the other side does not know the code
 	}
 	if err := frames.Write(pairMessage{Do: "paired", Name: n.name(), Platform: n.cfg.Platform}); err != nil {
 		return Device{}, noReply(err, ErrExpired)

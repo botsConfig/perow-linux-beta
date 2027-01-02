@@ -30,10 +30,9 @@ import (
 )
 
 const (
-	// CodeLife and CodeTries bound a shown code; tryGap is the least time between two tries.
-	CodeLife  = 3 * time.Minute
-	CodeTries = 5
-	tryGap    = time.Second
+	// CodeLife bounds a shown code; tryGap is the least time between two tries.
+	CodeLife = 3 * time.Minute
+	tryGap   = time.Second
 
 	pairExporter = "EXPORTER-perow-sync-pair-1"
 	findLabel    = "perow-sync-find-1"
@@ -62,13 +61,6 @@ const (
 	// ErrRefused: one side does not know the other's key.
 	ErrRefused Answer = "refused"
 )
-
-// WrongCode is ErrWrongCode with the number of tries left on the showing side,
-// or -1 if no try was counted there or the number is unknown.
-type WrongCode struct{ Left int }
-
-func (e *WrongCode) Error() string { return string(ErrWrongCode) }
-func (e *WrongCode) Unwrap() error { return ErrWrongCode }
 
 // Device is a paired device: from pairing on only its key counts.
 type Device struct {
@@ -329,15 +321,14 @@ func findKey(exported []byte) ([]byte, error) {
 
 // pairMessage is what the two sides say before they are paired or accepted.
 type pairMessage struct {
-	Do       string `json:"do"` // pair, sync; ok, paired, busy, wrong-code, code-burnt, expired
+	Do       string `json:"do"` // pair, sync; ok, paired, busy, wrong-code, expired
 	Proof    []byte `json:"proof,omitempty"`
-	Left     int    `json:"left,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Platform string `json:"platform,omitempty"`
 }
 
-// Offer is a code that is being shown. It allows one pairing, CodeTries wrong
-// tries and lasts CodeLife.
+// Offer is a code that is being shown. It allows one pairing, any number of
+// wrong tries and lasts CodeLife.
 type Offer struct {
 	now   func() time.Time
 	sleep func(time.Duration)
@@ -349,14 +340,13 @@ type Offer struct {
 	code      string
 	born      time.Time
 	lastTry   time.Time
-	left      int
 	over      error // why the code is gone; nil while it is valid
 	cancelled bool
 	timer     *time.Timer
 }
 
 func newOffer(now func() time.Time, sleep func(time.Duration), onEnd func(Device, error)) *Offer {
-	o := &Offer{now: now, sleep: sleep, onEnd: onEnd, code: NewCode(), born: now(), left: CodeTries}
+	o := &Offer{now: now, sleep: sleep, onEnd: onEnd, code: NewCode(), born: now()}
 	o.mu.Lock()
 	o.timer = time.AfterFunc(CodeLife, func() { o.Active() })
 	o.mu.Unlock()
@@ -465,12 +455,5 @@ func (o *Offer) try(check func(code string) bool) error {
 		}
 		return nil
 	}
-	o.mu.Lock()
-	o.left--
-	left := o.left
-	o.mu.Unlock()
-	if left <= 0 && o.finish(ErrBurnt) {
-		o.report(Device{}, ErrBurnt)
-	}
-	return &WrongCode{Left: max(left, 0)}
+	return ErrWrongCode
 }

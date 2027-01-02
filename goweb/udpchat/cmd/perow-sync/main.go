@@ -316,10 +316,6 @@ func (h *helper) fail(cmd, id string, err error) {
 	if id != "" {
 		e["id"] = id
 	}
-	var wrong *psync.WrongCode
-	if errors.As(err, &wrong) && wrong.Left >= 0 {
-		e["left"] = wrong.Left
-	}
 	h.emit(e)
 }
 
@@ -580,7 +576,7 @@ func (h *helper) findAndJoin(ctx context.Context, code, address string, found <-
 		return d, address, err
 	}
 	if _, ok := psync.NormalizeCode(code); !ok {
-		return none, "", &psync.WrongCode{Left: -1}
+		return none, "", psync.ErrWrongCode
 	}
 	if !h.network() {
 		return none, "", psync.ErrNoNetwork
@@ -589,7 +585,7 @@ func (h *helper) findAndJoin(ctx context.Context, code, address string, found <-
 	defer stop()
 	tried := map[string]time.Time{} // zero: not to be tried again
 	// One device has several addresses but one port. Once it has answered, its
-	// other addresses are left alone: each would cost one of its five tries.
+	// other addresses are left alone: they would only say the same.
 	answered := map[string]bool{}
 	var answer error = psync.ErrNotFound
 	var enough <-chan time.Time // after the first refusal: a moment for others that show a code
