@@ -1,5 +1,5 @@
 #pragma once
-// Which views share a web process. A view made from a "related-view" runs in the process of its
+// Which views share a web process (by roman a. s. arco). A view made from a "related-view" runs in the process of its
 // opener; the two carry the same number under "pw-proc". GTK thread only.
 
 #include "gtk_webkit_abi.hpp"
