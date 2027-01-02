@@ -31,7 +31,8 @@ def make_pages(given):
     pages = {
         '/page': document('Ordinary page', '<h1>An ordinary page</h1>' + ''.join('<p>%s</p>' % (text * 3) for _ in range(20))
                           + '<a href="/page?link">a link</a>' + LOADED),
-        '/long': document('Long page', ''.join('<p>%d. %s</p>' % (i, text * 2) for i in range(12000)) + LOADED  # longer than 20 s of scrolling),
+        # longer than 20 s of scrolling
+        '/long': document('Long page', ''.join('<p>%d. %s</p>' % (i, text * 2) for i in range(12000)) + LOADED),
         '/moving': document('Moving page', '<style>#a{width:200px;height:200px;background:#c33;animation:s 2s linear infinite}'
                             '@keyframes s{to{transform:rotate(360deg)}}#b{position:relative;width:100px;height:100px;background:#36c}'
                             '</style><div id="a"></div><div id="b"></div><script>var b=document.getElementById("b");'
