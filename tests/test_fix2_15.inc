@@ -90,7 +90,7 @@ static int f15_window() {
     CHECK(fresh.find("gtk_widget_grab_focus(url_entry_)") != std::string::npos && fresh.find("g_idle_add") == std::string::npos &&
               fresh.find("g_timeout_add") == std::string::npos,
           "fix2_15: a new empty tab focuses the address bar in the same turn");
-    CHECK(f15_count(ui, "open_new_tab();") == 6, "fix2_15: Ctrl+T, +, menu, tab strip, page message and :t use it");
+    CHECK(f15_count(ui, "open_new_tab();") == 7, "fix2_15: Ctrl+T, +, menu, tab strip, page message, :t and an empty workspace use it");
     CHECK(f15_count(ui, "config_.new_tab_url(), true)") == 2,
           "fix2_15: only open_new_tab() and Alt+Enter open the new tab page themselves");
     CHECK(f15_body(ui, "void BrowserApp::load_uri_in_tab(").find("url_new_tab_follow(") != std::string::npos &&
