@@ -10,6 +10,7 @@
 #include "profiles.hpp"
 #include "save_later.hpp"
 #include "text_util.hpp"
+#include "ui_i18n.hpp"
 #if defined(__linux__)
   #include "gtk_webkit_abi.hpp"
 #endif
@@ -55,22 +56,57 @@ bool host_matches_suffix(const std::string& host, const std::string& suffix) {
     return false;
 }
 
-void copy_dir_recursive_safe(const fs::path& src, const fs::path& dst) {
+// Copies what it can. False: the source is not there, or something in it could not be copied.
+bool copy_dir_recursive_safe(const fs::path& src, const fs::path& dst,
+                             fs::directory_options options = fs::directory_options::skip_permission_denied) {
     std::error_code ec;
-    if (!fs::exists(src, ec)) return;
+    if (!fs::exists(src, ec)) return false;
     fs::create_directories(dst, ec);
-    for (const auto& entry : fs::recursive_directory_iterator(src, fs::directory_options::skip_permission_denied, ec)) {
-        auto rel = fs::relative(entry.path(), src, ec);
-        if (ec) continue;
-        fs::path target = dst / rel;
-        if (entry.is_directory(ec)) {
-            fs::create_directories(target, ec);
-        } else if (entry.is_regular_file(ec)) {
-            fs::create_directories(target.parent_path(), ec);
-            fs::copy_file(entry.path(), target, fs::copy_options::overwrite_existing, ec);
+    if (ec) return false;
+    bool whole = true;
+    fs::recursive_directory_iterator it(src, options, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        std::error_code step;
+        const auto rel = fs::relative(it->path(), src, step);
+        if (step) { whole = false; continue; }
+        const fs::path target = dst / rel;
+        if (it->is_directory(step)) {
+            fs::create_directories(target, step);
+            if (step) whole = false;
+        } else if (it->is_regular_file(step)) {
+            fs::create_directories(target.parent_path(), step);
+            fs::copy_file(it->path(), target, fs::copy_options::overwrite_existing, step);
+            std::error_code gone;  // a file removed while copying (a database journal) is no failure
+            if (step && (fs::exists(it->path(), gone) || gone)) whole = false;
         }
     }
+    return whole && !ec;
 }
+
+#if !defined(_WIN32)
+// Puts a copy of `src` in the place of `dst`. The old `dst` goes only once the copy is whole.
+bool replace_dir_copy(const fs::path& src, const fs::path& dst) {
+    const fs::path fresh = dst.string() + ".new", old = dst.string() + ".old";
+    std::error_code ec, ignored;
+    fs::remove_all(fresh, ignored);
+    fs::remove_all(old, ignored);
+    // No skipping here: a folder that cannot be opened makes the copy incomplete.
+    bool done = copy_dir_recursive_safe(src, fresh, fs::directory_options::none);
+    if (done) {
+        fs::permissions(fresh, fs::perms::owner_all, fs::perm_options::replace, ignored);
+        const bool had = fs::exists(dst, ignored);
+        if (had) fs::rename(dst, old, ec);
+        if (!ec) {
+            fs::rename(fresh, dst, ec);
+            if (ec && had) fs::rename(old, dst, ignored);
+        }
+        done = !ec;
+    }
+    fs::remove_all(fresh, ignored);
+    if (done) fs::remove_all(old, ignored);
+    return done;
+}
+#endif
 
 } // namespace
 
@@ -991,14 +1027,12 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
     // 2. Copy WebKit persistent data directory (cookies.sqlite, localStorage, IndexedDB, etc.)
     //    NEVER copies cache_dir_ — cache is always auto-deleted on close!
     fs::path dst_webkit = fs::path(saved_dir_) / "webkit_data";
-    fs::remove_all(dst_webkit, ec);
 #if defined(_WIN32)
+    fs::remove_all(dst_webkit, ec);
     kept_storage::copy_profile(data_dir_, dst_webkit, false);  // the window adds the cookies (win_kept.hpp)
+    const bool copied = true;
 #else
-    copy_dir_recursive_safe(data_dir_, dst_webkit);
-#endif
-#if !defined(_WIN32)
-    fs::permissions(dst_webkit, fs::perms::owner_all, fs::perm_options::replace, ec);
+    const bool copied = replace_dir_copy(data_dir_, dst_webkit);
 #endif
 
     // 3. Save trackers list
@@ -1012,6 +1046,10 @@ void PrivacyManager::save_all_browsing_data(const std::vector<std::string>& open
         persist_history();
     }
 
+    if (!copied) {
+        if (on_done) on_done(ui_i18n::say("Your browsing data could not be saved. The copy saved before is kept."));
+        return;
+    }
     stats_.session_saved = true;
 
 #if defined(__linux__)

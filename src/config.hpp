@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -1776,13 +1777,9 @@ public:
         std::error_code ec;
         const bool missing = !std::filesystem::exists(p, ec);
         if (missing) release_seen = kBetaRelease;  // a new profile: nothing is news
-        if (in) {
-            std::ostringstream ss;
-            ss << in.rdbuf();
-            import_config_text(ss.str());
-        } else if (!missing) {
-            return;
-        }
+        // A file that is there and cannot be read, or only in part, changes nothing here. The snapshot below is still
+        // taken, so that save() takes from the file every key that was not changed in this window.
+        if (const auto text = read_whole(in, p)) import_config_text(*text);
         synced_ = setting_values(settings_text());
         has_synced_ = true;
     }
@@ -1796,6 +1793,17 @@ public:
     }
 
 private:
+    // The whole text, or nothing when it cannot be opened or read to its end. Read through the stream, which notes an
+    // error there; `stream << in.rdbuf()` does not.
+    static std::optional<std::string> read_whole(std::ifstream& in, const std::string& file) {
+        if (!in.is_open()) return std::nullopt;
+        std::string text;
+        char part[4096];
+        while (in.read(part, sizeof(part)) || in.gcount() > 0) text.append(part, static_cast<size_t>(in.gcount()));
+        if (platform::read_failed(in, file)) return std::nullopt;
+        return text;
+    }
+
     // std::nullopt: busy, nothing was written.
     std::optional<bool> save_now(const std::string& p) const {
         std::error_code ec;
@@ -1806,14 +1814,18 @@ private:
         if (save_later::must_wait(lock)) return std::nullopt;
         std::string text = own, stored;
         bool have = false;
-        {
+        // Only a file that is not there, or an empty one, has nothing stored: then everything comes from here. One that
+        // cannot be read is not replaced.
+        std::error_code status_ec;
+        if (std::filesystem::symlink_status(p, status_ec).type() != std::filesystem::file_type::not_found) {
             std::ifstream in(p);
-            std::ostringstream ss;
-            // missing, unreadable or empty is not "all defaults": then everything comes from here
-            if (in && ss << in.rdbuf()) {
-                have = true;
-                stored = ss.str();
+            auto content = read_whole(in, p);
+            if (!content) {
+                save_later::note_failure("config:" + p);
+                return false;
             }
+            have = !content->empty();
+            stored = std::move(*content);
         }
         if (has_synced_ && have) {
             UserConfig on_disk;
