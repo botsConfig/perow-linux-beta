@@ -116,6 +116,7 @@
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
 #include "gtk_tab_reload.hpp"
+#include "gtk_tab_strip.hpp"   // pointed-at tab, fixed "+" and tab search, active tab in view
 #include "gtk_engine_switch.hpp"
 #include "gtk_frame_rate.hpp"  // windows draw as often as their monitor shows a picture
 #include "gtk_power.hpp"       // on battery: less often
@@ -839,20 +840,13 @@ void BrowserApp::fit_tabs_to_window() {
             } else {
                 room = room * 28 / 100;
             }
-            if (GtkWidget* ws = workspaces_gtk::detail::g.button; ws && gtk_widget_get_visible(ws)) {  // [ws] stands before the tabs
-                gint min_w = 0, nat_w = 0;
-                gtk_widget_get_preferred_width(ws, &min_w, &nat_w);
-                room -= nat_w + 4;
-            }
             avail = gtk_widget_get_allocated_width(bar_w) > 1 ? std::clamp(room, px(140), px(560)) : 0;
         }
         if (avail <= 1) return;  // not laid out yet; the first size-allocate comes back here
+        // The strip's padding, then "+", the tab search and what else stands in the bar.
+        if (place != chrome::Place::Inline) avail -= 2 * px(8);
+        avail = std::max(1, gtk_tab_strip::room_for_tabs(tab_bar_, tab_scroll_, avail, 4));
         const int strip_w = avail;
-        if (gtk_widget_get_parent(new_tab_btn_) == tab_row_)  // the + button, its padding and the box spacing
-            avail -= std::max(px(36), static_cast<int>(gtk_widget_get_allocated_width(new_tab_btn_))) + 6;
-        if (auto* sb = static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")))  // [fix] item 8: the tab search button
-            if (gtk_widget_get_parent(sb) == tab_row_ && gtk_widget_get_visible(sb))
-                avail -= std::max(px(36), static_cast<int>(gtk_widget_get_allocated_width(sb))) + 6;
         const chrome::Metrics m = chrome::linux_metrics(config_.beta.get(beta::kDensity), place);
         const int smallest = px(chrome::tab_min_width(config_.tab_min_size, m));
         const int active_min = active_pinned ? 0 : px(120);  // a pinned active tab needs no extra room from the others
@@ -873,7 +867,7 @@ void BrowserApp::fit_tabs_to_window() {
         if (place == chrome::Place::Inline) {
             const int count = static_cast<int>(here - n_pinned);
             const int unpinned_w = count == 0 ? 0 : active_pinned ? count * (fit.tab + 2) : fit.active + (count - 1) * (fit.tab + 2);
-            need = std::min(strip_w, (strip_w - avail) + static_cast<int>(n_pinned) * (pinned_w + 2) + unpinned_w + speakers * speaker_extra);
+            need = std::min(strip_w, static_cast<int>(n_pinned) * (pinned_w + 2) + unpinned_w + speakers * speaker_extra);
         }
         if (need != inline_strip_w_) {
             inline_strip_w_ = need;
@@ -958,6 +952,7 @@ void BrowserApp::fit_tabs_to_window() {
         gtk_widget_get_size_request(t->tab_row, &cur_w, &cur_h);
         if (cur_w != want) gtk_widget_set_size_request(t->tab_row, want, -1);
     }
+    if (current_tab_) gtk_tab_strip::show_active(tab_scroll_, tab_row_, current_tab_->tab_box, vertical);
 }
 
 void BrowserApp::apply_beta_layout() {
@@ -983,10 +978,10 @@ void BrowserApp::apply_beta_layout() {
     gtk_orientable_set_orientation(reinterpret_cast<GtkOrientable*>(tab_row_), orient);
     gtk_orientable_set_orientation(reinterpret_cast<GtkOrientable*>(tab_strip_), orient);
     auto* sw = reinterpret_cast<GtkScrolledWindow*>(tab_scroll_);
-    gtk_scrolled_window_set_policy(sw, vertical ? GTK_POLICY_NEVER : GTK_POLICY_AUTOMATIC,
-                                   vertical ? GTK_POLICY_AUTOMATIC : GTK_POLICY_NEVER);
-    // Inline tabs size to their content (capped) so the address bar keeps the remaining width.
-    gtk_scrolled_window_set_propagate_natural_width(sw, pos == "inline" ? 1 : 0);
+    gtk_scrolled_window_set_policy(sw, vertical ? GTK_POLICY_NEVER : GTK_POLICY_EXTERNAL,
+                                   vertical ? GTK_POLICY_EXTERNAL : GTK_POLICY_NEVER);
+    // A strip across takes the width of its tabs (capped), so "+" follows the last one and the rest stays free.
+    gtk_scrolled_window_set_propagate_natural_width(sw, vertical ? 0 : 1);
     gtk_scrolled_window_set_max_content_width(sw, pos == "inline" ? static_cast<gint>(std::lround(560 * sc)) : -1);
     gtk_widget_set_size_request(tab_bar_, vertical ? static_cast<gint>(std::lround(220 * sc)) : -1, -1);
 
@@ -1003,8 +998,9 @@ void BrowserApp::apply_beta_layout() {
     if (win_row_) gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box_), win_row_, 0);
 
     // ==================== NEW-TAB BUTTON ====================
-    if (newtab == "start") beta_move_into_box(new_tab_btn_, tab_row_, 0, false, 0);
-    else if (newtab == "end") beta_move_into_box(new_tab_btn_, tab_row_, 1, false, 0);
+    gtk_tab_strip::place_buttons(tab_bar_, tab_scroll_, tab_row_, new_tab_btn_,
+                                 static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")), vertical,
+                                 newtab == "start", newtab == "toolbar");
     if (auto* cap = static_cast<GtkWidget*>(g_object_get_data(new_tab_btn_, "caption"))) {
         if (vertical && newtab != "toolbar") gtk_widget_show(cap);
         else gtk_widget_hide(cap);
@@ -4426,10 +4422,11 @@ void BrowserApp::build_window() {
 
     tab_scroll_ = gtk_scrolled_window_new(nullptr, nullptr);
     gtk_scrolled_window_set_policy(reinterpret_cast<GtkScrolledWindow*>(tab_scroll_),
-                                   GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+                                   GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);  // wheel scrolls; no bar over the tabs
+    gtk_scrolled_window_set_propagate_natural_width(reinterpret_cast<GtkScrolledWindow*>(tab_scroll_), 1);
     tab_row_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
     tab_strip_ = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 2);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row_), tab_strip_, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row_), gtk_tab_strip::wrap(tab_strip_, tab_scroll_), 0, 0, 0);
     // A box paints its children in order, so a dragged tab would slide under the tabs after it: paint it last.
     g_signal_connect_data(tab_strip_, "draw", reinterpret_cast<GCallback>(+[](GtkWidget* strip, cairo_t* cr, gpointer d) -> gboolean {
         auto* app = static_cast<BrowserApp*>(d);
@@ -4457,6 +4454,7 @@ void BrowserApp::build_window() {
         gtk_container_add(reinterpret_cast<GtkContainer*>(new_tab_btn_), nbox);
         gtk_widget_set_name(new_tab_btn_, "new-tab-btn");
         gtk_widget_set_halign(new_tab_btn_, GTK_ALIGN_START);
+        gtk_widget_set_valign(new_tab_btn_, GTK_ALIGN_CENTER);
     }
     gtk_widget_set_tooltip_text(new_tab_btn_, ui_i18n::say("New Tab").c_str());  // the key: apply_shortcut_tips()
     horeyeus_signal_connect(new_tab_btn_, "clicked", reinterpret_cast<GCallback>(on_new_tab_clicked), this);
@@ -4468,7 +4466,6 @@ void BrowserApp::build_window() {
         static_cast<BrowserApp*>(d)->show_recent_closed_menu(ev);
         return 1;
     }), this, nullptr, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row_), new_tab_btn_, 0, 0, 0);
     // [fix] item 8: the "v" button next to "+" opens the tab search popover (same as Ctrl+Shift+E). Built like the + button.
     {
         GtkWidget* sbtn = gtk_button_new();
@@ -4480,17 +4477,29 @@ void BrowserApp::build_window() {
         gtk_widget_set_name(sbtn, "tab-search-btn");
         app_window::set_accessible_name(sbtn, ui_i18n::say("Search tabs"));
         gtk_widget_set_halign(sbtn, GTK_ALIGN_START);
+        gtk_widget_set_valign(sbtn, GTK_ALIGN_CENTER);
         gtk_widget_set_tooltip_text(sbtn, ui_i18n::say("Search tabs").c_str());
         horeyeus_signal_connect(sbtn, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
             if (!app_alive_flag() || !app_alive_flag()->load()) return;
             static_cast<BrowserApp*>(d)->toggle_tab_search();
         }), this);
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row_), sbtn, 0, 0, 2);
         g_object_set_data(tab_row_, "tab-search-btn", sbtn);
     }
 
     gtk_container_add(reinterpret_cast<GtkContainer*>(tab_scroll_), tab_row_);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_bar_), tab_scroll_, 1, 1, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_bar_), tab_scroll_, 0, 0, 0);
+    // "+" and the tab search stand right of the scrolled tabs.
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_bar_), new_tab_btn_, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_bar_),
+                       static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")), 0, 0, 2);
+    // Every new layout of the tabs or of the view: the active one stays in sight.
+    for (GtkWidget* w : {tab_row_, tab_scroll_})
+        horeyeus_signal_connect(w, "size-allocate", reinterpret_cast<GCallback>(+[](GtkWidget*, void*, gpointer d) {
+            auto* app = static_cast<BrowserApp*>(d);
+            if (!app_alive_flag() || !app_alive_flag()->load() || app->tab_drag_.active || !app->current_tab_) return;
+            gtk_tab_strip::show_active(app->tab_scroll_, app->tab_row_, app->current_tab_->tab_box,
+                                       app->config_.beta.get(beta::kTabPosition) == "left");
+        }), this);
     if (!app_window::active())  // [ws] first in the bar; shows itself from two workspaces on
         workspaces_gtk::build(tab_bar_, {[this]() -> workspaces::Workspaces& { return ws_; },
                                          [this](int id) { const auto [first, last] = ws_block(id); return last - first; },
@@ -6165,6 +6174,9 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         }, new RevealIn{tab->tab_box, tab_reveal});
     }
 
+    for (GtkWidget* b : {tab->tab_btn, tab->mute_btn, tab->close_btn})
+        gtk_tab_strip::watch(b, gtk_widget_get_parent(tab_strip_));
+
     BrowserTab* raw = tab.get();
     // Beta "next to current": insert right after the active tab in tabs_ and in tab_strip_ so
     // switching, closing, Ctrl+Tab and Ctrl+1..9 keep following the visible order.
@@ -7719,18 +7731,20 @@ bool BrowserApp::tab_strip_press(GdkEvent* ev) {
     gint ox = 0, oy = 0;
     gdk_window_get_origin(gtk_widget_get_window(window_), &ox, &oy);
     gint x = 0, y = 0;
-    if (!gtk_widget_translate_coordinates(window_, tab_scroll_, static_cast<gint>(rx - ox), static_cast<gint>(ry - oy), &x, &y)) return false;
+    if (!gtk_widget_translate_coordinates(window_, tab_bar_, static_cast<gint>(rx - ox), static_cast<gint>(ry - oy), &x, &y)) return false;
     GtkAllocation sa{};
-    gtk_widget_get_allocation(tab_scroll_, &sa);
+    gtk_widget_get_allocation(tab_bar_, &sa);
     if (x < 0 || y < 0 || x >= sa.width || y >= sa.height) return false;
     auto inside = [&](GtkWidget* w) {
         if (!w || !gtk_widget_is_visible(w)) return false;
         gint bx = 0, by = 0;
-        if (!gtk_widget_translate_coordinates(w, tab_scroll_, 0, 0, &bx, &by)) return false;
+        if (!gtk_widget_translate_coordinates(w, tab_bar_, 0, 0, &bx, &by)) return false;
         return x >= bx && y >= by && x < bx + gtk_widget_get_allocated_width(w) && y < by + gtk_widget_get_allocated_height(w);
     };
-    for (const auto& t : tabs_) if (inside(t->tab_box)) return false;
-    if (inside(new_tab_btn_)) return false;
+    // A tab scrolled out of view lies under what stands beside the strip: it counts only inside the view.
+    if (inside(tab_scroll_))
+        for (const auto& t : tabs_) if (inside(t->tab_box)) return false;
+    if (inside(new_tab_btn_) || inside(win_btns_) || inside(workspaces_gtk::detail::g.button)) return false;
     if (tab_row_ && inside(static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")))) return false;  // [fix] item 8
     if (button == 3) show_recent_closed_menu(ev);
     else open_new_tab();
@@ -9916,7 +9930,8 @@ gboolean BrowserApp::on_window_bar_press(GtkWidget* w, GdkEvent* ev, gpointer da
     const bool toolbar = !pos.empty() && pos != "top" && inside(app->home_bar_);
     if (!toolbar && !inside(app->tab_bar_) && !inside(app->win_row_)) return 0;
     // A press on a part of those lines that did not use it up itself (the padding of a tab) is not free space.
-    for (const auto& t : app->tabs_) if (inside(t->tab_box)) return 0;
+    if (inside(app->tab_scroll_))  // a tab scrolled out of view does not take the press
+        for (const auto& t : app->tabs_) if (inside(t->tab_box)) return 0;
     if (inside(app->new_tab_btn_) || inside(app->win_btns_) || inside(workspaces_gtk::detail::g.button)) return 0;
     if (app->tab_row_ && inside(static_cast<GtkWidget*>(g_object_get_data(app->tab_row_, "tab-search-btn")))) return 0;
     if (toolbar) {

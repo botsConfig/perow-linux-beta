@@ -294,11 +294,11 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
     c << ".tab-item { background-color: transparent; border: none; box-shadow: none; border-radius: " << radius << "; padding: 0px "
       << px(4) << "px 0px " << px(12) << "px; margin: " << (side ? "0px 0px " + std::to_string(px(2)) + "px 0px" : "0px " + std::to_string(px(2)) + "px 0px 0px")
       << "; min-height: " << px(38) << "px; }\n"
-      << ".tab-item:hover { background-color: " << hover << "; }\n"
+      << ".tab-item:hover, .tab-item.tab-hover { background-color: " << hover << "; }\n"
       << ".tab-item.tab-pressed, .tab-item.tab-dragging { background-color: " << pressed << "; }\n"
       << ".tab-item.tab-active { background-color: " << active << "; box-shadow: none; }\n"
       << ".tab-item.tab-dragging { opacity: 0.9; box-shadow: 0px " << px(4) << "px " << px(12) << "px rgba(0,0,0,0.3); }\n"
-      << ".tab-btn, .tab-btn:hover, .tab-item:hover .tab-btn { color: " << on << "; }\n"
+      << ".tab-btn, .tab-btn:hover, .tab-item:hover .tab-btn, .tab-item.tab-hover .tab-btn { color: " << on << "; }\n"
       << ".tab-btn { padding: 0px " << px(8) << "px 0px 0px; font-weight: 500; }\n"
       << ".tab-item.tab-active .tab-btn, .tab-item.tab-active .tab-btn:hover { color: " << on_active << "; font-weight: 700; }\n"
       << "#tab-bar.tabs-tight .tab-item { padding: 0px " << px(2) << "px; }\n"
@@ -324,7 +324,7 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
       << ".tab-item.tab-active .tab-mark { color: " << on_active << "; }\n"
       // A sleeping tab: title in the quieter colour, site icon at 60 %.
       << ".tab-item.tab-asleep .tab-btn { opacity: 1; }\n"
-      << ".tab-item.tab-asleep .tab-btn, .tab-item.tab-asleep:hover .tab-btn { color: " << sleep << "; }\n"
+      << ".tab-item.tab-asleep .tab-btn, .tab-item.tab-asleep:hover .tab-btn, .tab-item.tab-asleep.tab-hover .tab-btn { color: " << sleep << "; }\n"
       << ".tab-item.tab-asleep .tab-icon { opacity: 0.6; }\n"
       << ".tab-item.tab-active.tab-asleep .tab-btn { color: " << on_active << "; }\n"
       // Keyboard ring, inside the tab.
@@ -438,7 +438,7 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         // accent outline and a 2px accent indicator.
         << ".tab-item { background-color: " << tc.fill << "; background-image: none; border: 1px solid " << tc.line << "; border-radius: " << px(8)
         << "px; margin: 0px " << px(2) << "px 0px 0px; min-height: " << px(36) << "px; }\n"
-        << ".tab-item:hover { background-color: " << tc.hover << "; }\n"
+        << ".tab-item:hover, .tab-item.tab-hover { background-color: " << tc.hover << "; }\n"
         << ".tab-item.tab-asleep .tab-btn { opacity: 0.6; }\n"  // [gaps] A77: an unloaded tab's label is dimmed (opacity only, no new colour)
         << ".tab-item.tab-grouped { border-top-color: " << accent << "; }\n"  // [tabs] A55: tab group marker, existing accent
         << ".tab-item.tab-active { background-color: " << tc.active << "; border-color: " << accent << "; box-shadow: inset 0px -2px 0px 0px " << accent << "; }\n"
@@ -460,13 +460,13 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#ext-dialog { background-color: " << panel << "; color: " << fg << "; padding: 14px; border: 1px solid " << border << "; }\n"
         << ".tab-btn { background-color: transparent; background-image: none; color: " << tc.text << "; border: none; padding: 0px " << px(8)
         << "px; min-height: " << px(34) << "px; font-weight: 500; }\n"
-        << ".tab-item:hover .tab-btn { color: " << fg << "; }\n"
+        << ".tab-item:hover .tab-btn, .tab-item.tab-hover .tab-btn { color: " << fg << "; }\n"
         << ".tab-item.tab-active .tab-btn { color: " << fg << "; font-weight: 600; }\n"
         << ".tab-btn:hover { color: " << fg << "; }\n"
         // Close button: always laid out (44px wide target), visible on hover and on the active tab.
         << ".tab-close { background-color: transparent; background-image: none; color: " << tc.text << "; border: none; border-radius: " << px(8)
         << "px; padding: 0px; min-width: " << px(44) << "px; min-height: " << px(34) << "px; opacity: 0; }\n"
-        << ".tab-item:hover .tab-close, .tab-item.tab-active .tab-close { opacity: 1; }\n"
+        << ".tab-item:hover .tab-close, .tab-item.tab-hover .tab-close, .tab-item.tab-active .tab-close { opacity: 1; }\n"
         // Set by fit_tabs_to_window(): close button on every tab, and less padding on very small tabs.
         << "#tab-bar.tabs-close-always .tab-close { opacity: 1; }\n"
         << "#tab-bar.tabs-tight .tab-item .tab-btn { padding-left: " << px(2) << "px; padding-right: " << px(2) << "px; min-width: 0px; }\n"

@@ -49,6 +49,23 @@ inline void refit() {
     else gtk_widget_hide(f.word);
 }
 
+// An address wider than the field shows its beginning while the field has no focus. With a selection nothing moves.
+inline void show_start_later(GtkWidget* entry) {
+    static bool waits = false;
+    if (waits) return;
+    waits = true;
+    g_idle_add(+[](gpointer p) -> gboolean {
+        waits = false;
+        auto* e = static_cast<GtkWidget*>(p);
+        GtkWidget* top = gtk_widget_get_toplevel(e);
+        if (!top || gtk_window_get_focus(reinterpret_cast<GtkWindow*>(top)) == e) return 0;
+        auto* text = reinterpret_cast<GtkEditable*>(e);
+        gint from = 0, to = 0;
+        if (!gtk_editable_get_selection_bounds(text, &from, &to)) gtk_editable_set_position(text, 0);
+        return 0;
+    }, entry);
+}
+
 // Builds the field and gives the toolbar item. `word` is a label, `zoom` and `key` are buttons with their own rules for
 // being shown, `bookmark` is the bookmark button; none of them has a parent yet.
 inline GtkWidget* make(GtkWidget* entry, GtkWidget* word, GtkWidget* zoom, GtkWidget* key, GtkWidget* bookmark, double ui_scale) {
@@ -95,6 +112,14 @@ inline GtkWidget* make(GtkWidget* entry, GtkWidget* word, GtkWidget* zoom, GtkWi
     }), nullptr);
     horeyeus_signal_connect(entry, "focus-out-event", reinterpret_cast<GCallback>(+[](GtkWidget*, GdkEvent*, gpointer) -> gboolean {
         gtk_style_context_remove_class(gtk_widget_get_style_context(field().box), "url-focus");
+        return 0;
+    }), nullptr);
+    for (const char* ev : {"notify::cursor-position", "notify::scroll-offset"})
+        horeyeus_signal_connect(entry, ev, reinterpret_cast<GCallback>(+[](GtkWidget* e, void*, gpointer) {
+            show_start_later(e);
+        }), nullptr);
+    horeyeus_signal_connect(entry, "focus-out-event", reinterpret_cast<GCallback>(+[](GtkWidget* e, GdkEvent*, gpointer) -> gboolean {
+        show_start_later(e);
         return 0;
     }), nullptr);
     horeyeus_signal_connect(f.item, "size-allocate", reinterpret_cast<GCallback>(+[](GtkWidget*, void*, gpointer) {
