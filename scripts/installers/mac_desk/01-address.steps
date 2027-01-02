@@ -1,0 +1,32 @@
+# The address bar says where the page is; the status line is empty until there is a message.
+url http://127.0.0.1:8765/index.html
+shot:loaded
+# a link in the page: the address follows
+click:220,195
+sleep:2
+shot:after-link
+key:cmd+leftbracket
+sleep:2
+shot:after-back
+# the page changes its own address without loading
+click:220,355
+sleep:1
+shot:after-pushstate
+# typing with suggestions; typed text is not overwritten
+key:cmd+l
+type:127.0.0.1:8765/tw
+sleep:2
+shot:typing-suggestions
+key:down
+key:ret
+sleep:3
+shot:suggestion-opened
+key:cmd+l
+type:desk
+sleep:2
+shot:search-suggestions
+key:esc
+key:esc
+key:cmd+t
+sleep:3
+shot:new-tab-address

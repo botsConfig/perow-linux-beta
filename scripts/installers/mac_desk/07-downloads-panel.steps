@@ -1,0 +1,20 @@
+# A download with its list, the side panel and screenshots of the page.
+url http://127.0.0.1:8765/index.html
+click:220,275
+sleep:4
+shot:after-download
+key:cmd+j
+sleep:3
+shot:downloads
+key:esc
+key:cmd+shift+l
+sleep:3
+shot:side-panel
+key:cmd+shift+l
+sleep:2
+key:cmd+shift+s
+sleep:3
+shot:screenshot-visible
+key:cmd+alt+s
+sleep:4
+shot:screenshot-whole

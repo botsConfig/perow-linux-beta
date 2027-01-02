@@ -1,0 +1,18 @@
+# Every menu of the menu bar opened once: the arrow keys walk from one to the next.
+url http://127.0.0.1:8765/index.html
+click:78,11
+sleep:1
+shot:menu-app
+key:right
+shot:menu-file
+key:right
+shot:menu-edit
+key:right
+shot:menu-view
+key:right
+shot:menu-history
+key:right
+shot:menu-window
+key:esc
+sleep:1
+shot:closed

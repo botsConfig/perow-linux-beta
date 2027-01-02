@@ -1,0 +1,23 @@
+# The three-dots menu, the toolbar buttons, a bookmark and the bookmarks bar.
+url http://127.0.0.1:8765/index.html
+key:alt+m
+sleep:2
+shot:menu
+key:esc
+click:994,119
+sleep:2
+shot:menu-by-button
+key:esc
+key:cmd+d
+sleep:1
+shot:bookmarked
+key:cmd+shift+b
+sleep:2
+shot:bookmarks-bar
+# the shield, and the words a button shows under the pointer
+click:837,119
+sleep:3
+shot:privacy-button
+move:706,119
+sleep:3
+shot:tooltip

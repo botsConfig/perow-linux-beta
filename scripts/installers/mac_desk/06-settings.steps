@@ -1,0 +1,22 @@
+# Settings with a search, then history and bookmarks pages.
+url http://127.0.0.1:8765/index.html
+key:cmd+comma
+sleep:4
+shot:settings
+# the heading at the top of the side column takes the keyboard; Tab reaches the search box
+click:100,170
+key:tab
+type:zoom
+sleep:2
+shot:search
+key:esc
+sleep:1
+scroll:600,400,12
+sleep:1
+shot:scrolled
+key:cmd+y
+sleep:3
+shot:history
+key:cmd+shift+o
+sleep:3
+shot:bookmarks

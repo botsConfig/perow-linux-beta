@@ -1,0 +1,22 @@
+# Link preview by Option+click, a highlight on selected words, the link's own menu.
+url http://127.0.0.1:8765/index.html
+altclick:220,195
+sleep:4
+shot:link-preview
+key:esc
+sleep:2
+shot:preview-closed
+dblclick:130,515
+sleep:2
+shot:selection
+key:cmd+alt+g
+sleep:2
+shot:highlight
+rclick:220,195
+sleep:2
+shot:link-menu
+key:esc
+rclick:130,655
+sleep:2
+shot:picture-menu
+key:esc
