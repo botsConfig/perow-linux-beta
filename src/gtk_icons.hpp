@@ -67,6 +67,24 @@ inline const IconDef kIcons[] = {
     {"sparkles", "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"},
     {"user", "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8"},
     {"keyboard", "M4 6h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M6 10h.01 M10 10h.01 M14 10h.01 M18 10h.01 M8 14h8"},
+    {"moon", "M20 14.5A8.5 8.5 0 1 1 9.5 4A7 7 0 0 0 20 14.5Z"},
+    {"sun", "M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12 M12 2V4 M12 20V22 M2 12H4 M20 12H22 M5 5L6.5 6.5 M17.5 17.5L19 19 M5 19L6.5 17.5 M17.5 6.5L19 5"},
+    {"chevron-down", "M6 9L12 15L18 9"},
+    {"chevron-up", "M6 15L12 9L18 15"},
+    {"chevron-right", "M9 6L15 12L9 18"},
+    {"minus", "M5 12H19"},
+    {"layers", "M12 3L21 8L12 13L3 8Z M3 12.5L12 17.5L21 12.5"},
+    {"devices", "M17 8V5H3V15H11 M1.5 19H11 M15 11H22V21H15Z M18 18H19"},
+    {"warning", "M12 3.5L21.5 20H2.5Z M12 10V14 M12 17V17.1"},
+    {"pen", "M4 20L5 15L16 4L20 8L9 19Z M14 6L18 10"},
+    {"marker", "M8 14L15 5L20 9L13 18H8Z M4 21H20"},
+    {"text", "M5 7V5H19V7 M12 5V19 M9 19H15"},
+    {"comment", "M4 5H20V16H11L7 20V16H4Z"},
+    {"part", "M4 8V4H8 M16 4H20V8 M20 16V20H16 M8 20H4V16"},
+    {"frame", "M4 5H20V19H4Z"},
+    {"arrow-up-right", "M6 18L18 6 M9 6H18V15"},
+    {"cover", "M4 7H20V17H4Z"},  // drawn filled
+    {"undo", "M9 14L4 9L9 4 M4 9H14A6 6 0 0 1 14 21H11"},
 };
 
 inline const IconDef* find(const char* name) {
