@@ -136,7 +136,7 @@ public:
     // Privacy Tier Features (all OFF / 100% by default, easily toggled ON/OFF)
     void toggle_tab_isolation_mode();
     void toggle_active_tab_isolation();
-    void toggle_tor_whole_browser();
+    void toggle_tor_whole_browser(std::vector<std::uint64_t> left = {});  // left: tabs whose PDF entries were given up
     void toggle_active_tab_tor();
     void toggle_js_blocker();
     void set_window_scale(double scale, bool persist = true);

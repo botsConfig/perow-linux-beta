@@ -3703,6 +3703,18 @@ void BrowserApp::toggle_tab_isolation_mode() {
 void BrowserApp::toggle_active_tab_isolation() {
     if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
     if (!current_tab_) return;
+    if (gtk_pdf_tools::hold(current_tab_->web_view, [this, was = current_tab_->isolated](std::uint64_t id) {
+            for (const auto& t : tabs_) {
+                if (t->tab_id != id) continue;
+                if (t.get() != current_tab_) select_tab(t.get());
+                if (current_tab_ == t.get() && t->isolated == was) toggle_active_tab_isolation();
+                return;
+            }
+        })) {
+        update_privacy_control_buttons();
+        if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
+        return;
+    }
     bool next_iso = !current_tab_->isolated;
     rebuild_tab_webview(current_tab_, next_iso, current_tab_->tor_enabled);
     update_tab_styles();
@@ -3714,8 +3726,27 @@ void BrowserApp::toggle_active_tab_isolation() {
         : "ACTIVE TAB UN-ISOLATED: returned to standard browser session.");
 }
 
-void BrowserApp::toggle_tor_whole_browser() {
+void BrowserApp::toggle_tor_whole_browser(std::vector<std::uint64_t> left) {
     if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
+    // Every tab gets a new view: each PDF with unsaved entries is asked about first, one after the other.
+    const auto answered = [&left](std::uint64_t id) { return std::find(left.begin(), left.end(), id) != left.end(); };
+    for (const auto& tab : tabs_) {
+        BrowserTab* t = tab.get();
+        if (answered(t->tab_id) || !t->web_view || !gtk_pdf_tools::unsaved(t->web_view)) continue;
+        select_tab(t);
+        if (gtk_pdf_tools::hold(t->web_view, [this, left, was = config_.tor_whole_browser](std::uint64_t id) {
+                if (config_.tor_whole_browser != was) return;
+                std::vector<std::uint64_t> more = left;
+                more.push_back(id);
+                toggle_tor_whole_browser(std::move(more));
+            })) {
+            update_privacy_control_buttons();
+            if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
+            return;
+        }
+    }
+    for (const auto& t : tabs_)
+        if (answered(t->tab_id) && t->web_view && gtk_pdf_tools::unsaved(t->web_view)) gtk_pdf_tools::allow(t->web_view);
     config_.tor_whole_browser = !config_.tor_whole_browser;
     config_.save();  // the switch is kept for the next start
     if (config_.tor_whole_browser) {
@@ -3771,6 +3802,18 @@ void BrowserApp::toggle_tor_whole_browser() {
 void BrowserApp::toggle_active_tab_tor() {
     if (app_window::active()) { show_status_toast(app_window::kNoSwitch); return; }
     if (!current_tab_) return;
+    if (gtk_pdf_tools::hold(current_tab_->web_view, [this, was = current_tab_->tor_enabled](std::uint64_t id) {
+            for (const auto& t : tabs_) {
+                if (t->tab_id != id) continue;
+                if (t.get() != current_tab_) select_tab(t.get());
+                if (current_tab_ == t.get() && t->tor_enabled == was) toggle_active_tab_tor();
+                return;
+            }
+        })) {
+        update_privacy_control_buttons();
+        if (privacy_panel_ && gtk_widget_is_visible(privacy_panel_)) render_privacy_panel();
+        return;
+    }
     bool next_tor = !current_tab_->tor_enabled;
     std::string note;
     if (next_tor) {
@@ -8534,6 +8577,10 @@ void BrowserApp::load_uri_in_tab(BrowserTab* tab, const std::string& raw_url) {
         if (!over_tor && uri != "perow://tor-blocked/") tab->pending_tor_url.clear();  // nothing is held back any more
         if (onion::blocked(uri, over_tor)) { tab->pending_tor_url = uri; uri = "perow://tor-blocked/"; }
     }
+    // The own pages below are not announced to "decide-policy": unsaved PDF entries are asked about here.
+    if ((is_goudp_url(uri) || is_go_url(uri)) && gtk_pdf_tools::hold(tab->web_view, [this, uri](std::uint64_t id) {
+            for (const auto& t : tabs_) if (t->tab_id == id) { load_uri_in_tab(t.get(), uri); return; }
+        })) return;
     tab->uri = uri;
     {
         // An https address the browser chose itself (the user typed no scheme): remembered once, so a refused or
@@ -8671,6 +8718,9 @@ void BrowserApp::sugg_offer_intranet(const std::string& raw_input, const std::st
 
 bool BrowserApp::apply_site_mode_to_tab(BrowserTab* tab, const std::string& mode, const std::string& url) {
     if (!tab) return false;
+    if ((mode == "iso" || mode == "tor") && gtk_pdf_tools::hold(tab->web_view, [this, mode, url](std::uint64_t id) {
+            for (const auto& t : tabs_) if (t->tab_id == id) { apply_site_mode_to_tab(t.get(), mode, url); return; }
+        })) return false;
     if (mode == "iso") {
         tab->uri = url;
         rebuild_tab_webview(tab, true, tab->tor_enabled);
@@ -12659,7 +12709,10 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             app->active_tor_proxy_uri_=st.proxy_uri;
         } else if(app_window::active()) { app->show_status_toast(app_window::kNoSwitch); return; }  // "Open directly" leaves Tor
         if(sender->web_view==gtk_peek::view()) app->select_tab(sender);  // [peek] the rebuilt tab would load behind, unseen
-        if(msg=="tor_direct" && app->config_.tor_whole_browser) app->toggle_tor_whole_browser();
+        if(msg=="tor_direct" && app->config_.tor_whole_browser) {
+            app->toggle_tor_whole_browser();
+            if (app->config_.tor_whole_browser) return;  // a question is open: the later switch loads the held-back pages
+        }
         sender->pending_tor_url.clear(); sender->uri=target;
         app->rebuild_tab_webview(sender,true,msg=="tor_retry");
         return;
