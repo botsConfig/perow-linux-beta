@@ -2011,6 +2011,8 @@ struct BrowserApp::Impl {
             SetWindowPlacement(hwnd, &saved_placement);
             SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                          SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            // the hint about leaving full screen goes; any other message stays
+            if (toast_on && toast_text == ui_i18n::say("Press F11 or Esc to exit full screen")) status_line(std::string());
         }
         layout();
     }

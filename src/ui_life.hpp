@@ -29,6 +29,12 @@ inline bool closed_tab_address_ok(const std::string& uri) {
     return uri.find("@internal:") == std::string::npos;
 }
 
+// A single closed tab may also be the start page itself (nothing behind it). Closed windows and crash recovery keep to
+// closed_tab_address_ok.
+inline bool closed_single_tab_address_ok(const std::string& uri) {
+    return uri == "perow://home" || uri == "perow://home/" || closed_tab_address_ok(uri);
+}
+
 // ==================== UNLOAD A TAB BY HAND (A77) ====================
 struct UnloadFacts {
     bool web_page = false;       // an http(s) page (not a built-in page)

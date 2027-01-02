@@ -440,7 +440,7 @@
     // ==================== CLOSE, REOPEN AND RECENTLY CLOSED ====================
     // close_tab: the entry for "recently closed" (with place, pin and time) and the tab leaves its group.
     void p1_closing(WinTab* t, int idx) {
-        if (closed_tab_storable(t->url, t->isolated, t->tor || config.tor_whole_browser)) {
+        if (closed_tab_storable(t->url, t->isolated, t->tor || config.tor_whole_browser, true)) {
             ClosedTab ct;
             ct.url = t->url;
             ct.title = t->title == "New Tab" ? std::string() : t->title;

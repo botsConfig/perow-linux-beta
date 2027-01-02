@@ -84,9 +84,9 @@ bool is_web_uri(const std::string& uri) {
 ClosedTabsStore g_closed_tabs;
 std::string g_closed_tabs_path;
 
-bool closed_tab_storable(const std::string& uri, bool isolated, bool tor) {
+bool closed_tab_storable(const std::string& uri, bool isolated, bool tor, bool single = false) {
     if (isolated || tor) return false;
-    return ui_life::closed_tab_address_ok(uri);  // http, https and file only
+    return single ? ui_life::closed_single_tab_address_ok(uri) : ui_life::closed_tab_address_ok(uri);  // windows: web and file only
 }
 
 const UserConfig* g_closed_tabs_cfg = nullptr;
@@ -123,7 +123,7 @@ void closed_tabs_load(const std::string& root, const UserConfig& cfg) {
     g_closed_tabs = ClosedTabsStore::parse(std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
     ClosedTabsStore kept;
     for (auto it = g_closed_tabs.items().rbegin(); it != g_closed_tabs.items().rend(); ++it)
-        if (ui_life::closed_tab_address_ok(it->url)) kept.push(*it);
+        if (ui_life::closed_single_tab_address_ok(it->url)) kept.push(*it);
     for (auto it = g_closed_tabs.windows().rbegin(); it != g_closed_tabs.windows().rend(); ++it) {
         std::vector<ClosedTab> w;
         for (const auto& t : *it) if (ui_life::closed_tab_address_ok(t.url)) w.push_back(t);
@@ -1025,6 +1025,12 @@ void notice_window_if_unfocused(NSWindow* window) {
 
     // ---- fullscreen hint ----
     void p0_fullscreen_hint() { show_toast("Press F11 or Esc to exit full screen"); }
+    // Out of full screen the hint goes; any other message stays.
+    void p0_fullscreen_hint_gone() {
+        if (!toast_label || ![toast_label.stringValue isEqualToString:hy_mac_say("Press F11 or Esc to exit full screen")]) return;
+        toast_up = false;
+        toast_fit();
+    }
 
     // ---- per-site autoplay entry of the menu ----
     void p0_toggle_autoplay_here() {

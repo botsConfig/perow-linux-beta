@@ -1495,6 +1495,13 @@ void BrowserApp::enter_media_fullscreen(WebKitWebView* view, bool from_auto_medi
     if (fs_first_entry && !is_window_fullscreen_) show_status_toast("Press F11 or Esc to exit full screen", 3000);
 }
 
+// Out of full screen the hint about leaving it goes; any other message in the toast bar stays.
+static void hide_fullscreen_hint(GtkWidget* bar, GtkWidget* label) {
+    if (!bar || !label) return;
+    const gchar* shown = gtk_label_get_text(reinterpret_cast<GtkLabel*>(label));
+    if (shown && ui_i18n::say("Press F11 or Esc to exit full screen") == shown) gtk_widget_hide(bar);
+}
+
 void BrowserApp::leave_media_fullscreen(bool notify_js) {
     if (!is_html_fullscreen_) return;
     WebKitWebView* prev_view = fullscreen_view_;
@@ -1512,6 +1519,7 @@ void BrowserApp::leave_media_fullscreen(bool notify_js) {
         app_window::keep_bars_hidden(tab_bar_, home_bar_scroll_);
         apply_bookmarks_bar();
         if (window_) gtk_window_unfullscreen(reinterpret_cast<GtkWindow*>(window_));
+        hide_fullscreen_hint(toast_bar_, toast_lbl_);
     }
     if (notebook_ && fs_restore_notebook_) gtk_widget_show(notebook_);
     if (fs_restore_split_ && split_tab_) {
@@ -1561,6 +1569,7 @@ void BrowserApp::toggle_browser_fullscreen() {
     } else {
         gtk_style_context_remove_class(gtk_widget_get_style_context(window_), "horeyeus-fullscreen");
         gtk_window_unfullscreen(reinterpret_cast<GtkWindow*>(window_));
+        hide_fullscreen_hint(toast_bar_, toast_lbl_);
         if (tab_bar_) gtk_widget_show(tab_bar_);
         if (win_row_) gtk_widget_show(win_row_);
         if (home_bar_scroll_) gtk_widget_show(home_bar_scroll_);
@@ -3694,6 +3703,13 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             BrowserTab* t = open_tab(reopen[i], i == want_sel);
             if (i == want_sel) sel_tab = t;
             if (t && session[i].pinned) set_tab_pinned(t, true, false);
+            if (t && !session[i].title.empty()) {  // the stored title stands until the page reports its own
+                t->title = session[i].title;
+                update_tab_label(t);
+                if (t == current_tab_)
+                    gtk_window_set_title(reinterpret_cast<GtkWindow*>(window_),
+                                         profiles_gtk::window_title(tab_page_name(*t) + " \xE2\x80\x94 PEROW").c_str());
+            }
             restored_ids.push_back(t ? t->tab_id : 0);
         }
         g_restore_defer_shown = false;
@@ -5691,7 +5707,7 @@ void BrowserApp::close_tab(BrowserTab* tab) {
                            [tab](const std::unique_ptr<BrowserTab>& p) { return p.get() == tab; });
     if (it == tabs_.end()) return;
     size_t idx = static_cast<size_t>(std::distance(tabs_.begin(), it));
-    if (!app_window::active() && closed_tab_storable(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser)) {
+    if (!app_window::active() && closed_tab_storable(tab->uri, tab->isolated, tab->tor_enabled || config_.tor_whole_browser, true)) {
         g_closed_tabs.push({tab->uri, tab->title == "New Tab" ? std::string() : tab->title, tab->pinned, static_cast<int>(idx),
                             static_cast<int64_t>(std::time(nullptr))});
         closed_tabs_save();
@@ -9908,7 +9924,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     }
     if (!app_window::active()) {
         std::vector<port::SavedTab> saved;  // never Tor or isolated tabs
-        for (const auto& t : app->tabs_) if (!t->isolated && !t->tor_enabled && !t->udp) saved.push_back({life_session_address(t.get()), t->pinned});  // [life] A76: pending address of an unloaded tab
+        for (const auto& t : app->tabs_) if (!t->isolated && !t->tor_enabled && !t->udp) saved.push_back({life_session_address(t.get()), t->pinned, t->title == "New Tab" ? std::string() : t->title});  // [life] A76: pending address of an unloaded tab
         port::save_open_session(app->config_, saved, UserConfig::data_root_dir());
         {   // [fix3] 4: the selected tab, as its position in the saved order (one extra line at the end of the file; no file, no line)
             std::vector<uitabs::SessionTabInfo> strip;
