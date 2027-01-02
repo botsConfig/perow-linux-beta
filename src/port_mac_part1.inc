@@ -349,6 +349,7 @@ static void* const kHoreyeusUrlContext = (void*)&kHoreyeusUrlContext;
     if (!g_site_prefs_path.empty()) g_site_prefs.refresh(g_site_prefs_path);  // also subdomains only another window stored
     for (const auto& h : horeyeus::ui_data::site_prefs_hosts_for(g_site_prefs, site)) g_site_prefs.clear(h);
     site_prefs_save();
+    impl->site_rules.forget_stored(site, horeyeus::UserConfig::data_root_dir());
     g_closed_tabs = horeyeus::ui_data::closed_tabs_without_host(g_closed_tabs, site);
     closed_tabs_save();
     for (WKWebView* v : impl->tabs) {

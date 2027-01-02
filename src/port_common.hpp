@@ -868,6 +868,12 @@ inline std::string key_name_from_windows_vk(unsigned vk) {
     }
 }
 
+// WebView2 has this key for the same action itself: a page view must get the real press. open_find's second, injected
+// Ctrl+F is lost while the user still holds the keys.
+inline bool webview2_own_key(const std::string& action, bool ctrl, bool alt, bool shift, bool win, const std::string& key) {
+    return action == "find" && ctrl && !alt && !shift && !win && key == "f";
+}
+
 // `chars` = the event's characters without modifiers.
 inline std::string key_name_from_mac(unsigned short key_code, const std::string& chars) {
     switch (key_code) {

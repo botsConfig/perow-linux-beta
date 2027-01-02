@@ -111,6 +111,26 @@ public:
     }
     bool remove(const std::string& host) { return sites.erase(normalize_host(host)) > 0; }
 
+    // "Forget this site": the rules of the host and of its subdomains go. True when one did. `ask` is not about one site.
+    bool forget(const std::string& host) {
+        const std::string h = normalize_host(host);
+        if (h.empty()) return false;
+        bool gone = false;
+        for (auto it = sites.begin(); it != sites.end();) {
+            const std::string& k = it->first;
+            if (k == h || (k.size() > h.size() && k.compare(k.size() - h.size() - 1, std::string::npos, "." + h) == 0)) {
+                it = sites.erase(it);
+                gone = true;
+            } else ++it;
+        }
+        return gone;
+    }
+    // The same for the stored rules, those another window added since the last read included.
+    void forget_stored(const std::string& host, const std::string& data_root) {
+        load(data_root);
+        if (forget(host)) save(data_root);
+    }
+
     // True when a newly entered link for this host should show the question.
     bool should_ask(const std::string& host) const { return ask && !normalize_host(host).empty() && mode_for(host).empty(); }
 
