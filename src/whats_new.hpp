@@ -220,4 +220,13 @@ inline std::string home_card_html(const UserConfig& cfg) {
     return should_announce(cfg) ? home_card_for(kBetaRelease, notes_here(), false) : std::string();
 }
 
+// For a profile from before the new look, asked once: the program sets the look or remembers the answer.
+inline std::string new_look_card_html() {
+    const std::string gone = "this.closest('details').remove();const q=document.getElementById('q');if(q)q.focus();";
+    return "<details class=\"card\" id=\"home-look\" open><summary>PEROW has a new look</summary><div class=\"row\" style=\"flex-wrap:wrap\">"
+           "<div class=\"grow\"><span class=\"row-desc\">New colours, a calmer tab strip and a shorter toolbar. Your theme and your buttons stayed as they were.</span></div>"
+           "<div class=\"row-ctl\"><button type=\"button\" class=\"btn btn-primary\" onclick=\"post('look-new');" + gone + "\">Use the new look</button>"
+           "<button type=\"button\" class=\"btn\" onclick=\"post('look-dismiss');" + gone + "\">Keep mine</button></div></div></details>";
+}
+
 }  // namespace horeyeus::whats_new

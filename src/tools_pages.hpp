@@ -44,7 +44,7 @@ inline std::string esc(const std::string& s) { return extra_html_escape(s); }
 // Page-specific layout only; colours, spacing tokens and controls come from the shared page stylesheet.
 inline const char* extra_css() {
     return "[hidden]{display:none!important}"
-           ".src{width:100%;border-collapse:collapse;font:12px/1.5 ui-monospace,'DejaVu Sans Mono',monospace}"
+           ".src{width:100%;border-collapse:collapse;font:13px/1.5 ui-monospace,'DejaVu Sans Mono',monospace}"
            ".src td{padding:0 8px;vertical-align:top}"
            ".src td.n{width:1%;text-align:right;color:var(--muted);user-select:none;-webkit-user-select:none;white-space:nowrap}"
            ".src td.n::before{content:attr(data-n)}"
@@ -56,12 +56,12 @@ inline const char* extra_css() {
            ".opts{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}"
            ".opts label{display:flex;gap:8px;align-items:center;cursor:pointer}"
            ".sitegrid{width:100%;border-collapse:collapse;font-size:13px}"
-           ".sitegrid th{text-align:left;color:var(--muted);font-weight:500;padding:8px;border-bottom:1px solid var(--border);white-space:nowrap}"
-           ".sitegrid td{padding:8px;border-bottom:1px solid var(--border);vertical-align:middle}"
+           ".sitegrid th{text-align:left;color:var(--muted);font-weight:500;padding:8px;white-space:nowrap}"
+           ".sitegrid td{padding:8px;vertical-align:middle}"
            ".sitegrid tr:last-child td{border-bottom:0}.sitegrid select{min-height:32px;line-height:30px}"
            ".tablewrap{overflow-x:auto}"
            ".confirm{display:none;gap:8px;align-items:center;flex-wrap:wrap}.confirm.show{display:flex}"
-           ".ck{border-bottom:1px solid var(--border)}.ck:last-child{border-bottom:0}.ck>.row{border-bottom:0}"
+           ".ck>.row{min-height:0}"
            ".ck .row-title,.ck .row-desc{overflow-wrap:anywhere}"
            ".ck-list{padding:0 0 var(--s3) var(--s4)}.ck-list .row{padding:var(--s2) 0}"
            ".ck-tech>summary{cursor:pointer;color:var(--muted);font-size:13px;padding:var(--s2) 0}"
@@ -484,7 +484,7 @@ inline std::string clear_data_html(const UserConfig* cfg = nullptr) {
     std::ostringstream body;
     body << "<style>.cd-h{margin-top:24px!important}.cd-row{justify-content:flex-start;gap:12px;cursor:pointer}.cd-row>div{flex:1;min-width:0}"
             ".cd-note{min-height:24px;margin:12px 0 8px;font-weight:500;color:var(--danger)}"
-            ".cd-done{display:flex;align-items:center;gap:8px;border-color:var(--ok)}.cd-tick{color:var(--ok);font-weight:600}</style>"
+            ".cd-done{display:flex;align-items:center;gap:8px;box-shadow:inset 0 0 0 1px var(--ok)}.cd-tick{color:var(--ok);font-weight:600}</style>"
          << "<section class=\"card cd-done\" id=\"clear-done\" role=\"status\" tabindex=\"-1\" hidden>"
          << "<span class=\"cd-tick\" aria-hidden=\"true\">&#10003;</span><span id=\"clear-done-t\"></span></section>"
          << "<form class=\"card\" id=\"clear-form\" onsubmit=\"doClear();return false\"><h2>Time range</h2>"
@@ -685,7 +685,7 @@ inline std::string sessions_html(const std::vector<std::string>& names, const Us
         return r.str();
     };
     std::ostringstream body;
-    body << "<style>.s-row{border-bottom:0}.s-one{border-bottom:1px solid var(--border)}.s-one:last-child{border-bottom:0}"
+    body << "<style>.s-row{min-height:0}"
             ".s-box{padding:0 0 12px 16px}.s-box .row{padding:8px 0}.s-box a.row-title{color:var(--fg);text-decoration:none}"
             ".s-box a.row-title:hover{color:var(--accent-text)}.s-box .row-title,.s-box .row-desc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
             ".s-ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0}.s-ask[hidden],.s-edit[hidden]{display:none}"

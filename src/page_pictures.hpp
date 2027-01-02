@@ -204,7 +204,7 @@ h2{font-size:16px}
 .pp-head,.pp-bar{padding:12px 16px}
 .pp-grid{overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;padding:4px 16px}
 .pp-pic{margin:0;padding:8px;min-width:0}
-.pp-pic:has(:checked){border-color:var(--accent)}
+.pp-pic:has(:checked){box-shadow:inset 0 0 0 2px var(--accent)}
 .pp-pic:has(:focus-visible),.pp-pic.pp-start{outline:2px solid var(--accent);outline-offset:2px}
 .pp-img{height:120px;background:#80808A}
 img{width:100%;height:120px;object-fit:contain}

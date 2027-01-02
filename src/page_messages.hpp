@@ -31,6 +31,7 @@ inline const std::vector<Message>& all() {
         {"theme_import:", kAll}, {"cfg_auto_update:", kAll}, {"check_updates", kAll}, {"share_url", kAll},
         {"cfg_engage:", kAll}, {"cfg_beta:", kAll}, {"cfg_beta_preset:", kAll},
         {"cfg_release_seen:", kAll},
+        {"look-new", kPending}, {"look-dismiss", kPending},  // the start page card of the new look
         {"script-add:", kAll}, {"script-on:", kAll}, {"script-off:", kAll}, {"script-remove:", kAll},
         {"cfg_home_show:", kAll}, {"cfg_home_bg:", kAll}, {"cfg_home_bg_image:", kAll}, {"cfg_home_art:", kAll}, {"cfg_brand_logo:", kAll}, {"cfg_page_font:", kAll},
         {"cfg_home_pin:", kAll},

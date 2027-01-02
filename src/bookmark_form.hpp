@@ -126,7 +126,7 @@ inline std::string style_html() {
 .bm-form{flex:1;min-width:0;max-width:560px}
 .bm-form label{display:block;margin:12px 0 4px}.bm-form>label:first-child{margin-top:0}
 .bm-form select{width:100%;min-height:40px;font-size:16px}
-.bm-form p{margin:4px 0 0}.bm-form p.muted{font-size:12px}
+.bm-form p{margin:4px 0 0}.bm-form p.muted{font-size:13px}
 .bm-err{color:var(--danger);font-size:13px}.bm-err:empty{display:none}
 .bm-more>summary{cursor:pointer;width:max-content;margin-top:4px}
 .bm-form .actions{margin-top:16px}
