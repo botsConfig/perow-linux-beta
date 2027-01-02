@@ -411,7 +411,7 @@ ask();
 )SIDE";
 }
 
-inline std::string page_html(const UserConfig& cfg, bool apple = kShortcutsUseMacKeys) {
+inline std::string page_html(const UserConfig& cfg, bool apple) {
     const std::string section = section_name(cfg.side_panel_section) ? cfg.side_panel_section : "bookmarks";
     const std::string prefix = cfg.bridge_token.empty() ? std::string() : "@internal:" + cfg.bridge_token + ":";
     auto tab = [&](const char* name, const char* icon, const char* word) {
@@ -448,5 +448,6 @@ inline std::string page_html(const UserConfig& cfg, bool apple = kShortcutsUseMa
       << "</script></body></html>";
     return o.str();
 }
+inline std::string page_html(const UserConfig& cfg) { return page_html(cfg, kShortcutsUseMacKeys); }
 
 }  // namespace horeyeus::side_panel
