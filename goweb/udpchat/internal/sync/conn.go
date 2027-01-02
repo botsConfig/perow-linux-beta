@@ -256,7 +256,9 @@ func (n *Node) Forget(id string) error {
 }
 
 // ShowCode makes a new code; an older one is destroyed. onEnd is called once,
-// with the paired device or with ErrExpired or ErrBurnt, unless cancelled.
+// with the paired device or with the error that ended the code (ErrExpired,
+// ErrBurnt or a failure to store); not after a cancel. It may be called from
+// inside a call on the Offer, so it must not wait for the caller of that.
 func (n *Node) ShowCode(onEnd func(Device, error)) *Offer {
 	o := newOffer(n.cfg.Now, n.cfg.Sleep, onEnd)
 	n.mu.Lock()
