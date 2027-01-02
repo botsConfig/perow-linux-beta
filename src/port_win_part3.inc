@@ -439,7 +439,7 @@
                 list.push_back({t->url, t->title.size() > 300 ? t->title.substr(0, 300) : t->title, t->pinned});
             }
             if (list.empty()) { set_toast("There are no web tabs to save yet."); return; }
-            set_toast(save_named_session(dir, name, list) ? "Saved session \"" + name + "\" (" + std::to_string(list.size()) + " tabs)"
+            set_toast(save_named_session(dir, name, list) ? "Saved session \"" + name + "\" (" + bookmarks_bulk::tabs_text(list.size()) + ")"
                                                           : std::string("The session could not be saved."));
             if (page) navigate_tab(page, page->url);  // the list is drawn again (Linux: its act route does this)
             return;
@@ -458,7 +458,7 @@
             if (nt && st.pinned) set_tab_pinned(nt, true, false);
             ++opened;
         }
-        set_toast(opened ? "Opened session \"" + name + "\" (" + std::to_string(opened) + " tabs)" : std::string("That session has no tabs to open."));
+        set_toast(opened ? "Opened session \"" + name + "\" (" + bookmarks_bulk::tabs_text(opened) + ")" : std::string("That session has no tabs to open."));
     }
 
     // ----- cookie manager, site data, browsing data -----

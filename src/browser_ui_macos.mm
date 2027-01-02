@@ -72,6 +72,7 @@
 #include "startup_pages.hpp"
 #include "tab_order.hpp"
 #include "history_select.hpp"
+#include "forget_lists.hpp"
 #include "kept_storage.hpp"
 #include "mac_data_rules.hpp"
 #include "save_login.hpp"

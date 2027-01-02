@@ -51,8 +51,8 @@ static int run_n1_01a_tests() {
     // ---- which failures ask ----
     {
         CHECK(ho::no_secure_version("g-io-error-quark", 39, "Could not connect: Connection refused"), "n1-01a: refused");
-        CHECK(ho::no_secure_version("g-tls-error-quark", 1, "Error performing TLS handshake: An unexpected TLS packet was received."),
-              "n1-01a: the server does not speak TLS");
+        CHECK(!ho::no_secure_version("g-tls-error-quark", 1, "Error performing TLS handshake: An unexpected TLS packet was received."),
+              "n1-01a: no offer after a TLS error");
         CHECK(ho::no_secure_version("g-io-error-quark", 24, "Socket I/O timed out"), "n1-01a: the site did not answer");
         CHECK(ho::no_secure_version("g-io-error-quark", 37, "No route to host"), "n1-01a: host unreachable");
         CHECK(!ho::no_secure_version("g-resolver-error-quark", 0, "Error resolving \xE2\x80\x9Cx.invalid\xE2\x80\x9D: Name or service not known"),

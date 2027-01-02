@@ -468,16 +468,32 @@ inline bool browser_chose_https(const std::string& url, const std::string& asked
     return typed_url == url && seconds_since_typed >= 0 && seconds_since_typed <= 600 && no_scheme(typed);
 }
 
+// True when no connection to the server was made at all: refused, timed out, unreachable, or reset before the
+// handshake. GIO errors (domain "g-io-error-quark") go by code: CONNECTION_REFUSED 39, TIMED_OUT 24, HOST_UNREACHABLE 37,
+// NETWORK_UNREACHABLE 38, CONNECTION_CLOSED 44. Any other domain counts only when `message` says one of these things
+// (WebKitGTK reports libsoup failures that way). A certificate or TLS error never counts, whatever else it says, nor
+// does a failed name lookup: in doubt, no. Otherwise somebody on the network could force http with a broken certificate.
+inline bool connection_never_made(const std::string& error_domain, int error_code, const std::string& message) {
+    auto lower = [](std::string x) {
+        for (char& c : x) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return x;
+    };
+    const std::string d = lower(error_domain), m = lower(message);
+    auto has = [&](const char* needle) { return m.find(needle) != std::string::npos; };
+    if (d.find("g-tls") != std::string::npos || d.find("g-resolver") != std::string::npos) return false;
+    if (has("tls") || has("ssl") || has("certificate") || has("handshake") || has("secure connection")) return false;
+    if (d.find("g-io") != std::string::npos || d.find("gio") != std::string::npos)
+        return error_code == 39 || error_code == 24 || error_code == 37 || error_code == 38 || error_code == 44;
+    return has("connection refused") || has("connection reset") || has("timed out") || has("timeout") || has("unreachable");
+}
+
 // http_fallback_for(https_url, error_domain, error_code, tls_error, message): when an https:// address that the
 // browser chose by itself (a scheme-less address, see https_first) could not be reached, the http:// address to
-// offer instead; nullopt when no fallback is allowed. Allowed only for connection-level failures:
-//   GIO errors (domain "g-io-error-quark"): CONNECTION_REFUSED 39, TIMED_OUT 24, HOST_UNREACHABLE 37,
-//   NETWORK_UNREACHABLE 38. Any other domain counts only when `message` says refused / timed out / unreachable
-//   (WebKitGTK reports libsoup failures that way) and says nothing about TLS, SSL, certificates or handshakes.
-// Never when `tls_error` is true, never for an address with a port other than 443, never for a name that does not
-// parse as a web address. The caller must call this only for the original https:// address of a navigation and only
-// once: the result is an http:// address, and an http:// address gives nullopt, so a fallback is never repeated.
-// The caller must not use it for an https:// address the user typed explicitly.
+// offer instead; nullopt when no fallback is allowed. Allowed only when no connection was made at all
+// (connection_never_made). Never when `tls_error` is true, never for an address with a port other than 443, never for
+// a name that does not parse as a web address. The caller must call this only for the original https:// address of a
+// navigation and only once: the result is an http:// address, and an http:// address gives nullopt, so a fallback is
+// never repeated. The caller must not use it for an https:// address the user typed explicitly.
 inline std::optional<std::string> http_fallback_for(const std::string& https_url, const std::string& error_domain,
                                                     int error_code, bool tls_error, const std::string& message = {}) {
     if (tls_error) return std::nullopt;
@@ -485,21 +501,7 @@ inline std::optional<std::string> http_fallback_for(const std::string& https_url
             [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == b; })) return std::nullopt;
     const WebAddress a = parse_web_address(https_url);
     if (!a.valid || !a.port.empty()) return std::nullopt;  // the parser drops :443; any other port stays
-    auto lower = [](std::string x) {
-        for (char& c : x) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        return x;
-    };
-    const std::string d = lower(error_domain), m = lower(message);
-    auto has = [&](const char* needle) { return m.find(needle) != std::string::npos; };
-    const bool tls_words = has("tls") || has("ssl") || has("certificate") || has("handshake") || has("secure connection");
-    if (tls_words) return std::nullopt;
-    bool connection_level = false;
-    if (d.find("g-io") != std::string::npos || d.find("gio") != std::string::npos) {
-        connection_level = error_code == 39 || error_code == 24 || error_code == 37 || error_code == 38;
-    } else {
-        connection_level = has("connection refused") || has("timed out") || has("timeout") || has("unreachable");
-    }
-    if (!connection_level) return std::nullopt;
+    if (!connection_never_made(error_domain, error_code, message)) return std::nullopt;
     // Same address with http://, without a ":443" that would now point at the wrong port.
     std::string rest = https_url.substr(8);
     const auto auth_end = rest.find_first_of("/?#");

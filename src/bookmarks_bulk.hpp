@@ -109,6 +109,7 @@ struct Outcome {
 };
 
 inline std::string count_text(size_t n) { return std::to_string(n) + (n == 1 ? " bookmark" : " bookmarks"); }
+inline std::string tabs_text(size_t n) { return std::to_string(n) + (n == 1 ? " tab" : " tabs"); }
 
 // A bookmark that another window changed stays when it is deleted here: it is not gone.
 inline void drop_kept(const BookmarkManager& bm, std::vector<std::string>& removed) {

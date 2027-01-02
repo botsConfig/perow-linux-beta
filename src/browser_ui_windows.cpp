@@ -130,6 +130,7 @@ namespace Gdiplus { using std::min; using std::max; }  // its headers expect the
 #include "win_tor.hpp"  // Tor: the check of the local port and the engine of Tor tabs
 #include "win_hidden_popup.hpp"  // the keyboard of a hidden engine popup (the find bar after Esc)
 #include "kept_storage.hpp"  // "Stay signed in" (win_kept.hpp)
+#include "forget_lists.hpp"  // "Forget this site" and the chosen lists
 
 #include <algorithm>
 #include <cctype>

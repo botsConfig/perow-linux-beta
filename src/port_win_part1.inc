@@ -118,7 +118,7 @@
                     ++opened;
                 }
                 life_lazy_open_ = false;
-                if (opened) set_toast("Restored previous session (" + std::to_string(opened) + " tabs)");
+                if (opened) set_toast("Restored previous session (" + bookmarks_bulk::tabs_text(opened) + ")");
                 else set_toast("The previous session has no tabs to open.");
             });
         }
@@ -196,11 +196,14 @@
         if (site.empty()) { set_toast("Open a website first: this tab has no site to forget."); return; }
         const int id = tab->id;
         if (!p1_confirm(hwnd, "Forget this site",
-                        ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay."),
+                        ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights, its recently closed tabs and its entries in your lists are deleted. Bookmarks and saved passwords stay."),
                         "Forget this site"))
             return;
         tab = find_tab_id(id);  // the question is modal: the tab may be gone
         if (!tab) return;
+        // The stored sign-ins first: they are looked up on the list. Then the site leaves the lists.
+        ks_forget_site(site_modes::base_domain(site));
+        forget_lists::forget(config, privacy, config.config_path(), site);
         const size_t history_removed = privacy.remove_history_for_host(site);
         p3win::g_history_titles.keep_only(privacy.history());  // [fix4] 3
         hl_forget(site);

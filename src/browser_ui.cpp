@@ -31,6 +31,7 @@
 #include "ui_data.hpp"  // [data] pure helpers of the data-page wiring
 #include "browser_ui.hpp"
 #include "bookmarks_bulk.hpp"
+#include "forget_lists.hpp"
 #include "bookmark_tags.hpp"
 #include "gtk_bookmark_pop.hpp"
 #include "gtk_kept_cookies.hpp"
@@ -2618,7 +2619,7 @@ void BrowserApp::rebuild_three_dots_menu() {
                 ++opened;
             }
             life_lazy_open_ = false;
-            if (opened) show_status_toast("Restored previous session (" + std::to_string(opened) + " tabs)", 4000);
+            if (opened) show_status_toast("Restored previous session (" + bookmarks_bulk::tabs_text(opened) + ")", 4000);
             else show_status_toast("The previous session has no tabs to open.", 3500);
         });
     }
@@ -2840,17 +2841,22 @@ void BrowserApp::forget_site_for_tab(BrowserTab* tab) {
     gtk_window_set_modal(reinterpret_cast<GtkWindow*>(dlg), 1);
     gtk_window_set_resizable(reinterpret_cast<GtkWindow*>(dlg), 0);
     GtkWidget* box = gtk_dialog_get_content_area(reinterpret_cast<GtkDialog*>(dlg));
-    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay.").c_str());
+    GtkWidget* lbl = gtk_label_new(ui_i18n::say("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights, its recently closed tabs and its entries in your lists are deleted. Bookmarks and saved passwords stay.").c_str());
     gtk_label_set_line_wrap(reinterpret_cast<GtkLabel*>(lbl), 1);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(box), lbl, 0, 0, 12);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
-    gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Forget this site").c_str(), 2);
+    GtkWidget* cancel = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Cancel").c_str(), 1);
+    GtkWidget* forget = gtk_dialog_add_button(reinterpret_cast<GtkDialog*>(dlg), ui_i18n::say("Forget this site").c_str(), 2);
+    gtk_style_context_add_class(gtk_widget_get_style_context(forget), "toggle-warn");  // the danger colours
     gtk_dialog_set_default_response(reinterpret_cast<GtkDialog*>(dlg), 1);
     gtk_widget_show_all(box);
+    gtk_widget_grab_focus(cancel);
     const gint answer = gtk_dialog_run(reinterpret_cast<GtkDialog*>(dlg));
     gtk_widget_destroy(dlg);
     asking = false;
     if (answer != 2 || !tab_alive(tab)) return;
+    // The stored sign-ins first: they are looked up on the list. Then the site leaves the lists.
+    gtk_kept::forget_site(config_, privacy_.saved_dir(), site_modes::base_domain(site));
+    forget_lists::forget(config_, privacy_, config_.config_path(), site);
     const size_t history_removed = privacy_.remove_history_for_host(site);
     const bool history_kept = privacy_.last_removal_failed();  // the rest is forgotten all the same
     g_history_titles.keep_only(privacy_.history());  // [fix4] 3
@@ -3672,8 +3678,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
             first = false;
         }
         life_lazy_open_ = false;
-        show_status_toast("RESTORED SESSION (" + std::to_string(privacy_.restored_tabs().size()) +
-                          " tabs) — " + std::to_string(extensions_.all().size()) + " extension(s) auto-imported.");
+        show_status_toast("Restored " + bookmarks_bulk::tabs_text(privacy_.restored_tabs().size()) + " from your session.");
     } else if (!first_run) {
         // Settings -> General "Open these pages" replaces the home page (reopened tabs still win above).
         const std::vector<std::string> pages = startup_pages::effective(config_.startup_pages, config_.startup_url);
@@ -9260,7 +9265,7 @@ void BrowserApp::run_action(const std::string& id) {
             if (t && ct.pinned) set_tab_pinned(t, true, false);
             first = false;
         }
-        show_status_toast("REOPENED WINDOW: " + std::to_string(sorted.size()) + " tab(s)");
+        show_status_toast("Reopened window with " + bookmarks_bulk::tabs_text(sorted.size()));
     }
     else if (id == "save_offline") {
     if (!current_tab_ || !current_tab_->web_view || current_tab_->isolated || current_tab_->tor_enabled || config_.tor_whole_browser ||
@@ -12012,7 +12017,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                 app->show_status_toast("Not saved: another window has just saved a session named \"" + name + "\". Save again to replace it.", 6000);
                 return;
             }
-            app->show_status_toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + std::to_string(tabs.size()) + " tabs)"
+            app->show_status_toast(save_named_session(dir, name, tabs) ? "Saved session \"" + name + "\" (" + bookmarks_bulk::tabs_text(tabs.size()) + ")"
                                                                       : std::string("The session could not be saved."), 4000);
         } else {
             const auto known = list_sessions(dir);
@@ -12030,7 +12035,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                     ++opened;
                 }
                 app->life_lazy_open_ = false;
-                app->show_status_toast(opened ? "Opened session \"" + name + "\" (" + std::to_string(opened) + " tabs)" : std::string("That session has no tabs to open."), 4000);
+                app->show_status_toast(opened ? "Opened session \"" + name + "\" (" + bookmarks_bulk::tabs_text(opened) + ")" : std::string("That session has no tabs to open."), 4000);
             }
         }
     } else if (trusted && (msg.rfind("tabs-select:", 0) == 0 || msg.rfind("tabs-close:", 0) == 0 || msg.rfind("tabs-bookmark:", 0) == 0) &&

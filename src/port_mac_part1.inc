@@ -347,7 +347,7 @@ static void p1_title_changed(HoreyeusBaseMacController* c, bool again = false) {
                 if (nt && st.pinned) [self setPinned:YES atIndex:static_cast<NSInteger>(impl->index_of(nt)) announce:NO];
                 ++opened;
             }
-            if (opened) impl->show_toast("Restored previous session (" + std::to_string(opened) + " tabs)");
+            if (opened) impl->show_toast("Restored previous session (" + horeyeus::bookmarks_bulk::tabs_text(opened) + ")");
             else impl->show_toast("The previous session has no tabs to open.");
         });
     }
@@ -362,7 +362,7 @@ static void p1_title_changed(HoreyeusBaseMacController* c, bool again = false) {
     const std::string site = horeyeus::SitePrefs::host_of(horeyeus::hyp1::str_of(tab.URL.absoluteString));
     if (site.empty()) { impl->show_toast("Open a website first: this tab has no site to forget."); return; }
     if (!p1_confirm(@"Forget this site",
-                    horeyeus::hyp1::ns_of("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights and its recently closed tabs are deleted. Bookmarks stay."),
+                    horeyeus::hyp1::ns_of("Forget " + site + "?\nIts history, cookies and stored data, its site settings, its highlights, its recently closed tabs and its entries in your lists are deleted. Bookmarks and saved passwords stay."),
                     @"Forget this site"))
         return;
     using namespace horeyeus::hyp1;
