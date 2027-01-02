@@ -30,3 +30,8 @@ key:esc
 key:cmd+t
 sleep:3
 shot:new-tab-address
+# the new tab has the keyboard in the address bar: typed at once, without Cmd+L
+type:http://127.0.0.1:8765/article.html
+key:ret
+sleep:3
+shot:typed-in-new-tab
