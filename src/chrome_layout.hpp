@@ -216,6 +216,14 @@ inline TabFit tab_fit(std::size_t n, int avail, int gap, int tab_min, int tab_ma
     return TabFit{fit((room - active_min) / (count - 1)), active_min};
 }
 
+// Room for the tabs in a strip `strip_w` wide: its padding on both sides goes, and every other thing in it with the
+// gap beside it. Never below 1.
+inline int strip_tab_room(int strip_w, int pad, const std::vector<int>& others, int gap) {
+    int room = strip_w - 2 * pad;
+    for (int w : others) room -= w + gap;
+    return std::max(1, room);
+}
+
 // ==================== PINNED TABS ====================
 // Pinned tabs form a group at the start of the strip: only the website icon in a horizontal strip, a fixed small
 // width. `pinned[i]` says whether the tab in slot i is pinned. The helpers keep the group contiguous.

@@ -821,7 +821,8 @@ void BrowserApp::fit_tabs_to_window() {
     const int pinned_w = px(chrome::kPinnedTabW);
     const bool active_pinned = current_tab_ && current_tab_->pinned;
     if (!vertical) {
-        int avail = gtk_widget_get_allocated_width(tab_scroll_);
+        // From the width of the strip, never from the scrolled tabs: their width follows what is decided here.
+        int avail = gtk_widget_get_allocated_width(tab_bar_);
         if (place == chrome::Place::Inline) {
             // The strip here is as wide as its tabs, so its own width cannot be the measure: take a share of the window.
             // What the toolbar has left once every other control has its smallest width.
@@ -844,8 +845,9 @@ void BrowserApp::fit_tabs_to_window() {
         }
         if (avail <= 1) return;  // not laid out yet; the first size-allocate comes back here
         // The strip's padding, then "+", the tab search and what else stands in the bar.
-        if (place != chrome::Place::Inline) avail -= 2 * px(8);
-        avail = std::max(1, gtk_tab_strip::room_for_tabs(tab_bar_, tab_scroll_, avail, 4));
+        const bool inl = place == chrome::Place::Inline;
+        // The tab search is packed with 2 px on each side.
+        avail = chrome::strip_tab_room(avail - (inl ? 0 : 4), inl ? 0 : px(8), gtk_tab_strip::other_widths(tab_bar_, tab_scroll_), 4);
         const int strip_w = avail;
         const chrome::Metrics m = chrome::linux_metrics(config_.beta.get(beta::kDensity), place);
         const int smallest = px(chrome::tab_min_width(config_.tab_min_size, m));
@@ -998,7 +1000,7 @@ void BrowserApp::apply_beta_layout() {
     if (win_row_) gtk_box_reorder_child(reinterpret_cast<GtkBox*>(root_box_), win_row_, 0);
 
     // ==================== NEW-TAB BUTTON ====================
-    gtk_tab_strip::place_buttons(tab_bar_, tab_scroll_, tab_row_, new_tab_btn_,
+    gtk_tab_strip::place_buttons(tab_bar_, tab_scroll_, new_tab_btn_,
                                  static_cast<GtkWidget*>(g_object_get_data(tab_row_, "tab-search-btn")), vertical,
                                  newtab == "start", newtab == "toolbar");
     if (auto* cap = static_cast<GtkWidget*>(g_object_get_data(new_tab_btn_, "caption"))) {
@@ -4617,6 +4619,7 @@ void BrowserApp::build_window() {
     }
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), tab_bar_, 0, 1, 0);
+    gtk_tab_strip::wheel(window_, tab_bar_, tab_scroll_);
     setup_tab_drop_target();
 
     // ==================== TOOLBAR AND ADDRESS BAR ====================

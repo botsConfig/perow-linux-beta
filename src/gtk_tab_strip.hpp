@@ -5,6 +5,7 @@
 #include "gtk_webkit_abi.hpp"
 
 #include <algorithm>
+#include <vector>
 
 namespace horeyeus::gtk_tab_strip {
 
@@ -62,10 +63,10 @@ inline GtkWidget* wrap(GtkWidget* strip, GtkWidget* view) {
 }
 
 // ==================== "+" AND THE TAB SEARCH ====================
-// In a strip across they stand in the bar, right of the scrolled tabs (with "start", "+" left of them), so they never
-// scroll away and the tabs take only the room they need. At the side they stand in the column with the tabs.
+// They stand in the bar after the scrolled tabs (with "start", "+" before them): right of them in a strip across, under
+// them at the side. So they never scroll away.
 // A "+" that belongs to the toolbar is moved by the caller.
-inline void place_buttons(GtkWidget* bar, GtkWidget* view, GtkWidget* row, GtkWidget* plus, GtkWidget* search,
+inline void place_buttons(GtkWidget* bar, GtkWidget* view, GtkWidget* plus, GtkWidget* search,
                           bool side, bool plus_first, bool plus_in_toolbar) {
     const auto move = [](GtkWidget* w, GtkWidget* box, guint padding) {
         g_object_ref(w);
@@ -82,14 +83,10 @@ inline void place_buttons(GtkWidget* bar, GtkWidget* view, GtkWidget* row, GtkWi
         return found;
     };
     gtk_box_set_child_packing(reinterpret_cast<GtkBox*>(bar), view, side ? 1 : 0, side ? 1 : 0, 0, 0 /* GTK_PACK_START */);
-    GtkWidget* box = side ? row : bar;
+    GtkWidget* box = bar;
     auto* b = reinterpret_cast<GtkBox*>(box);
     if (!plus_in_toolbar) move(plus, box, 0);
     if (search) move(search, box, 2);
-    if (side) {
-        if (!plus_in_toolbar) gtk_box_reorder_child(b, plus, plus_first ? 0 : 1);
-        return;
-    }
     // Right after the tabs; moving one child shifts the others, so each place is read again.
     const auto after = [&](GtkWidget* w, GtkWidget* prev) {
         const int w_at = index_of(box, w), prev_at = index_of(box, prev);
@@ -108,18 +105,50 @@ inline void place_buttons(GtkWidget* bar, GtkWidget* view, GtkWidget* row, GtkWi
     if (search) after(search, prev);
 }
 
-// Room for the tabs in a strip `width` wide: what the other things in the bar leave.
-inline int room_for_tabs(GtkWidget* bar, GtkWidget* view, int width, int gap) {
+// The widths of everything in the bar but the tabs, for chrome::strip_tab_room().
+inline std::vector<int> other_widths(GtkWidget* bar, GtkWidget* view) {
+    std::vector<int> widths;
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(bar));
     for (GList* k = kids; k; k = k->next) {
         auto* w = static_cast<GtkWidget*>(k->data);
         if (w == view || !gtk_widget_get_visible(w)) continue;
         gint min_w = 0, nat_w = 0;
         gtk_widget_get_preferred_width(w, &min_w, &nat_w);
-        width -= nat_w + gap;
+        widths.push_back(nat_w);
     }
     g_list_free(kids);
-    return width;
+    return widths;
+}
+
+// ==================== THE WHEEL ====================
+// A wheel over a strip across moves the tabs sideways. `view` is the scrolled window.
+inline bool scroll_sideways(GtkWidget* view, GdkEvent* ev) {
+    double dx = 0, dy = 0;
+    if (!gdk_event_get_scroll_deltas(ev, &dx, &dy)) {
+        guint dir = 4;  // up 0, down 1, left 2, right 3
+        if (!gdk_event_get_scroll_direction(ev, &dir) || dir > 3) return false;
+        dx = dir == 0 || dir == 2 ? -1 : 1;
+        dy = 0;
+    }
+    GtkAdjustment* adj = gtk_scrolled_window_get_hadjustment(reinterpret_cast<GtkScrolledWindow*>(view));
+    gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + (dx + dy) * 60);  // GTK keeps it inside the ends
+    return true;
+}
+
+// `view` takes the wheel over the tabs; `window` takes it over the rest of `bar` (a box has no events of its own).
+inline void wheel(GtkWidget* window, GtkWidget* bar, GtkWidget* view) {
+    static GtkWidget* strip_bar = nullptr;  // one strip per process
+    strip_bar = bar;
+    constexpr gint kScroll = (1 << 21) | (1 << 23);  // GDK_SCROLL_MASK | GDK_SMOOTH_SCROLL_MASK
+    const auto handler = +[](GtkWidget*, GdkEvent* ev, gpointer v) -> gboolean {
+        auto* view = static_cast<GtkWidget*>(v);
+        const bool across = gtk_orientable_get_orientation(reinterpret_cast<GtkOrientable*>(strip_bar)) == GTK_ORIENTATION_HORIZONTAL;
+        return across && holds_pointer(strip_bar) && scroll_sideways(view, ev) ? 1 : 0;
+    };
+    for (GtkWidget* w : {window, view}) {
+        gtk_widget_add_events(w, kScroll);
+        g_signal_connect_data(w, "scroll-event", reinterpret_cast<GCallback>(handler), view, nullptr, 0);
+    }
 }
 
 // ==================== THE ACTIVE TAB STAYS IN VIEW ====================

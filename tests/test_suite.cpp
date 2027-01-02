@@ -239,6 +239,7 @@ static const char* const kRunOrder[] = {
     "run_r12_13t_tests",
     "run_r12_13u_tests",
     "run_r12_13w_tests",
+    "run_r12_13f_tests",
     "run_r12_08a_tests",
     "run_r12_08b_tests",
     "run_r12_08c_tests",
