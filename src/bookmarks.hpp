@@ -91,6 +91,14 @@ public:
     };
     RestoreResult restore_backup(const std::string& name);
 
+    // Sync (sync_model.hpp). The list as the file and this window have it together; nullopt when the file is missing,
+    // cannot be read or has damaged lines, so that nothing half is ever sent.
+    std::optional<std::vector<PageBookmark>> current() const;
+    // Takes over what another device changed and saves once: a bookmark with the same address is replaced in place,
+    // new ones go where new bookmarks go, `gone` addresses are removed, and a keyword of a put one is taken from
+    // every other bookmark. False when nothing could be saved.
+    bool apply_synced(const std::vector<PageBookmark>& put, const std::vector<std::string>& gone);
+
     std::string export_all_text() const;
     const std::string& storage_dir() const { return storage_dir_; }
 

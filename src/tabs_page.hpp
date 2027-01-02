@@ -60,6 +60,7 @@ inline std::string page_name(const std::string& url) {
         {"", "Start page"},           {"home", "Start page"},           {"about", "About PEROW"},
         {"account", "Account"},       {"ai", "PEROW AI"},            {"bookmarks", "Bookmarks"},
         {"clear-data", "Clear browsing data"},                          {"cookies", "Cookies"},
+        {"devices", "Your devices"},
         {"downloads", "Downloads"},   {"extensions", "Extensions"},     {"forum", "Forum"},
         {"history", "History"},       {"import", "Import data"},        {"market", "Market"},
         {"notes", "Notes"},           {"onboarding", "Set up PEROW"}, {"page-info", "Page info"},
@@ -245,8 +246,10 @@ var keep=a.some(function(r){return r.dataset.pinned;})?null:(a.filter(function(r
 a.forEach(function(r){if(!r.dataset.pinned&&r!==keep)out.push(r);});});return out;}
 function filterRows(){var raw=el('tb-q').value,q=raw.toLowerCase().trim(),all=rows(),m=0;
 all.forEach(function(r){var ok=!q||(r.dataset.kind!=='private'&&(r.querySelector('.row-title').textContent+' '+r.dataset.url).toLowerCase().indexOf(q)>=0);r.hidden=!ok;if(ok)m++;});
+var far=Array.prototype.slice.call(document.querySelectorAll('[data-other]')),fm=0;
+far.forEach(function(r){var t=r.querySelector('.row-title');var ok=!q||((t?t.textContent:r.textContent)+' '+(r.dataset.url||'')).toLowerCase().indexOf(q)>=0;r.hidden=!ok;if(ok)fm++;});
 el('tb-shown').hidden=!q;el('tb-shown').textContent=m+' of '+plural(all.length,'tab','tabs');
-el('tb-none').hidden=!(q&&!m&&all.length);el('tb-none-t').textContent='No matches for \u201C'+raw.trim()+'\u201D';}
+el('tb-none').hidden=!(q&&!m&&!fm&&all.length);el('tb-none-t').textContent='No matches for \u201C'+raw.trim()+'\u201D';}
 function sync(){filterRows();var all=rows(),sel=ticked(),n=sel.length,w=web(sel).length;
 el('tb-n').textContent=all.length;
 var pick=shown().filter(function(r){return !r.dataset.pinned;}),a=el('tb-all');
@@ -254,7 +257,7 @@ var full=pick.length>0&&pick.every(function(r){return box(r).checked;});a.checke
 el('tb-sel').hidden=!n;el('tb-sel').textContent=n?n+' selected'+(w<n?', '+w+' can be copied or saved':''):'';
 el('tb-close').hidden=el('tb-copy').hidden=el('tb-save').hidden=!n;el('tb-copy').disabled=el('tb-save').disabled=!w;
 var d=el('tb-dup');if(d){var k=dups().length;d.hidden=!k;d.textContent='Close duplicates ('+k+')';}
-el('tb-empty').hidden=all.length>0;el('tb-search').hidden=el('tb-bar').hidden=!all.length;tbHeads();}
+el('tb-empty').hidden=all.length>0;el('tb-bar').hidden=!all.length;el('tb-search').hidden=!all.length&&!document.querySelector('[data-other]');tbHeads();}
 function endAsk(focus){if(!TB_ASK)return;var o=TB_ASK.opener;TB_ASK=null;el('tb-ask-close').hidden=el('tb-ask-save').hidden=true;el('tb-main').hidden=false;sync();
 if(focus)(o&&!o.hidden&&!o.disabled?o:el('tb-all')).focus();}
 function closeRows(list,one,many){list=list.filter(function(r){return r.isConnected;});if(!list.length)return;
@@ -304,8 +307,10 @@ tbBySite();sync();}
 
 }  // namespace detail
 
-// `rows`: the tabs of the window in strip order, without the tab that shows the page.
-inline std::string tabs_page_html(const std::vector<TabRow>& rows, const UserConfig* cfg = nullptr) {
+// `rows`: the tabs of the window in strip order, without the tab that shows the page. `other_devices`: ready HTML put after
+// the list (sync_page::others_html); its rows carry data-other, and the search filters them too.
+inline std::string tabs_page_html(const std::vector<TabRow>& rows, const UserConfig* cfg = nullptr,
+                                  const std::string& other_devices = "") {
     namespace d = tools_pages_detail;
     std::map<std::string, int> count, group;
     for (const TabRow& r : rows) {
@@ -322,7 +327,7 @@ inline std::string tabs_page_html(const std::vector<TabRow>& rows, const UserCon
     const std::string hide_empty = rows.empty() ? " hidden" : "";
     std::ostringstream body;
     body << detail::css() << "<section class=\"card\"><h2>Open tabs (<span id=\"tb-n\">" << rows.size() << "</span>)</h2>"
-         << "<div class=\"searchrow\" id=\"tb-search\"" << hide_empty << "><input id=\"tb-q\" type=\"search\" autocomplete=\"off\" "
+         << "<div class=\"searchrow\" id=\"tb-search\"" << (other_devices.empty() ? hide_empty : std::string()) << "><input id=\"tb-q\" type=\"search\" autocomplete=\"off\" "
             "placeholder=\"Search open tabs\" aria-label=\"Search open tabs\">"
             "<span class=\"badge\" id=\"tb-shown\" role=\"status\" aria-live=\"polite\" style=\"flex:none;white-space:nowrap\" hidden></span>"
             "<div class=\"segmented\" id=\"tb-by\" role=\"group\" aria-label=\"Order of the list\" style=\"flex:none\">"
@@ -354,6 +359,7 @@ inline std::string tabs_page_html(const std::vector<TabRow>& rows, const UserCon
             "<p class=\"muted\">Open a few tabs, then come back here to sort them out.</p></div>"
             "<div class=\"empty\" id=\"tb-none\" hidden><p class=\"empty-title\" id=\"tb-none-t\"></p>"
             "<a href=\"#\" id=\"tb-clear\">Clear search</a></div></section>"
+         << other_devices
          << "<div class=\"toast\" id=\"tb-toast\" role=\"status\" aria-live=\"polite\" hidden></div>"
          << "<script>tbInit();</script>" << slash_focus_script("tb-q");
     return d::page("All open tabs", "The tabs of this window", actions, body.str(),

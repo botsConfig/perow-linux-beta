@@ -96,6 +96,8 @@ inline const std::vector<Message>& all() {
         {"side-list:", kAll}, {"side-open:", kAll}, {"side-read:", kAll}, {"side-remove:", kAll},
         {"side-save-page", kAll}, {"side-close", kAll},
         {"tabs-select:", kAll}, {"tabs-close:", kAll}, {"tabs-bookmark:", kAll},
+        {"sync-show", kLinux}, {"sync-join:", kLinux}, {"sync-cancel", kLinux}, {"sync-now", kLinux}, {"sync-remove:", kLinux},
+        {"sync-name:", kLinux}, {"sync-what:", kLinux}, {"sync-answer:", kLinux}, {"sync-here", kLinux},  // "Your devices"
         {"download-open:", kAll}, {"download-show:", kAll}, {"download-copy-link:", kAll},
         {"download-pause:", kAll}, {"download-resume:", kAll},
         {"cookie-delete:", kAll},

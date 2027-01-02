@@ -196,9 +196,11 @@ inline const std::vector<Entry>& entries() {
         {kSettings, "Flags, about:config", "Advanced", "Rarely needed settings, and the way back to the defaults.",
          "perow://settings/?tab=advanced", "", "", "reset"},
         // ==================== NOT IN PEROW ====================
+#if !defined(__linux__) || defined(__APPLE__)
         {kMissing, "Sync, Chrome sync, Firefox account", "Export and import",
          "Bookmarks and history are not copied between your computers. Export your bookmarks on one and import the file on the other.",
          "perow://bookmarks/", "", "", ""},
+#endif
         {kMissing, "Chrome Web Store, Firefox add-ons", "Extensions market",
          "Extensions for Chrome and Firefox do not run here. PEROW has its own.", "perow://market/", "", "", ""},
         // Nothing here replaces it, so there is no way to show.
@@ -208,6 +210,11 @@ inline const std::vector<Entry>& entries() {
         {kTabs, "Guest window, containers", "Isolated tabs",
          "An isolated tab has its own cookies, so you can sign in with a second account.", "", "new_iso_tab",
          "Menu, Isolated tab", "multi-account"},
+#if defined(__linux__) && !defined(__APPLE__)
+        {kTabs, "Sync, Chrome sync, Firefox account", "Your devices",
+         "Bookmarks and open tabs on two computers, directly and without an account.", "perow://devices/", "",
+         "Menu, Tabs and windows, Your devices", ""},
+#endif
 #if defined(__linux__)
         {kTabs, "Auto refresh, reload every few seconds, tab reloader", "Reload by itself", "Loads a page again after a time you choose.",
          "", "", "Right-click a tab, Reload by itself", "automatically"},

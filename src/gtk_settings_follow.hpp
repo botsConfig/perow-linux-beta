@@ -37,6 +37,9 @@ struct Host {
     std::function<void(BrowserTab*, bool zoom)> site_changed;  // zoom, user agent, pop-ups, autoplay of one open tab
 };
 
+// Told when another window changed a sync_ key (gtk_sync.hpp).
+inline std::function<void()> on_sync_keys;
+
 namespace detail {
 
 struct Stamp {
@@ -148,7 +151,7 @@ inline void check() {
     s.focus_due = false;
     unsigned effects = settings_follow::kNone;
     bool any = false, filled = false;
-    std::vector<std::string> weaker;
+    std::vector<std::string> weaker, taken;
 
     const std::filesystem::path config_file = cfg.config_path();
     const bool config_written = changed(config_file);
@@ -172,8 +175,12 @@ inline void check() {
         for (const std::string& key : got.taken)
             weaker.push_back(settings_follow::weaker_name(key, before[key], after[key]));
         effects |= settings_follow::effects_for(got.taken);
+        taken.assign(got.taken.begin(), got.taken.end());
         any = !got.taken.empty();
     }
+
+    if (on_sync_keys && std::any_of(taken.begin(), taken.end(), [](const std::string& k) { return k.rfind("sync_", 0) == 0; }))
+        on_sync_keys();
 
     const std::string root = UserConfig::data_root_dir();
     if (changed(keybinds::Keymap::path(root), &filled)) {
@@ -226,6 +233,14 @@ inline void schedule(guint wait) {
 }
 
 }  // namespace detail
+
+// What a change of these config keys needs, for values that came from another device.
+inline void apply_keys(const std::vector<std::string>& keys) {
+    if (!detail::g_state || detail::g_state->stopped || keys.empty()) return;
+    const unsigned effects = settings_follow::effects_for(keys);
+    detail::apply(effects);
+    detail::reload_pages(effects, true);
+}
 
 // Once, after the window is made.
 inline void start(Host host) {

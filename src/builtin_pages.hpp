@@ -3112,7 +3112,14 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
             << "<span class=\"row-desc\">Use your forum username and password (no email or phone) across the whole project and inside PEROW.</span></div>"
             << "<a class=\"btn btn-primary\" href=\"perow://account/\">Sign in or create an account</a></div>";
     }
-    out << "</div></section>";
+    out << "</div>";
+#if defined(__linux__) && !defined(__APPLE__)
+    out << "<div class=\"card\" data-keywords=\"sync devices your devices bookmarks tabs\">" << card_title("sync", "Your devices")
+        << settings_row("Bookmarks and tabs on your other devices", "Works without a PEROW account. Nothing goes over a server.",
+                        "sync devices your devices bookmarks tabs", "<a class=\"btn\" href=\"perow://devices/\">Your devices</a>")
+        << "</div>";
+#endif
+    out << "</section>";
 
     // ==================== EXTENSIONS ====================
     out << extensions_section::section_html(cfg, exts, builtin_passwords, sec_open("extensions", "Extensions"));

@@ -114,6 +114,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "site-pref-",
         "cfg_perm_default:",
         "tabs-",
+        "sync-",  // "Your devices" changes in place; a reload would take the typed code away
         "top-site-hide:",  // the tile is hidden in the page; a reload would take its 5 second Undo away
         "cfg_remember_downloads:",
         "cfg_startup_pages:", "startup-from-tabs",

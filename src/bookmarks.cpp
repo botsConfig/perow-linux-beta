@@ -13,6 +13,7 @@
 #include <ctime>
 #include <filesystem>
 #include <iomanip>
+#include <map>
 #include <set>
 #include <sstream>
 
@@ -276,6 +277,74 @@ BookmarkManager::RestoreResult BookmarkManager::restore_backup(const std::string
     result.status = RestoreStatus::Done;
     result.count = pages_.size();
     return result;
+}
+
+// ==================== SYNC ====================
+std::optional<std::vector<PageBookmark>> BookmarkManager::current() const {
+    std::vector<PageBookmark> merged;
+    std::string stored, before;
+    bool missing = false;
+    if (!merge_with_file(merged, stored, before, missing) || missing) return std::nullopt;
+    if (bookmark_backups::has_damaged_lines(stored) || (!stored.empty() && stored.back() != '\n')) return std::nullopt;
+    return merged;
+}
+
+bool BookmarkManager::apply_synced(const std::vector<PageBookmark>& put, const std::vector<std::string>& gone) {
+    std::vector<PageBookmark> merged;
+    std::string stored, before;
+    bool missing = false;
+    if (!merge_with_file(merged, stored, before, missing)) return false;
+    if (!missing) {
+        if (bookmark_backups::has_damaged_lines(stored) || (!stored.empty() && stored.back() != '\n')) return false;
+        // What other windows saved is taken in first, so that `gone` and `put` reach it too.
+        if (stored != base_text_) {
+            pages_ = std::move(merged);
+            base_ = parse_tsv(stored);
+            base_text_ = stored;
+        }
+    }
+
+    const std::set<std::string> removed(gone.begin(), gone.end());
+    const size_t had = pages_.size();
+    pages_.erase(std::remove_if(pages_.begin(), pages_.end(),
+                                [&](const PageBookmark& b) { return removed.count(b.url) != 0; }),
+                 pages_.end());
+    bool changed = pages_.size() != had;
+
+    std::map<std::string, size_t> at;  // address -> its first place
+    for (size_t i = 0; i < pages_.size(); ++i) at.emplace(pages_[i].url, i);
+    std::vector<PageBookmark> added;
+    std::map<std::string, size_t> added_at;
+    for (const auto& b : put) {
+        if (last_removed_ && last_removed_->bookmark.url == b.url) last_removed_.reset();
+        const auto here = at.find(b.url);
+        if (here != at.end()) {
+            if (!bookmark_merge::same(pages_[here->second], b)) {
+                pages_[here->second] = b;
+                changed = true;
+            }
+        } else if (added_at.emplace(b.url, added.size()).second) {
+            added.push_back(b);
+        } else {
+            added[added_at[b.url]] = b;
+        }
+    }
+    changed = changed || !added.empty();
+    pages_.insert(pages_.begin(), added.begin(), added.end());
+
+    std::map<std::string, std::string> keywords;  // keyword of a put bookmark -> its address (the first)
+    for (const auto& b : put)
+        if (!b.keyword.empty()) keywords.emplace(b.keyword, b.url);
+    std::set<std::string> taken;
+    for (auto& b : pages_) {
+        const auto owner = keywords.find(b.keyword);
+        if (owner == keywords.end()) continue;
+        if (owner->second != b.url || !taken.insert(b.keyword).second) {
+            b.keyword.clear();
+            changed = true;
+        }
+    }
+    return !changed || save_pages();
 }
 
 // ==================== BOOKMARK EDITS ====================

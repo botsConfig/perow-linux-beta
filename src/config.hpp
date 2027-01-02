@@ -348,6 +348,10 @@ struct UserConfig {
     bool side_panel_open = false;             // the side panel (side_panel.hpp) was open: it is again at the next start
     std::string side_panel_section = "bookmarks";  // bookmarks | history | reading
     int side_panel_width = 300;               // 240..480 px
+    bool sync_bookmarks = true;               // "Your devices": what goes to the other devices
+    bool sync_tabs = true;
+    bool sync_settings = false;
+    bool sync_auto = true;                    // "Sync by itself"
     int unload_idle_tabs_minutes = 0; // memory saver: 0 = off, else 15, 30 or 60 minutes of not being used before a background tab is unloaded
     std::string bookmarks_bar_mode = "never";   // always | new_tab_only | never. Source of truth with bookmarks_bar_enabled (see bookmarks_bar_mode_effective)
     int min_font_size = 0;            // smallest text size on websites in px: 0 = off, otherwise 9..24 (Settings -> Appearance -> Text and motion)
@@ -1570,6 +1574,14 @@ struct UserConfig {
                 side_panel_section = (v == "history" || v == "reading") ? v : "bookmarks";
             } else if (k == "side_panel_width") {
                 try { side_panel_width = static_cast<int>(std::clamp(std::stoll(v), 240LL, 480LL)); } catch (...) { side_panel_width = 300; }
+            } else if (k == "sync_bookmarks") {
+                sync_bookmarks = (v == "1" || v == "true" || v == "on");
+            } else if (k == "sync_tabs") {
+                sync_tabs = (v == "1" || v == "true" || v == "on");
+            } else if (k == "sync_settings") {
+                sync_settings = (v == "1" || v == "true" || v == "on");
+            } else if (k == "sync_auto") {
+                sync_auto = (v == "1" || v == "true" || v == "on");
             } else if (k == "clear_cookies_on_exit") {
                 clear_cookies_on_exit = (v == "1" || v == "true" || v == "on");
             } else if (k == "cookie_keep_sites") {
@@ -1720,6 +1732,10 @@ private:
             << "side_panel_open=" << (side_panel_open ? "1" : "0") << "\n"
             << "side_panel_section=" << side_panel_section << "\n"
             << "side_panel_width=" << std::to_string(side_panel_width) << "\n"
+            << "sync_bookmarks=" << (sync_bookmarks ? "1" : "0") << "\n"
+            << "sync_tabs=" << (sync_tabs ? "1" : "0") << "\n"
+            << "sync_settings=" << (sync_settings ? "1" : "0") << "\n"
+            << "sync_auto=" << (sync_auto ? "1" : "0") << "\n"
             << "clear_cookies_on_exit=" << (clear_cookies_on_exit ? "1" : "0") << "\n"
             << "cookie_keep_sites=" << cookie_keep_sites << "\n"
             << "email_links=" << email_links << "\n"
@@ -2176,7 +2192,7 @@ inline AccountSession load_account_session(const std::string& data_dir = UserCon
 // choices): not a profile yet, so older data still moves in beside those files.
 inline bool holds_only_install_files(const std::filesystem::path& dir) {
     namespace fs = std::filesystem;
-    static const char* const kInstalled[] = {"goruntime.wasm", "horeyeus-udp", "chatd", "app.wasm", "icons",
+    static const char* const kInstalled[] = {"goruntime.wasm", "horeyeus-udp", "chatd", "perow-sync", "app.wasm", "icons",
                                              "language.seed", "reskins.seed"};
     std::error_code ec;
     if (!fs::is_directory(dir, ec)) return false;
