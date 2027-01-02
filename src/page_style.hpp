@@ -184,6 +184,7 @@ input[type=color]{width:36px;height:36px;padding:2px;border:1px solid var(--bord
 .tile{display:flex;flex-direction:column;align-items:center;gap:8px;width:80px;color:var(--fg);text-decoration:none;font-size:13px}
 .tile-icon{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--tile);border:0;color:var(--tile-fg);font-size:24px;font-weight:600}
 .tile-label{max-width:80px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere;text-align:center;color:var(--muted)}
+.hl .tile-icon{border-radius:var(--r-card)}
 .tile:hover .tile-icon{box-shadow:0 0 0 2px var(--accent)}
 .pbar{height:8px;width:100%;background:var(--field);border-radius:999px;overflow:hidden;margin:8px 0 4px}
 .pfill{height:100%;background:var(--accent)}

@@ -16,6 +16,9 @@ static int run_r12_13h_tests() {
           "r12-13h: the five links stand at the bottom");
     CHECK(has(page, "<div class=\"home-art\" aria-hidden=\"true\">") && has(page, "class=\"pill-ico\""), "r12-13h: circle and search icon");
     CHECK(page.find("id=\"q\"") < page.find("id=\"eng-badge\""), "r12-13h: the engine stands behind the field");
+    CHECK(has(page, ".hl .tile-icon{border-radius:var(--r-card)}") && !has(horeyeus::home_day::style(), ".home #home-date") &&
+              has(horeyeus::home_day::style(), "body:not(.hl) #home-date{order:-1"),
+          "r12-13h: a reskin keeps its tiles and the place of its date");
     CHECK(!has(page, "id=\"home-look\""), "r12-13h: no card unless asked for");
 
     UserConfig quiet = cfg;
