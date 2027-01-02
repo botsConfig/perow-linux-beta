@@ -539,12 +539,6 @@ private:
     GtkWidget* menu_btn_ = nullptr;
     GtkWidget* menu_popover_ = nullptr;
     GtkWidget* menu_box_ = nullptr;
-    // Categorized menu: category column + items of the selected category.
-    struct MenuEntry { std::string label; bool active = false; std::function<void()> fn; };
-    std::vector<std::pair<std::string, std::vector<MenuEntry>>> menu_cats_;
-    GtkWidget* menu_items_box_ = nullptr;
-    std::vector<GtkWidget*> menu_cat_btns_;
-    void render_menu_items();
 
     // ==================== TAB MENU AND TAB DRAG ====================
     // Tab right-click menu.

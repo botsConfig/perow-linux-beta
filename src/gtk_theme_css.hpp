@@ -214,6 +214,36 @@ inline std::string build_part_css(const ThemePalette& pal, Px px) {
       << ".ws-pill:focus" << ring(pal.on_strip)
       << ".ws-dot:focus" << ring_inside("#FFFFFF")
       << "entry:focus { box-shadow: 0px 0px 0px " << px(2) << "px " << pal.focus << "; }\n";
+    // The three-dot menu (gtk_menu_pages.hpp): header, tiles, zoom row, way back and the switch of a row.
+    c << ".menu-head { background-color: " << pal.strip << "; border-radius: " << px(12) << "px; padding: " << px(16) << "px; }\n"
+      << ".menu-head label { color: " << pal.on_strip << "; font-size: " << px(13) << "px; }\n"
+      << ".menu-head label.menu-head-name { font-size: " << px(18) << "px; font-weight: 700; }\n"
+      << ".menu-head-btn { background-color: transparent; background-image: none; border: none; padding: 0px; color: " << pal.on_strip
+      << "; border-radius: 999px; -gtk-outline-radius: 999px; }\n"
+      << ".menu-head-btn:hover { background-color: " << tabcolors::mix_hex(pal.strip, pal.on_strip, .12) << "; }\n"
+      << ".menu-head-btn .icon-sm { color: " << pal.on_strip << "; }\n"
+      << ".menu-tile { background-color: " << pal.card << "; background-image: none; color: " << pal.fg << "; border: none; border-radius: " << px(8)
+      << "px; -gtk-outline-radius: " << px(8) << "px; padding: 0px " << px(8) << "px; min-height: " << px(44) << "px; }\n"
+      << ".menu-tile:hover { background-color: " << pal.border << "; }\n"
+      << ".menu-tile label { font-size: " << px(13) << "px; font-weight: 500; }\n"
+      << ".menu-row.menu-back label { font-size: " << px(14) << "px; font-weight: 700; }\n"
+      << ".menu-line { padding: 0px " << px(12) << "px; min-height: " << px(38) << "px; }\n"
+      << ".menu-line label { font-size: " << px(13) << "px; }\n"
+      << ".menu-line .icon-sm { color: " << pal.muted << "; }\n"
+      << ".menu-zoom-btn { background-color: transparent; background-image: none; color: " << pal.fg << "; border: none; padding: 0px; border-radius: "
+      << px(8) << "px; -gtk-outline-radius: " << px(8) << "px; min-width: " << px(32) << "px; min-height: " << px(32) << "px; }\n"
+      << ".menu-zoom-btn:hover { background-color: " << pal.card << "; }\n"
+      // 36 x 20 with the border of 2.
+      << ".menu-switch { min-width: " << px(32) << "px; min-height: " << px(16) << "px; border: " << px(2) << "px solid " << pal.muted
+      << "; border-radius: 999px; }\n"
+      << ".menu-switch.on { background-color: " << pal.accent << "; border-color: " << pal.accent << "; }\n"
+      << ".menu-knob { min-width: " << px(12) << "px; min-height: " << px(12) << "px; margin: 0px " << px(2) << "px; border-radius: 999px; background-color: "
+      << pal.muted << "; }\n"
+      << ".menu-switch.on .menu-knob { background-color: " << pal.accent_fg << "; }\n"
+      << "#menu-pop .menu-group-lbl { padding: " << px(12) << "px " << px(12) << "px " << px(4) << "px " << px(12) << "px; }\n"
+      // The focus ring inside: the scroller cuts what stands outside a row.
+      << "#menu-pop .menu-row:focus, #menu-pop .menu-tile:focus, #menu-pop .menu-zoom-btn:focus { outline: " << px(2) << "px solid "
+      << pal.focus << "; outline-offset: -" << px(2) << "px; }\n";
     return c.str();
 }
 
@@ -573,6 +603,9 @@ inline std::string build_theme_css(const UserConfig& cfg) {
             << " box-shadow 120ms ease-out, opacity 180ms ease-out; }\n"
             << ".tab-item.tab-new { opacity: 0; }\n"
             << "popover, popover.menu-popover { transition: opacity 160ms ease-out; }\n"
+            // A page of the three-dot menu comes in.
+            << "#menu-pop .menu-page { transition: opacity 160ms ease-out; }\n"
+            << "#menu-pop .menu-page.menu-page-new { opacity: 0; }\n"
             << "#win-btns .traffic, #win-btns .traffic label { transition: background-color 120ms ease-out, color 120ms ease-out, opacity 120ms ease-out; }\n";
         if (cfg.suggestion_animation_enabled) {
             css << ".suggest-row { transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out, opacity 160ms ease-out; }\n"
