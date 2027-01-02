@@ -67,7 +67,7 @@ static int run_w16_tests() {
             "window.addEventListener=function(n,f){heard[n]=f;};var post=function(){};"
             "var location={search:'',reload:function(){loads++;}};"
             "window.setTimeout=function(f){later.push(f);return 0;};"
-            "var asking=false,typed='';var row={dataset:{id:'pb',held:'1'},classList:{contains:function(){return asking;}},"
+            "var question=false,typed='';var row={dataset:{id:'pb',held:'1'},classList:{contains:function(){return question;}},"
             "querySelector:function(){return {hidden:true};}};"
             "var document={hidden:false,addEventListener:function(n,f){heard[n]=f;},"
             "querySelectorAll:function(){return [row];},getElementById:function(){return {value:typed};}};"
@@ -79,7 +79,7 @@ static int run_w16_tests() {
         if (got != "(no engine)") {
             CHECK(got == "1", "w16: the focus draws the page again while a row is held");
             CHECK(loads("now=500;heard.focus();run();") == "0", "w16: but not right after it was loaded");
-            CHECK(loads("now=5000;asking=true;heard.focus();run();window.__profilesHeld('');") == "0" &&
+            CHECK(loads("now=5000;question=true;heard.focus();run();window.__profilesHeld('');") == "0" &&
                       loads("now=5000;typed='Wo';heard.focus();run();") == "0",
                   "w16: nor while something is asked or typed");
             CHECK(loads("window.__profilesHeld('pb');") == "0" && loads("window.__profilesHeld('');") == "1",
