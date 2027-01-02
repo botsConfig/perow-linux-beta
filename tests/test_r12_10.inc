@@ -17,6 +17,10 @@ static int run_r12_10_tests() {
               std::string(cq::reason_words(cq::Reason::Typed)).empty(),
           "r12-10: the words of the reasons");
 
+    CHECK(cq::winner(true, true, true) == cq::Reason::Pdf && cq::winner(false, false, true) == cq::Reason::Pdf &&
+              std::string(cq::reason_words(cq::Reason::Pdf)) == horeyeus::pdf_tools::list_words(),
+          "r12-10: entries in a PDF come first");
+
     // ---- one tab's answers and the time limit
     {
         const auto v = [](bool script, bool typed, bool closed, bool page, long long ms, bool on = true) {
