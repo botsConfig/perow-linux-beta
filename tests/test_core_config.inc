@@ -459,7 +459,7 @@ static int run_core_config_tests() {
                 const std::string home = horeyeus::build_home_page_html(horeyeus::BookmarkManager(), c);
                 const size_t foot = home.find("<footer class=\"home-foot\">");
                 CHECK(foot != std::string::npos &&
-                          home.find("aria-label=\"PEROW home\">" + horeyeus::build_horeyeus_mark_svg(24, "eye"), foot) != std::string::npos,
+                          home.find("aria-label=\"PEROW home\" title=\"PEROW home\">" + horeyeus::build_horeyeus_mark_svg(24, "eye"), foot) != std::string::npos,
                       "The foot of the start page shows the chosen logo");
             }
             // Reopen last tabs: off by default, never Tor-wide, only safe addresses.
