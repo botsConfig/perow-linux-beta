@@ -163,9 +163,14 @@ inline std::string session_address(const std::string& tab_uri, const std::string
 // <data_root>/running-<pid>.lock exists while a window process runs and is removed at a clean exit. It holds
 //   PWLOCK 1 / pid <n> / start <process start ticks> / one line per open web tab ("pin <address>" when pinned).
 // Only http, https and file addresses of ordinary tabs; never isolated, Tor or goudp:// tabs.
+// With two or more workspaces a line "ws <colour> <name in hex, - for Main>" stands before the tabs of one; a build
+// without workspaces skips it, as it is no address.
 struct RecoveryTab {
     std::string url;
     bool pinned = false;
+    bool ws = false;  // the two below are known
+    std::string ws_name{};
+    int ws_colour = 0;
 };
 struct RecoveryLock {
     bool valid = false;
@@ -173,7 +178,7 @@ struct RecoveryLock {
     long long start = 0;
     std::vector<RecoveryTab> tabs;
 };
-constexpr size_t kMaxRecoveryTabs = 100;
+constexpr size_t kMaxRecoveryTabs = uitabs::kSessionTabCap;  // as many as a saved session
 
 inline std::string recovery_lock_name(long long pid) { return "running-" + std::to_string(pid) + ".lock"; }
 // pid from a file name "running-<digits>.lock", 0 for any other name.
@@ -192,9 +197,16 @@ inline long long recovery_lock_pid(const std::string& name) {
 inline std::string serialize_recovery_lock(long long pid, long long start, const std::vector<RecoveryTab>& tabs) {
     std::string out = "PWLOCK 1\npid " + std::to_string(pid) + "\nstart " + std::to_string(start) + "\n";
     size_t n = 0;
+    std::string ws_line;
     for (const auto& t : tabs) {
         if (n >= kMaxRecoveryTabs) break;
         if (!closed_tab_address_ok(t.url) || t.url.rfind("file://", 0) == 0 || t.url.find('\n') != std::string::npos) continue;
+        if (t.ws) {
+            std::string line = "ws " + std::to_string(t.ws_colour) + " " + (t.ws_name.empty() ? "-" : "");
+            for (const unsigned char c : t.ws_name) { line += "0123456789abcdef"[c >> 4]; line += "0123456789abcdef"[c & 15]; }
+            if (line != ws_line) out += line + "\n";
+            ws_line = line;
+        }
         out += (t.pinned ? "pin " : "") + t.url + "\n";
         ++n;
     }
@@ -204,6 +216,7 @@ inline RecoveryLock parse_recovery_lock(const std::string& text) {
     RecoveryLock r;
     size_t pos = 0;
     int stage = 0;  // 0 magic, 1 pid, 2 start, 3 tabs
+    RecoveryTab ws;  // the workspace the following tabs are in
     while (pos < text.size()) {
         size_t nl = text.find('\n', pos);
         if (nl == std::string::npos) nl = text.size();
@@ -228,7 +241,25 @@ inline RecoveryLock parse_recovery_lock(const std::string& text) {
         else if (stage == 2) { if (!num("start", r.start)) return RecoveryLock(); ++stage; r.valid = true; }
         else {
             if (r.tabs.size() >= kMaxRecoveryTabs) break;
-            RecoveryTab t;
+            if (line.rfind("ws ", 0) == 0) {
+                const size_t sp = line.find(' ', 3);
+                if (sp == std::string::npos || sp != 4 || line[3] < '0' || line[3] > '9') continue;
+                const std::string hex = line.substr(sp + 1);
+                std::string name;
+                bool good = hex == "-" || (!hex.empty() && hex.size() % 2 == 0 && hex.size() <= 400);
+                const auto value = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+                for (size_t i = 0; good && hex != "-" && i < hex.size(); i += 2) {
+                    const int hi = value(hex[i]), lo = value(hex[i + 1]);
+                    good = hi >= 0 && lo >= 0;
+                    name.push_back(static_cast<char>(hi * 16 + lo));
+                }
+                if (!good) continue;
+                ws.ws = true;
+                ws.ws_colour = line[3] - '0';
+                ws.ws_name = std::move(name);
+                continue;
+            }
+            RecoveryTab t = ws;
             if (line.rfind("pin ", 0) == 0) { t.pinned = true; line.erase(0, 4); }
             if (!closed_tab_address_ok(line) || line.rfind("file://", 0) == 0) continue;
             t.url = line;

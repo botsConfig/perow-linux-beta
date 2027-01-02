@@ -683,8 +683,8 @@ static int logic_a_ui_tabs_tests() {
         std::vector<ut::SessionTabInfo> strip = {{10, false, true}, {11, true, true}, {12, false, false}, {13, false, true}, {14, true, true}};
         CHECK(ut::session_order(strip) == std::vector<uint64_t>({11, 14, 10, 13}), "tabs: session order is pinned first, unsaveable tabs left out");
         std::vector<ut::SessionTabInfo> many;
-        for (uint64_t i = 1; i <= 150; ++i) many.push_back({i, false, true});
-        CHECK(ut::session_order(many).size() == 100, "tabs: session order is capped at 100");
+        for (uint64_t i = 1; i <= 250; ++i) many.push_back({i, false, true});
+        CHECK(ut::session_order(many).size() == 200, "tabs: session order is capped at 200");
         // groups go through serialize_by_position / parse_by_position with that order
         TabGroups g;
         const int a = g.create("Work");

@@ -26,6 +26,7 @@ struct TabRow {
     std::string title, url;
     bool pinned = false, playing = false, muted = false, unloaded = false, current = false;
     Kind kind = Kind::Web;
+    std::string workspace{};  // its workspace's name when that is not the current one, else ""
 };
 
 constexpr size_t kMaxIds = 500;  // per message; the page splits a longer close into several messages
@@ -217,6 +218,7 @@ inline std::string row_html(const TabRow& row, int group, size_t n = 0) {
       << (priv ? "" : " translate=\"no\"") << ">" << d::esc(title) << "</span>";  // a private tab's name is PEROW's own
     if (desc) o << "<span class=\"row-desc\" translate=\"no\">" << d::esc(r.url) << "</span>";
     o << "</a><span class=\"pick-marks\">";
+    if (!r.workspace.empty()) o << "<span class=\"badge\" translate=\"no\">" << d::esc(r.workspace) << "</span>";
     if (r.current) o << "<span class=\"badge badge-acc\">Current</span>";
     if (r.pinned) o << "<span class=\"badge\">Pinned</span>";
     if (r.playing) o << "<span class=\"badge\">Playing sound</span>";
