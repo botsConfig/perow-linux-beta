@@ -25,6 +25,7 @@
 #include "storage_page.hpp"
 #include "top_sites.hpp"
 #include "ui_i18n.hpp"
+#include "ui_tabs.hpp"  // kSessionTabCap
 #include "updater.hpp"
 
 #include <algorithm>
@@ -106,7 +107,7 @@ inline void save_open_session(const UserConfig& cfg, const std::vector<SavedTab>
     const std::string path = open_tabs_path(data_root);
     std::vector<SavedTab> keep;
     if (cfg.restore_tabs && !cfg.tor_whole_browser)
-        for (const auto& t : tabs) if (reopenable_url(t.url) && keep.size() < 100) keep.push_back(t);
+        for (const auto& t : tabs) if (reopenable_url(t.url) && keep.size() < uitabs::kSessionTabCap) keep.push_back(t);
     if (keep.empty()) { std::filesystem::remove(path, ec); return; }
     // The file lists what the user browses: owner-only from creation, replaced atomically.
     std::string body;
@@ -138,7 +139,7 @@ inline std::vector<SavedTab> load_open_session(const UserConfig& cfg, const std:
             continue;
         }
         last = nullptr;
-        if (pinned.size() + plain.size() >= 100) break;
+        if (pinned.size() + plain.size() >= uitabs::kSessionTabCap) break;
         const bool pin = line.rfind("pin ", 0) == 0;
         if (pin) line.erase(0, 4);
         if (!reopenable_url(line)) continue;
