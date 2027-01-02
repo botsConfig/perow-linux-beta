@@ -107,6 +107,7 @@
 #include "gtk_find_list.hpp"
 #include "gtk_permission_prompts.hpp"
 #include "gtk_capture_bar.hpp"
+#include "gtk_cut_out.hpp"  // screenshot of a part: the layer over the page
 #include "gtk_window_geometry.hpp"
 #include "gtk_tab_memory.hpp"
 #include "gtk_tab_reload.hpp"
@@ -2143,19 +2144,43 @@ void BrowserApp::take_screenshot(bool full) {
             platform::local_time_safe(now, tmv);
             const fs::path dest = port::unique_download_path(app->config_.download_folder(platform::downloads_dir()),
                                                              port::screenshot_file_name(shot->url, tmv));
-            const bool saved = cairo_surface_write_to_png(surf, dest.string().c_str()) == 0;
-            if (saved && h <= 8000) {
-                // The pixbuf is a full copy of the picture, so very tall pages stay file-only.
-                if (GdkPixbuf* pb = gdk_pixbuf_get_from_surface(surf, 0, 0, w, h)) {
-                    if (GtkClipboard* cb = gtk_clipboard_get(gdk_atom_intern("CLIPBOARD", 0))) gtk_clipboard_set_image(cb, pb);
-                    g_object_unref(pb);
-                }
-            }
+            // The pixbuf for the clipboard is a full copy of the picture, so very tall pages stay file-only.
+            const bool saved = gtk_cut_out::put_picture(surf, &dest, h <= 8000).saved;
             cairo_surface_destroy(surf);
             if (saved) app->show_status_toast("Screenshot saved: " + dest.filename().string());
             else app->show_status_toast("Screenshot failed: could not write " + dest.string());
         },
         new Shot{this, url});
+}
+
+// ==================== SCREENSHOT OF A PART ====================
+// The page stands still under a layer of gtk_cut_out.hpp; a second call while it is there does nothing.
+void BrowserApp::take_screenshot_part() {
+    if (!current_tab_ || !current_tab_->web_view || gtk_cut_out::busy()) return;
+    const auto refused = cutout::refusal(current_tab_->uri, current_tab_->udp != nullptr,
+                                         webkit_web_view_is_loading(current_tab_->web_view) != 0);
+    if (refused == cutout::Refusal::Secret) {
+        show_status_toast("No screenshots of pages that show passwords or passkeys.");
+        return;
+    }
+    if (refused == cutout::Refusal::Loading) {
+        show_status_toast("Wait until the page has finished loading.", 3500);
+        return;
+    }
+    gtk_cut_out::Host host;
+    host.window = window_;
+    host.overlay = gtk_widget_get_parent(notebook_);
+    host.url = current_tab_->uri;
+    host.private_tab = current_tab_->isolated || current_tab_->tor_enabled || config_.tor_whole_browser;
+    host.folder = [this]() { return config_.download_folder(platform::downloads_dir()); };
+    host.toast = [this](const std::string& text, int ms) { show_status_toast(text, ms); };
+    host.toast_show = [this](const std::string& text, std::function<void()> show, int ms) {
+        show_status_toast_action(text, "Show", std::move(show), ms);
+    };
+    host.show_file = [this](const fs::path& file) { gaps_open_download(this, file.string(), true); };
+    host.palette = config_.palette();
+    host.ui_scale = config_.ui_scale;
+    gtk_cut_out::open(current_tab_->web_view, std::move(host));
 }
 
 // ==================== READING LIST ====================
@@ -2521,7 +2546,8 @@ void BrowserApp::rebuild_three_dots_menu() {
             show_status_toast(blocked ? "Autoplay allowed on " + host : "Autoplay blocked on " + host + " (media starts after a click; reload the page)", 4500);
         });
     }
-    add(menu_entry("Screenshot\xE2\x80\xA6", key("screenshot_full"), "camera"), false, [this]() { take_screenshot(true); });
+    add(menu_entry("Screenshot of the whole page", key("screenshot_full"), "camera"), false, [this]() { take_screenshot(true); });
+    add(menu_entry("Screenshot of a part", key("screenshot_part"), "part"), false, [this]() { take_screenshot_part(); });
     add(menu_entry("Share page\xE2\x80\xA6", "", "share"), false, [this]() { share_current_url(); });
     if (config_.password_manager_enabled) {
         // Password fill is user-initiated only; several accounts for this host get one item each.
@@ -9162,6 +9188,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         const int used = page_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
         if (used >= 0) return used;
     }
+    if (!app->switcher_win_ && gtk_cut_out::key(keyval, state)) return 1;  // "Screenshot of a part" while it is open
 
     // Settings > Shortcuts: the next key combo becomes the new shortcut (Esc cancels).
     if (!app->kb_recording_.empty()) {
@@ -9587,6 +9614,7 @@ void BrowserApp::run_action(const std::string& id) {
     }
     else if (id == "screenshot") take_screenshot(false);
     else if (id == "screenshot_full") take_screenshot(true);
+    else if (id == "screenshot_part") take_screenshot_part();
     else if (id == "video_fill" || id == "video_repeat" || id == "video_frame")
         video_tools::run(id, wv, current_tab_ && !current_tab_->udp ? current_tab_->uri : std::string(),
                          config_.download_folder(platform::downloads_dir()), [this](const std::string& text) { show_status_toast(text); });

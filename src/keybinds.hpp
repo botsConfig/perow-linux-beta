@@ -107,6 +107,9 @@ inline const std::vector<Action>& actions() {
 #endif
         {"screenshot", "Screenshot of the visible page", {"ctrl+shift+s"}},
         {"screenshot_full", "Screenshot of the whole page", {"ctrl+alt+s"}},
+#if defined(__linux__)
+        {"screenshot_part", "Screenshot of a part of the page", {"ctrl+alt+x"}},
+#endif
 #if defined(__linux__) || defined(_WIN32) || defined(__APPLE__)  // video tools
         {"video_fill", "Fill the tab with the video", {"ctrl+alt+v"}},
         {"video_corner", "Show the video in the corner", {}},
