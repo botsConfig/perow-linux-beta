@@ -2153,7 +2153,7 @@ void BrowserApp::take_screenshot(bool full) {
 // The page stands still under a layer of gtk_cut_out.hpp; a second call while it is there does nothing.
 void BrowserApp::take_screenshot_part() {
     if (!current_tab_ || !current_tab_->web_view || gtk_cut_out::busy()) return;
-    const auto refused = cutout::refusal(current_tab_->uri, current_tab_->udp,
+    const auto refused = cutout::refusal(current_tab_->uri, current_tab_->udp != nullptr,
                                          webkit_web_view_is_loading(current_tab_->web_view) != 0);
     if (refused == cutout::Refusal::Secret) {
         show_status_toast("No screenshots of pages that show passwords or passkeys.");
@@ -9119,7 +9119,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
         const int used = page_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
         if (used >= 0) return used;
     }
-    if (gtk_cut_out::key(keyval, state)) return 1;  // the keys of "Screenshot of a part" while it is open
+    if (!app->switcher_win_ && gtk_cut_out::key(keyval, state)) return 1;  // "Screenshot of a part" while it is open
 
     // Settings > Shortcuts: the next key combo becomes the new shortcut (Esc cancels).
     if (!app->kb_recording_.empty()) {

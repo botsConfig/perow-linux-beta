@@ -146,17 +146,23 @@ inline void set_cursor(Mode& m, const char* name) {
 }
 
 // ==================== END OF THE MODE ====================
-// Everything goes; no message. The widgets are destroyed later, because one of them may have asked for this.
-inline void close(bool give_focus) {
+// Everything goes; no message. A keyboard that is on the layer goes back to the page. The widgets are destroyed later,
+// because one of them may have asked for this.
+inline void close() {
     if (!g_mode) return;
     const std::unique_ptr<Mode> m = std::move(g_mode);
+    bool had_focus = false;
+    if (m->layer) {
+        GtkWidget* focus = gtk_window_get_focus(reinterpret_cast<GtkWindow*>(m->host.window));
+        had_focus = focus && (focus == m->layer || gtk_widget_is_ancestor(focus, m->layer));
+    }
     if (m->say_timer) g_source_remove(m->say_timer);
     if (m->on_window_size) g_signal_handler_disconnect(m->host.window, m->on_window_size);
     if (m->view) {
         if (!m->view_gone)
             for (const gulong id : {m->on_unmap, m->on_load, m->on_uri, m->on_destroy, m->on_view_size})
                 if (id) g_signal_handler_disconnect(m->view, id);
-        if (give_focus && !m->view_gone && gtk_widget_get_mapped(m->view)) gtk_widget_grab_focus(m->view);
+        if (had_focus && !m->view_gone && gtk_widget_get_mapped(m->view)) gtk_widget_grab_focus(m->view);
         g_object_unref(m->view);
     }
     if (m->picture) cairo_surface_destroy(m->picture);
@@ -181,7 +187,7 @@ inline void size_changed(GtkWidget*, GtkAllocation*, gpointer data) {
     gtk_widget_get_allocation(g_mode->view, &view);
     if (window.width == g_mode->window_w && window.height == g_mode->window_h && view.width == g_mode->view_alloc_w) return;
     g_idle_add(+[](gpointer d) -> gboolean {  // not while GTK lays the window out
-        if (current(d)) close(false);
+        if (current(d)) close();
         return 0;
     }, data);
 }
@@ -189,18 +195,18 @@ inline void size_changed(GtkWidget*, GtkAllocation*, gpointer data) {
 inline void watch(Mode& m) {
     const gpointer data = generation_data();
     m.on_unmap = horeyeus_signal_connect(m.view, "unmap", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
-        if (current(d)) close(false);
+        if (current(d)) close();
     }), data);
     m.on_destroy = horeyeus_signal_connect(m.view, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer d) {
         if (!current(d)) return;
         g_mode->view_gone = true;
-        close(false);
+        close();
     }), data);
     m.on_load = horeyeus_signal_connect(m.view, "load-changed", reinterpret_cast<GCallback>(+[](WebKitWebView*, WebKitLoadEvent, gpointer d) {
-        if (current(d)) close(true);
+        if (current(d)) close();
     }), data);
     m.on_uri = horeyeus_signal_connect(m.view, "notify::uri", reinterpret_cast<GCallback>(+[](GObject*, void*, gpointer d) {
-        if (current(d)) close(true);
+        if (current(d)) close();
     }), data);
     m.on_view_size = horeyeus_signal_connect(m.view, "size-allocate", reinterpret_cast<GCallback>(size_changed), data);
     m.on_window_size = horeyeus_signal_connect(m.host.window, "size-allocate", reinterpret_cast<GCallback>(size_changed), data);
@@ -363,6 +369,23 @@ inline void put_at(GtkWidget* widget, int x, int y) {
 inline int seen_w(const Mode& m) { return m.layer_w > 0 ? (std::min)(m.view_w, m.layer_w - m.x) : m.view_w; }
 inline int seen_h(const Mode& m) { return m.layer_h > 0 ? (std::min)(m.view_h, m.layer_h - m.y) : m.view_h; }
 
+// The size label where cut_out.hpp puts it; where the bar stands there (a part at the lower edge has the bar above it),
+// inside the part, else over or under the bar.
+inline cutout::Point label_beside_bar(const Mode& m, cutout::Point label, const cutout::Rect& bar) {
+    const cutout::Rect part = m.session->part();
+    const cutout::Point first = cutout::label_place(part, label.x, label.y, seen_w(m), seen_h(m));
+    const auto free = [&](const cutout::Point& p) {
+        return p.y >= 0 && p.y + label.y <= seen_h(m) &&
+               (p.x >= bar.right() || p.x + label.x <= bar.x || p.y >= bar.bottom() || p.y + label.y <= bar.y);
+    };
+    if (free(first)) return first;
+    const cutout::Point inside{part.x + cutout::kGap, part.y + cutout::kGap};
+    if (part.w >= label.x + 2 * cutout::kGap && part.h >= label.y + 2 * cutout::kGap && free(inside)) return inside;
+    const cutout::Point over{first.x, (std::min)(bar.y, part.y) - cutout::kGap - label.y};
+    if (free(over)) return over;
+    return {first.x, (std::max)(bar.bottom(), part.bottom()) + cutout::kGap};
+}
+
 inline void place(Mode& m) {
     const cutout::Session& s = *m.session;
     const cutout::Rect part = s.part();
@@ -373,18 +396,23 @@ inline void place(Mode& m) {
         put_at(m.hint, m.x + (seen_w(m) - size.x) / 2, m.y + 24);
     }
 
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(m.size), ui_i18n::say(pixels(picture_part(m))).c_str());
-    const cutout::Point label = natural_size(m.size);
-    const cutout::Point at = cutout::label_place(part, label.x, label.y, seen_w(m), seen_h(m));
-    put_at(m.size, m.x + at.x, m.y + at.y);
-
+    cutout::Rect bar;  // empty while it is hidden
     gtk_widget_set_visible(m.bar, !s.dragging());
     if (!s.dragging()) {
         const cutout::Point size = natural_size(m.bar);
-        const cutout::Point p =
-            cutout::bar_place(part, size.x - 2 * kBarShadow, size.y - 2 * kBarShadow, seen_w(m), seen_h(m));
+        bar.w = size.x - 2 * kBarShadow;
+        bar.h = size.y - 2 * kBarShadow;
+        const cutout::Point p = cutout::bar_place(part, bar.w, bar.h, seen_w(m), seen_h(m));
+        bar.x = p.x;
+        bar.y = p.y;
         put_at(m.bar, m.x + p.x - kBarShadow, m.y + p.y - kBarShadow);
     }
+
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(m.size), ui_i18n::say(pixels(picture_part(m))).c_str());
+    const cutout::Point label = natural_size(m.size);
+    const cutout::Point at = s.dragging() ? cutout::label_place(part, label.x, label.y, seen_w(m), seen_h(m))
+                                          : label_beside_bar(m, label, bar);
+    put_at(m.size, m.x + at.x, m.y + at.y);
 }
 
 // The size for a screen reader, at most once a second.
@@ -469,7 +497,7 @@ inline void finish(bool save) {
         host.toast("The picture could not be copied.", 4000);
         return;
     }
-    close(true);
+    close();
     if (save)
         host.toast_show("Saved as " + dest.filename().string() + ".", [show = host.show_file, dest]() { show(dest); }, 4000);
     else
@@ -543,7 +571,7 @@ inline bool key(guint keyval, guint state) {
     const bool other = (state & (GDK_MOD1_MASK | GDK_SUPER_MASK)) != 0;
     if (!g_mode->session) {  // the picture is not there yet
         if (keyval != GDK_KEY_Escape || ctrl || other) return false;
-        close(false);
+        close();
         return true;
     }
     Mode& m = *g_mode;
@@ -561,7 +589,7 @@ inline bool key(guint keyval, guint state) {
         if (letter == 's' && !shift) { finish(true); return true; }
         if (letter == 'z' && !shift) { undo(); return true; }
     } else {
-        if (keyval == GDK_KEY_Escape) { close(true); return true; }
+        if (keyval == GDK_KEY_Escape) { close(); return true; }
         if (keyval == GDK_KEY_Tab || keyval == GDK_KEY_ISO_Left_Tab) {
             cycle_focus(m, focus, shift || keyval == GDK_KEY_ISO_Left_Tab);
             return true;
@@ -572,7 +600,7 @@ inline bool key(guint keyval, guint state) {
             if (focus == m.undo) undo();
             else if (focus == m.copy) finish(false);
             else if (focus == m.save) finish(true);
-            else if (focus == m.cancel) close(true);
+            else if (focus == m.cancel) close();
             return true;
         }
         if (enter) {
@@ -677,7 +705,7 @@ inline void build_bar(Mode& m, GtkWidget* (&words)[3]) {
     horeyeus_signal_connect(m.undo, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { undo(); }), nullptr);
     horeyeus_signal_connect(m.copy, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { finish(false); }), nullptr);
     horeyeus_signal_connect(m.save, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { finish(true); }), nullptr);
-    horeyeus_signal_connect(m.cancel, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { close(true); }), nullptr);
+    horeyeus_signal_connect(m.cancel, "clicked", reinterpret_cast<GCallback>(+[](GtkButton*, gpointer) { close(); }), nullptr);
 }
 
 inline GtkWidget* floating_label(GtkWidget* layer, const char* name, const std::string& text) {
@@ -784,7 +812,7 @@ inline void open(WebKitWebView* view, Host host) {
                 const char* why = !surf ? "Screenshot failed: the page could not be captured."
                                         : w <= 0 || h <= 0 ? "Screenshot failed: the page is empty." : nullptr;
                 if (surf) cairo_surface_destroy(surf);
-                close(false);
+                close();
                 if (why) toast(why, 4000);
                 return;
             }
