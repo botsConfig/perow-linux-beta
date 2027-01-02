@@ -28,7 +28,12 @@ struct Host {
     std::function<void()> changed;     // after rename or colour
 };
 
-inline std::string label(const workspaces::Workspace& w) { return w.name.empty() ? ui_i18n::say("Main") : w.name; }
+// "Main" alone is the main profile in the translations, another word in some languages: the first workspace has its own entry.
+inline std::string main_name() {
+    const std::string key = "Main (workspace)", said = ui_i18n::say(key);
+    return said == key ? "Main" : said;
+}
+inline std::string label(const workspaces::Workspace& w) { return w.name.empty() ? main_name() : w.name; }
 
 namespace detail {
 
