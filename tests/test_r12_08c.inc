@@ -36,10 +36,10 @@ static int run_r12_08c_tests() {
               "session title: each title comes back with its tab");
         CHECK(horeyeus::fix3::read_selected(path, tabs.size()) == std::optional<size_t>(2), "session title: selection read back");
 
-        std::vector<port::SavedTab> many(100, port::SavedTab{"https://a.example/", false, "T"});
+        std::vector<port::SavedTab> many(200, port::SavedTab{"https://a.example/", false, "T"});
         port::save_open_session(c, many, root.string());
         tabs = port::load_open_session(c, root.string());
-        CHECK(tabs.size() == 100 && tabs.back().title == "T", "session title: the last of 100 tabs keeps its title");
+        CHECK(tabs.size() == 200 && tabs.back().title == "T", "session title: the last of 200 tabs keeps its title");
 
         std::ofstream(path, std::ios::binary) << "title lost\nhttps://a.example/\nnot an address\ntitle stray\nhttps://b.example/\n";
         tabs = port::load_open_session(c, root.string());

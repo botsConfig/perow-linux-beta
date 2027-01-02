@@ -217,7 +217,7 @@ inline std::vector<size_t> rank_tabs(const std::string& query, const std::vector
 // ==================== TAB GROUPS (A55) ====================
 constexpr size_t kGroupNameChars = 40;   // stored name
 constexpr size_t kGroupChipChars = 16;   // shown on the chip
-constexpr size_t kSessionTabCap = 100;   // port_common.hpp keeps at most this many tabs
+constexpr size_t kSessionTabCap = 200;   // port_common.hpp keeps at most this many tabs
 
 // Name as typed by the user, made safe to store and show (one line, no control characters).
 inline std::string clean_group_name(const std::string& typed) { return plain_line(typed, kGroupNameChars); }
@@ -243,7 +243,7 @@ inline bool group_tab_visible(bool collapsed, bool first_of_group, bool is_curre
 }
 
 // The order in which a saved session lists its tabs after it is read back (port_common.hpp load_open_session):
-// the tabs that may be saved, at most 100, pinned ones first. Tab groups are saved by position in this order.
+// the tabs that may be saved, at most 200, pinned ones first. Tab groups are saved by position in this order.
 struct SessionTabInfo {
     uint64_t id = 0;
     bool pinned = false;
