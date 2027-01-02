@@ -484,12 +484,13 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".tab-item.tab-pinned .tab-dot { margin: 0px 0px 0px " << px(2) << "px; }\n"
         << ".tab-pin { color: " << accent_text << "; background-color: transparent; background-image: none; border: none; padding: 0px " << px(4)
         << "px; min-height: " << px(34) << "px; }\n"
-        << "#home-bar { background-color: " << bar << "; border-bottom: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
+        // 48 high with its 36 px buttons, no line.
+        << "#home-bar { background-color: " << bar << "; padding: " << px(6) << "px " << px(8) << "px; }\n"
         // Bookmarks bar: a thin row under the toolbar, same background and bottom border as the toolbar.
-        << "#bookmarks-bar { background-color: " << bar << "; border-bottom: 1px solid " << border << "; padding: " << px(2) << "px " << px(8)
-        << "px; min-height: " << px(30) << "px; }\n"
-        << ".bm-item, .bm-more { background-color: transparent; background-image: none; color: " << fg << "; border: 1px solid transparent; border-radius: " << px(6)
-        << "px; padding: 0px " << px(8) << "px; min-height: " << px(26) << "px; min-width: 0px; }\n"
+        << "#bookmarks-bar { background-color: " << bar << "; padding: 0px " << px(8) << "px " << px(4) << "px " << px(8)
+        << "px; min-height: " << px(28) << "px; }\n"
+        << ".bm-item, .bm-more { background-color: transparent; background-image: none; color: " << fg << "; border: none; border-radius: " << px(8)
+        << "px; padding: 0px " << px(8) << "px; min-height: " << px(28) << "px; min-width: 0px; }\n"
         << ".bm-item:hover, .bm-more:hover { background-color: " << card << "; }\n"
         << ".bm-item label, .bm-more label { font-size: " << px(12) << "px; font-weight: 500; }\n"
         << ".bm-empty { color: " << muted << "; font-size: " << px(12) << "px; }\n"
@@ -503,7 +504,8 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << ".icon-btn:active { background-color: " << border << "; }\n"
         << ".icon-btn.panel-active, .icon-btn.dl-active { background-color: " << card << "; color: " << accent_text << "; }\n"
         << "button.icon-btn:focus { outline: 1px solid " << focus << "; outline-offset: -3px; }\n"
-        << ".icon-btn:disabled { color: " << border << "; background-color: transparent; }\n"
+        << ".icon-btn:disabled { color: alpha(" << muted << ", 0.5); background-color: transparent; }\n"
+        << "#home-bar .icon-btn { border: none; }\n"  // 36 by 36, border included
         << "#tab-bar .icon-btn { min-height: " << px(36) << "px; }\n"
         << "#new-tab-btn { min-width: " << px(36) << "px; min-height: " << px(36) << "px; padding: 0px; margin: 0px; }\n"
         << ".icon { min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"

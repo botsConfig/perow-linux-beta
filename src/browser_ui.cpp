@@ -1026,16 +1026,16 @@ void BrowserApp::apply_beta_layout() {
 }
 
 // Buttons the current window width has no room for, least used first. Settings, ⋮, back, reload and
-// the address bar always stay. The rank is the fit tier from which a button is hidden (0 = never). No button has
-// rank 1 yet: it is for one that gives way before all others.
+// the address bar always stay. The rank is the fit tier from which a button is hidden (0 = never).
 int BrowserApp::homebar_fit_rank(GtkWidget* w) const {
     if (!w) return 0;
-    if (w == playing_btn_) return 1;  // sound of a website must never push the security label out
-    if (w == share_btn_) return 2;
-    if (w == forward_btn_ || w == downloads_btn_ || w == cmd_toggle_btn_ || w == passwords_btn_ || w == ai_btn_) return 3;
-    if (w == home_btn_ || w == privacy_btn_ || w == extensions_btn_) return 4;
-    if (w == side_btn_) return 3;
-    return 0;
+    const std::pair<GtkWidget*, const char*> named[] = {
+        {playing_btn_, "playing"}, {ai_btn_, "ai"},           {passwords_btn_, "passwords"}, {side_btn_, "side"},
+        {cmd_toggle_btn_, "command"}, {downloads_btn_, "downloads"}, {forward_btn_, "forward"}, {home_btn_, "home"},
+        {privacy_btn_, "shield"}, {extensions_btn_, "extensions"}};
+    for (const auto& [button, name] : named)
+        if (button == w) return toolbar_choice::hide_rank(name);
+    return 0;  // the order is in toolbar_choice.hpp
 }
 
 std::vector<GtkWidget*> BrowserApp::homebar_fit_hidden() const {
@@ -1059,7 +1059,7 @@ int BrowserApp::homebar_fit_width(GtkWidget* w) {
         return min_w;
     }
     const int last = static_cast<int>(reinterpret_cast<intptr_t>(g_object_get_data(w, kKey)));
-    return last > 0 ? last : 38;
+    return last > 0 ? last : 36;
 }
 
 // Hides the buttons of the current tier and brings back the ones a wider window has room for again. Only buttons
@@ -1095,9 +1095,10 @@ void BrowserApp::fit_homebar_to_window() {
     if (avail <= 1) return;  // not laid out yet
     const double sc = std::clamp(config_.ui_scale, 0.5, 3.0);
     auto px = [sc](int base) { return static_cast<int>(std::lround(base * sc)); };
-    const int gap = 6;       // box spacing between two children
-    int fixed = px(20);      // the bar's own side padding
-    int extra[5] = {0, 0, 0, 0, 0};  // extra[r]: width of the rank-r buttons that are shown or would come back
+    const int gap = px(4);   // box spacing between two children
+    gtk_box_set_spacing(reinterpret_cast<GtkBox*>(home_bar_), gap);
+    int fixed = px(16);      // the bar's own side padding
+    int extra[toolbar_choice::kHideCount + 1] = {};  // extra[r]: width of the rank-r buttons that are shown or would come back
     GList* kids = gtk_container_get_children(reinterpret_cast<GtkContainer*>(home_bar_));
     for (GList* k = kids; k; k = k->next) {
         auto* w = static_cast<GtkWidget*>(k->data);
@@ -1112,18 +1113,18 @@ void BrowserApp::fit_homebar_to_window() {
         gint min_w = 0, nat_w = 0;
         gtk_widget_get_preferred_width(w, &min_w, &nat_w);
         // The address bar keeps a width one can still read and type in; tabs in the toolbar keep their smallest share.
-        if (w == url_box_) min_w = std::max(static_cast<int>(min_w), px(240)) + 4;
+        if (w == url_box_) min_w = std::max(static_cast<int>(min_w), px(240));
         else if (w == tab_bar_) min_w = px(140);
         fixed += min_w + gap;
     }
     g_list_free(kids);
     auto need = [&](int tier) {
         int n = fixed;
-        for (int r = tier + 1; r <= 4; ++r) n += extra[r];
+        for (int r = tier + 1; r <= toolbar_choice::kHideCount; ++r) n += extra[r];
         return n;
     };
-    int tier = 4;
-    for (int t = 0; t <= 4; ++t) {
+    int tier = toolbar_choice::kHideCount;
+    for (int t = 0; t <= toolbar_choice::kHideCount; ++t) {
         // Buttons come back only with a little room to spare, so a width right on an edge does not flicker.
         const int spare = t < homebar_fit_tier_ ? px(16) : 0;
         if (need(t) + spare <= avail) { tier = t; break; }
@@ -1180,7 +1181,7 @@ void BrowserApp::arrange_toolbar(const std::string& toolbar, const std::string& 
     std::vector<Slot> order;
     for (const auto& s : plan.order) {
         if (s.item == chrome::Item::Bookmark) continue;  // stays inside the address field
-        if (GtkWidget* w = widget(s.item)) order.push_back({w, s.expand, s.item == chrome::Item::Address ? 2u : 0u});
+        if (GtkWidget* w = widget(s.item)) order.push_back({w, s.expand, 0u});
     }
     std::vector<GtkWidget*> hidden;
     for (chrome::Item it : plan.hidden) if (GtkWidget* w = widget(it)) hidden.push_back(w);
@@ -2643,7 +2644,7 @@ void BrowserApp::update_downloads_button() {
     }
     gtk_widget_set_tooltip_text(downloads_btn_, ui_i18n::say(tip).c_str());
     // Hidden until the first download exists; the narrow-window and minimal-toolbar rules still win.
-    const bool room = homebar_fit_tier_ < 3 && config_.beta.get(beta::kToolbar) != "minimal";
+    const bool room = homebar_fit_tier_ < homebar_fit_rank(downloads_btn_) && config_.beta.get(beta::kToolbar) != "minimal";
     if ((!downloads_.empty() || toolbar_choice::shown(config_.toolbar_buttons, "downloads")) && room) {
         // [fix2] 3: the button is no_show_all, so the window's show_all skipped its children (icon box): show them with it.
         if (GtkWidget* ic = static_cast<GtkWidget*>(g_object_get_data(downloads_btn_, "icon"))) {
@@ -2865,7 +2866,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     flag(menu_pages::kAppLinksStay, app_links_stay(config_, current_tab_));  // an app window whose web links are refused
     flag(menu_pages::kPasswordManager, config_.password_manager_enabled);
     // Minimal toolbar or a narrow window: every button hidden from the bar stays one click away in the menu.
-    flag(menu_pages::kToolbarHidesNav, config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ > 1);
+    flag(menu_pages::kToolbarHidesNav, config_.beta.get(beta::kToolbar) == "minimal" || homebar_fit_tier_ >= homebar_fit_rank(forward_btn_));
     flag(menu_pages::kHomeButtonOff, !toolbar_choice::shown(config_.toolbar_buttons, "home"));
     flag(menu_pages::kVimMode, config_.vim_mode_enabled);
     flag(menu_pages::kDevBeta, beta::dev_enabled());
@@ -4751,7 +4752,7 @@ void BrowserApp::build_window() {
         gtk_popover_set_relative_to(reinterpret_cast<GtkPopover*>(url_suggest_pop_), url_box_);  // as wide as the field
         gtk_sign_in::address_key().key = key;
         gtk_sign_in::address_key().saved = [](bool saved) { gtk_url_field::show_key(saved); };
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), url_box_, 1, 1, 2);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), url_box_, 1, 1, 0);
     }
     apply_shortcut_tips();
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(home_bar_), side_btn_, 0, 0, 0);

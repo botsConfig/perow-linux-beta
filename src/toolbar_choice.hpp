@@ -20,6 +20,19 @@ inline constexpr const char* kBefore = "home,side,passwords,ai,shield,settings,e
 inline constexpr const char* kShort = "downloads,extensions";  // a new profile, "Only the short toolbar"
 inline constexpr const char* kAll = "home,side,downloads,passwords,ai,shield,settings,extensions";
 
+// What gives way when the window gets narrow, first first. "playing" and "command" are buttons without a switch and
+// "forward" too; Back, Reload, the address field, Settings and Menu are not listed and always stay.
+inline constexpr const char* kHideOrder[] = {"playing", "ai",      "passwords", "side",   "command",
+                                             "downloads", "forward", "home",      "shield", "extensions"};
+inline constexpr int kHideCount = static_cast<int>(sizeof(kHideOrder) / sizeof(kHideOrder[0]));
+
+// The narrow-window step from which this button is hidden, 1 to kHideCount; 0: never.
+inline int hide_rank(const std::string& name) {
+    for (int i = 0; i < kHideCount; ++i)
+        if (name == kHideOrder[i]) return i + 1;
+    return 0;
+}
+
 inline bool known(const std::string& name) {
     for (const Button& b : kButtons)
         if (name == b.name) return true;

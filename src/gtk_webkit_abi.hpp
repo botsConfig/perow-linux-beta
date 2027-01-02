@@ -250,6 +250,7 @@ void gtk_window_set_destroy_with_parent(GtkWindow* window, gboolean setting);
 
 GtkWidget* gtk_box_new(GtkOrientation orientation, gint spacing);
 void gtk_box_pack_start(GtkBox* box, GtkWidget* child, gboolean expand, gboolean fill, guint padding);
+void gtk_box_set_spacing(GtkBox* box, gint spacing);
 void gtk_box_pack_end(GtkBox* box, GtkWidget* child, gboolean expand, gboolean fill, guint padding);
 void gtk_box_reorder_child(GtkBox* box, GtkWidget* child, gint position);
 void gtk_box_set_child_packing(GtkBox* box, GtkWidget* child, gboolean expand, gboolean fill, guint padding, int pack_type);
