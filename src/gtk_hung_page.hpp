@@ -427,7 +427,7 @@ inline bool process_ended(WebKitWebView* view, int reason) {
     detail::State* s = detail::peek(view);
     // A tab the numbers did not tell about: it ended by our word at the same time as the stopped one.
     if (reason == hung_page::kEndedByUs && u.stopped_at && detail::now_ms() - u.stopped_at < detail::kStopMs) {
-        detail::Info info;
+        Info info;
         if (u.host.info(view, info)) {
             s = &detail::state_of(view);
             if (s->tab.state != hung_page::State::Stopped) s->tab.stopped_with_another();
