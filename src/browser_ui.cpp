@@ -3689,7 +3689,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         if (!message.empty()) show_status_toast(message, 6000);
     };
     ad_filter::attach({&g_filter, &g_filter_hosts, &g_filter_loaded, &g_filter_generation,
-                       [this]() { return build_user_agent(); }, [this]() { return active_tor_proxy_uri_; },
+                       []() { return page_identity::plain_user_agent(); },  // never the browser's own: it names PEROW and the version
+                       [this]() { return active_tor_proxy_uri_; },
                        [this](const std::string& js) {
                            for (const auto& t : tabs_) {
                                if (!t->web_view || t->udp) continue;

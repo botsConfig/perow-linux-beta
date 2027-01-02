@@ -2,6 +2,7 @@
 // filters. Included by tests/test_unit_1.cpp; kRunOrder in tests/test_suite.cpp says when it runs.
 #include "../src/gtk_ad_filter.hpp"
 #include "../src/make_filter.hpp"
+#include "../src/page_identity.hpp"
 
 static int run_r12_03b_tests() {
     namespace mf = horeyeus::make_filter;
@@ -91,6 +92,15 @@ static int run_r12_03b_tests() {
         CHECK(af::counts_of("ads-a=10/2;trackers-b=7/0;", "trackers-b", rules, left) && rules == 7 && left == 0 &&
                   !af::counts_of("ads-a=10/2;", "ads-z", rules, left),
               "r12-03b: counts of each filter");
+    }
+
+    // ---- who asks: the list server hears nothing about PEROW ----
+    {
+        std::string ua = horeyeus::page_identity::plain_user_agent();
+        for (char& c : ua) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        CHECK(ua.rfind("mozilla/5.0 (", 0) == 0 && ua.find("perow") == std::string::npos && ua.find("horeyeus") == std::string::npos &&
+                  ua.find(horeyeus::updater::kHorEyeUsVersion) == std::string::npos,
+              "r12-03b: a general user agent");
     }
     return 0;
 }
