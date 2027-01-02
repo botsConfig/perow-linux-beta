@@ -8980,6 +8980,7 @@ void BrowserApp::render_privacy_panel() {
     if (blocking.shown) {
         const std::string name = ui_i18n::say("Block ads and trackers on this site");
         GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+        gtk_style_context_add_class(gtk_widget_get_style_context(row), "switch-row");  // the look of the menu's switches
         gtk_box_pack_start(reinterpret_cast<GtkBox*>(row), make_wrapped_lbl(name, "", 32), 1, 1, 0);
         GtkWidget* sw = gtk_switch_new();
         gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
