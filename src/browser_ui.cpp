@@ -13564,7 +13564,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         // Two sites that share one icon address give no notify::favicon, so look again at the end.
         if (ev == WEBKIT_LOAD_FINISHED) app->update_tab_icon(tab);
         // A page without <title> gets no title notice: it must not keep the name of the page before it.
-        if (const gchar* own = webkit_web_view_get_title(view); ev == WEBKIT_LOAD_FINISHED && (!own || !*own)) {
+        if (const gchar* own = webkit_web_view_get_title(view); ev == WEBKIT_LOAD_FINISHED && (!own || !*own) && !gtk_hung_page::shows_page(view)) {
             tab->title.clear();
             app->update_tab_label(tab);
             const std::string name = tab_page_name(*tab);

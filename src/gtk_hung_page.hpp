@@ -74,6 +74,7 @@ inline const Engine& engine() {
 struct State {
     hung_page::Tab tab;
     bool writing = false;  // the stopped page is being loaded
+    bool asked = false;    // a script waits for the page (ask_page)
 };
 
 struct Ui {
@@ -250,12 +251,39 @@ inline gboolean timed(gpointer) {
     return 0;
 }
 
+// The engine calls every page it hides responsive, and looks again only when the user does something in it. So a page that
+// hung when its tab was left has to say so itself: an empty script is answered as soon as the page runs again.
+inline void ask_page(WebKitWebView* view, State& s) {
+    if (s.asked) return;
+    s.asked = true;
+    webkit_web_view_evaluate_javascript(view, "1", -1, "perow_hung", nullptr, nullptr, +[](GObject* source, GAsyncResult* result, gpointer) {
+        WebKitWebView* v = reinterpret_cast<WebKitWebView*>(source);
+        GError* error = nullptr;
+        JSCValue* value = webkit_web_view_evaluate_javascript_finish(v, result, &error);
+        const bool answered = value != nullptr;
+        if (error) g_error_free(error);
+        if (value) g_object_unref(value);
+        if (!alive() || !is_tab_view(v)) return;
+        State* state = peek(v);
+        if (!state) return;
+        state->asked = false;
+        if (!answered) return;  // the process ended: process_ended() has the word
+        state->tab.responsive();
+        sync();
+    }, nullptr);
+}
+
 inline void responsive_changed(GObject* object, void*, gpointer) {
     if (!alive() || !ui().bar) return;
     WebKitWebView* view = reinterpret_cast<WebKitWebView*>(object);
     if (!is_tab_view(view)) return;
     if (engine().responsive(view)) {
-        if (State* s = peek(view)) s->tab.responsive();
+        if (State* s = peek(view)) {
+            using Is = hung_page::State;
+            const bool hangs = s->tab.state == Is::Waiting || s->tab.state == Is::Shown || s->tab.state == Is::PutOff;
+            if (hangs && view != ui().host.front()) ask_page(view, *s);
+            else s->tab.responsive();
+        }
     } else {
         Info info;
         if (!ui().host.info(view, info)) return;
