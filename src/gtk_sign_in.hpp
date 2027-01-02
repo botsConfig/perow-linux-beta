@@ -26,6 +26,7 @@ namespace detail {
 inline constexpr const char* kTab = "pw-sign-in";            // on a view: its Tab
 inline constexpr const char* kViewOf = "pw-sign-in-view";    // on a content manager: the view its messages are from
 inline constexpr const char* kWatched = "pw-sign-in-world";  // on a content manager: handler and signal are there
+inline constexpr const char* kHookOnly = "pw-sign-in-hook-only";  // on a content manager: no list, no dot
 inline constexpr const char* kList = "pw-sign-in-list";      // on the popover
 inline constexpr const char* kId = "pw-sign-in-id";          // on a row: the id of its login
 inline constexpr unsigned kUnlockAfterMs = 40;               // the disabled field is drawn before the key is derived
@@ -560,6 +561,8 @@ inline void on_message(WebKitUserContentManager* manager, WebKitJavascriptResult
         g_free(s);
     }
     if (!sign_in::page_word(word)) return;
+    if (field_hook()) field_hook()(view);
+    if (g_object_get_data(manager, kHookOnly)) return;
     tab->has_field = true;
     sign_in::State state;
     std::string site;
@@ -642,11 +645,17 @@ inline void watch(WebKitUserContentManager* manager) {
         horeyeus_signal_connect(manager, signal.c_str(), reinterpret_cast<GCallback>(detail::on_message), nullptr);
         g_object_set_data(manager, detail::kWatched, manager);
     }
+    g_object_set_data(manager, detail::kHookOnly, nullptr);
     const std::string source = sign_in::watch_script();
     WebKitUserScript* script = webkit_user_script_new_for_world(source.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, sign_in::kWorld, nullptr, nullptr);
     webkit_user_content_manager_add_script(manager, script);
     webkit_user_script_unref(script);
+}
+
+inline void watch_for_hook(WebKitUserContentManager* manager) {
+    watch(manager);
+    g_object_set_data(manager, detail::kHookOnly, manager);
 }
 
 inline void attach(WebKitWebView* view, GtkWidget* key_button, Host host) {
