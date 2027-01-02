@@ -235,7 +235,7 @@ int main(int argc, char** argv) {
     horeyeus::platform::ensure_private_dir(horeyeus::UserConfig::data_root_dir());  // profile root: owner-only (0700)
 #endif
     horeyeus::UserConfig config;
-    config.load();
+    config.load_at_start();
     config.reset_session_privacy_controls();  // only clamps ui_scale now; the privacy switches persist
     sweep_stale_session_dirs();  // browser sessions of earlier runs that were killed or crashed
 

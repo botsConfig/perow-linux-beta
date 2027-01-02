@@ -3,6 +3,7 @@
 // the rules are in tab_reload.hpp. One timer for the window, running only while a tab reloads by itself. Every script
 // runs in a named world of its own, and its callbacks look the tab up again.
 
+#include "gtk_hung_page.hpp"
 #include "gtk_perow_access.hpp"
 #include "gtk_tab_memory.hpp"
 #include "gtk_icons.hpp"
@@ -87,6 +88,10 @@ inline void go_to(BrowserTab* tab, bool end) {
 // ==================== THE TIMER ====================
 inline void load_again(BrowserTab* tab, const tab_reload::Answer* answer) {
     tab_reload::State& s = state_of(tab);
+    if (gtk_hung_page::shows_page(tab->web_view)) {  // stopped by the user: only "Load again" brings it back
+        s.due = memory_saver_now() + tab_reload::interval(s.seconds, s.failures);
+        return;
+    }
     const gchar* cur_c = webkit_web_view_get_uri(tab->web_view);
     const std::string cur = cur_c ? cur_c : "";
     if (!SitePrefs::host_of(cur).empty()) s.url = cur;  // the address may have changed without a load

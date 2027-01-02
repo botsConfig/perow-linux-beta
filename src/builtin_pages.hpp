@@ -25,6 +25,7 @@
 #include "copycat_store.hpp"
 #endif
 #include "home_layouts.hpp"
+#include "hung_page.hpp"
 #include "notes_page.hpp"
 #include "navigation.hpp"
 #include "page_style.hpp"
@@ -829,6 +830,33 @@ inline std::string build_tor_blocked_page_html(const UserConfig& cfg, bool offer
                                             "setTimeout(function(){post('tor_retry')},60)")
       << "\">Retry Tor</button>"
       << (direct ? "<button type=\"button\" class=\"btn\" onclick=\"post('tor_direct')\">Open directly (clearnet)</button>" : "")
+      << "</div></div></div></main>"
+      << "<script>function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage("
+      << ExtensionsManager::js_string_literal("@internal:" + cfg.bridge_token + ":") << "+m)}catch(_){}}</script></body></html>";
+    return o.str();
+}
+
+// ==================== STOPPED PAGE ====================
+// Stands at the address of a page that was stopped because it did not answer (hung_page.hpp). stopped_with: the title of
+// the tab the user stopped, for the other tabs of its process; empty for that tab itself.
+inline std::string build_stopped_page_html(const UserConfig& cfg, const std::string& address, bool isolated = false,
+                                           const std::string& stopped_with = "") {
+    const bool together = !stopped_with.empty();
+    const std::string here = isolated ? " You stay in this isolated tab." : "";
+    std::ostringstream o;
+    o << "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+      << "<title>Stopped // PEROW</title><style>" << page_base_css(cfg.palette())
+      << ".hung-at{font-size:13px;color:var(--muted);word-break:break-all;display:-webkit-box;-webkit-box-orient:vertical;"
+         "-webkit-line-clamp:3;overflow:hidden}</style></head><body><main class=\"page\"><header class=\"page-head\"><div><h1>"
+      << (together ? "This page was stopped." : "You stopped this page.") << "</h1></div></header>"
+      << "<div class=\"card art-split\">" << art::img("mascot/asleep", cfg.palette().is_light, 180, 146) << "<div>";
+    if (together)
+        o << "<p>It was stopped together with \"<span translate=\"no\">" << html_escape(hung_page::short_title(stopped_with))
+          << "</span>\".</p><p>What you typed there is gone." << here << "</p>";
+    else
+        o << "<p>It did not answer any more. What you typed there is gone." << here << "</p>";
+    o << "<p class=\"hung-at\" translate=\"no\">" << html_escape(page_question::clean(address, false, true)) << "</p>"
+      << "<div class=\"btn-row\"><button type=\"button\" class=\"btn btn-primary\" autofocus onclick=\"post('hung-reload')\">Load again</button>"
       << "</div></div></div></main>"
       << "<script>function post(m){try{window.webkit.messageHandlers.horeyeus.postMessage("
       << ExtensionsManager::js_string_literal("@internal:" + cfg.bridge_token + ":") << "+m)}catch(_){}}</script></body></html>";
@@ -2820,6 +2848,12 @@ settings_row("Send debug logs and install debug triggers", "Off by default. When
         << settings_row("Ask before closing a window with several tabs", "A message asks you first, so a stray click does not close your tabs. PEROW always asks while files are downloading.",
                         "confirm close window tabs ask warn several many",
                         settings_switch("cfg_confirm_close", cfg.confirm_close_tabs, "Ask before closing a window with several tabs"))
+#if defined(__linux__)
+        << settings_row("Ask before closing a page with typed text",
+                        "PEROW asks when a longer text on the page is not sent or saved. The text itself is never stored.",
+                        "typed text form lost close tab ask unsaved",
+                        settings_switch("cfg_ask_typed", cfg.ask_typed_text, "Ask before closing a page with typed text"))
+#endif
         << link_tab_rows_html(cfg)
         << settings_row_noted("Make websites dark (experimental)", "Darkens pages that only come in a light theme. Some sites may look odd; turn it off if one does.",
                         "dark mode websites force dark night theme invert experimental",

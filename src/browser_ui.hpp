@@ -100,6 +100,10 @@ public:
     // [tabs] A tab opened from the page of `from` (tab_order.hpp): placed by the setting "Links open", remembers that page.
     BrowserTab* open_link_tab(BrowserTab* from, const std::string& url, bool switch_to, bool isolated, bool tor);
     void close_tab(BrowserTab* tab);
+    // The user closes it: asks first when something unsent would be lost. `kept` runs when a tab stays after all.
+    // `instead`: done in place of close_tab (the window goes with its last tab)
+    void request_close_tab(BrowserTab* tab, std::function<void()> kept = {}, std::function<void()> instead = {});
+    void request_close_tabs(const std::vector<BrowserTab*>& list, std::function<void()> kept = {});  // one box for all of them
     bool may_stop_downloads();  // asks while downloads run; false = keep the window
     void reopen_closed_tab();
     // [life] A77 "Unload tab" (tab menu), A76 lazy session restore, B92 crash recovery offer.
@@ -300,6 +304,12 @@ public:
 
 // ==================== PRIVATE INTERNALS ====================
 private:
+    // Closing several tabs (gtk_close_question.hpp). `ids`: the tabs that may go; `clear`: those with nothing to lose.
+    using CloseIds = std::function<void(const std::vector<uint64_t>&)>;
+    void ask_tabs(const std::vector<BrowserTab*>& list, CloseIds nothing, CloseIds all, CloseIds others, std::function<void()> cancel);
+    void close_ids(const std::vector<uint64_t>& ids);
+    bool ask_before_window_goes(bool downloads_asked);  // false: no tab needs to be asked
+    int close_step_ = 0;  // how far the window's closing got; read once by "delete-event"
     void arrange_toolbar(const std::string& toolbar, const std::string& tab_position, const std::string& newtab_button);
     void reload_beta_pages(bool theme_changed);
     void reload_reskin_pages(const BrowserTab* skip = nullptr);  // skip: the page that asked (it redraws itself)

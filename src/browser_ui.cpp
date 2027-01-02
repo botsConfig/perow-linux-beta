@@ -128,7 +128,9 @@
 #include "gtk_reading_aids.hpp"
 #include "gtk_selection_bar_api.hpp"  // the tools beside selected text
 #include "gtk_page_question.hpp"  // alert, confirm, prompt and "leave this page?" in PEROW's own box
+#include "gtk_close_question.hpp"  // closing a tab with something unsent in it
 #include "gtk_copycat.hpp"  // the bar "This is not paypal.com."
+#include "gtk_hung_page.hpp"  // the bar "This page is not answering."
 #include "gtk_side_panel.hpp"  // bookmarks, history and the reading list beside the page
 #include "held_view.hpp"          // a tab's view shown outside the tab area for a while
 #include "gtk_suggest_look_api.hpp"  // [look] website icons in the address bar's list
@@ -709,7 +711,7 @@ void BrowserApp::apply_js_policy_for_tab(BrowserTab* tab) {
     if (!tab || !tab->web_view) return;
     WebKitSettings* settings = webkit_web_view_get_settings(tab->web_view);
     if (!settings) return;
-    bool is_internal = (tab->uri.rfind("perow://", 0) == 0);
+    bool is_internal = (tab->uri.rfind("perow://", 0) == 0) || gtk_hung_page::shows_page(tab->web_view);
     bool allow_js = is_internal || !config_.js_blocker_enabled;
     webkit_settings_set_enable_javascript(settings, 1);
     webkit_settings_set_enable_javascript_markup(settings, allow_js ? 1 : 0);
@@ -1898,13 +1900,134 @@ void BrowserApp::toggle_pin_tab(BrowserTab* tab) {
 // Ctrl+W: a pinned tab is never closed by accident. It hands over to the next unpinned tab, or does nothing.
 void BrowserApp::close_current_tab_guarded() {
     if (!current_tab_) return;
-    if (!current_tab_->pinned) { close_tab(current_tab_); return; }
+    if (!current_tab_->pinned) { request_close_tab(current_tab_); return; }
     for (size_t i = 0; i < tabs_.size(); ++i) {
         if (tabs_[i].get() != current_tab_) continue;
         if (const auto next = chrome::next_unpinned(pinned_flags(), i)) select_tab(tabs_[*next].get());
         else show_status_toast("Pinned tab: unpin it first to close it.", 3000);
         return;
     }
+}
+
+// What gtk_close_question.hpp needs of one tab.
+static close_question_gtk::Tab close_question_tab(BrowserTab* t) {
+    bool unloaded = false;
+    if (t->web_view) unloaded = tab_extra(t->web_view).sleeping || tab_extra(t->web_view).lazy;
+    return {t->tab_id, t->web_view, t->tab_btn, unloaded || t->udp || t->uri.rfind("perow://", 0) == 0};
+}
+
+// Closing by the user: asks first when something unsent would be lost. close_tab stays the one place that removes a tab.
+void BrowserApp::request_close_tab(BrowserTab* tab, std::function<void()> kept, std::function<void()> instead) {
+    if (!tab_alive(tab) || close_question_gtk::pending(tab->tab_id)) return;
+    const close_question_gtk::Tab asked = close_question_tab(tab);
+    if (asked.at_once || !asked.view || !close_question_gtk::can_ask()) {
+        if (instead) instead();
+        else close_tab(tab);
+        return;
+    }
+    const auto find = [this](uint64_t id) -> BrowserTab* {
+        for (const auto& t : tabs_) if (t->tab_id == id) return t.get();
+        return nullptr;
+    };
+    const auto front = [this, find](uint64_t id) {
+        if (BrowserTab* t = find(id); t && t != current_tab_ && t != split_tab_) select_tab(t);
+    };
+    close_question_gtk::ask({asked}, false, config_.ask_typed_text, front,
+                            [this, find, front, kept, instead](std::vector<close_question_gtk::Result> results) {
+        const auto close = [this, instead](BrowserTab* t) {
+            if (instead) instead();
+            else close_tab(t);
+        };
+        for (const auto& r : results) {
+            BrowserTab* t = find(r.id);
+            if (t && r.kept && kept) kept();
+            if (!t || r.kept) continue;
+            if (r.reason != close_question::Reason::Typed) { close(t); continue; }
+            front(r.id);
+            const std::string name = close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri);
+            close_question_gtk::show_box(r.id, t->web_view, name, [find, close, id = r.id]() {
+                if (BrowserTab* still = find(id)) close(still);
+            }, kept);
+        }
+    });
+}
+
+void BrowserApp::close_ids(const std::vector<uint64_t>& ids) {
+    for (const uint64_t id : ids)
+        for (const auto& t : tabs_)
+            if (t->tab_id == id) { close_tab(t.get()); break; }
+}
+
+// Asks all of `list` at once; the box comes only when one of them has something to lose.
+void BrowserApp::ask_tabs(const std::vector<BrowserTab*>& list, CloseIds nothing, CloseIds all, CloseIds others,
+                          std::function<void()> cancel) {
+    std::vector<close_question_gtk::Tab> asked;
+    for (BrowserTab* t : list) asked.push_back(close_question_tab(t));
+    close_question_gtk::ask(asked, true, config_.ask_typed_text, {},
+                            [this, nothing, all, others, cancel](std::vector<close_question_gtk::Result> results) {
+        std::vector<uint64_t> ids, clear;
+        std::vector<close_question_gtk::Row> rows;
+        for (const auto& r : results) {
+            if (r.kept) continue;
+            for (const auto& t : tabs_) {
+                if (t->tab_id != r.id) continue;
+                ids.push_back(r.id);
+                if (r.reason == close_question::Reason::None) clear.push_back(r.id);
+                else rows.push_back({r.id, close_question::name_of(t->title == "New Tab" ? std::string() : t->title, t->uri),
+                                     close_question::name_of(std::string(), t->uri), r.reason, t->isolated, t->tor_enabled});
+            }
+        }
+        if (rows.empty()) { nothing(ids); return; }
+        const auto front = [this](uint64_t id) {
+            for (const auto& t : tabs_)
+                if (t->tab_id == id) { if (t.get() != current_tab_ && t.get() != split_tab_) select_tab(t.get()); break; }
+        };
+        close_question_gtk::show_several(rows, ids.size(), {
+            [all, ids] { all(ids); }, [others, clear] { others(clear); }, cancel,
+            [front, cancel](uint64_t id) { front(id); if (cancel) cancel(); }});
+    });
+}
+
+void BrowserApp::request_close_tabs(const std::vector<BrowserTab*>& list, std::function<void()> kept) {
+    std::vector<BrowserTab*> live;
+    std::vector<uint64_t> listed;
+    bool any = false;
+    for (BrowserTab* t : list) {
+        if (!tab_alive(t)) continue;
+        const close_question_gtk::Tab a = close_question_tab(t);
+        any = any || (!a.at_once && a.view);
+        live.push_back(t);
+        listed.push_back(t->tab_id);
+    }
+    if (live.size() == 1) { request_close_tab(live.front(), kept); return; }
+    if (close_question_gtk::several_pending()) { if (kept) kept(); return; }
+    if (!any || !close_question_gtk::can_ask()) { close_ids(listed); return; }
+    const auto stayed = [this, listed, kept] {
+        for (const uint64_t id : listed)
+            for (const auto& t : tabs_)
+                if (t->tab_id == id) { if (kept) kept(); return; }
+    };
+    const CloseIds close = [this, stayed](const std::vector<uint64_t>& ids) { close_ids(ids); stayed(); };
+    ask_tabs(live, close, close, close, stayed);
+}
+
+// Closing the window: all tabs are asked first, then the window is told to close again.
+bool BrowserApp::ask_before_window_goes(bool downloads_asked) {
+    std::vector<BrowserTab*> all;
+    bool any = false;
+    for (const auto& t : tabs_) {
+        const close_question_gtk::Tab a = close_question_tab(t.get());
+        any = any || (!a.at_once && a.view);
+        all.push_back(t.get());
+    }
+    if (!any || !close_question_gtk::can_ask()) return false;
+    const auto go = [this](int step) { close_step_ = step; gtk_window_close(reinterpret_cast<GtkWindow*>(window_)); };
+    // A window with one tab gets the box about one tab. Its tab is not closed by itself: the session is saved with it.
+    if (all.size() == 1) { request_close_tab(all.front(), {}, [go] { go(3); }); return true; }
+    ask_tabs(all, [go, downloads_asked](const std::vector<uint64_t>&) { go(downloads_asked ? 2 : 1); },
+             [go](const std::vector<uint64_t>&) { go(3); },
+             [this](const std::vector<uint64_t>& clear) { close_ids(clear); }, {});
+    return true;
 }
 
 void BrowserApp::close_other_tabs(BrowserTab* keep) {
@@ -1915,7 +2038,7 @@ void BrowserApp::close_other_tabs(BrowserTab* keep) {
     std::vector<BrowserTab*> doomed;  // collect first: closing changes tabs_
     for (size_t i : chrome::close_others_slots(pinned_flags(), cur)) doomed.push_back(tabs_[i].get());
     select_tab(keep);
-    for (BrowserTab* t : doomed) if (tab_alive(t)) close_tab(t);
+    request_close_tabs(doomed);
 }
 
 void BrowserApp::close_tabs_to_the_right(BrowserTab* from) {
@@ -1925,7 +2048,7 @@ void BrowserApp::close_tabs_to_the_right(BrowserTab* from) {
     if (cur >= tabs_.size()) return;
     std::vector<BrowserTab*> doomed;
     for (size_t i : chrome::close_right_slots(pinned_flags(), cur)) doomed.push_back(tabs_[i].get());
-    for (BrowserTab* t : doomed) if (tab_alive(t)) close_tab(t);
+    request_close_tabs(doomed);
 }
 
 void BrowserApp::toggle_reader_mode() {
@@ -2997,7 +3120,7 @@ void BrowserApp::show_tab_menu(BrowserTab* tab, GdkEvent* event) {
             item(menu, "Remove from group", [](BrowserApp* app, BrowserTab* t) { app->tab_groups_.unassign(t->tab_id); app->tab_groups_refresh(); });
     }
     sep(menu);
-    item(menu, "Close tab", [](BrowserApp* app, BrowserTab* t) { app->close_tab(t); });
+    item(menu, "Close tab", [](BrowserApp* app, BrowserTab* t) { app->request_close_tab(t); });
     item(menu, "Close other tabs", [](BrowserApp* app, BrowserTab* t) { app->close_other_tabs(t); });
     item(menu, "Close tabs to the right", [](BrowserApp* app, BrowserTab* t) { app->close_tabs_to_the_right(t); });
     gtk_widget_show_all(menu);
@@ -3703,6 +3826,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
     update_privacy_badge();
     update_privacy_control_buttons();
     ui_ready_ = true;
+    if (config_.restored_from_copy)
+        show_status_toast(ui_i18n::say("Your settings were lost and have been restored from the last good copy."), 9000);
 }
 
 // ==================== WINDOW CONSTRUCTION ====================
@@ -3841,9 +3966,18 @@ void BrowserApp::build_window() {
         auto* app = static_cast<BrowserApp*>(d);
         static bool asking = false;
         if (asking) return 1;  // a question is already open: a second close request must not close the window
-        // Running downloads are asked about first, and that question replaces the one about tabs.
-        if (close_guard::must_ask(close_guard::running(app->downloads_, g_download_private)))
-            return app->may_stop_downloads() ? 0 : 1;  // `app` is not used after the dialog: it may be gone by now
+        if (close_question_gtk::several_pending()) return 1;  // the tabs are being asked
+        const int step = std::exchange(app->close_step_, 0);
+        if (step == 3) return 0;  // "Close all"
+        // Running downloads are asked about first, and that question replaces "Close 9 tabs?".
+        bool downloads_asked = step == 2;
+        if (!downloads_asked && close_guard::must_ask(close_guard::running(app->downloads_, g_download_private))) {
+            if (!app->may_stop_downloads()) return 1;  // `app` is not used then: it may be gone by now
+            downloads_asked = true;
+        }
+        // Then what was typed on the pages; restored tabs would not bring it back.
+        if (step == 0 && app->ask_before_window_goes(downloads_asked)) return 1;
+        if (downloads_asked) return 0;
         if (!app->config_.confirm_close_tabs || app->config_.restore_tabs || app->tabs_.size() < 2) return 0;
         asking = true;
         GtkWidget* dlg = gtk_dialog_new();
@@ -4343,6 +4477,58 @@ void BrowserApp::build_window() {
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_bar_), site_x, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(root_box_), site_bar_, 0, 1, 0);
     build_copycat_bar();  // directly above the page; the bars made later go in above it
+    {  // A page that does not answer (gtk_hung_page.hpp): the last bar, under the copycat warning.
+        gtk_hung_page::Host host;
+        host.config = &config_;
+        host.info = [this](WebKitWebView* view, gtk_hung_page::Info& info) {
+            for (const auto& t : tabs_) {
+                if (t->web_view != view) continue;
+                info.address = t->uri;
+                info.title = tab_page_name(*t);
+                info.isolated = t->isolated;
+                return !t->udp && t->uri.rfind("perow://", 0) != 0;
+            }
+            return false;
+        };
+        host.front = [this]() -> WebKitWebView* { return current_tab_ ? current_tab_->web_view : nullptr; };
+        host.views = [this]() {
+            std::vector<WebKitWebView*> views;
+            for (const auto& t : tabs_)
+                if (t->web_view) views.push_back(t->web_view);
+            return views;
+        };
+        host.page = [this](const gtk_hung_page::Info& info, const std::string& stopped_with) {
+            return finish_builtin_page(build_stopped_page_html(config_, info.address, info.isolated, stopped_with), config_, false);
+        };
+        host.reload = [this](WebKitWebView* view) {
+            for (const auto& t : tabs_) {
+                if (t->web_view != view) continue;
+                const std::string address = t->uri;
+                if (t->tor_enabled || config_.tor_whole_browser) {  // as "Retry Tor" does it: never a direct connection
+                    const auto st = tor_.ensure_tor_ready(config_.tor_socks_port);
+                    if (!st.running) {
+                        show_status_toast(st.message);
+                        t->pending_tor_url = address;
+                        load_uri_in_tab(t.get(), "perow://tor-blocked/");
+                        return;
+                    }
+                    active_tor_proxy_uri_ = st.proxy_uri;
+                    t->pending_tor_url.clear();
+                    if (t->tor_enabled) { rebuild_tab_webview(t.get(), true, true); return; }
+                }
+                load_uri_in_tab(t.get(), address);
+                return;
+            }
+        };
+        host.apply_js = [this](WebKitWebView* view) {
+            for (const auto& t : tabs_)
+                if (t->web_view == view) apply_js_policy_for_tab(t.get());
+        };
+        host.focus_page = [this]() {
+            if (current_tab_ && current_tab_->web_view) gtk_widget_grab_focus(reinterpret_cast<GtkWidget*>(current_tab_->web_view));
+        };
+        gtk_hung_page::build(root_box_, std::move(host));
+    }
 
     // ==================== SPLIT WORKSPACE ====================
     // content_row_ is a plain horizontal wrapper; the beta "left" tab placement packs the tab bar
@@ -5289,6 +5475,8 @@ void BrowserApp::rebuild_tab_webview(BrowserTab* tab, bool want_isolated, bool w
     horeyeus_signal_connect(tab->web_view, "leave-fullscreen", reinterpret_cast<GCallback>(on_leave_fullscreen), this);
     horeyeus_signal_connect(tab->web_view, "web-process-terminated",
                             reinterpret_cast<GCallback>(on_web_process_terminated), this);
+    close_question_gtk::attach(tab->web_view);
+    gtk_hung_page::attach(tab->web_view);
 
     if (tab == current_tab_) {
         gint pg = gtk_notebook_page_num(reinterpret_cast<GtkNotebook*>(notebook_),
@@ -5507,7 +5695,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
             g_idle_add(+[](gpointer p) -> gboolean {
                 std::unique_ptr<Close> c(static_cast<Close*>(p));
                 // A pinned tab ignores a middle click: it is too easy to hit by accident.
-                if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned) c->app->close_tab(c->tab);
+                if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned) c->app->request_close_tab(c->tab);
                 return 0;
             }, new Close{tc->app, tc->tab, app_alive_flag()});
             return 1;
@@ -5591,7 +5779,8 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     g_signal_connect_data(raw->close_btn, "clicked",
                           reinterpret_cast<GCallback>(+[](GtkButton*, gpointer d) {
                               auto* td = static_cast<TabCbData*>(d);
-                              if (!td->tab->pinned) td->app->close_tab(td->tab);
+                              // A second click on × while PEROW's box about the tab is open keeps it.
+                              if (!td->tab->pinned && !close_question_gtk::keep(td->tab->tab_id)) td->app->request_close_tab(td->tab);
                           }),
                           cls, +[](gpointer d, void*) { delete static_cast<TabCbData*>(d); }, 0);
 
@@ -5607,11 +5796,12 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
 }
 
 // Reload a tab whose page process crashed or ran out of memory, at most once a minute.
-void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint, gpointer data) {
+void BrowserApp::on_web_process_terminated(WebKitWebView* view, gint reason, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     for (const auto& t : app->tabs_) {
         if (t->web_view != view) continue;
         perm_drop_view(view);  // the page that asked is gone
+        if (gtk_hung_page::process_ended(view, reason)) return;  // stopped on purpose: no reload, not a crash
         const auto now = std::chrono::steady_clock::now();
         const bool again = t->last_crash.time_since_epoch().count() != 0 && now - t->last_crash < std::chrono::minutes(1);
         t->last_crash = now;
@@ -6270,6 +6460,7 @@ void BrowserApp::select_tab(BrowserTab* tab) {
     if (tab->web_view != g_load_note_view) load_note_drop(toast_bar_, toast_lbl_);
     if (tab != g_site_bar_tab) answer_site_mode_bar("cancel");  // an answer would load the address in this tab
     capture_refresh();  // the bar says whether its page is the one in front
+    gtk_hung_page::front_changed();
 }
 
 // Ctrl+T, the + button, the menu, the empty tab strip, the pages' "new tab" and ":t": an empty tab with the keyboard in
@@ -8345,7 +8536,7 @@ void BrowserApp::execute_command(const std::string& raw_cmd) {
     } else if (verb == "updates" || verb == "update") {
         check_for_updates_now();
     } else if (verb == "q" || verb == "quit" || verb == "exit") {
-        if (may_stop_downloads()) gtk_widget_destroy(window_);
+        if (window_) gtk_window_close(reinterpret_cast<GtkWindow*>(window_));  // asks as the close button does
     } else if (verb == "help" || verb == "?") {
         show_status_toast(":fs | :autofs | :smoothmedia | :settings | :ext | :split | :popups | :isolate | :tiso | :tor | :tortab | :js | :scale | :s | :rt | :rc | :c | :theme | :q", 12000);
     } else {
@@ -9175,6 +9366,8 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
     if (!app->switcher_win_) {
         const int used = page_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
         if (used >= 0) return used;
+        const int closing = close_question_gtk::key(reinterpret_cast<GtkWindow*>(app->window_), keyval, ctrl || alt, shift);
+        if (closing >= 0) return closing;
     }
     if (!app->switcher_win_ && gtk_cut_out::key(keyval, state)) return 1;  // "Screenshot of a part" while it is open
 
@@ -9241,6 +9434,7 @@ gboolean BrowserApp::on_window_key_press(GtkWidget*, GdkEvent* event, gpointer d
     if (keyval == GDK_KEY_F11 && !ctrl && !alt) { app->toggle_browser_fullscreen(); return 1; }
     if (capture_bar_key(keyval, ctrl || alt, shift)) return 1;  // Tab, Enter, Space and Escape inside the bars and the toast
     if (gtk_copycat::bar_key(keyval, ctrl || alt)) return 1;  // the same inside the copycat bar
+    if (gtk_hung_page::bar_key(keyval, ctrl || alt)) return 1;  // and inside the bar of a hanging page
     if (app_window::key(keyval, ctrl || alt)) return 1;  // the same on the address line of an app window
     if (keyval == GDK_KEY_Escape && !ctrl && !alt) {
         if (app->menu_popover_ && gtk_widget_is_visible(app->menu_popover_)) {
@@ -9562,7 +9756,7 @@ void BrowserApp::run_action(const std::string& id) {
         gtk_widget_grab_focus(url_entry_);
         gtk_editable_select_region(reinterpret_cast<GtkEditable*>(url_entry_), 0, -1);
     }
-    else if (id == "reload") { if (wv) { go_step_view_ = wv; webkit_web_view_reload(wv); } }
+    else if (id == "reload") { if (wv && !gtk_hung_page::load_again(wv)) { go_step_view_ = wv; webkit_web_view_reload(wv); } }
     else if (id == "close_window") { if (window_) gtk_window_close(reinterpret_cast<GtkWindow*>(window_)); }  // [keys] B42: the delete-event handler asks first
     else if (id == "quit_app") { if (window_) gtk_window_close(reinterpret_cast<GtkWindow*>(window_)); }  // [fix5] 3: same as the close button
     else if (id == "caret_browsing" || id == "zoom_text_only") {  // [keys] A85 / A87: session only, every open tab and every new one
@@ -9616,7 +9810,7 @@ void BrowserApp::run_action(const std::string& id) {
     else if (id == "zoom_in") adjust_zoom(0.1, false);
     else if (id == "zoom_out") adjust_zoom(-0.1, false);
     else if (id == "zoom_reset") adjust_zoom(0.0, true);
-    else if (id == "question_bar") { if (!gtk_copycat::focus_bar() && !capture_focus_bar()) show_status_toast("There is no question right now."); }
+    else if (id == "question_bar") { if (!gtk_copycat::focus_bar() && !gtk_hung_page::focus_bar() && !capture_focus_bar()) show_status_toast("There is no question right now."); }
     else if (id == "fullscreen") toggle_browser_fullscreen();
     else if (id == "reading_line") {
         if (!wv || current_tab_->udp || !(is_web_uri(current_tab_->uri) || current_tab_->uri.rfind("file://", 0) == 0)) {
@@ -9951,7 +10145,7 @@ void BrowserApp::on_reload_clicked(GtkButton*, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     if (!app->current_tab_ || !app->current_tab_->web_view) return;
     if (app->page_is_loading_) webkit_web_view_stop_loading(app->current_tab_->web_view);
-    else {
+    else if (!gtk_hung_page::load_again(app->current_tab_->web_view)) {
         app->go_step_view_ = app->current_tab_->web_view;
         // [keys] B82: Shift+click reloads without the cache
         guint mods = 0;
@@ -10289,6 +10483,7 @@ GtkWidget* BrowserApp::on_create_popup(WebKitWebView* view, WebKitNavigationActi
     }
     WebKitWebView* popup_wv = reinterpret_cast<WebKitWebView*>(
         g_object_new(webkit_web_view_get_type(), "related-view", view, nullptr));
+    gtk_hung_page::related(popup_wv, view);
     watch_committed(popup_wv);
     // [perow] The same wall as in a tab. Connected before the other handlers of this view.
     gtk_perow_access::watch(popup_wv);
@@ -11737,7 +11932,7 @@ void BrowserApp::run_mouse_gesture(BrowserTab* sender, const std::string& name) 
         struct Close { BrowserApp* app; BrowserTab* tab; std::shared_ptr<std::atomic<bool>> alive; };
         g_idle_add(+[](gpointer p) -> gboolean {
             std::unique_ptr<Close> c(static_cast<Close*>(p));
-            if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned && c->app->tabs_.size() > 1) c->app->close_tab(c->tab);
+            if (c->alive && c->alive->load() && c->app->tab_alive(c->tab) && !c->tab->pinned && c->app->tabs_.size() > 1) c->app->request_close_tab(c->tab);
             return 0;
         }, new Close{this, sender, app_alive_flag()});
     }
@@ -11763,6 +11958,11 @@ void BrowserApp::on_script_message(WebKitUserContentManager* manager, WebKitJava
         sender = app->ai_panel_tab_.get();
     }
     if (!sender || !sender->web_view || sender->udp) return;
+    // "Load again" of the stopped page: it stands at the website's address, so only its own tab state lets it through.
+    if (msg == "@internal:" + app->config_.bridge_token + ":" + "hung-reload") {
+        gtk_hung_page::load_again(sender->web_view);
+        return;
+    }
     // [tor] "Retry Tor" comes over the bridge so that its page keeps saying "Connecting…". It may replace the view, so it
     // is handled after this signal.
     if (msg == "@internal:" + app->config_.bridge_token + ":tor_retry") {
@@ -12152,7 +12352,11 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         } else if (msg.rfind("tabs-close:", 0) == 0) {
             std::vector<BrowserTab*> doomed;  // collect first: closing changes tabs_
             for (const uint64_t id : tabs_page::parse_ids(msg.substr(11))) if (BrowserTab* t = tab_of(id)) doomed.push_back(t);
-            for (BrowserTab* t : doomed) if (app->tab_alive(t)) app->close_tab(t);
+            const uint64_t page = sender->tab_id;  // the list drops its rows at once: a tab that stays needs a new list
+            app->request_close_tabs(doomed, [app, page]() {
+                for (const auto& t : app->tabs_)
+                    if (t->tab_id == page && t->uri.rfind("perow://tabs", 0) == 0) app->load_uri_in_tab(t.get(), "perow://tabs/");
+            });
         } else {
             const tabs_page::SavePayload save = tabs_page::parse_save_payload(msg.substr(14));
             if (!save.ok) return;
@@ -12776,10 +12980,12 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         if (!UserConfig::valid_autofill_profile(json)) return;
         app->config_.autofill_profile = json;
         app->config_.save();
+        app->config_.refresh_good_copy();
         app->show_status_toast(kept ? "ADDRESS SAVED" : "ADDRESS CLEARED");
     } else if (trusted && (msg == "autofill-delete" || msg == "autofill-delete:") && source_uri.rfind("perow://passwords", 0) == 0) {
         app->config_.autofill_profile.clear();
         app->config_.save();
+        app->config_.refresh_good_copy();
         app->show_status_toast("ADDRESS DELETED");
     } else if (msg.rfind("cfg_smooth_scroll:", 0) == 0) {
         const std::string v = msg.substr(18);
@@ -12954,6 +13160,10 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         app->rebuild_user_scripts();
         app->sync_theme_to_webviews();
         app->show_status_toast(std::string("VIM ':' MODE -> ") + (app->config_.vim_mode_enabled ? "ON (press : to open command bar)" : "OFF (DEFAULT)"));
+    } else if (msg.rfind("cfg_ask_typed:", 0) == 0) {
+        app->config_.ask_typed_text = (msg.substr(14) == "1");
+        app->config_.save();
+        app->show_status_toast(std::string("ASK ABOUT TYPED TEXT -> ") + (app->config_.ask_typed_text ? "ON" : "OFF"));
     } else if (msg.rfind("cfg_confirm_close:", 0) == 0) {
         app->config_.confirm_close_tabs = (msg.substr(18) == "1");
         app->config_.save();
@@ -12963,6 +13173,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
         const bool tor_was_on = app->config_.tor_whole_browser;
         app->config_.reset_to_defaults();
         app->config_.save();
+        app->config_.refresh_good_copy();
         app->apply_theme_css();
         app->rebuild_user_scripts();
         app->sync_theme_to_webviews();
@@ -13460,7 +13671,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
                     offline_copy = fix3::is_offline_copy_uri(tab->uri, off.string()) ||
                                    fix3::is_offline_copy_uri(tab->uri, fs::weakly_canonical(off, oec).string());
                 }
-                const bool own = gtk_tab_reload::own_load(view);  // a reload by itself is no new visit
+                const bool own = gtk_tab_reload::own_load(view) || gtk_hung_page::shows_page(view);  // no new visit
                 if (should_record_history(tab->uri, false) && !offline_copy && !own) app->privacy_.record_history(tab->uri);
                 side_panel_gtk::changed();
                 if (!own) engagement_note_page(app->config_, tab->uri);
@@ -13485,7 +13696,7 @@ void BrowserApp::on_load_changed(WebKitWebView* view, WebKitLoadEvent ev, gpoint
         // Two sites that share one icon address give no notify::favicon, so look again at the end.
         if (ev == WEBKIT_LOAD_FINISHED) app->update_tab_icon(tab);
         // A page without <title> gets no title notice: it must not keep the name of the page before it.
-        if (const gchar* own = webkit_web_view_get_title(view); ev == WEBKIT_LOAD_FINISHED && (!own || !*own)) {
+        if (const gchar* own = webkit_web_view_get_title(view); ev == WEBKIT_LOAD_FINISHED && (!own || !*own) && !gtk_hung_page::shows_page(view)) {
             tab->title.clear();
             app->update_tab_label(tab);
             const std::string name = tab_page_name(*tab);
@@ -13575,6 +13786,7 @@ void BrowserApp::on_title_notify(GObject* obj, void*, gpointer data) {
     if (!title || !*title) return;
     for (const auto& t : app->tabs_) {
         if (t->web_view == view) {
+            if (gtk_hung_page::shows_page(view) && !t->title.empty()) break;  // the strip keeps the old title
             t->title = title;
             // [fix4] 3: same conditions as privacy_.record_history on load commit: normal tabs, web pages only; memory only.
             if (!t->udp && !t->isolated && !t->tor_enabled && !app->config_.tor_whole_browser && should_record_history(t->uri, false)) {

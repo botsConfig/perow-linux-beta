@@ -470,6 +470,13 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "#copycat-icon { color: " << danger << "; min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
         << "#copycat-title { color: " << fg << "; font-weight: 700; font-size: " << px(14) << "px; }\n"
         << "#copycat-line { color: " << fg << "; font-weight: 400; font-size: " << px(13) << "px; }\n"
+        // A page that does not answer (gtk_hung_page.hpp).
+        << "#hung-bar { background-color: " << bar << "; color: " << fg << "; border: none; padding: " << px(8) << "px " << px(12)
+        << "px; min-height: " << px(52) - 2 * px(8) << "px; }\n"
+        << "#hung-icon { color: " << muted << "; min-width: " << px(20) << "px; min-height: " << px(20) << "px; }\n"
+        << "#hung-title { color: " << fg << "; font-weight: 600; font-size: " << px(14) << "px; }\n"
+        << "#hung-line { color: " << fg << "; font-weight: 400; font-size: " << px(13) << "px; }\n"
+        << "#hung-stop, #hung-stop label { color: " << danger << "; }\n"
         << "#capture-dot { color: " << danger << "; font-size: " << px(12) << "px; }\n"
         // What is playing (gtk_playing.hpp): the list under its button and the video in the corner.
         << "#playing-box { min-width: " << px(360) << "px; }\n"
@@ -506,6 +513,11 @@ inline std::string build_theme_css(const UserConfig& cfg) {
         << "; border: 1px solid " << border << "; }\n"
         << "#page-question .plain-btn { border-color: " << border << "; min-width: " << px(64) << "px; }\n"
         << "#page-question .plain-btn.page-question-main { border-color: " << accent << "; }\n"
+        // The box about several tabs (gtk_close_question.hpp): the lines of its list, and "Close all".
+        << "#page-question .plain-btn.close-question-line { border-color: transparent; }\n"
+        << "#close-question-name { font-size: " << px(13) << "px; }\n"
+        << "#close-question-site { color: " << muted << "; font-size: " << px(12) << "px; }\n"
+        << "#page-question .plain-btn.close-question-all { color: " << danger << "; }\n"
         << "#cmd-bar { background-color: " << bg << "; border-top: 1px solid " << border << "; padding: " << px(4) << "px " << px(8) << "px; }\n"
         << "#cmd-prefix { color: " << accent_text << "; font-weight: bold; font-size: " << px(15) << "px; padding-right: 4px; }\n"
         << "#cmd-entry { background-color: " << bg << "; background-image: none; color: " << fg << "; caret-color: " << accent_text << "; border: none; padding: 2px 4px; font-weight: bold; }\n"

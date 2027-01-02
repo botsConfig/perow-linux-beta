@@ -58,6 +58,11 @@ inline void set_tab_area(GtkWidget* overlay) {
     horeyeus_signal_connect(overlay, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) { g_tab_area = nullptr; }), nullptr);
 }
 
+// The shadow of a card lies outside its widget: over a page that does not change it would stay after the card is gone.
+inline void clear_shadow() {
+    if (g_tab_area) gtk_widget_queue_draw(g_tab_area);
+}
+
 // ==================== ANSWERING ====================
 // Only for a dialog that was kept: close it outside the "script-dialog" signal (see asked()).
 inline void send(WebKitScriptDialog* dialog, const page_question::Reply& reply, const std::string& text) {
@@ -77,6 +82,14 @@ inline GtkWindow* window_of(GtkWidget* widget) {
 
 inline void sync();
 
+// Closing a tab (gtk_close_question.hpp) listens to "leave this page?".
+struct LeaveHooks {
+    bool (*note_only)(WebKitWebView*);    // true: answer "Stay" at once and show nothing
+    void (*came_up)(WebKitWebView*);      // the box is about to be shown
+    void (*ended)(WebKitWebView*, bool);  // true: the page is left
+};
+inline LeaveHooks g_leave{};
+
 // The only way out of the list: the question leaves it first, so nothing can answer it twice.
 inline void finish(std::uint64_t number, bool main_pressed, bool by_user) {
     auto it = std::find_if(g_questions.begin(), g_questions.end(), [number](const auto& q) { return q->number == number; });
@@ -87,6 +100,7 @@ inline void finish(std::uint64_t number, bool main_pressed, bool by_user) {
     if (by_user && s && q->tick && gtk_toggle_button_get_active(reinterpret_cast<GtkToggleButton*>(q->tick))) s->repeat.silence();
     const std::string typed = q->entry ? gtk_entry_get_text(reinterpret_cast<GtkEntry*>(q->entry)) : std::string();
     send(q->dialog, page_question::reply(q->kind, main_pressed), typed);
+    if (q->kind == page_question::Kind::BeforeUnload && g_leave.ended) g_leave.ended(q->view, main_pressed);
     webkit_script_dialog_unref(q->dialog);
     bool had_focus = false;
     if (q->box) {
@@ -96,6 +110,7 @@ inline void finish(std::uint64_t number, bool main_pressed, bool by_user) {
         gtk_widget_destroy(top);
         if (q->window) g_object_unref(q->window);
         g_object_unref(q->box);
+        clear_shadow();
     }
     GtkWidget* view = reinterpret_cast<GtkWidget*>(q->view);
     if (had_focus && gtk_widget_get_mapped(view)) {
@@ -108,6 +123,7 @@ inline void finish(std::uint64_t number, bool main_pressed, bool by_user) {
             const std::unique_ptr<Question> next = std::move(g_questions[i]);
             g_questions.erase(g_questions.begin() + static_cast<std::ptrdiff_t>(i));
             send(next->dialog, page_question::silenced(next->kind), std::string());
+            if (next->kind == page_question::Kind::BeforeUnload && g_leave.ended) g_leave.ended(next->view, true);
             webkit_script_dialog_unref(next->dialog);
             if (next->box) {
                 gtk_widget_destroy(next->window ? next->window : next->box);
@@ -346,6 +362,11 @@ inline gboolean asked(WebKitWebView* view, WebKitScriptDialog* dialog, gpointer)
     ViewState* s = state_of(view);
     if (!s) return 0;
     const auto kind = static_cast<page_question::Kind>(webkit_script_dialog_get_dialog_type(dialog));
+    // The same way out as below for one that is only noted: confirmed = false is "Stay".
+    if (kind == page_question::Kind::BeforeUnload && !s->repeat.silent && g_leave.note_only && g_leave.note_only(view)) {
+        webkit_script_dialog_confirm_set_confirmed(dialog, 0);
+        return 1;
+    }
     const page_question::Repeat::Ask ask = s->repeat.ask(!page_question::own_page(s->committed));
     if (ask.answer_now) {
         // Not closed here: the engine reads its dialog again after the signal, and a dialog closed inside it is gone by
@@ -370,6 +391,7 @@ inline gboolean asked(WebKitWebView* view, WebKitScriptDialog* dialog, gpointer)
     q->offer = ask.offer;
     q->number = ++g_numbers;
     g_questions.push_back(std::move(q));
+    if (kind == page_question::Kind::BeforeUnload && g_leave.came_up) g_leave.came_up(view);
     sync();
     return 1;  // answered later, see finish()
 }

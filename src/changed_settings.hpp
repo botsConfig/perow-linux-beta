@@ -160,6 +160,7 @@ inline const std::vector<Known>& all_known() {
         row("unload_idle_tabs_minutes", "Free memory from tabs you haven't used", kTabs, "cfg_unload_minutes", Kind::Choice,
             "0=Off|15=After 15 minutes|30=After 30 minutes|60=After 1 hour");
         row("confirm_close_tabs", "Ask before closing a window with several tabs", kTabs, "cfg_confirm_close");
+        row("ask_typed_text", "Ask before closing a page with typed text", kTabs, "cfg_ask_typed", Kind::Switch, "", kLinuxOnly);
         row("tab_links_open", "Links open", kTabs, "cfg_tab_links", Kind::Choice, "beside=Beside the page|end=At the end", kMacToo);
         row("tab_after_close", "After closing a tab, show", kTabs, "cfg_tab_after_close", Kind::Choice,
             "opener=The page it came from|recent=The tab I used before|next=The next tab", kMacToo);

@@ -9,6 +9,7 @@
 #include "reader_look.hpp"
 #include "release_info.hpp"
 #include "save_later.hpp"
+#include "good_copy.hpp"
 #include "settings_follow.hpp"
 #include "tab_order.hpp"
 
@@ -298,6 +299,7 @@ struct UserConfig {
 
     // Friendlier defaults and start page tidy-up
     bool confirm_close_tabs = true;   // ask before closing a window that has several tabs
+    bool ask_typed_text = true;       // ask before closing a page with typed text that is not sent or saved
     bool force_dark_web = false;      // experimental: draw websites dark (Settings -> Tabs and browsing)
     bool aid_contrast = false;        // reading aids for websites (reading_aids.hpp): strong colours
     bool aid_spacing = false;         // more space in text
@@ -348,6 +350,7 @@ struct UserConfig {
     // key -> value as this window last read or wrote it in config.ini (see save); nothing before the first load or save
     mutable std::map<std::string, std::string> synced_;
     mutable bool has_synced_ = false;
+    bool restored_from_copy = false;  // load_at_start() took the settings from the last good copy
 
     // Developer beta layouts (HOREYEUS_DEV=1 only; see beta_layouts.hpp)
     beta::Layout beta;
@@ -1431,6 +1434,8 @@ struct UserConfig {
                 permission_defaults = permission_defaults::sanitize(v);
             } else if (k == "confirm_close_tabs") {
                 confirm_close_tabs = !(v == "0" || v == "false" || v == "off");
+            } else if (k == "ask_typed_text") {
+                ask_typed_text = !(v == "0" || v == "false" || v == "off");
             } else if (k == "force_dark_web") {
                 force_dark_web = (v == "1" || v == "true" || v == "on");
             } else if (k == "aid_contrast") {
@@ -1633,6 +1638,7 @@ private:
             << "hide_cookie_banners=" << (hide_cookie_banners ? "1" : "0") << "\n"
             << "permission_defaults=" << permission_defaults::sanitize(permission_defaults) << "\n"
             << "confirm_close_tabs=" << (confirm_close_tabs ? "1" : "0") << "\n"
+            << "ask_typed_text=" << (ask_typed_text ? "1" : "0") << "\n"
             << "force_dark_web=" << (force_dark_web ? "1" : "0") << "\n"
             << "aid_contrast=" << (aid_contrast ? "1" : "0") << "\n"
             << "aid_spacing=" << (aid_spacing ? "1" : "0") << "\n"
@@ -1792,6 +1798,75 @@ public:
         has_synced_ = true;
     }
 
+    // The program's one load at start: load(), and a last good copy of config.ini beside it. A file that is gone,
+    // empty, without one known setting or not readable is answered with the copy.
+    void load_at_start(const std::string& override_path = "") {
+        const std::string p = override_path.empty() ? config_path() : override_path;
+        const std::string copy_path = p + good_copy::kSuffix;
+        const std::filesystem::path folder = std::filesystem::path(p).has_parent_path()
+                                                 ? std::filesystem::path(p).parent_path() : std::filesystem::path(".");
+        const auto file = read_file(p);
+        const auto copy = read_file(copy_path);
+        restored_from_copy = false;
+        if (file.text && has_known_keys(*file.text)) {
+            load(p);
+            const platform::FolderLock lock(folder);
+            if (!lock.busy() && (!copy.text || (*copy.text != *file.text &&
+                    !(has_known_keys(*copy.text) &&
+                      good_copy::keep_old_copy(changed_count(*file.text), changed_count(*copy.text))))))
+                platform::write_private_file(copy_path, *file.text, true);
+            return;
+        }
+        if (!copy.text || !has_known_keys(*copy.text)) {
+            load(p);
+            return;
+        }
+        restored_from_copy = true;
+        const bool unreadable = file.there && !file.text;
+        if (!unreadable) {
+            bool usable = false;
+            {
+                std::error_code ec;
+                std::filesystem::create_directories(folder, ec);
+                const platform::FolderLock lock(folder);
+                if (!lock.busy()) {
+                    const auto again = read_file(p);  // another window may have written it meanwhile
+                    if (again.text && has_known_keys(*again.text)) {
+                        restored_from_copy = false;
+                        usable = true;
+                    } else if (!again.there || again.text) {
+                        usable = platform::write_private_file(p, *copy.text, true);
+                    }
+                }
+            }
+            if (usable) {
+                load(p);
+                return;
+            }
+        }
+        import_config_text(*copy.text);  // in memory only
+        synced_ = setting_values(settings_text());
+        // An unreadable file is never replaced; a lost one is written whole by the next save.
+        has_synced_ = unreadable;
+    }
+
+    // After the user removed something on purpose: the copy becomes what config.ini says now, or goes.
+    void refresh_good_copy(const std::string& override_path = "") const {
+        const std::string p = override_path.empty() ? config_path() : override_path;
+        const std::string copy_path = p + good_copy::kSuffix;
+        std::error_code ec;
+        if (!save_later::waiting("config:" + p)) {
+            const std::filesystem::path folder = std::filesystem::path(p).has_parent_path()
+                                                     ? std::filesystem::path(p).parent_path() : std::filesystem::path(".");
+            const platform::FolderLock lock(folder);
+            const auto file = read_file(p);
+            if (!lock.busy() && file.text && has_known_keys(*file.text) &&
+                platform::write_private_file(copy_path, *file.text, true))
+                return;
+        }
+        std::filesystem::remove(copy_path, ec);
+    }
+
     // Every window is a process and writes the whole file, so a key this window did not change keeps what the file says.
     // The members stay as they are: live settings do not jump.
     void save(const std::string& override_path = "") const {
@@ -1801,6 +1876,40 @@ public:
     }
 
 private:
+    struct FileRead { bool there = false; std::optional<std::string> text; };
+    static FileRead read_file(const std::string& p) {
+        FileRead out;
+        std::error_code ec;
+        out.there = std::filesystem::symlink_status(p, ec).type() != std::filesystem::file_type::not_found;
+        std::ifstream in(p);
+        if (out.there) out.text = read_whole(in, p);
+        return out;
+    }
+
+    static const std::map<std::string, std::string>& default_values() {
+        static const std::map<std::string, std::string> def = setting_values(UserConfig().settings_text());
+        return def;
+    }
+
+    static bool has_known_keys(const std::string& text) {
+        for (const auto& [key, value] : good_copy::values(text))
+            if (default_values().count(key)) return true;
+        return false;
+    }
+
+    // How many settings of this file differ from the defaults.
+    static size_t changed_count(const std::string& text) {
+        UserConfig c;
+        c.import_config_text(text);
+        size_t n = 0;
+        for (const auto& [key, value] : setting_values(c.settings_text())) {
+            if (good_copy::bookkeeping(key) || value == kAbsent) continue;
+            const auto def = default_values().find(key);
+            if (def == default_values().end() || def->second != value) ++n;
+        }
+        return n;
+    }
+
     // The whole text, or nothing when it cannot be opened or read to its end. Read through the stream, which notes an
     // error there; `stream << in.rdbuf()` does not.
     static std::optional<std::string> read_whole(std::ifstream& in, const std::string& file) {
@@ -1859,6 +1968,16 @@ private:
             return false;  // the change goes out with the next save
         }
         if (!same) save_later::note_success("config:" + p);
+        // What was just removed on purpose must not live on in the last good copy. A write that puts nearly everything
+        // back to the defaults at once is no such removal: the copy is there for exactly that (a reset the user asked
+        // for calls refresh_good_copy() itself).
+        if (!same && have && !good_copy::keep_old_copy(changed_count(text), changed_count(stored))) {
+            const std::string copy_path = p + good_copy::kSuffix;
+            if (const auto copy = read_file(copy_path); copy.there &&
+                (!copy.text || good_copy::copy_has_removed(stored, text, *copy.text)) &&
+                !(copy.text && platform::write_private_file(copy_path, text, true)))
+                std::filesystem::remove(copy_path, ec);
+        }
         synced_ = setting_values(own);  // own values, never the merged ones: this window still shows its old ones
         has_synced_ = true;
         return true;
