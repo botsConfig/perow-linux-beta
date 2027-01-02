@@ -99,7 +99,7 @@ inline const std::vector<Entry>& entries() {
 #if defined(__linux__)
         {kPages, "Screenshot, snip, crop", "Screenshot of a part",
          "Choose a part, cover what nobody should see, then copy or save it.", "", "screenshot_part",
-         "Menu, Page tools, Screenshot of a part", ""},
+         "Menu, Page tools, Screenshot of a part", "cut, cut out, snip, crop, region"},
 #endif
         {kPages, "View page source", "View page source", "Shows the code of the page.", "", "view_source",
          "Menu, Page, View page source", ""},
