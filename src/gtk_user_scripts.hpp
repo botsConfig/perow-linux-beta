@@ -16,6 +16,7 @@
 #endif
 #include "passkeys.hpp"  // passkeys::Json
 #include "platform.hpp"
+#include "script_set.hpp"
 #include "user_scripts_api.hpp"
 
 #include <cstddef>
@@ -94,38 +95,25 @@ inline bool prepare(const user_scripts::Script& s, Ready& out) {
 }
 
 #if defined(__linux__)
-// The scripts that are on as WebKit objects, one per script: made once, added to every manager that may run them.
+// The scripts that are on, one entry per script: made once, put into the set of every manager that may run them.
 class Injector {
 public:
     explicit Injector(const std::vector<user_scripts::Script>& scripts) {
         for (const user_scripts::Script& s : scripts) {
             Ready r;
             if (!prepare(s, r)) continue;
-            std::vector<const gchar*> allow, block;
-            for (const std::string& p : r.allow) allow.push_back(p.c_str());
-            for (const std::string& p : r.block) block.push_back(p.c_str());
-            allow.push_back(nullptr);
-            block.push_back(nullptr);
-            if (!allow.front()) continue;  // once more right before the call: an empty list means everywhere
-            made_.push_back(webkit_user_script_new(
-                r.source.c_str(), WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                r.at_start ? WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START : WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END,
-                allow.data(), r.block.empty() ? nullptr : block.data()));
+            if (r.allow.empty()) continue;  // once more right before the call: an empty list means everywhere
+            made_.push_back(script_set::make({r.source, false, !r.at_start, {}, r.allow, r.block}));
         }
-    }
-    ~Injector() {
-        for (WebKitUserScript* s : made_) webkit_user_script_unref(s);
     }
     Injector(const Injector&) = delete;
     Injector& operator=(const Injector&) = delete;
 
     std::size_t size() const { return made_.size(); }
-    void add_to(WebKitUserContentManager* manager) const {
-        for (WebKitUserScript* s : made_) webkit_user_content_manager_add_script(manager, s);
-    }
+    void add_to(script_set::Set& set) const { set.scripts.insert(set.scripts.end(), made_.begin(), made_.end()); }
 
 private:
-    std::vector<WebKitUserScript*> made_;
+    std::vector<script_set::Ref> made_;
 };
 #endif  // __linux__
 
