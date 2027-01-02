@@ -673,7 +673,12 @@ BrowserApp::~BrowserApp() {
     ai_.reset();        // joins the AI worker, download and reaper threads before the secret store goes
     privacy_.shutdown_and_delete_cache();
     if (toast_source_id_) g_source_remove(toast_source_id_);
-    if (shutdown_timer_id_) g_source_remove(shutdown_timer_id_);
+    const int signals[] = {SIGTERM, SIGINT, SIGHUP};
+    for (int i = 0; i < 3; ++i) {
+        if (!signal_source_ids_[i]) continue;
+        g_source_remove(signal_source_ids_[i]);
+        std::signal(signals[i], SIG_IGN);  // removing puts the default back: the rest of the exit must not be cut off
+    }
     for (auto& t : tabs_) release_tab_context(t.get());
     if (ai_panel_tab_) {  // its widgets go with the window; only the web context pieces are ours
         release_tab_context(ai_panel_tab_.get());
@@ -5195,75 +5200,19 @@ void BrowserApp::build_window() {
     }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
     // [life] B92: offer the tabs of a crashed window, write this window's lock, and keep it in step with the open tabs.
     life_recovery_start();
-    g_timeout_add(20000, +[](gpointer d) -> gboolean {
-        auto* p = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-        if (!p->second || !p->second->load()) { delete p; return 0; }
-        p->first->life_recovery_write(false);
-        return 1;
-    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
-    // [data] A59: crash-safe autosave once a minute (http/https tabs of normal tabs only), while ui_data::autosave_wanted(cfg).
-    // Recovery on the next start (B92, coder `life`) reads it back with last_autosave(sessions_dir()).
-    g_timeout_add(60000, +[](gpointer d) -> gboolean {
-        auto* p = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-        if (!p->second || !p->second->load()) { delete p; return 0; }  // the browser is gone: stop the timer
-        BrowserApp* app = p->first;
-        if (app_window::active() || !ui_data::autosave_wanted(app->config_)) return 1;
-        std::vector<SessionTab> tabs;
-        for (const auto& t : app->tabs_) {
-            if (!t->web_view || t->udp) continue;
-            if (!ui_data::autosave_tab_storable(t->uri, t->isolated, t->tor_enabled || app->config_.tor_whole_browser)) continue;
-            if (!session_url_ok(t->uri)) continue;
-            tabs.push_back({t->uri, t->title.size() > 300 ? t->title.substr(0, 300) : t->title, t->pinned});
-        }
-        autosave_session(sessions_dir(), tabs);
-        return 1;
-    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
-    // Memory saver (Settings -> Browsing): once a minute, background web tabs idle for the chosen time are unloaded.
-    g_timeout_add(60000, +[](gpointer d) -> gboolean {
-        auto* p = static_cast<std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>*>(d);
-        if (!p->second || !p->second->load()) { delete p; return 0; }  // the browser is gone: stop the timer
-        BrowserApp* app = p->first;
-        const int64_t now = memory_saver_now();
-        const int minutes = app->config_.unload_idle_tabs_minutes;
-        std::vector<port::TabActivity> acts;
-        std::vector<BrowserTab*> by_id;  // TabActivity::id - 1
-        for (const auto& t : app->tabs_) {
-            if (!t->web_view) continue;
-            TabExtra& ex = tab_extra(t->web_view);
-            if (t.get() == app->current_tab_) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(t.get()); }
-            if (ex.last_active == 0) ex.last_active = now;
-            if (ex.reload.seconds > 0) continue;  // a tab that reloads by itself stays loaded
-            if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
-            // Never: goudp:// tabs, isolated and Tor tabs (their session lives only in the view), built-in pages, a page that is
-            // loading, the split-screen pane or a view in full screen.
-            if (t->udp || t->isolated || t->tor_enabled || !is_web_uri(t->uri) || t.get() == app->split_tab_ || held_view::is_held(t->web_view) ||
-                t->web_view == app->fullscreen_view_ || webkit_web_view_is_loading(t->web_view)) continue;
-            port::TabActivity a;
-            a.id = by_id.size() + 1;
-            a.last_active = ex.last_active;
-            a.pinned = t->pinned;
-            a.playing_audio = webkit_web_view_is_playing_audio(t->web_view) != 0;
-            a.loaded = !ex.sleeping;
-            a.is_current = (t.get() == app->current_tab_);
-            acts.push_back(a);
-            by_id.push_back(t.get());
-        }
-        for (uint64_t id : port::tabs_to_unload(acts, now, minutes)) {
-            if (id == 0 || id > by_id.size()) continue;
-            BrowserTab* t = by_id[id - 1];
-            // A page with typed-in text stays loaded (see memory_saver_unsaved_js).
-            eval_js_bool(t->web_view, memory_saver_unsaved_js(), [app](WebKitWebView* view, bool unsaved) {
-                if (unsaved || gtk_pdf_tools::unsaved(view)) return;
-                BrowserTab* tab = nullptr;
-                for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
-                if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
-                    !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return;
-                if (tab_extra(view).reload.seconds > 0) return;  // turned on while the page was asked
-                memory_saver_put_to_sleep(tab);
-            });
+    // [life] B92 recovery file every 20 s; every third step also the autosave and the memory saver (quiet_timers.hpp).
+    struct Quiet { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; unsigned long steps; };
+    g_timeout_add_seconds(quiet_timers::kStepSeconds, +[](gpointer d) -> gboolean {
+        auto* q = static_cast<Quiet*>(d);
+        if (!q->alive || !q->alive->load()) { delete q; return 0; }  // the browser is gone: stop the timer
+        const quiet_timers::Step step = quiet_timers::step(++q->steps);
+        if (step.recovery) q->app->life_recovery_write(false);
+        if (step.minute) {
+            q->app->quiet_autosave();
+            q->app->quiet_memory_saver();
         }
         return 1;
-    }, new std::pair<BrowserApp*, std::shared_ptr<std::atomic<bool>>>(this, app_alive_flag()));
+    }, new Quiet{this, app_alive_flag(), 0});
     if (const char* om = std::getenv("HOREYEUS_OPEN_MENU_AT_START"); om && om[0] == '1') {
         // Screenshot helper: pop the three-dots menu open shortly after start.
         struct Open { BrowserApp* app; std::shared_ptr<std::atomic<bool>> alive; };
@@ -5288,15 +5237,85 @@ void BrowserApp::build_window() {
     if (app_window::active()) app_window::build(window_, root_box_, notebook_, tab_bar_, home_bar_scroll_);
 }
 
+// [data] A59: crash-safe autosave (http/https tabs of normal tabs only), while ui_data::autosave_wanted(cfg).
+// Recovery on the next start (B92, coder `life`) reads it back with last_autosave(sessions_dir()).
+void BrowserApp::quiet_autosave() {
+    BrowserApp* app = this;
+    if (app_window::active() || !ui_data::autosave_wanted(app->config_)) return;
+    std::vector<SessionTab> tabs;
+    for (const auto& t : app->tabs_) {
+        if (!t->web_view || t->udp) continue;
+        if (!ui_data::autosave_tab_storable(t->uri, t->isolated, t->tor_enabled || app->config_.tor_whole_browser)) continue;
+        if (!session_url_ok(t->uri)) continue;
+        tabs.push_back({t->uri, t->title.size() > 300 ? t->title.substr(0, 300) : t->title, t->pinned});
+    }
+    if (tabs.empty()) return;  // nothing is written, the last autosave stays
+    const std::string text = sessions_store_detail::tabs_to_text(tabs);
+    if (autosave_last_.changed(text) && autosave_session(sessions_dir(), tabs)) autosave_last_.wrote(text);
+}
+
+// Memory saver (Settings -> Browsing): background web tabs idle for the chosen time are unloaded.
+void BrowserApp::quiet_memory_saver() {
+    BrowserApp* app = this;
+    const int64_t now = memory_saver_now();
+    const int minutes = app->config_.unload_idle_tabs_minutes;
+    std::vector<port::TabActivity> acts;
+    std::vector<BrowserTab*> by_id;  // TabActivity::id - 1
+    for (const auto& t : app->tabs_) {
+        if (!t->web_view) continue;
+        TabExtra& ex = tab_extra(t->web_view);
+        if (t.get() == app->current_tab_) { ex.last_active = now; if (ex.sleeping) memory_saver_wake(t.get()); }
+        if (ex.last_active == 0) ex.last_active = now;
+        if (ex.reload.seconds > 0) continue;  // a tab that reloads by itself stays loaded
+        if (!UserConfig::valid_unload_idle_minutes(minutes) || minutes <= 0) continue;
+        // Never: goudp:// tabs, isolated and Tor tabs (their session lives only in the view), built-in pages, a page that is
+        // loading, the split-screen pane or a view in full screen.
+        if (t->udp || t->isolated || t->tor_enabled || !is_web_uri(t->uri) || t.get() == app->split_tab_ || held_view::is_held(t->web_view) ||
+            t->web_view == app->fullscreen_view_ || webkit_web_view_is_loading(t->web_view)) continue;
+        port::TabActivity a;
+        a.id = by_id.size() + 1;
+        a.last_active = ex.last_active;
+        a.pinned = t->pinned;
+        a.playing_audio = webkit_web_view_is_playing_audio(t->web_view) != 0;
+        a.loaded = !ex.sleeping;
+        a.is_current = (t.get() == app->current_tab_);
+        acts.push_back(a);
+        by_id.push_back(t.get());
+    }
+    for (uint64_t id : port::tabs_to_unload(acts, now, minutes)) {
+        if (id == 0 || id > by_id.size()) continue;
+        BrowserTab* t = by_id[id - 1];
+        // A page with typed-in text stays loaded (see memory_saver_unsaved_js).
+        eval_js_bool(t->web_view, memory_saver_unsaved_js(), [app](WebKitWebView* view, bool unsaved) {
+            if (unsaved || gtk_pdf_tools::unsaved(view)) return;
+            BrowserTab* tab = nullptr;
+            for (const auto& x : app->tabs_) if (x->web_view == view) { tab = x.get(); break; }
+            if (!tab || tab == app->current_tab_ || tab == app->split_tab_ || held_view::is_held(view) || tab->pinned || tab->isolated || tab->tor_enabled || tab->udp ||
+                !is_web_uri(tab->uri) || webkit_web_view_is_playing_audio(view) || webkit_web_view_is_loading(view)) return;
+            if (tab_extra(view).reload.seconds > 0) return;  // turned on while the page was asked
+            memory_saver_put_to_sleep(tab);
+        });
+    }
+}
+
 // ==================== MAIN LOOP AND TAB WEB VIEW REBUILD ====================
 extern volatile std::sig_atomic_t g_shutdown_requested;
+void BrowserApp::close_for_signal() {
+    if (window_gone_) return;
+    window_gone_ = true;
+    gtk_widget_destroy(window_);
+}
+
 void BrowserApp::run() {
-    shutdown_timer_id_ = g_timeout_add(100, +[](gpointer d)->gboolean {
-        auto* app=static_cast<BrowserApp*>(d);
-        if(g_shutdown_requested) {app->shutdown_timer_id_=0;gtk_widget_destroy(app->window_);return 0;}
-        return 1;
-    },this);
-    gtk_main();
+    // No polling: the main loop itself wakes for a signal.
+    const GSourceFunc on_signal = +[](gpointer d) -> gboolean {
+        static_cast<BrowserApp*>(d)->close_for_signal();
+        return 1;  // the source stays: once removed, a second signal would kill the process in the middle of saving
+    };
+    const int signals[] = {SIGTERM, SIGINT, SIGHUP};
+    for (int i = 0; i < 3; ++i) signal_source_ids_[i] = g_unix_signal_add(signals[i], on_signal, this);
+    if (g_shutdown_requested) close_for_signal();  // it came before the sources were there (main.cpp's handler)
+    if (!window_gone_) gtk_main();
 }
 
 // [life] A44: page context menu. Entries are added after WebKit's own: on a link "Open Link in New Tab" (keeps the privacy mode
@@ -10567,7 +10586,7 @@ void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     app->tab_drag_.active = false;
     app->tab_drag_.tab = nullptr;
     app->tab_slide_clear(nullptr);
-    if(app->shutdown_timer_id_) {g_source_remove(app->shutdown_timer_id_);app->shutdown_timer_id_=0;}
+    app->window_gone_ = true;  // the signal sources stay until the destructor, so the saving below is not cut off
     // [data] A59: a clean exit leaves no autosave behind unless the autosave is wanted (restore_tabs on; B92 may widen it).
     if (!app_window::active() && !ui_data::autosave_wanted(app->config_)) clear_autosaves(sessions_dir());
     // "Stay signed in": the cookies of the listed sites are stored; all others go with the per-run folder.
@@ -12947,7 +12966,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             fs::remove(fs::path(UserConfig::data_root_dir()) / "open-tab-groups.txt", gec);
             fs::remove(fs::path(UserConfig::data_root_dir()) / "open-workspaces.txt", gec);
         }
-        if (what.count("history")) clear_autosaves(sessions_dir());  // [gaps] A59: the autosaves hold open-tab addresses: they go with history
+        if (what.count("history")) { clear_autosaves(sessions_dir()); app->autosave_last_.forget(); }  // [gaps] A59: the autosaves hold open-tab addresses: they go with history
         if (what.count("closed_tabs")) {
             if (span_s > 0) g_closed_tabs.clear_since(since); else g_closed_tabs.clear();
             closed_tabs_save();

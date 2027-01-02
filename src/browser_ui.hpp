@@ -12,6 +12,7 @@
 #include "workspaces.hpp"
 #include "privacy_manager.hpp"
 #include "tor_proxy.hpp"
+#include "quiet_timers.hpp"
 
 #include <chrono>
 #include <memory>
@@ -113,6 +114,9 @@ public:
     void life_recovery_start();            // find locks of crashed windows, offer to reopen their tabs, write this window's lock
     void life_recovery_write(bool force);  // keep this window's lock in step with the open tabs (never Tor/isolated tabs)
     void life_recovery_end();              // clean exit: the lock and its addresses are removed
+    void quiet_autosave();                 // once a minute: the crash-safe autosave of the open tabs
+    void quiet_memory_saver();             // once a minute: idle background tabs are unloaded
+    void close_for_signal();               // the window is destroyed once, however many signals come
     void select_tab(BrowserTab* tab);
     void open_new_tab();  // an empty tab the user asked for: the keyboard goes into the address bar
     bool url_new_tab_follow(const BrowserTab* tab, const std::string& uri);  // true: the bar's text is dealt with
@@ -734,7 +738,9 @@ private:
     GtkWidget* toast_bar_ = nullptr;
     GtkWidget* toast_lbl_ = nullptr;
     guint toast_source_id_ = 0;
-    guint shutdown_timer_id_ = 0;
+    guint signal_source_ids_[3] = {0, 0, 0};  // SIGTERM, SIGINT, SIGHUP in the main loop
+    bool window_gone_ = false;                 // destroyed: a late signal has nothing left to close
+    quiet_timers::LastText autosave_last_;
 
     // ==================== TAB LIST AND VIEW STATE ====================
     std::vector<std::unique_ptr<BrowserTab>> tabs_;
