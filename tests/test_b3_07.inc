@@ -53,7 +53,11 @@ static int b3_07_test_table() {
         {"Bookmarks bar", {">Bookmarks bar<"}},
         {"History", {"id=\"hk-keep\""}},
         {"What sites may ask for", {"id=\"site-asks\""}},
+#if defined(__linux__)
+        {"Block ads and trackers", {">Block ads and trackers<"}},
+#else
         {"Block ads and trackers with a filter list", {">Block ads and trackers with a filter list<"}},
+#endif
         {"Warn about copycat websites", {">Warn about copycat websites<"}},
         {"Privacy and security", {"id=\"cfg-cookie-keep\""}},
         {"Reading aids for websites", {"id=\"reading-aids\""}},

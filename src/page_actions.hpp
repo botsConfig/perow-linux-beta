@@ -121,6 +121,7 @@ inline const std::vector<std::string>& live_page_messages() {
         "feed-read:",
         "side-",  // the side panel: its list is redrawn in place
         "cfg_release_seen:",
+        "cfg_adblock_auto:", "adblock-",  // the card and the rows follow in place (adblockStatus); a reload would lose the state
         "cfg_home_sites",  // both start page tile rows: the settings page keeps the chosen value
         "todo-", "home-article-",  // the start page cards change in place; a reload would take the typed text away
         "cfg_history_keep:",

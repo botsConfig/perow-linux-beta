@@ -3,6 +3,7 @@
 // button that copies them as plain text. Everything on the page and in the copied text comes from AboutInfo, which holds
 // no addresses, names, tokens or search text, and the home folder is written as "~". Nothing here uses the network.
 
+#include "ad_lists_page.hpp"
 #include "tools_pages.hpp"
 #include "updater.hpp"
 #include "whats_new.hpp"
@@ -158,6 +159,9 @@ inline std::string about_page_html(const AboutInfo& info, const UserConfig& cfg,
          << "</h2>"
          << (!info.is_beta || info.release.empty() ? std::string() : "<p class=\"muted\">" + d::esc(whats_new::release_line(info.release, info.release_date)) + "</p>")
          << "<p class=\"muted\">Free native browser by roman a. s. arco</p></div></div>"
+#if defined(__linux__)
+         << ad_lists_page::about_html(cfg)
+#endif
          << "<div class=\"actions\" style=\"margin-top:16px\">"
          << "<button type=\"button\" class=\"btn\" onclick=\"post('check_updates')\">Check for updates</button>"
          << "<a class=\"btn\" href=\"perow://shortcuts/\">Keyboard shortcuts</a>"

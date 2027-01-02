@@ -3,6 +3,8 @@
 // putting them there. The page in the tab decides, never a frame inside it. Isolated and Tor tabs always keep both.
 // All calls run on the GTK main thread.
 
+#include <string>
+
 namespace horeyeus::gtk_blocking {
 
 // The filter list belongs on a view when there is one, unless the user switched blocking off for the page's site.
@@ -16,6 +18,18 @@ inline bool wants_sheet(bool hide_banners, bool private_tab, bool blocking_off) 
     return hide_banners && (private_tab || !blocking_off);
 }
 
+// The switch "Block ads and trackers on this site": `blocker_on` is the setting, `site` the host of the page shown
+// (empty for PEROW's own pages and anything else that is no website). `text` stands under the switch.
+struct SiteSwitch {
+    bool shown, on, enabled;
+    const char* text;
+};
+
+inline SiteSwitch site_switch(bool blocker_on, const std::string& site, bool private_tab, bool blocking_off) {
+    return {blocker_on && !site.empty(), wants_filter(true, private_tab, blocking_off), !private_tab,
+            private_tab ? "Always on in isolated and Tor tabs." : "Cookie blocking and permissions stay as they are."};
+}
+
 }  // namespace horeyeus::gtk_blocking
 
 #if defined(__linux__)
@@ -26,15 +40,47 @@ inline bool wants_sheet(bool hide_banners, bool private_tab, bool blocking_off) 
 #include "site_prefs.hpp"
 
 #include <dlfcn.h>
-#include <string>
 
 namespace horeyeus::gtk_blocking {
+
+// The compiled filters every filtered view gets. An exception works only inside its own filter, so ads and trackers
+// are two; the user's own list is `ads`.
+struct FilterSet {
+    WebKitUserContentFilter *ads = nullptr, *trackers = nullptr;
+
+    explicit operator bool() const { return ads || trackers; }
+
+    void add_to(WebKitUserContentManager* manager) const {
+        if (ads) webkit_user_content_manager_add_filter(manager, ads);
+        if (trackers) webkit_user_content_manager_add_filter(manager, trackers);
+    }
+
+    using RemoveFn = void (*)(WebKitUserContentManager*, WebKitUserContentFilter*);
+    static RemoveFn remover() {
+        static const auto remove = reinterpret_cast<RemoveFn>(dlsym(RTLD_DEFAULT, "webkit_user_content_manager_remove_filter"));
+        return remove;
+    }
+
+    void remove_from(WebKitUserContentManager* manager) const {
+        const RemoveFn remove = remover();
+        if (!remove) return;
+        if (ads) remove(manager, ads);
+        if (trackers) remove(manager, trackers);
+    }
+
+    // Lets go of both.
+    void clear() {
+        if (ads) webkit_user_content_filter_unref(ads);
+        if (trackers) webkit_user_content_filter_unref(trackers);
+        ads = trackers = nullptr;
+    }
+};
 
 // Kept on a view: where its filter and sheet go, and the site of the page it shows. `filter`, `prefs` and `hide_banners`
 // (the setting) point to objects that live as long as the program; the content manager is held by the view itself.
 struct ViewState {
     WebKitUserContentManager* manager = nullptr;
-    WebKitUserContentFilter* const* filter = nullptr;
+    const FilterSet* filter = nullptr;
     const SitePrefs* prefs = nullptr;
     const bool* hide_banners = nullptr;
     bool private_tab = false;
@@ -46,14 +92,12 @@ inline constexpr const char* kViewKey = "pw-site-blocking";
 inline ViewState* state_of(WebKitWebView* view) { return static_cast<ViewState*>(g_object_get_data(view, kViewKey)); }
 
 inline void apply(const ViewState& s) {
-    using RemoveFn = void (*)(WebKitUserContentManager*, WebKitUserContentFilter*);
-    static const auto remove = reinterpret_cast<RemoveFn>(dlsym(RTLD_DEFAULT, "webkit_user_content_manager_remove_filter"));
     const bool off = s.prefs->blocking_off(s.host);
     cookie_banners::apply(s.manager, wants_sheet(*s.hide_banners, s.private_tab, off));
-    WebKitUserContentFilter* filter = *s.filter;
-    if (!remove || !filter) return;
-    remove(s.manager, filter);  // so that it is never added twice
-    if (wants_filter(true, s.private_tab, off)) webkit_user_content_manager_add_filter(s.manager, filter);
+    const FilterSet& filter = *s.filter;
+    if (!FilterSet::remover() || !filter) return;
+    filter.remove_from(s.manager);  // so that it is never added twice
+    if (wants_filter(true, s.private_tab, off)) filter.add_to(s.manager);
 }
 
 // Puts the view's filter and sheet right again, after the filter was added everywhere or a choice changed. A view without
@@ -66,13 +110,13 @@ inline void sync(WebKitWebView* view, bool private_tab) {
 }
 
 // A pop-up window: `blocking_off` is the choice for the site that opened it, which counts for the whole life of the window.
-inline void dress_popup(WebKitWebView* popup, WebKitUserContentFilter* filter, bool hide_banners, bool private_tab, bool blocking_off) {
+inline void dress_popup(WebKitWebView* popup, const FilterSet& filter, bool hide_banners, bool private_tab, bool blocking_off) {
     using ManagerFn = WebKitUserContentManager* (*)(WebKitWebView*);
     static const auto manager_of = reinterpret_cast<ManagerFn>(dlsym(RTLD_DEFAULT, "webkit_web_view_get_user_content_manager"));
     WebKitUserContentManager* manager = manager_of ? manager_of(popup) : nullptr;
     if (!manager) return;
     cookie_banners::apply(manager, wants_sheet(hide_banners, private_tab, blocking_off));
-    if (wants_filter(filter != nullptr, private_tab, blocking_off)) webkit_user_content_manager_add_filter(manager, filter);
+    if (wants_filter(static_cast<bool>(filter), private_tab, blocking_off)) filter.add_to(manager);
 }
 
 // A page taken from the back/forward cache has no response, and a load can end without replacing the page: then the
@@ -89,7 +133,7 @@ inline void on_view_load_changed(WebKitWebView* view, WebKitLoadEvent event, gpo
 
 // The response for a tab's main frame: the change already counts for the parts of the page that follows.
 inline void on_page_response(WebKitWebView* view, WebKitResponsePolicyDecision* decision, WebKitUserContentManager* manager,
-                             WebKitUserContentFilter* const* filter, const SitePrefs* prefs, const bool* hide_banners,
+                             const FilterSet* filter, const SitePrefs* prefs, const bool* hide_banners,
                              bool private_tab) {
     using MainFn = gboolean (*)(WebKitResponsePolicyDecision*);
     using ResponseFn = void* (*)(WebKitResponsePolicyDecision*);

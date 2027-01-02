@@ -146,9 +146,10 @@ static int n1_09b_wiring() {
           "09b strict cookie blocking: hosts that did load are not counted as blocked");
     CHECK(src.find("if (g_filter_hosts.covers(h)) app->privacy_.note_blocked(h);", b) != std::string::npos,
           "09b list without the host: only what the loaded list names counts");
-    CHECK(src.find("done->hosts = HostIndex::from_list(text, blocks_taken);") != std::string::npos &&
-              src.find("g_filter_hosts = std::move(sv->hosts);") != std::string::npos &&
-              src.find("g_filter_hosts = HostIndex();") != std::string::npos,
+    const std::string loader = n1_09b_file(fs::path(__FILE__).parent_path().parent_path() / "src" / "gtk_ad_filter.hpp");
+    CHECK(loader.find("loaded.hosts = HostIndex::from_serialized(std::move(data));") != std::string::npos &&
+              loader.find("(trackers ? e.host.hosts->trackers : e.host.hosts->ads) = std::move(t->hosts);") != std::string::npos &&
+              loader.find("*e.host.hosts = FilterHosts();") != std::string::npos,
           "09b: the host index changes with the loaded list");
     CHECK(src.find("blocked_report::script()") != std::string::npos && src.find("app->privacy_.clear_trackers();") != std::string::npos &&
               src.find("\"From saved data (\"") != std::string::npos,

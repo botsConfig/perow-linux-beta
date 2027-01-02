@@ -3,6 +3,7 @@
 #include "bookmarks.hpp"
 #include "browser_ui.hpp"
 #include "config.hpp"
+#include "make_filter.hpp"
 #include "platform.hpp"
 #include "privacy_manager.hpp"
 #include "profiles.hpp"
@@ -180,6 +181,10 @@ int main(int argc, char** argv) {
         if (arg == "--help" || arg == "-h") {
             print_help(argv[0]);
             return 0;
+#if defined(__linux__)
+        } else if (arg == horeyeus::make_filter::kFlag) {  // compiles block lists: no profile, no window
+            return horeyeus::make_filter::run(argc - i - 1, argv + i + 1);
+#endif
         } else if (arg == "--profile" || arg.rfind("--profile=", 0) == 0) {
             asked_profile = arg.size() > 10 ? arg.substr(10) : std::string();  // without an id: refused below
         } else if (arg.rfind("--", 0) != 0) {

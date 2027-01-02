@@ -22,6 +22,11 @@ inline std::string user_agent(const std::string& version) {
     return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) " + user_agent_product(version);
 }
 
+// What any browser with this engine says, for requests that must not tell which browser asks (the block lists).
+inline std::string plain_user_agent() {
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+}
+
 // The project's own website as location.origin writes it; "" when the account is not on an https address.
 inline std::string project_origin(const std::string& api_origin) {
     const std::string url = api_origin.empty() ? std::string(kDefaultOrigin) : api_origin;

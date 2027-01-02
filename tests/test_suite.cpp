@@ -241,6 +241,10 @@ static const char* const kRunOrder[] = {
     "run_r12_11a_tests",
     "run_r12_11b_tests",
     "run_r12_settings_lost_tests",
+    "run_r12_03a_tests",
+    "run_r12_03b_tests",
+    "run_r12_03c_tests",
+    "run_r12_03d_tests",
 };
 
 int main(int argc, char** argv) {

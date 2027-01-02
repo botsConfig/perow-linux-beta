@@ -4,6 +4,7 @@
 // filter list file exists). A button changes exactly one setting through an existing page message, or jumps to the
 // row in Settings where the user changes it.
 
+#include "ad_lists.hpp"
 #include "config.hpp"
 #include "kept_cookies.hpp"
 #include "page_art.hpp"
@@ -53,6 +54,20 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
         "Takes tags such as utm_source out of addresses you open. A few links may land on a different page.",
         on_off(cfg.strip_tracking_params), "Turn on", "cfg_cleantrack:1", "");
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
+#if defined(__linux__)
+    {
+        const ad_lists::Mode m = ad_lists::mode(cfg);
+        const State s = m == ad_lists::Mode::Off ? State::Off : m == ad_lists::Mode::OwnMissing ? State::Attention : State::On;
+        const char* text =
+            m == ad_lists::Mode::Own ? "Uses your list file. Some sites may look different or ask you to turn it off."
+            : m == ad_lists::Mode::OwnMissing ? "Switched on, but the list file was not found. Nothing is blocked."
+            : m == ad_lists::Mode::Off ? "Hides ads and stops many trackers. Some sites may look different."
+            : cfg.ui_language == "de" ? "Three lists from easylist.to, renewed by themselves. Some sites may look different."
+                                      : "Two lists from easylist.to, renewed by themselves. Some sites may look different.";
+        if (s == State::Off) add("ads", "Block ads and trackers", text, s, "Turn on", "cfg_adblock:1", "");
+        else add("ads", "Block ads and trackers", text, s, "Choose a list", "", "#cfg-filter-list");
+    }
+#else
     {
         const State s = !cfg.adblock_enabled ? State::Off : cfg.filter_list_file_exists() ? State::On : State::Attention;
         add("ads", "Block ads and trackers with a list",
@@ -61,6 +76,7 @@ inline std::vector<CheckItem> items(const UserConfig& cfg) {
                               : "Switched on, but the list file was not found. Nothing is blocked.",
             s, "Choose a list", "", "#cfg-filter-list");
     }
+#endif
     add("https", "Secure connections only",
         "PEROW asks before it opens a website without a secure connection. A few old sites have none.",
         on_off(cfg.https_only), "Turn on", "cfg_https_only:1", "");

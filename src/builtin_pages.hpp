@@ -2,6 +2,7 @@
 // Builds the HTML of the built-in perow:// pages: start page (classic and reskin layouts), bookmarks,
 // settings, reskin chooser and first-run onboarding. Shared by all three ports (GTK, macOS, Windows).
 
+#include "ad_lists_page.hpp"
 #include "bookmark_form.hpp"
 #include "bookmark_tags_page.hpp"
 #include "reading_aids.hpp"
@@ -565,6 +566,9 @@ inline std::string build_onboarding_page_html(const UserConfig& cfg, const std::
       << "<li><div><b>The cache is cleared when you close the browser</b><span>Temporary files do not pile up between sessions.</span></div></li>"
       << "<li><div><b>Stronger protection is yours to switch on</b><span>Strict tracker blocking, tab isolation, Tor and the JavaScript blocker are all off by default. "
          "Find them in Settings, under Privacy and security.</span></div></li></ul>"
+#if defined(__linux__)
+      << ad_lists_page::walkthrough_html(cfg)
+#endif
       // Session restore is a choice, off unless the user ticks it (it is sent only when ticked).
       << "<fieldset class=\"choices\"><legend class=\"sr-only\">Start up</legend>"
       << "<label class=\"choice\"><input type=\"checkbox\" name=\"restore\" value=\"1\"" << (cfg.restore_tabs ? " checked" : "") << "><span><b>Reopen my tabs when PEROW starts</b>"
@@ -614,6 +618,7 @@ function summary(){const ul=$('#summary');if(!ul)return;ul.textContent='';
   ['Shortcuts',chosen('preset')],['Vim-style command bar',($('input[name=vim]')||{}).checked?'On':'Off'],
   ['New tabs',chosen('newtab')+(($('input[name=newtab]:checked')||{}).value==='homepage'?': '+(cleanUrl(($('#hp')||{}).value)||'(no address yet)'):'')],
   ['Reopen my tabs when PEROW starts',($('input[name=restore]')||{}).checked?'Yes':'No']];
+ const ab=$('input[name=adblock]:checked');if(ab)rows.push(['Ads and trackers',ab.value==='1'?'Blocked':'Not blocked']);
  rows.forEach(r=>{const li=document.createElement('li'),d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('span');
   b.textContent=r[0];s.textContent=r[1];d.appendChild(b);d.appendChild(s);li.appendChild(d);ul.appendChild(li);});}
 function show(n){cur=Math.max(1,Math.min(LAST,n));
@@ -635,6 +640,7 @@ function finish(){
   const v=$('input[name=vim]');if(v&&v.checked!==START_VIM)post('cfg_vim_mode:'+(v.checked?'1':'0'));}
  if(touched.newtab){const n=$('input[name=newtab]:checked');if(n){if(n.value==='homepage')post('cfg_homepage:'+cleanUrl($('#hp').value));post('cfg_newtab:'+n.value);}}
  const rs=$('input[name=restore]');if(rs&&rs.checked!==START_RESTORE)post('cfg_restore_tabs:'+(rs.checked?'1':'0'));
+ const ab=$('input[name=adblock]:checked');if(ab)post('cfg_adblock_auto:'+ab.value);// no answer: nothing is sent
  post('cfg_home_show:card-setup:0');// the walkthrough is done: its start page card goes away
  post('reskins_done');goHome();}
 // A skipped step keeps what it had.
@@ -1512,6 +1518,9 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
     const std::string progress = ((eng && cfg.engagement_badges_enabled && !cfg.is_home_card_hidden("progress")) ? home_progress_html(*eng, engagement_day_key(std::time(nullptr)), bm.page_bookmarks().size(), home_enabled_ext_count(exts), !cfg.theme_follows_reskin) : std::string());
     std::ostringstream cards;
     cards << whats_new::home_card_html(cfg);  // after an update: "PEROW was updated", the first card
+#if defined(__linux__)
+    cards << ad_lists_page::home_card_html(cfg);  // the ad blocker's question, until it is answered
+#endif
     if (day) cards << home_day::cards_html(cfg, static_cast<std::int64_t>(std::time(nullptr)), today);  // to do, new articles, read next
     // Switching help: a card naming the other browsers found on this computer (import_browsers, from data_import::detect_profiles()
     // in the port; nullptr or empty = no card) and a card for the setup walkthrough. Each hides with the usual "Hide this card" row.
@@ -2696,6 +2705,10 @@ document.addEventListener('DOMContentLoaded',()=>{
                                            settings_switch("cfg_gpc", cfg.gpc_enabled, "Tell websites not to sell or share my data"))
                             : std::string())
 #endif
+#if defined(__linux__)
+        << ad_lists_page::settings_html(cfg, ad_lists::view(cfg, ad_lists::live(), cfg.ui_language), !ad_lists::live().state.lists.empty(),
+                                        settings_switch("cfg_adblock", cfg.adblock_enabled, "Block ads and trackers"))
+#else
         << settings_row("Block ads and trackers with a filter list", "PEROW never downloads a list by itself. Download one in EasyList format yourself and give its file below.",
                         "ads trackers filter list easylist adblock block ublock",
                         settings_switch("cfg_adblock", cfg.adblock_enabled, "Block ads and trackers with a filter list"))
@@ -2706,6 +2719,7 @@ document.addEventListener('DOMContentLoaded',()=>{
                         "<input id=\"cfg-filter-list\" class=\"ctl-wide\" type=\"text\" spellcheck=\"false\" value=\"" +
                             html_escape(UserConfig::valid_filter_list_path(cfg.filter_list_path) ? cfg.filter_list_path : std::string()) + "\" aria-label=\"Filter list file\">"
                             "<button type=\"button\" class=\"btn\" onclick=\"post('cfg_filter_list:'+document.getElementById('cfg-filter-list').value.trim());reloadHint(true);flashSaved()\">Save</button>")
+#endif
 #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
         << settings_row("Hide cookie banners",
                         "Hides the cookie questions of the most common providers. PEROW does not answer them. If a site stops working, turn off blocking for that site.",
