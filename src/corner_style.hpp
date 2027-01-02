@@ -105,16 +105,22 @@ inline std::string gtk_css(const std::string& style, double ui_scale, int reskin
     if (style == "round") r = px(8);
     else if (style == "angle-s") r = px(2);
     else if (style == "angle-l") r = px(4);
+    // The focus ring (-gtk-outline-radius) follows the radius of its control.
+    const auto radius = [](const std::string& v) { return " { border-radius: " + v + "; -gtk-outline-radius: " + v + "; }\n"; };
+    // "round" leaves the shape of the tabs to the theme or the tab look.
+    const char* tabs = style != "round" ? ", .tab-item, .tab-item.tab-active, .tab-item.tab-split, .tab-item.tab-iso, .tab-item.tab-tor, .tab-close"
+                                        : (own_tab_shape ? "" : ", .tab-close");
     std::string css = std::string("button, entry, popover, popover.menu-popover, menu, menu menuitem, modelbutton, scrollbar slider, .panel-summary, .theme-pill, #sec-badge") +
-                      std::string(style == "round" && own_tab_shape ? "" :
-                      ", .tab-item, .tab-item.tab-active, .tab-item.tab-split, .tab-item.tab-iso, .tab-item.tab-tor, .tab-close") +
-                      " { border-radius: " + std::to_string(r) + "px; }\n";
+                      tabs + radius(std::to_string(r) + "px");
+    // The parts of the frame have rules of their own, which only a class as specific wins over. "round" keeps theirs.
+    if (style != "round")
+        css += ".plain-btn.main-btn, .plain-btn.soft-btn, .menu-row, .ws-pill, .ws-dot, #page-question" + radius(std::to_string(r) + "px");
     // Toolbar controls next to the address bar: rectangles (square), ellipses/pills (round), tight corners
     // (angled). Named explicitly so reskin rules cannot override them; their sizes are left untouched.
     if (style == "round" && reskin_radius >= 0) r = px(reskin_radius);
     const std::string bar_r = (style == "round" && reskin_radius < 0) ? "999px" : (std::to_string(r) + "px");
     css += ".plain-btn, .icon-btn, #downloads-btn, #share-btn, #menu-btn, #privacy-btn, #sec-badge, #url-entry, "
-           "#downloads-btn.dl-active, #privacy-btn.panel-active { border-radius: " + bar_r + "; }\n";
+           "#downloads-btn.dl-active, #privacy-btn.panel-active" + radius(bar_r);
     return css;
 }
 
