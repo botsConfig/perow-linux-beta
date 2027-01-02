@@ -235,6 +235,7 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
     const std::string active = in_toolbar ? tabcolors::step_to_contrast(pal.is_ink ? pal.tab_on : pal.circle, pal.fg, pal.bar, 3.0) : pal.tab_on;
     const std::string on_active =
         !in_toolbar ? pal.on_tab : tabcolors::contrast_ratio(pal.accent_fg, active) >= 4.5 ? pal.accent_fg : best_text_on(active);
+    const std::string sleep = in_toolbar ? tabcolors::step_to_contrast(tabcolors::mix_hex(ground, on, .7), on, ground, 4.5) : pal.strip_sleep;
     const std::string hover = tabcolors::mix_hex(ground, on, .10);
     const std::string pressed = tabcolors::mix_hex(ground, on, .16);
     const std::string r12 = std::to_string(px(12)) + "px", r8 = std::to_string(px(8)) + "px";
@@ -252,7 +253,6 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
       << ".tab-item:hover { background-color: " << hover << "; }\n"
       << ".tab-item.tab-pressed, .tab-item.tab-dragging { background-color: " << pressed << "; }\n"
       << ".tab-item.tab-active { background-color: " << active << "; box-shadow: none; }\n"
-      << ".tab-item.tab-grouped { box-shadow: inset 0px " << px(2) << "px 0px 0px alpha(" << on << ", 0.6); }\n"
       << ".tab-item.tab-dragging { opacity: 0.9; box-shadow: 0px " << px(4) << "px " << px(12) << "px rgba(0,0,0,0.3); }\n"
       << ".tab-btn, .tab-btn:hover, .tab-item:hover .tab-btn { color: " << on << "; }\n"
       << ".tab-btn { padding: 0px " << px(8) << "px 0px 0px; font-weight: 500; }\n"
@@ -266,15 +266,23 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
       << ".tab-item.tab-active .tab-close, .tab-item.tab-active .tab-mute, .tab-item.tab-active .tab-pin { color: " << on_active << "; }\n"
       << ".tab-item.tab-active .tab-close:hover, .tab-item.tab-active .tab-mute:hover { background-color: "
       << tabcolors::mix_hex(active, on_active, .16) << "; color: " << on_active << "; }\n"
-      // The status dot takes room only where it says something.
-      << ".tab-dot { min-width: 0px; margin: 0px; }\n"
-      << ".tab-item.tab-iso .tab-dot, .tab-item.tab-tor .tab-dot, .tab-item.tab-split .tab-dot { min-width: " << px(6)
-      << "px; margin: 0px " << px(8) << "px 0px 0px; }\n"
-      << ".tab-item.tab-iso .tab-dot { background-color: " << (in_toolbar ? on : pal.mark_iso) << "; }\n"
-      << ".tab-item.tab-tor .tab-dot { background-color: " << (in_toolbar ? pal.tor : pal.mark_tor) << "; }\n"
-      << ".tab-item.tab-split .tab-dot { background-color: " << on << "; }\n"
-      << ".tab-item.tab-active.tab-iso .tab-dot, .tab-item.tab-active.tab-tor .tab-dot, .tab-item.tab-active.tab-split .tab-dot"
-      << " { background-color: " << on_active << "; }\n"
+      // Sound button 24 x 32; the icons of a tab are 16.
+      << ".tab-mute { min-width: " << px(24) << "px; min-height: " << px(32) << "px; }\n"
+      << ".tab-close .icon-sm, .tab-mute .icon-sm, .tab-pin.icon-sm, .tab-mark.icon { min-width: " << px(16) << "px; min-height: " << px(16) << "px; }\n"
+      << ".tab-item.tab-pinned .tab-mark.icon { min-width: " << px(12) << "px; min-height: " << px(12) << "px; }\n"
+      << ".tab-split-icon.icon { min-width: " << px(14) << "px; min-height: " << px(14) << "px; }\n"
+      // Marks: their own colours, on the active tab the colour of its title.
+      << ".tab-mark { margin: 0px " << px(4) << "px; }\n"
+      << ".tab-item.tab-pinned .tab-mark { margin: 0px; }\n"
+      << ".tab-mark.mark-iso { color: " << (in_toolbar ? on : pal.mark_iso) << "; }\n"
+      << ".tab-mark.mark-tor { color: " << (in_toolbar ? pal.tor : pal.mark_tor) << "; }\n"
+      << ".tab-mark.mark-sleep { color: " << sleep << "; }\n"
+      << ".tab-item.tab-active .tab-mark { color: " << on_active << "; }\n"
+      // A sleeping tab: title in the quieter colour, site icon at 60 %.
+      << ".tab-item.tab-asleep .tab-btn { opacity: 1; }\n"
+      << ".tab-item.tab-asleep .tab-btn, .tab-item.tab-asleep:hover .tab-btn { color: " << sleep << "; }\n"
+      << ".tab-item.tab-asleep .tab-icon { opacity: 0.6; }\n"
+      << ".tab-item.tab-active.tab-asleep .tab-btn { color: " << on_active << "; }\n"
       // Keyboard ring, inside the tab.
       << ".tab-btn:focus { outline: " << px(2) << "px solid " << on << "; outline-offset: -" << px(3) << "px; -gtk-outline-radius: " << r8 << "; }\n"
       << ".tab-item.tab-active .tab-btn:focus { outline-color: " << on_active << "; }\n"
@@ -284,7 +292,33 @@ inline std::string build_strip_css(const ThemePalette& pal, const std::string& p
       << "#tab-bar .icon-btn:active { background-color: " << pressed << "; }\n"
       << "#tab-bar .tab-item.tab-active .plain-btn { color: " << on_active << "; }\n"
       << "#tab-bar button.icon-btn:focus { outline: " << px(2) << "px solid " << on << "; }\n"
-      << "#tab-bar .menu-key { color: " << on << "; font-size: " << px(12) << "px; }\n";
+      << "#tab-bar .menu-key { color: " << on << "; font-size: " << px(12) << "px; }\n"
+      // The group's chip on its first tab has its own ground, on the active tab too.
+      << "#tab-bar .tab-item .plain-btn.tab-chip { background-color: " << pressed << "; color: " << on << "; border: none; border-radius: 999px; padding: 0px "
+      << px(8) << "px; min-height: " << px(20) << "px; min-width: 0px; margin: 0px " << px(8) << "px 0px 0px; font-size: " << px(12) << "px; font-weight: 600; }\n"
+      << "#tab-bar .tab-item .plain-btn.tab-chip label { font-size: " << px(12) << "px; font-weight: 600; }\n";
+    // Lines inside a tab, about 12 in from both ends: the group's at the top, the split screen's at the bottom.
+    auto line = [&](const std::string& tab, const std::string& colour, bool group, bool split) {
+        const std::string h = std::to_string(px(2)) + "px";
+        std::string images, sizes, places;
+        auto add = [&](const std::string& c2, const char* place) {
+            const char* sep = images.empty() ? "" : ", ";
+            images += sep + std::string("linear-gradient(") + c2 + ", " + c2 + ")";
+            sizes += sep + std::string("88% ") + h;
+            places += sep + std::string(place);
+        };
+        if (group) add("alpha(" + colour + ", 0.6)", "50% 0%");
+        if (split) add(colour, "50% 100%");
+        c << tab << " { background-image: " << images << "; background-size: " << sizes << "; background-position: " << places
+          << "; background-repeat: no-repeat; }\n";
+    };
+    for (const bool front : {false, true}) {
+        const std::string tab = front ? ".tab-item.tab-active" : ".tab-item";
+        const std::string& colour = front ? on_active : on;
+        line(tab + ".tab-grouped", colour, true, false);
+        line(tab + ".tab-split, " + tab + ".tab-split-peer", colour, false, true);
+        line(tab + ".tab-grouped.tab-split, " + tab + ".tab-grouped.tab-split-peer", colour, true, true);
+    }
     return c.str();
 }
 

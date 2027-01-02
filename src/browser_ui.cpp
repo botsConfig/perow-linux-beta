@@ -84,6 +84,7 @@
 #include "ui_fix4.hpp"  // [fix4]
 #include "tab_drag.hpp"
 #include "ui_tabs.hpp"
+#include "tab_marks.hpp"
 #include "community_api.hpp"
 #include "community_pages.hpp"
 #include "home_day_api.hpp"
@@ -890,7 +891,14 @@ void BrowserApp::fit_tabs_to_window() {
         const auto& t = tabs_[i];
         if (!t->tab_box || !t->tab_row || !t->close_btn) continue;
         const bool active = t.get() == current_tab_;
+        auto* mark = static_cast<GtkWidget*>(g_object_get_data(t->tab_box, "pw-mark"));
+        auto* split_icon = static_cast<GtkWidget*>(g_object_get_data(t->tab_box, "pw-split"));
+        const int mark_side = t->pinned && !vertical ? px(12) : px(16);
+        if (mark) gtk_widget_set_size_request(mark, mark_side, mark_side);
+        if (t->mute_btn) gtk_tab_reload::set_accessible_name(t->mute_btn, ui_i18n::say(t->muted ? "Unmute tab" : "Mute tab"));
+        gtk_widget_set_margin_end(t->tab_title_box, 0);
         if (t->pinned) {
+            if (split_icon) gtk_widget_set_visible(split_icon, vertical && t.get() == split_tab_);
             // Pinned: no close button. Horizontal strip: only the website icon (no title, no speaker), fixed width.
             // Side strip: the title stays and the pin marker shows.
             gtk_widget_hide(t->close_btn);
@@ -924,13 +932,17 @@ void BrowserApp::fit_tabs_to_window() {
         if (closable) gtk_widget_show(t->close_btn);
         else gtk_widget_hide(t->close_btn);
         // Too narrow for a few letters next to the speaker and close button: only the website icon stays, centred.
-        const int buttons = (t->mute_btn && gtk_widget_get_visible(t->mute_btn) ? px(24) : 0) + (closable ? px(44) : 0);
+        const int buttons = (t->mute_btn && gtk_widget_get_visible(t->mute_btn) ? px(24) : 0) + (closable ? px(ink_tabs ? 28 : 44) : 0) +
+                            (mark && gtk_widget_get_visible(mark) ? px(24) : 0);
         // 68 is what an inactive tab has left when its close button first appears (112 - 44), so the title stays then.
         const bool show_title = vertical || (ink_tabs ? (active ? fit.active : fit.tab) >= px(chrome::kTitleFromW)
                                                       : (active ? fit.active : fit.tab) - buttons >= px(active ? 72 : 68));
         // The reload mark takes about 20 px: only in a tab with a title, and where 48 px stay for it, so the close button stays.
         gtk_tab_reload::fit_mark(t.get(), show_title && (vertical || (active ? fit.active : fit.tab) - buttons >= px(68)));
         if (show_title) gtk_widget_show(t->tab_label); else gtk_widget_hide(t->tab_label);
+        if (split_icon) gtk_widget_set_visible(split_icon, show_title && t.get() == split_tab_);
+        // A close button switched off by the setting still keeps its place, so the title does not move.
+        if (ink_tabs && show_title && !closable) gtk_widget_set_margin_end(t->tab_title_box, px(28));
         gtk_widget_set_halign(t->tab_title_box, show_title ? GTK_ALIGN_FILL : GTK_ALIGN_CENTER);
         int want = -1;
         if (!vertical) {
@@ -6128,6 +6140,7 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     gtk_style_context_add_class(gtk_widget_get_style_context(tab_dot), "tab-dot");
     gtk_widget_set_valign(tab_dot, GTK_ALIGN_CENTER);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab_dot, 0, 0, 0);
+    g_object_set_data(tab->tab_box, "pw-dot", tab_dot);
     tab->tab_btn = gtk_button_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->tab_btn), "tab-btn");
     tab->tab_label = gtk_label_new(ui_i18n::say("New Tab").c_str());
@@ -6139,11 +6152,29 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     tab->tab_title_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     tab->tab_icon = gtk_image_new();
     tab->tab_icon_fallback = gtk_icons::make("globe", false, 16);
+    // The site icon's own box: while the page loads it gives its place to the spinner.
+    GtkWidget* site_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    GtkWidget* spinner = gtk_spinner_new();
+    GtkWidget* waiting = gtk_icons::make("clock", false, 16);  // stands for the spinner with reduced motion
+    GtkWidget* split_icon = gtk_icons::make("layout-grid", false, 14);
+    gtk_style_context_add_class(gtk_widget_get_style_context(waiting), "tab-icon");
+    gtk_style_context_add_class(gtk_widget_get_style_context(split_icon), "tab-split-icon");
+    gtk_widget_set_size_request(spinner, 16, 16);
+    gtk_widget_set_valign(spinner, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab->tab_title_box), site_box, 0, 0, 0);
+    for (GtkWidget* w : {spinner, waiting, split_icon}) {
+        gtk_widget_set_no_show_all(w, 1);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab->tab_title_box), w, 0, 0, 0);
+    }
+    g_object_set_data(tab->tab_box, "pw-site", site_box);
+    g_object_set_data(tab->tab_box, "pw-spin", spinner);
+    g_object_set_data(tab->tab_box, "pw-wait", waiting);
+    g_object_set_data(tab->tab_box, "pw-split", split_icon);
     for (GtkWidget* icon : {tab->tab_icon, tab->tab_icon_fallback}) {
         gtk_style_context_add_class(gtk_widget_get_style_context(icon), "tab-icon");
         gtk_widget_set_valign(icon, GTK_ALIGN_CENTER);
         gtk_widget_set_no_show_all(icon, 1);  // update_tab_icon() shows one of the two
-        gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab->tab_title_box), icon, 0, 0, 0);
+        gtk_box_pack_start(reinterpret_cast<GtkBox*>(site_box), icon, 0, 0, 0);
     }
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab->tab_title_box), tab->tab_label, 1, 1, 0);
     gtk_container_add(reinterpret_cast<GtkContainer*>(tab->tab_btn), tab->tab_title_box);
@@ -6157,7 +6188,8 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
 
     tab->mute_btn = gtk_button_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->mute_btn), "tab-mute");
-    tab->mute_icon = gtk_icons::make("volume-2", false, 18);
+    tab->mute_icon = gtk_icons::make("volume-2", false, 16);
+    gtk_widget_set_valign(tab->mute_btn, GTK_ALIGN_CENTER);
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->mute_icon), "icon-sm");
     gtk_container_add(reinterpret_cast<GtkContainer*>(tab->mute_btn), tab->mute_icon);
     gtk_widget_show(tab->mute_icon);
@@ -6166,22 +6198,28 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
     tab->close_btn = gtk_button_new();
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->close_btn), "tab-close");
     {
-        GtkWidget* cx = gtk_icons::make("x", false, 18);
+        GtkWidget* cx = gtk_icons::make("x", false, 16);
+        gtk_widget_set_valign(tab->close_btn, GTK_ALIGN_CENTER);
         gtk_style_context_add_class(gtk_widget_get_style_context(cx), "icon-sm");
         gtk_container_add(reinterpret_cast<GtkContainer*>(tab->close_btn), cx);
     }
     gtk_widget_set_tooltip_text(tab->close_btn, ui_i18n::say("Close tab").c_str());
     // Pin marker for a pinned tab in the side strip; shown by fit_tabs_to_window().
-    tab->pin_icon = gtk_icons::make("pin", false, 18);
+    tab->pin_icon = gtk_icons::make("pin", false, 16);
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->pin_icon), "tab-pin");
     gtk_style_context_add_class(gtk_widget_get_style_context(tab->pin_icon), "icon-sm");
     gtk_widget_set_valign(tab->pin_icon, GTK_ALIGN_CENTER);
     gtk_widget_set_no_show_all(tab->pin_icon, 1);
 
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab->tab_btn, 1, 1, 0);
-    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab->pin_icon, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab->mute_btn, 0, 0, 0);
+    GtkWidget* mark = gtk_icons::make("shield", false, 16);  // Tor, isolated or sleeping: update_tab_label() chooses
+    gtk_style_context_add_class(gtk_widget_get_style_context(mark), "tab-mark");
+    gtk_widget_set_no_show_all(mark, 1);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), mark, 0, 0, 0);
+    g_object_set_data(tab->tab_box, "pw-mark", mark);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab->close_btn, 0, 0, 0);
+    gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_row), tab->pin_icon, 0, 0, 0);
     gtk_box_pack_start(reinterpret_cast<GtkBox*>(tab_strip_), tab->tab_box, 0, 0, 0);
     // New tabs open in one motion: the revealer grows from zero to the final width (fit_tabs_to_window) over 180ms
     // while .tab-new fades the opacity in over the same 180ms. Tabs restored at startup and reduced motion
@@ -6266,10 +6304,15 @@ BrowserTab* BrowserApp::open_tab(const std::string& url,
         if (!app_alive_flag() || !app_alive_flag()->load() || !tc->app->tab_alive(tc->tab)) return 0;
         if (animations_enabled()) return 0;  // [tabs] A75: the hover card replaces this tooltip (with animations off it stays)
         const BrowserTab* t = tc->tab;
-        const std::string text = ui_gaps::tab_tooltip_dash(!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), t->uri);  // [gaps] B51: "title - address"
+        tab_marks::State st;
+        st.tor = t->tor_enabled || tc->app->config_.tor_whole_browser;
+        st.isolated = t->isolated;
+        st.sleeping = t->web_view && tab_extra(t->web_view).sleeping;
+        const std::string text = tab_marks::tooltip(
+            uitabs::plain_line(!t->custom_title.empty() ? t->custom_title : tab_page_name(*t), uitabs::kTooltipTitleChars),
+            ui_gaps::tab_address_line(t->uri), st, [](const std::string& w) { return ui_i18n::say(w); });
         if (text.empty()) return 0;
-        const std::string asleep = t->web_view && tab_extra(t->web_view).sleeping ? "\n" + ui_i18n::say("Sleeping: loads again when you open it") : std::string();
-        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t) + asleep).c_str());
+        gtk_tooltip_set_text(tip, (capture_tab_prefix(t->web_view) + text + gtk_tab_reload::tooltip_lines(t)).c_str());
         return 1;
     }), new TabClick{this, raw}, +[](gpointer d, void*) { delete static_cast<TabClick*>(d); }, 0);
     gtk_widget_set_has_tooltip(raw->tab_btn, 1);
@@ -6651,12 +6694,56 @@ void BrowserApp::reopen_closed_tab() {
 
 void BrowserApp::update_tab_label(BrowserTab* tab) {
     if (!tab || !tab->tab_label) return;
-    std::string prefix;
-    if (tab->tor_enabled || config_.tor_whole_browser) prefix += "[TOR] ";
-    else if (tab->isolated) prefix += "[ISO] ";
     std::string base = !tab->custom_title.empty() ? tab->custom_title : tab_page_name(*tab);
     if (config_.beta.get(beta::kTabStyle) == "bracket") base = ascii_upper(base);
-    gtk_label_set_text(reinterpret_cast<GtkLabel*>(tab->tab_label), (capture_tab_prefix(tab->web_view) + prefix + base).c_str());
+    gtk_label_set_text(reinterpret_cast<GtkLabel*>(tab->tab_label), (capture_tab_prefix(tab->web_view) + base).c_str());
+    // The tab's states: the mark, the spinner, the names for screen readers.
+    if (tab->web_view && !g_object_get_data(tab->web_view, "pw-loading-watch")) {
+        g_object_set_data(tab->web_view, "pw-loading-watch", reinterpret_cast<gpointer>(1));
+        horeyeus_signal_connect(tab->web_view, "notify::is-loading", reinterpret_cast<GCallback>(+[](GObject* obj, void*, gpointer self) {
+            if (!app_alive_flag() || !app_alive_flag()->load()) return;
+            auto* app = static_cast<BrowserApp*>(self);
+            for (const auto& t : app->tabs_)
+                if (reinterpret_cast<GObject*>(t->web_view) == obj) app->update_tab_label(t.get());
+        }), this);
+    }
+    tab_marks::State st;
+    st.active = tab == current_tab_;
+    st.tor = tab->tor_enabled || config_.tor_whole_browser;
+    st.isolated = tab->isolated;
+    st.sleeping = tab->web_view && tab_extra(tab->web_view).sleeping;
+    st.split = split_tab_ && (tab == split_tab_ || tab == current_tab_);
+    st.pinned = tab->pinned;
+    st.loading = !st.sleeping && tab->web_view && webkit_web_view_is_loading(tab->web_view);
+    if (const auto g = tab_groups_.group_of(tab->tab_id)) st.group = uitabs::group_chip_label(tab_groups_.name(*g));
+    auto part = [tab](const char* name) { return static_cast<GtkWidget*>(g_object_get_data(tab->tab_box, name)); };
+    const bool ink_tabs = !own_tab_look(config_);
+    if (GtkWidget* dot = part("pw-dot")) { gtk_widget_set_no_show_all(dot, ink_tabs); gtk_widget_set_visible(dot, !ink_tabs); }  // only a reskin's tabs keep the dot
+    if (GtkWidget* mark = part("pw-mark")) {
+        const tab_marks::Mark m = tab_marks::mark_of(st);
+        GtkStyleContext* sc = gtk_widget_get_style_context(mark);
+        for (const char* cls : {"mark-tor", "mark-iso", "mark-sleep"}) gtk_style_context_remove_class(sc, cls);
+        if (ink_tabs && m != tab_marks::Mark::None) {
+            gtk_icons::set(mark, tab_marks::icon_of(m));
+            gtk_style_context_add_class(sc, tab_marks::class_of(m));
+            gtk_widget_show(mark);
+        } else {
+            gtk_widget_hide(mark);
+        }
+    }
+    GtkWidget* spinner = part("pw-spin");
+    if (GtkWidget* site = part("pw-site"); site && spinner) {
+        const bool moving = animations_enabled();
+        gtk_widget_set_no_show_all(site, st.loading);
+        gtk_widget_set_visible(site, !st.loading);
+        gtk_widget_set_visible(spinner, st.loading && moving);
+        if (st.loading && moving) gtk_spinner_start(spinner);
+        else gtk_spinner_stop(spinner);
+        if (GtkWidget* waiting = part("pw-wait")) gtk_widget_set_visible(waiting, st.loading && !moving);
+    }
+    if (tab->tab_btn)
+        gtk_tab_reload::set_accessible_name(tab->tab_btn, tab_marks::accessible_name(base, st, [](const std::string& w) { return ui_i18n::say(w); }));
+    if (tab->close_btn) gtk_tab_reload::set_accessible_name(tab->close_btn, ui_i18n::say("Close tab: " + base));
     // [tabs] B51: the tooltip (full title and address, plain text) is built by the tab button's query-tooltip handler,
     // so it is always current; a pinned tab shows only its icon in a horizontal strip, so the title lives there.
     if (tab->tab_btn) gtk_widget_set_has_tooltip(tab->tab_btn, 1);
@@ -7824,6 +7911,7 @@ void BrowserApp::tab_groups_refresh() {
             if (!t->group_chip) {
                 t->group_chip = gtk_button_new();
                 gtk_style_context_add_class(gtk_widget_get_style_context(t->group_chip), "plain-btn");
+                gtk_style_context_add_class(gtk_widget_get_style_context(t->group_chip), "tab-chip");
                 gtk_widget_set_focus_on_click(t->group_chip, 0);
                 gtk_widget_set_valign(t->group_chip, GTK_ALIGN_CENTER);
                 GtkWidget* lbl = gtk_label_new("");
@@ -7864,6 +7952,8 @@ void BrowserApp::tab_groups_refresh() {
         }
         gtk_widget_set_visible(t->tab_box, uitabs::group_tab_visible(tab_groups_.collapsed(*g), first, t.get() == current_tab_));
     }
+    for (const auto& t : tabs_)
+        if (t->tab_box) update_tab_label(t.get());  // names and marks follow the tab's states
 }
 
 void BrowserApp::tab_group_assign(BrowserTab* tab, int group) {
@@ -8147,6 +8237,8 @@ void BrowserApp::update_tab_styles() {
         else gtk_style_context_remove_class(sc, "tab-active");
         if (t.get() == split_tab_) gtk_style_context_add_class(sc, "tab-split");
         else gtk_style_context_remove_class(sc, "tab-split");
+        if (split_tab_ && t.get() != split_tab_ && t.get() == current_tab_) gtk_style_context_add_class(sc, "tab-split-peer");
+        else gtk_style_context_remove_class(sc, "tab-split-peer");
         if (t->pinned) gtk_style_context_add_class(sc, "tab-pinned");
         else gtk_style_context_remove_class(sc, "tab-pinned");
         if (t->web_view && tab_extra(t->web_view).sleeping) gtk_style_context_add_class(sc, "tab-asleep");  // [gaps] A77: unloaded = dimmed label

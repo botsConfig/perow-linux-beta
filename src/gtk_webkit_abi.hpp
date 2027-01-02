@@ -1061,6 +1061,9 @@ void gtk_scrolled_window_set_max_content_height(GtkScrolledWindow* sw, gint heig
 void gtk_scrolled_window_set_min_content_width(GtkScrolledWindow* sw, gint width);
 void gtk_scrolled_window_set_propagate_natural_height(GtkScrolledWindow* sw, gboolean propagate);
 void gtk_widget_set_opacity(GtkWidget* widget, double opacity);
+GtkWidget* gtk_spinner_new(void);
+void gtk_spinner_start(void* spinner);
+void gtk_spinner_stop(void* spinner);
 GType gtk_menu_shell_get_type(void);
 gboolean g_type_check_instance_is_a(gpointer instance, GType iface_type);
 const gchar* g_type_name_from_instance(gpointer instance);
