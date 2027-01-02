@@ -149,6 +149,7 @@
 #include "gtk_playing_api.hpp"    // what is playing, and the video in the corner
 #include "gtk_peek_api.hpp"       // a link's page in a card over the present one
 #include "gtk_settings_follow.hpp"  // a setting changed in another window
+#include "gtk_sync.hpp"             // "Your devices"
 
 #include <algorithm>
 #include <atomic>
@@ -2869,6 +2870,7 @@ void BrowserApp::rebuild_three_dots_menu() {
     flag(menu_pages::kHomeButtonOff, !toolbar_choice::shown(config_.toolbar_buttons, "home"));
     flag(menu_pages::kVimMode, config_.vim_mode_enabled);
     flag(menu_pages::kDevBeta, beta::dev_enabled());
+    flag(menu_pages::kHasDevices, !app_window::active());
 
     add("new_tab", [this]() { open_new_tab(); });
     add("new_window", [this]() { run_action("new_window"); });
@@ -2881,7 +2883,7 @@ void BrowserApp::rebuild_three_dots_menu() {
 
     add("tab_switcher", [this]() { open_tab_switcher(); });
     add("all_tabs", [this]() { show_tabs_page(this, tabs_); });
-    add("your_devices", {});  // no such page yet: kHasDevices is never set
+    add("your_devices", [this]() { open_tab("perow://devices/", true); });
     add("duplicate_tab", [this]() { duplicate_current_tab(); });
     add("new_workspace", [this]() {
         // The list opens from an idle: the menu is closing now.
@@ -3719,6 +3721,7 @@ void BrowserApp::toggle_tor_whole_browser() {
     if (config_.tor_whole_browser) {
         horeyeus::feeds::fetch::stop_all();  // a feed load without Tor ends before the proxy changes
         ad_filter::tor_switched_on();        // and so does a load of the block lists
+        gtk_sync::follow();                  // and the sync helper is gone
         for (auto& t : tabs_) go_udp_stop(t->udp, true);
         active_tor_proxy_uri_="socks5://127.0.0.1:"+std::to_string(config_.tor_socks_port);
         apply_tor_proxy_to_wdm(wdm_,true,active_tor_proxy_uri_);
@@ -3757,6 +3760,7 @@ void BrowserApp::toggle_tor_whole_browser() {
             update_tab_label(t.get());
         }
         show_status_toast("WHOLE-BROWSER TOR MODE OFF — direct connections restored.");
+        gtk_sync::follow();
     }
     update_tab_styles();
     update_privacy_control_buttons();
@@ -4453,6 +4457,14 @@ void BrowserApp::build_window() {
             }
             apply_site_view_settings(t->web_view, t->uri, false, false, build_user_agent(), config_.allow_popups);
         }});
+    gtk_sync::start({this, &config_, &bookmarks_,
+        [this]() {
+            std::vector<BrowserTab*> out;
+            for (const auto& t : tabs_) out.push_back(t.get());
+            return out;
+        },
+        [this]() { bookmarks_changed(); },
+        [this]() { open_tab("perow://devices/", true); }});
     horeyeus_signal_connect(window_, "key-press-event", reinterpret_cast<GCallback>(on_window_key_press), this);
     horeyeus_signal_connect(window_, "key-release-event", reinterpret_cast<GCallback>(on_window_key_release), this);
     gtk_widget_add_events(window_, GDK_BUTTON_PRESS_MASK);
@@ -10760,6 +10772,7 @@ void BrowserApp::open_tab_switcher() {
 void BrowserApp::on_window_destroy(GtkWidget*, gpointer data) {
     auto* app = static_cast<BrowserApp*>(data);
     gtk_settings_follow::stop();
+    gtk_sync::stop();
     if (!app_window::active()) {
         // Closing the window with tabs in it: they can come back together (Reopen closed window).
         std::vector<ClosedTab> win;
@@ -12785,6 +12798,10 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
             origin_of_url(committed_uri(sender->web_view)) != allowed_proj_origin) return;
     } else return;
     // ==================== TOR-BLOCKED PAGE ACTIONS ====================
+    if (trusted && msg.rfind("sync-", 0) == 0) {  // "Your devices": only that page is heard
+        if (source_uri.rfind("perow://devices", 0) == 0) gtk_sync::action(msg);
+        return;
+    }
     if (trusted && (msg == "tor_retry" || msg == "tor_direct")) {
         std::string target=sender->pending_tor_url;
         if(target.empty())return;
@@ -15080,6 +15097,10 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         send_html(sessions_html(list_sessions(sessions_dir()), &app->config_));
         return;
     }
+    if (host == "devices") {
+        send_html(sync_page::page_html(gtk_sync::view(), &app->config_));
+        return;
+    }
     if (host == "tabs") {
         const BrowserTab* self = nullptr;
         WebKitWebView* view = webkit_uri_scheme_request_get_web_view(request);
@@ -15088,7 +15109,12 @@ void BrowserApp::on_horeyeus_scheme(WebKitURISchemeRequest* request, gpointer da
         for (auto& r : rows)  // [ws]
             for (const auto& t : app->tabs_)
                 if (t->tab_id == r.id) r.workspace = app->ws_elsewhere(t.get());
-        send_html(tabs_page::tabs_page_html(rows, &app->config_));
+        std::string other;
+        if (self && !self->isolated && !self->tor_enabled) {
+            const sync_view::View& v = gtk_sync::view();
+            if (v.off == sync_view::Off::No) other = sync_page::others_html(v.others, v.now_ms);
+        }
+        send_html(tabs_page::tabs_page_html(rows, &app->config_, other));
         return;
     }
     if (host == "shortcuts") {
