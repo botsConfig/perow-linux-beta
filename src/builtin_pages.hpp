@@ -54,7 +54,9 @@ namespace horeyeus {
 inline std::string page_icon(const std::string& name) {
     const gtk_icons::IconDef* def = gtk_icons::find(name.c_str());
     if (!def) return std::string();
-    return std::string("<svg class=\"ni\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"")
+    const char* fill = name == "cover" ? "currentColor" : "none";  // the one shape that is drawn filled
+    return std::string("<svg class=\"ni\" viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"") + fill
+           + "\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\""
            + def->d + "\"/></svg>";
 }
 // Settings card heading: a line icon from the artwork kit (art::icon), then the title.
