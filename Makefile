@@ -107,11 +107,16 @@ build/chatd: $(shell find goweb/udpchat -name '*.go' -o -name go.mod -o -name go
 	@mkdir -p build
 	cd goweb/udpchat && $(GOENV) CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o $(CURDIR)/$@ ./cmd/chatd
 
+# Sync between paired devices in the local network.
+build/perow-sync: $(shell find goweb/udpchat -name '*.go' -o -name go.mod -o -name go.sum)
+	@mkdir -p build
+	cd goweb/udpchat && $(GOENV) CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o $(CURDIR)/$@ ./cmd/perow-sync
+
 build/app.wasm: $(shell find goweb/udpchat -name '*.go' -o -name go.mod -o -name go.sum)
 	@mkdir -p build
 	cd goweb/udpchat && $(GOENV) GOOS=js GOARCH=wasm go build -buildvcs=false -trimpath -ldflags="-s -w" -o $(CURDIR)/$@ ./cmd/app
 
-go-udp: build/horeyeus-udp build/chatd build/app.wasm
+go-udp: build/horeyeus-udp build/chatd build/app.wasm build/perow-sync
 
 test: $(TEST_TARGET)
 	./$(TEST_TARGET)
@@ -149,7 +154,7 @@ legend-check: build/legend
 
 # The Linux package carries the Go parts next to the binary, where the browser looks for them.
 ifneq ($(UNAME_S),Darwin)
-  PACKAGE_GO := build/goruntime.wasm build/horeyeus-udp build/chatd build/app.wasm
+  PACKAGE_GO := build/goruntime.wasm build/horeyeus-udp build/chatd build/app.wasm build/perow-sync
 endif
 PACKAGE_FILE = dist/perow-$(PLATFORM).tar.gz
 
@@ -183,6 +188,7 @@ install: $(TARGET) $(LAUNCHER_TARGET)
 	if [ -f build/horeyeus-udp ]; then install -Dm755 build/horeyeus-udp $(PREFIX)/share/perow/horeyeus-udp; fi
 	if [ -f build/chatd ]; then install -Dm755 build/chatd $(PREFIX)/share/perow/chatd; fi
 	if [ -f build/app.wasm ]; then install -Dm644 build/app.wasm $(PREFIX)/share/perow/app.wasm; fi
+	if [ -f build/perow-sync ]; then install -Dm755 build/perow-sync $(PREFIX)/share/perow/perow-sync; fi
 	for f in assets/icons/*.svg; do install -Dm644 $$f $(PREFIX)/share/perow/icons/$$(basename $$f); done
 	install -Dm644 assets/perow.desktop $(PREFIX)/share/applications/perow.desktop
 	-if [ "$$(xdg-settings get default-web-browser 2>/dev/null)" = horeyeus-base.desktop ]; then xdg-settings set default-web-browser perow.desktop; fi
@@ -200,7 +206,7 @@ uninstall:
 	rm -f $(OLD_INSTALL)
 	rm -f $(PREFIX)/bin/$(TARGET)
 	rm -f $(PREFIX)/bin/$(LAUNCHER_TARGET)
-	rm -f $(PREFIX)/share/perow/goruntime.wasm $(PREFIX)/share/perow/horeyeus-udp $(PREFIX)/share/perow/chatd $(PREFIX)/share/perow/app.wasm
+	rm -f $(PREFIX)/share/perow/goruntime.wasm $(PREFIX)/share/perow/horeyeus-udp $(PREFIX)/share/perow/chatd $(PREFIX)/share/perow/app.wasm $(PREFIX)/share/perow/perow-sync
 	rm -f $(PREFIX)/share/applications/perow.desktop
 	rm -f $(PREFIX)/share/icons/hicolor/scalable/apps/perow.svg
 	rm -f $(PREFIX)/share/icons/hicolor/48x48/apps/perow.png

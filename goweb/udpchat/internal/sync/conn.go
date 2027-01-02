@@ -235,6 +235,25 @@ func NewNode(cfg Config) (*Node, error) {
 		setup: make(chan struct{}, setupSlots), open: map[*Conn]struct{}{}}, nil
 }
 
+// SetName changes the name this device gives at a pairing.
+func (n *Node) SetName(name string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.cfg.Name = cleanName(name)
+}
+
+func (n *Node) name() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.cfg.Name
+}
+
+// CleanName makes a name from outside fit to show, as those of paired devices are.
+func CleanName(s string) string { return cleanName(s) }
+
+// StoreFile replaces a file as a whole: written new (mode 0600), synced, renamed.
+func StoreFile(path string, data []byte) error { return storeFile(path, data) }
+
 // ID is this device's id: the fingerprint of its key.
 func (n *Node) ID() string { return n.self.id }
 
@@ -335,6 +354,15 @@ type Conn struct {
 
 	tls  *tls.Conn
 	node *Node
+}
+
+// RemoteAddr is the address of the other end.
+func (c *Conn) RemoteAddr() netip.AddrPort {
+	a, _ := c.tls.RemoteAddr().(*net.TCPAddr)
+	if a == nil {
+		return netip.AddrPort{}
+	}
+	return a.AddrPort()
 }
 
 // Close ends the connection.
@@ -477,7 +505,7 @@ func (n *Node) showPairing(t *tls.Conn, frames *Frames, joiner [sha256.Size]byte
 	// The code is used up now, however this ends.
 	dev, err := func() (Device, error) {
 		err := frames.Write(pairMessage{Do: "paired", Proof: pairProof(key, "show", joiner, n.self.fp),
-			Name: n.cfg.Name, Platform: n.cfg.Platform})
+			Name: n.name(), Platform: n.cfg.Platform})
 		if err != nil {
 			return Device{}, ErrBurnt
 		}
@@ -640,7 +668,7 @@ func (n *Node) Join(ctx context.Context, typed, address string) (Device, error) 
 	if !hmac.Equal(theirs.Proof, pairProof(key, "show", n.self.fp, shower)) {
 		return Device{}, &WrongCode{Left: -1} // the other side does not know the code
 	}
-	if err := frames.Write(pairMessage{Do: "paired", Name: n.cfg.Name, Platform: n.cfg.Platform}); err != nil {
+	if err := frames.Write(pairMessage{Do: "paired", Name: n.name(), Platform: n.cfg.Platform}); err != nil {
 		return Device{}, noReply(err, ErrExpired)
 	}
 	done, err := readMessage(frames)
