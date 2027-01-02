@@ -214,6 +214,7 @@ inline void remove_box(std::size_t at) {
     g_boxes.erase(g_boxes.begin() + static_cast<std::ptrdiff_t>(at));
     gtk_widget_destroy(b->box);
     g_object_unref(b->box);
+    page_question_gtk::clear_shadow();
 }
 
 inline void later(std::function<void()> fn) {
@@ -254,6 +255,7 @@ inline void press_several(std::size_t what) {
     const std::unique_ptr<Several> s = std::move(g_several);
     gtk_widget_destroy(s->box);
     g_object_unref(s->box);
+    page_question_gtk::clear_shadow();
     if (what == lines) later(s->answers.cancel);
     else if (what == lines + 1) later(s->answers.others);
     else if (what == lines + 2) later(s->answers.all);

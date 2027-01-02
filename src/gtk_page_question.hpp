@@ -58,6 +58,11 @@ inline void set_tab_area(GtkWidget* overlay) {
     horeyeus_signal_connect(overlay, "destroy", reinterpret_cast<GCallback>(+[](GtkWidget*, gpointer) { g_tab_area = nullptr; }), nullptr);
 }
 
+// The shadow of a card lies outside its widget: over a page that does not change it would stay after the card is gone.
+inline void clear_shadow() {
+    if (g_tab_area) gtk_widget_queue_draw(g_tab_area);
+}
+
 // ==================== ANSWERING ====================
 // Only for a dialog that was kept: close it outside the "script-dialog" signal (see asked()).
 inline void send(WebKitScriptDialog* dialog, const page_question::Reply& reply, const std::string& text) {
@@ -105,6 +110,7 @@ inline void finish(std::uint64_t number, bool main_pressed, bool by_user) {
         gtk_widget_destroy(top);
         if (q->window) g_object_unref(q->window);
         g_object_unref(q->box);
+        clear_shadow();
     }
     GtkWidget* view = reinterpret_cast<GtkWidget*>(q->view);
     if (had_focus && gtk_widget_get_mapped(view)) {
