@@ -202,7 +202,7 @@ input[type=color]{width:36px;height:36px;padding:2px;border:1px solid var(--bord
 .pill.danger{border-color:var(--danger);color:var(--danger)}
 .tile{display:flex;flex-direction:column;align-items:center;gap:8px;width:80px;color:var(--fg);text-decoration:none;font-size:12px}
 .tile-icon{display:grid;place-items:center;width:64px;height:64px;border-radius:var(--r-card);background:var(--panel);border:1px solid var(--border);color:var(--accent-text);font-size:24px;font-weight:600}
-.tile-label{max-width:80px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:var(--muted)}
+.tile-label{max-width:80px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere;text-align:center;color:var(--muted)}
 .tile:hover .tile-icon{border-color:var(--accent)}
 .pbar{height:8px;width:100%;background:var(--bg);border:1px solid var(--border);border-radius:999px;overflow:hidden;margin:8px 0 4px}
 .pfill{height:100%;background:var(--accent)}
