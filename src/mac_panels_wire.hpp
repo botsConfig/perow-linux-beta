@@ -1,19 +1,19 @@
 #pragma once
 // What the toolbar and panels need from the window's controller (by roman a. s. arco). Included at global scope of
-// browser_ui_macos.mm, after the port parts: the controller, part 3 and HoreyeusUrlCombo are complete here.
+// browser_ui_macos.mm, after the port parts: the controller, part 3 and HoreyeusUrlField are complete here.
 
 @interface HoreyeusBaseMacController (MacPanelsUses)
 - (void)saveCurrentToReadingList;
-- (void)showSuggestions:(BOOL)show;
+- (void)closeSuggestions;
 @end
 
 // "Paste and go" next to Paste in the address field's menu, and "Share page…" under it, as on Linux. The field's editor
 // asks the field for its menu.
-@interface HoreyeusUrlCombo (MacPanels)
+@interface HoreyeusUrlField (MacPanels)
 - (NSMenu*)textView:(NSTextView*)view menu:(NSMenu*)menu forEvent:(NSEvent*)event atIndex:(NSUInteger)index;
 - (void)macPasteAndGo:(id)sender;
 @end
-@implementation HoreyeusUrlCombo (MacPanels)
+@implementation HoreyeusUrlField (MacPanels)
 - (NSMenu*)textView:(NSTextView*)view menu:(NSMenu*)menu forEvent:(NSEvent*)event atIndex:(NSUInteger)index {
     NSInteger at = [menu indexOfItemWithTarget:nil andAction:@selector(paste:)];
     at = at < 0 ? menu.numberOfItems : at + 1;
@@ -62,7 +62,7 @@ static void mac_panels_wire(horeyeus::BrowserApp::Impl* impl, HoreyeusBaseMacCon
     impl->mac_history_title = [](const std::string& url) { return horeyeus::p3::history_titles().get(url); };
     impl->mac_open_background = [ctrl](const std::string& url) { horeyeus::p3::open_tab(ctrl, url, false, false, false); };
     impl->mac_save_reading = [ctrl]() { [ctrl saveCurrentToReadingList]; };
-    impl->mac_close_suggestions = [ctrl]() { [ctrl showSuggestions:NO]; };
+    impl->mac_close_suggestions = [ctrl]() { [ctrl closeSuggestions]; };
     impl->mac_other_popover = [ctrl]() -> bool { return ctrl.aiPopover.shown || ctrl.palettePanel.isVisible; };
     // Open, show in folder and "Try again" are what the downloads page does (port_mac_part3.inc).
     impl->mac_dl_page_action = [ctrl](const std::string& message) {

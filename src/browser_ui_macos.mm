@@ -115,6 +115,7 @@
 #include "playing_state.hpp"
 #include "video_tools.hpp"
 #include "mac_media_views.hpp"
+#include "mac_suggest_list.hpp"  // the suggestions under the address field
 
 // ==================== PASSKEY SYSTEM IMPORTS ====================
 // PEROW Passkeys (macOS): Security.framework keys, LocalAuthentication user verification,
@@ -1198,7 +1199,6 @@ struct BrowserApp::Impl {
     NSLayoutConstraint* toast_h = nil;
     NSLayoutConstraint* cmd_h = nil;
     NSTextField* url_field = nil;
-    NSTimeInterval url_went = 0;  // time of the event whose address was opened from the field
     bool url_typed = false;  // the user has changed the address field's text and it was not used yet
     std::vector<NSButton*> bar_buttons;  // address-bar row buttons, shaped by apply_corner_style()
     NSButton* downloads_btn = nil;       // hidden until a download exists
@@ -1264,7 +1264,7 @@ struct BrowserApp::Impl {
     // Website icons of normal tabs, in memory only (isolated, Tor and goudp tabs never fetch one).
     NSMapTable<WKWebView*, NSImage*>* tab_icons = [NSMapTable weakToStrongObjectsMapTable];
     NSMapTable<WKWebView*, NSString*>* tab_icon_hosts = [NSMapTable weakToStrongObjectsMapTable];
-    NSView* split_pane = nil;                         // right half of the window in split screen, hidden otherwise
+    NSView* split_pane = nil;                         // right half of the window; in the split view only in split screen
     WKWebView* split_view = nil;                      // the tab shown there
     double split_share = 0.5;                         // the part of the window the left half has
     NSTextField* link_bar = nil;                      // hovered link, bottom left of the page (A31)
@@ -1278,6 +1278,8 @@ struct BrowserApp::Impl {
     bool vote_in_flight = false;  // one anonymous reskin vote request at a time
     unsigned long long suggest_gen = 0;      // bumped on every address-bar change; an older web answer is dropped
     std::vector<Suggestion> suggest_local;   // local rows of the text now typed (web rows are merged into these)
+    mac_address::SuggestChoice suggest;      // what the list under the address field shows and which row the keys are on
+    HoreyeusSuggestList* suggest_list = nil;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>>(true);  // async UI guard
     std::unique_ptr<passkeys::mac::MacPasskeyBridge> passkey_bridge;  // PEROW Passkeys
     // Password vault (vault.hpp): the same vault.bin as on Linux (data root of perow). The backend does the
@@ -1821,8 +1823,22 @@ struct BrowserApp::Impl {
         const std::string kept = life_session_address(wv);
         return kept.empty() && wv.URL.absoluteString ? std::string(wv.URL.absoluteString.UTF8String ?: "") : kept;
     }
+    // The list of suggestions goes; a web answer still on its way does not bring it back.
+    void suggest_close() {
+        ++suggest_gen;
+        suggest.close();
+        [suggest_list removeFromSuperview];
+    }
+    // The field reads `text` while it keeps the keyboard, the caret behind it. Writing it this way is not typing.
+    void address_preview(const std::string& text) {
+        NSText* editor = url_field.currentEditor;
+        if (!editor) return;
+        editor.string = [NSString stringWithUTF8String:text.c_str()] ?: @"";
+        editor.selectedRange = NSMakeRange(editor.string.length, 0);
+    }
     // Another tab is shown: the field says its address, whatever stood there.
     void address_tab_shown(WKWebView* wv) {
+        suggest_close();
         address_write([NSString stringWithUTF8String:address_of(wv).c_str()] ?: @"");
     }
     // The shown page loads or changes its own address (mac_address_rules.hpp says which address the field takes).
@@ -1990,10 +2006,6 @@ struct BrowserApp::Impl {
     void apply_corner_style() {
         const bool round = horeyeus::corners::native_radius(config.corner_style, 28, horeyeus::reskin_control_radius(config)) >= 14;
         for (NSButton* b : bar_buttons) b.bezelStyle = round ? NSBezelStyleCircular : NSBezelStyleSmallSquare;
-        if (url_field && ![url_field isKindOfClass:[NSComboBox class]]) {  // a combo box draws its own rounded bezel
-            url_field.bezeled = YES;
-            url_field.bezelStyle = round ? NSTextFieldRoundedBezel : NSTextFieldSquareBezel;
-        }
         apply_url_box_style(false);
     }
 
@@ -2133,11 +2145,15 @@ struct BrowserApp::Impl {
     // The second tab's page moves into the right pane; its own slot in the tab view holds an empty view meanwhile.
     // Both halves are placed here (NSSplitView's own rules left the left one a few points wide); the divider keeps the
     // share it was dragged to and neither half gets narrower than mac_view::kLeastHalf.
+    // Outside split screen the right half is not in the split view at all: a hidden one left the divider standing.
+    NSSplitView* pages_split() const {
+        return [tab_view.superview isKindOfClass:[NSSplitView class]] ? (NSSplitView*)tab_view.superview : nil;
+    }
     void layout_split() {
-        if (!split_pane || ![split_pane.superview isKindOfClass:[NSSplitView class]]) return;
-        NSSplitView* split = (NSSplitView*)split_pane.superview;
+        NSSplitView* split = pages_split();
+        if (!split) return;
         const NSRect all = split.bounds;
-        if (split_pane.hidden) { tab_view.frame = all; return; }
+        if (split_pane.superview != split) { tab_view.frame = all; return; }
         const CGFloat divider = split.dividerThickness;
         const CGFloat left = mac_view::split_left_width(all.size.width, divider, split_share);
         tab_view.frame = NSMakeRect(0, 0, left, all.size.height);
@@ -2151,13 +2167,15 @@ struct BrowserApp::Impl {
         [wv removeFromSuperview];
         const size_t i = index_of(wv);
         if (i < tabs.size()) [tab_view tabViewItemAtIndex:static_cast<NSInteger>(i)].view = wv;
-        [split_pane setHidden:YES];
+        [split_pane removeFromSuperview];
+        [pages_split() adjustSubviews];
         layout_split();
     }
 
     void toggle_split() {
         if (split_view) { close_split(); show_toast("Split screen off"); return; }
-        if (!split_pane) return;
+        NSSplitView* split = pages_split();
+        if (!split_pane || !split) return;
         if (media_fs_by_page) leave_media_fullscreen();  // a page's full screen and split screen never stand together
         const size_t left = active_index();
         if (tabs.size() < 2 && create_tab) {
@@ -2171,7 +2189,7 @@ struct BrowserApp::Impl {
         if (wake_view) wake_view(wv);  // a restored or unloaded tab loads its page when it is shown here
         [tab_view tabViewItemAtIndex:static_cast<NSInteger>(right)].view = [[NSView alloc] initWithFrame:NSZeroRect];
         [wv removeFromSuperview];
-        [split_pane setHidden:NO];
+        [split addArrangedSubview:split_pane];
         split_share = 0.5;  // both halves start equal
         layout_split();
         wv.frame = split_pane.bounds;
@@ -3005,7 +3023,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 }
 
 @interface HoreyeusBaseMacController : NSObject <NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate,
-                                           WKDownloadDelegate, NSTabViewDelegate, NSComboBoxDelegate, NSDraggingSource,
+                                           WKDownloadDelegate, NSTabViewDelegate, NSTextFieldDelegate, NSDraggingSource,
                                            NSTableViewDataSource, NSTableViewDelegate, NSPopoverDelegate, NSWindowDelegate>
 @property (nonatomic, assign) horeyeus::BrowserApp::Impl* impl;
 @property (nonatomic, strong) HoreyeusBaseSchemeHandler* schemeHandler;
@@ -3019,6 +3037,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 @property (nonatomic, weak) WKWebView* animateInView;
 @property (nonatomic, assign) NSTimeInterval animateInStart;
 @property (nonatomic, strong) id keyMonitor;
+@property (nonatomic, strong) id clickMonitor;  // a click outside the list of suggestions closes it
 @property (nonatomic, strong) NSString* pendingTap;  // single modifier pressed on its own ("shift_r"), runs on release
 // Links other apps asked this browser to open (default browser): held until the first window has its tab.
 @property (nonatomic, strong) NSMutableArray<NSString*>* pendingOpenUrls;
@@ -3138,12 +3157,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 @end
 
 // Address field: reports focus as soon as it is gained (click or Cmd+L), so the box shows its accent
-// border before the first keystroke. Blur is still reported by controlTextDidEndEditing:.
-@interface HoreyeusUrlCombo : NSComboBox
+// border before the first keystroke. Blur is still reported by controlTextDidEndEditing:. Its suggestions are the
+// browser's own list (mac_suggest_list.hpp).
+@interface HoreyeusUrlField : NSTextField
 @property (nonatomic, copy) void (^onFocus)(BOOL focused);
 @end
 
-@implementation HoreyeusUrlCombo
+@implementation HoreyeusUrlField
 - (BOOL)becomeFirstResponder {
     const BOOL ok = [super becomeFirstResponder];
     if (ok && self.onFocus) self.onFocus(YES);
@@ -5403,6 +5423,13 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 
 // Keys of the open palette. YES = handled here; everything else (typing, Cmd+A, ...) reaches the field.
 - (BOOL)control:(NSControl*)control textView:(NSTextView*)textView doCommandBySelector:(SEL)command {
+    // Escape in the address field with no list (the key monitor takes it while the list is open): the keyboard goes
+    // back to the page, as on Linux. The field's own Escape would offer word completions.
+    if (self.impl && control == self.impl->url_field) {
+        if (command != @selector(cancelOperation:)) return NO;
+        if (WKWebView* page = self.impl->active_view()) [self.impl->window makeFirstResponder:page];
+        return YES;
+    }
     if (control != self.paletteField) return NO;
     NSTableView* t = self.paletteTable;
     const NSInteger n = t.numberOfRows;
@@ -5692,79 +5719,69 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
 - (void)onOpenBeta:(id)sender { [self openPageTab:@"perow://settings/?tab=beta" reusing:@[@"perow://settings", @"perow://extensions"]]; }
 // ==================== CONTROLLER: ADDRESS FIELD AND SUGGESTIONS ====================
 - (void)onUrlEnter:(NSTextField*)sender {
-    const std::string text([[sender stringValue] UTF8String] ?: "");
-    self.impl->url_went = NSApp.currentEvent.timestamp;  // this key or click has opened its address
-    [self showSuggestions:NO];
+    [self openFromField:self.impl->suggest.opens([[sender stringValue] UTF8String] ?: "")];
+}
+- (void)openFromField:(const std::string&)textRef {
+    const std::string text = textRef;  // it may be a row of the list that closes here
+    [self closeSuggestions];
     self.impl->url_typed = false;  // used now: the page's address may follow
     self.impl->navigate_typed(text);
 }
 
-// A row of the list chosen by Return or by a click: AppKit puts it into the field and does not always send the field's
-// action. Opened after the event, when the field reads the row, and only when nothing else has opened it.
-- (void)comboBoxWillDismiss:(NSNotification*)notification {
+// Suggestions: up to 8 rows that match what is typed (history_suggest.hpp), in the browser's own list under the
+// address field. The field keeps the keyboard; Up, Down, Return and Escape are taken by the window's key monitor
+// (-p2HandleUrlKey:), a click by the row itself.
+- (void)closeSuggestions { if (self.impl) self.impl->suggest_close(); }
+- (void)fillSuggestions:(const std::vector<std::string>&)values typed:(const std::string&)typed {
     auto* impl = self.impl;
-    if (!impl || notification.object != impl->url_field) return;
-    NSComboBox* box = (NSComboBox*)impl->url_field;
-    NSEvent* event = NSApp.currentEvent;
-    const bool byReturn = event.type == NSEventTypeKeyDown && (event.keyCode == 36 || event.keyCode == 76) &&
-                          !(event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl |
-                                                   NSEventModifierFlagOption | NSEventModifierFlagShift));
-    const bool byClick = event.type == NSEventTypeLeftMouseUp && event.window && event.window != impl->window;
-    if (!byReturn && !byClick) return;
-    std::vector<std::string> rows;
-    for (id row in box.objectValues)
-        if ([row isKindOfClass:[NSString class]]) rows.push_back(((NSString*)row).UTF8String ?: "");
-    const NSTimeInterval stamp = event.timestamp;
-    auto guard = impl->alive;
-    __weak __typeof(self) weakSelf = self;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        __strong __typeof(weakSelf) me = weakSelf;
-        if (!guard->load() || !me || !me.impl || me.impl->url_went == stamp) return;
-        const std::string text(me.impl->url_field.stringValue.UTF8String ?: "");
-        if (!horeyeus::mac_address::list_opens(text, rows, true)) return;
-        [me onUrlEnter:me.impl->url_field];
-        me.impl->url_went = stamp;
-    });
+    impl->suggest.show(values, typed);
+    if (values.empty() || !impl->url_box) { [impl->suggest_list removeFromSuperview]; return; }
+    if (!impl->suggest_list) {
+        impl->suggest_list = [[HoreyeusSuggestList alloc] initWithFrame:NSZeroRect];
+        __weak __typeof(self) weakSelf = self;
+        impl->suggest_list.picked = ^(NSInteger row) {
+            __strong __typeof(weakSelf) me = weakSelf;
+            if (!me || !me.impl) return;
+            const std::string address = me.impl->suggest.at(static_cast<int>(row));
+            if (address.empty()) return;
+            me.impl->address_preview(address);
+            [me openFromField:address];
+        };
+    }
+    NSMutableArray<NSString*>* rows = [NSMutableArray arrayWithCapacity:values.size()];
+    for (const auto& value : values) [rows addObject:[NSString stringWithUTF8String:value.c_str()] ?: @""];
+    const horeyeus::ThemePalette p = impl->config.palette();
+    [impl->suggest_list showRows:rows at:impl->url_box fill:horeyeus::hy_color(p.panel) border:horeyeus::hy_color(p.border)
+                            text:horeyeus::hy_color(p.fg) tint:horeyeus::hy_color(p.accent, 0.28)];
 }
-
-// Suggestions: the address field is an NSComboBox whose list holds up to 8 rows that match what is typed
-// (history_suggest.hpp); it follows the window appearance, which follows the theme. Picking one (click, or arrows + Return) sends the
-// field's action, which opens it.
-- (void)showSuggestions:(BOOL)show {
-    NSTextField* field = self.impl->url_field;
-    if (![field isKindOfClass:[NSComboBox class]]) return;
-    NSComboBox* box = (NSComboBox*)field;
-    if (!show) [box removeAllItems];
-    if (show == [box.cell isAccessibilityExpanded]) return;
-    [box.cell setAccessibilityExpanded:show];
+// A click anywhere else than in the list closes it. The click itself goes on.
+- (NSEvent*)handleClickOutsideSuggestions:(NSEvent*)event {
+    auto* impl = self.impl;
+    if (impl && impl->suggest.open() && ![impl->suggest_list holds:event]) [self closeSuggestions];
+    return event;
+}
+- (void)windowDidResignKey:(NSNotification*)notification {
+    if (self.impl && notification.object == self.impl->window) [self closeSuggestions];
 }
 
 - (void)controlTextDidChange:(NSNotification*)note {
     if (self.paletteField && note.object == self.paletteField) { [self paletteRefill]; return; }
     NSTextField* field = self.impl->url_field;
-    if (note.object == field) self.impl->url_typed = true;
-    if (note.object != field || ![field isKindOfClass:[NSComboBox class]]) return;
-    NSComboBox* box = (NSComboBox*)field;
+    if (note.object != field) return;
+    self.impl->url_typed = true;
     const std::string typed = field.stringValue.UTF8String ?: "";
     // Past searches, pages, bookmarks and starters in one ranked list (suggest_combined: the same rule as the
-    // start page and Linux). The combo box puts the chosen row into the field, so a search row is the plain
-    // search words: Enter runs them through the normal search handling.
+    // start page and Linux). A search row is the plain search words: they run through the normal search handling.
     std::vector<horeyeus::SuggestBookmark> marks;
     for (const auto& b : self.impl->bookmarks.page_bookmarks()) marks.push_back(horeyeus::SuggestBookmark{b.url, b.title});
     const auto rows = horeyeus::suggest_combined(self.impl->privacy.history(), marks, typed, 8);
-    NSMutableArray<NSString*>* items = [NSMutableArray arrayWithCapacity:rows.size()];
-    for (const auto& r : rows) {
-        NSString* s = [NSString stringWithUTF8String:r.value.c_str()];
-        if (s && ![items containsObject:s]) [items addObject:s];
-    }
+    std::vector<std::string> values;
+    for (const auto& r : rows)
+        if (std::find(values.begin(), values.end(), r.value) == values.end()) values.push_back(r.value);
     self.impl->suggest_local = rows;
     const unsigned long long gen = ++self.impl->suggest_gen;
     [self startWebSuggestions:typed generation:gen];
-    if (items.count == 0) { [self showSuggestions:NO]; return; }
-    if ([box.objectValues isEqualToArray:items]) { [self showSuggestions:YES]; return; }
-    [self showSuggestions:NO];  // the open list does not follow item changes: close, refill, reopen
-    [box addItemsWithObjectValues:items];
-    [self showSuggestions:YES];
+    [self fillSuggestions:values typed:typed];
 }
 
 // Live suggestions from the search provider (setting on, never in Tor mode): fetched off the main thread and
@@ -5785,24 +5802,19 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
             __strong __typeof(weakSelf) me = weakSelf;
             if (!me || !me.impl || gen != me.impl->suggest_gen) return;
             NSTextField* field = me.impl->url_field;
-            if (![field isKindOfClass:[NSComboBox class]] || field.currentEditor == nil) return;  // no longer focused
-            NSComboBox* box = (NSComboBox*)field;
+            if (field.currentEditor == nil) return;  // no longer focused
+            if (me.impl->suggest.row >= 0) return;  // a row is chosen: do not move the list under it
             if (typed != std::string(field.stringValue.UTF8String ?: "")) return;
-            if (box.indexOfSelectedItem >= 0) return;  // a row is highlighted: do not move the list under it
             const size_t idx = me.impl->tabs.empty() ? 0 : me.impl->active_index();
             const bool nowTor = idx < me.impl->tab_tor.size() && me.impl->tab_tor[idx];
             const bool nowIso = idx < me.impl->tab_isolated.size() && me.impl->tab_isolated[idx];
             if (!horeyeus::web_suggest_wanted(me.impl->config, typed, nowTor) || !horeyeus::should_query_web_suggest(typed, nowTor || nowIso)) return;
             const auto merged = horeyeus::suggest_merge_web(me.impl->suggest_local, web, typed, 8);
-            NSMutableArray<NSString*>* items = [NSMutableArray arrayWithCapacity:merged.size()];
-            for (const auto& r : merged) {
-                NSString* str = [NSString stringWithUTF8String:r.value.c_str()];
-                if (str && ![items containsObject:str]) [items addObject:str];
-            }
-            if (items.count == 0 || [box.objectValues isEqualToArray:items]) return;
-            [me showSuggestions:NO];
-            [box addItemsWithObjectValues:items];
-            [me showSuggestions:YES];
+            std::vector<std::string> values;
+            for (const auto& r : merged)
+                if (std::find(values.begin(), values.end(), r.value) == values.end()) values.push_back(r.value);
+            if (values.empty() || values == me.impl->suggest.rows) return;
+            [me fillSuggestions:values typed:typed];
         });
     });
 }
@@ -5811,7 +5823,7 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (note.object == self.impl->url_field) self.impl->apply_url_box_style(true);
 }
 - (void)controlTextDidEndEditing:(NSNotification*)note {
-    if (note.object == self.impl->url_field) { self.impl->url_typed = false; ++self.impl->suggest_gen; [self showSuggestions:NO]; }
+    if (note.object == self.impl->url_field) { self.impl->url_typed = false; [self closeSuggestions]; }
     self.impl->apply_url_box_style(false);
 }
 - (void)onCmdEnter:(NSTextField*)sender {
@@ -6777,6 +6789,8 @@ static bool hy_icon_data_to_png(NSData* data, const std::string& out_path) {
     if (!horeyeus::mp::app()) self.impl->tab_groups_save();  // tab groups (A55) next to the session file, by position (port_mac_part2.inc)
     if (self.keyMonitor) [NSEvent removeMonitor:self.keyMonitor];
     self.keyMonitor = nil;
+    if (self.clickMonitor) [NSEvent removeMonitor:self.clickMonitor];
+    self.clickMonitor = nil;
     if (self.impl->vault) self.impl->vault->lock();  // the master key never outlives the app
     horeyeus::mp::stop();
     self.impl->local_chatd_stop(true);
@@ -6895,28 +6909,26 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         addBtn(@"arrow.right", @"Forward", @"\xE2\x86\x92", @selector(onFwd:));
         addBtn(@"arrow.clockwise", @"Reload", @"\xE2\x86\xBB", @selector(onReload:));
         addBtn(@"house", @"Home", @"\xE2\x8C\x82", @selector(onHome:));
-        HoreyeusUrlCombo* urlField = [[HoreyeusUrlCombo alloc] initWithFrame:NSZeroRect];
+        HoreyeusUrlField* urlField = [[HoreyeusUrlField alloc] initWithFrame:NSZeroRect];
         urlField.onFocus = ^(BOOL focused) {  // ctrl is a static local: referenced, not captured
             if (ctrl.impl) ctrl.impl->apply_url_box_style(focused);
         };
-        urlField.usesDataSource = NO;
-        urlField.completes = NO;
-        urlField.hasVerticalScroller = NO;
-        urlField.numberOfVisibleItems = 8;
+        urlField.usesSingleLineMode = YES;
+        ((NSTextFieldCell*)urlField.cell).scrollable = YES;
+        ((NSTextFieldCell*)urlField.cell).sendsActionOnEndEditing = NO;  // Return opens; leaving the field does not
         urlField.delegate = ctrl;
         urlField.target = ctrl; urlField.action = @selector(onUrlEnter:);
         urlField.translatesAutoresizingMaskIntoConstraints = NO;
         urlField.controlSize = NSControlSizeRegular;
         urlField.bezeled = NO;
         urlField.drawsBackground = NO;
-        urlField.buttonBordered = NO;
         urlField.focusRingType = NSFocusRingTypeNone;
         // Address text: the same face as the rest of the chrome (Inter when installed, else the system font).
         urlField.font = [NSFont fontWithName:@"Inter-Medium" size:15]
                             ?: [NSFont fontWithName:@"Inter" size:15]
                             ?: [NSFont systemFontOfSize:15 weight:NSFontWeightMedium];
         impl_->url_field = urlField;
-        // Address field box: the combo sits inside a 36pt pill (fill and border from apply_url_box_style).
+        // Address field box: the field sits inside a 36pt pill (fill and border from apply_url_box_style).
         NSView* urlBox = [[NSView alloc] initWithFrame:NSZeroRect];
         urlBox.wantsLayer = YES;
         urlBox.translatesAutoresizingMaskIntoConstraints = NO;
@@ -6924,7 +6936,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         [NSLayoutConstraint activateConstraints:@[
             [urlBox.heightAnchor constraintEqualToConstant:36],
             [urlField.leadingAnchor constraintEqualToAnchor:urlBox.leadingAnchor constant:12],
-            [urlField.trailingAnchor constraintEqualToAnchor:urlBox.trailingAnchor constant:-8],
+            [urlField.trailingAnchor constraintEqualToAnchor:urlBox.trailingAnchor constant:-28],  // room for the zoom chip
             [urlField.centerYAnchor constraintEqualToAnchor:urlBox.centerYAnchor],
         ]];
         impl_->url_box = urlBox;
@@ -6954,7 +6966,7 @@ void BrowserApp::init_ui(const std::string& initial_url) {
                 [bar setVisibilityPriority:prio[i] forView:bb[i]];
             [urlBox setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
                                              forOrientation:NSLayoutConstraintOrientationHorizontal];
-            // urlBox has no intrinsic width; the combo inside does, so it must give way too, and the box
+            // urlBox has no intrinsic width; the field inside gives way too, and the box
             // must not hug, or the field would keep its width and the stack view would drop buttons first.
             [urlBox setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
             [urlField setContentCompressionResistancePriority:NSLayoutPriorityDefaultLow
@@ -6969,9 +6981,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         tv.tabViewType = NSNoTabsNoBorder;  // pages only: the pill tab strip below the toolbar replaces the native tabs
         tv.delegate = ctrl;
         impl_->tab_view = tv;
-        // Pages sit in a split view: the right half is hidden until split screen is used.
+        // Pages sit in a split view: the right half joins it while split screen is used.
         NSView* pane = [[NSView alloc] initWithFrame:NSZeroRect];
-        pane.hidden = YES;
         impl_->split_pane = pane;
         NSSplitView* pages = [[NSSplitView alloc] initWithFrame:NSZeroRect];
         pages.vertical = YES;
@@ -6979,7 +6990,6 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         pages.translatesAutoresizingMaskIntoConstraints = NO;
         pages.delegate = (id)ctrl;
         [pages addArrangedSubview:tv];
-        [pages addArrangedSubview:pane];
         NSSearchField* find = [[NSSearchField alloc] initWithFrame:NSZeroRect];
         find.placeholderString = hy_mac_say("Search text on page (Enter=next, Shift+Enter=previous, Esc=close)...");
         find.sendsWholeSearchString = YES;
@@ -7126,6 +7136,8 @@ void BrowserApp::init_ui(const std::string& initial_url) {
         if (!horeyeus::mp::app()) [ctrl p1StartTimers];  // crash lock, autosave (the memory saver timer is part 0's)
         ctrl.keyMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskKeyDown | NSEventMaskFlagsChanged)
                                                                 handler:^NSEvent*(NSEvent* e) { return [controller handleKey:e]; }];
+        ctrl.clickMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown)
+                                                                  handler:^NSEvent*(NSEvent* e) { return [controller handleClickOutsideSuggestions:e]; }];
         [win makeKeyAndOrderFront:nil];
         // The keyboard starts in the page, not in the address field (Linux: the shown tab takes it).
         if (WKWebView* page = impl_->active_view()) [win makeFirstResponder:page];
