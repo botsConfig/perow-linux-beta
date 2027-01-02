@@ -172,6 +172,7 @@ details.card>summary::marker{font-size:.7em;color:var(--muted)}
 select{appearance:none;-webkit-appearance:none;width:auto;max-width:100%;padding:0 36px 0 12px;line-height:40px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 19px) 50%,calc(100% - 14px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}select:hover{background-color:color-mix(in srgb,var(--fg) 4%,var(--field))}.field select{width:100%}
 .ni{flex:none}
 .input{font-size:16px;min-height:40px}
+::placeholder{color:var(--muted);opacity:1}
 textarea{min-height:92px;border-radius:var(--r-md);resize:vertical;font:13px ui-monospace,'DejaVu Sans Mono',monospace}
 .input:focus,input:focus,select:focus,textarea:focus{outline:none;box-shadow:0 0 0 2px var(--focus)}
 input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px;margin:0}

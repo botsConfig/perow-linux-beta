@@ -13445,6 +13445,7 @@ void BrowserApp::handle_page_message(BrowserApp* app, BrowserTab* sender, std::s
                                       [app, before]() {
             new_look::undo(app->config_, before);
             app->set_theme(app->config_.theme_name());
+            if (app->toast_bar_) gtk_widget_hide(app->toast_bar_);  // the look came back: no toast of the theme change
             app->apply_beta_layout();
         }, 10000);
     } else if (msg.rfind("cfg_quiet_strip:", 0) == 0) {
