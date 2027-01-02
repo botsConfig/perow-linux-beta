@@ -125,7 +125,7 @@ static int run_b3_08_tests() {
         {"tab_links_open", "end"}, {"tab_after_close", "next"}, {"reader_size", "4"}, {"reader_width", "0"},
         {"reader_font", "sans"}, {"reader_colors", "sepia"}, {"aid_contrast", "1"}, {"aid_spacing", "1"}, {"aid_links", "1"},
         {"aid_focus", "1"}, {"aid_motion", "1"}, {"aid_skip_sites", "example.org"},
-        {"hide_cookie_banners", "1"}};
+        {"hide_cookie_banners", "1"}, {"copycat_warning", "0"}};
     const std::set<std::string> show_only = {"custom_search_url", "ui_language", "startup_pages", "search_keywords",
         "remember_downloads", "history_keep", "corner_style", "custom_theme_code", "home_sites", "home_sites_count",
         "home_background_image", "isolate_tabs", "tor_whole_browser", "js_blocker_enabled", "cookie_keep_sites", "aid_skip_sites"};
