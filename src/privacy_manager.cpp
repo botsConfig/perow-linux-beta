@@ -83,11 +83,28 @@ bool copy_dir_recursive_safe(const fs::path& src, const fs::path& dst,
     return whole && !ec;
 }
 
+// The saved data folder and what replace_dir_copy keeps beside it for a moment: a deletion reaches all three, so that a
+// save that was cut short cannot leave or bring back what the user removed.
+constexpr const char* kDataCopies[] = {"webkit_data", "webkit_data.new", "webkit_data.old"};
+
+void remove_data_copies(const std::string& saved_dir) {
+    std::error_code ec;
+    for (const char* name : kDataCopies) fs::remove_all(fs::path(saved_dir) / name, ec);
+}
+
 #if !defined(_WIN32)
+// A save cut short between its two renames left the old copy under another name only: it comes back.
+void recover_dir_copy(const fs::path& dst) {
+    const fs::path old = dst.string() + ".old";
+    std::error_code ec;
+    if (!fs::exists(dst, ec) && fs::exists(old, ec)) fs::rename(old, dst, ec);
+}
+
 // Puts a copy of `src` in the place of `dst`. The old `dst` goes only once the copy is whole.
 bool replace_dir_copy(const fs::path& src, const fs::path& dst) {
     const fs::path fresh = dst.string() + ".new", old = dst.string() + ".old";
     std::error_code ec, ignored;
+    recover_dir_copy(dst);
     fs::remove_all(fresh, ignored);
     fs::remove_all(old, ignored);
     // No skipping here: a folder that cannot be opened makes the copy incomplete.
@@ -151,6 +168,9 @@ bool PrivacyManager::init_directories(const std::string& custom_saved_dir) {
     // If the user previously ran `:s`, restore saved browsing data (cookies, storage, trackers, tabs).
     // Note: cache is NEVER saved or restored.
     fs::path saved_webkit_data = fs::path(saved_dir_) / "webkit_data";
+#if !defined(_WIN32)
+    recover_dir_copy(saved_webkit_data);
+#endif
 #if defined(_WIN32)
     // Only a session saved with "Save all session data" comes back whole. Of an older "Always save data" copy only
     // the cookies are looked at: the chosen sites' are taken over and the copy is deleted (win_kept.hpp).
@@ -984,7 +1004,7 @@ bool PrivacyManager::remove_saved_site(const std::string& host_or_url) {
         fs::remove_all(fs::path(saved_dir_) / "sites" / host, ec);
         // tabs.txt: a session saved with "Save all session data" (maybe by another window) is never touched
         if (saved_sites_.empty() && !stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
-            fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
+            remove_data_copies(saved_dir_);
         }
     }, true);
     return erased > 0;
@@ -999,7 +1019,7 @@ size_t PrivacyManager::clear_all_saved_sites() {
         fs::remove_all(fs::path(saved_dir_) / "sites", ec);
         fs::remove(fs::path(saved_dir_) / "saved_sites.txt", ec);
         if (!stats_.session_saved && !fs::exists(fs::path(saved_dir_) / "tabs.txt", ec)) {
-            fs::remove_all(fs::path(saved_dir_) / "webkit_data", ec);
+            remove_data_copies(saved_dir_);
         }
     }, true);
     return count;
@@ -1128,7 +1148,7 @@ void PrivacyManager::remove_trackers(const std::vector<WebKitWebView*>& views,
                                      std::function<void(const std::string& status)> on_done) {
     stats_.tracker_blocking_active = true;
     std::error_code snapshot_ec;
-    fs::remove_all(fs::path(saved_dir_) / "webkit_data", snapshot_ec);
+    remove_data_copies(saved_dir_);
     fs::remove(fs::path(saved_dir_) / "cookies_export.tsv", snapshot_ec);
     stats_.session_saved = false;
     const size_t cleared_hosts = all_trackers().size();
@@ -1277,9 +1297,9 @@ void PrivacyManager::remove_all_cookies(const std::vector<WebKitWebView*>& views
 
     std::error_code ec;
     fs::remove(fs::path(saved_dir_) / "cookies_export.tsv", ec);
-    fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite", ec);
-    fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite-wal", ec);
-    fs::remove(fs::path(saved_dir_) / "webkit_data/cookies.sqlite-shm", ec);
+    for (const char* copy : kDataCopies)
+        for (const char* name : {"cookies.sqlite", "cookies.sqlite-wal", "cookies.sqlite-shm"})
+            fs::remove(fs::path(saved_dir_) / copy / name, ec);
     kept_cookies::remove_file(saved_dir_);  // the sites stay on the list, their stored sign-ins go
 
     size_t prev = stats_.cookie_count;

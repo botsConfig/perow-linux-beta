@@ -129,6 +129,25 @@ static int run_r12_settings_lost_tests() {
         CHECK(slurp(saved / "webkit_data" / "cookies.sqlite") == "new", "settings lost: a failed copy keeps the old one");
         CHECK(status.find("could not be saved") != std::string::npos, "settings lost: and says that it could not be saved");
     }
+
+    // ---- a save cut short: the old copy comes back, and a deletion leaves none behind ----
+    {
+        const fs::path saved = root / "cut";
+        fs::create_directories(saved / "webkit_data.old");
+        std::ofstream(saved / "webkit_data.old" / "cookies.sqlite") << "old";
+        horeyeus::PrivacyManager pm;
+        pm.init_directories(saved.string());
+        CHECK(slurp(saved / "webkit_data" / "cookies.sqlite") == "old" && !fs::exists(saved / "webkit_data.old"),
+              "settings lost: a copy left under its old name is put back");
+        for (const char* name : {"webkit_data.new", "webkit_data.old"}) {
+            fs::create_directories(saved / name);
+            std::ofstream(saved / name / "cookies.sqlite") << "left";
+        }
+        pm.remove_all_cookies({}, [](const std::string&) {});
+        CHECK(!fs::exists(saved / "webkit_data" / "cookies.sqlite") && !fs::exists(saved / "webkit_data.new" / "cookies.sqlite") &&
+                  !fs::exists(saved / "webkit_data.old" / "cookies.sqlite"),
+              "settings lost: removed cookies stay in no copy");
+    }
 #endif
     return 0;
 }
