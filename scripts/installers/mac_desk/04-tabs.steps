@@ -27,7 +27,7 @@ key:shift_r
 sleep:2
 shot:tab-switcher
 key:esc
-click:520,75
+click:386,85
 sleep:1
 shot:second-tab-chosen
 key:cmd+w
