@@ -221,6 +221,7 @@ inline const std::set<std::string>& not_listed() {
         "beta_reskins_installed", "beta_reskins_prompted", "beta_vote_consent", "beta_vote_id", "beta_voted",
         "beta_home",              // the start page arrangement of a reskin ("Reskin")
         "theme_follows_reskin",   // follows from the theme
+        "quiet_strip",            // has no row in Settings yet
         "bookmarks_bar_enabled",  // "Bookmarks bar"
         "startup_url",            // "Open these pages"
         "https_only_sites",       // "Open websites only over a secure connection"

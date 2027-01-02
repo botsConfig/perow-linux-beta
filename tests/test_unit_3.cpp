@@ -66,3 +66,6 @@ TEST_FILE(run_n2_04b_tests)
 
 #include "test_fix2_25.inc"
 TEST_FILE(run_fix2_25_tests)
+
+#include "test_r12_13a.inc"
+TEST_FILE(run_r12_13a_tests)

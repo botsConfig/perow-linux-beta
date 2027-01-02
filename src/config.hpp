@@ -87,7 +87,9 @@ enum class ThemeMode {
     CrimsonHorus = 6,      // Royal Horus crimson & gold (#0D0507 + #FFF5F5 + #FF3355)
     PirateNight = 7,       // Pirate octopus, dark: plum hull, cream text, orange accent, gold trim
     PirateDay = 8,         // Pirate octopus, light: cream sail, plum text, purple accent
-    CustomShared = 9       // User-created or community-shared custom theme (PTHEME1 / .ptheme)
+    CustomShared = 9,      // User-created or community-shared custom theme (PTHEME1 / .ptheme)
+    InkNight = 10,         // Ink, dark: calm plum grey with one tinted strip (ink_colors.hpp)
+    InkDay = 11            // Ink, light
 };
 
 struct ThemePalette {
@@ -109,6 +111,25 @@ struct ThemePalette {
     std::string tor{};       // Tor tab / toggle colour (was hardcoded #A855F7)
     std::string on_ok{};     // text on an `ok` background
     std::string on_danger{}; // text on a `danger` background
+    // Colour roles of the frame and the pages (ink_colors.hpp). Empty means "derive".
+    std::string strip{};       // tab strip and menu header
+    std::string on_strip{};    // text on it
+    std::string strip_sleep{}; // title of a sleeping tab
+    std::string pill{};        // workspace button
+    std::string on_pill{};
+    std::string tab_on{};      // active tab
+    std::string on_tab{};
+    std::string mark_iso{};    // shield on a tab
+    std::string mark_tor{};    // globe on a tab
+    std::string field{};       // address field, search, selects
+    std::string circle{};      // start page
+    std::string halo{};
+    std::string tile{};        // site circle, section icon
+    std::string tile_fg{};
+    std::string accent_text{}; // accent as text, icon, link or caret (`accent` is for fills)
+    std::string focus{};       // focus ring
+    bool is_ink = false;       // Ink Night, Ink Day: the whole look follows the workspace colour
+    bool is_quiet = false;     // the roles are the ones without the tinted strip
 };
 
 // Perceived luminance test shared by the palette helpers and UserConfig.
@@ -137,12 +158,21 @@ inline std::string best_text_on(const std::string& bg) {
     return (l + 0.05) / (0.0045 + 0.05) >= 1.05 / (l + 0.05) ? "#0E0E14" : "#FFFFFF";
 }
 
+namespace ink {  // ink_colors.hpp, included at the end of this file
+inline ThemePalette night();
+inline ThemePalette day();
+inline void clear_roles(ThemePalette& p);
+inline void complete(ThemePalette& p, bool quiet);
+inline ThemePalette with_workspace(ThemePalette p, int index);
+}  // namespace ink
+
 // Fills the optional palette tokens from the required ones so every reskin and every
-// imported PTHEME1/.ptheme (old or new) has usable values.
-inline ThemePalette with_derived_colors(ThemePalette p) {
+// imported PTHEME1/.ptheme (old or new) has usable values. `quiet`: the roles without the tinted strip.
+inline ThemePalette with_derived_colors(ThemePalette p, bool quiet = false) {
     if (p.tor.empty()) p.tor = p.is_light ? "#7C3AED" : "#A855F7";
     if (p.on_ok.empty()) p.on_ok = best_text_on(p.ok);
     if (p.on_danger.empty()) p.on_danger = is_hex_light(p.danger) ? "#0E0E14" : "#FFFFFF";
+    ink::complete(p, quiet);
     return p;
 }
 
@@ -203,6 +233,8 @@ struct UserConfig {
     bool linux_window_buttons = true;      // Linux: macOS-style close/min/max buttons in the thin row above the tabs (on by default; off in Settings)
     bool bookmarks_bar_enabled = false;    // Linux: row of bookmarks under the toolbar (Ctrl+Shift+B, Settings -> Tabs and browsing)
     bool theme_follows_reskin = true;   // false once the user picks colours themselves
+    bool quiet_strip = false;           // no tint on the tab strip (ink_colors.hpp)
+    int workspace_color = 0;            // colour of the window's workspace, 0 to 4; run-time only, never saved
     // Start page blocks (Settings -> Appearance -> Start page). Search always stays.
     bool home_show_greeting = true;
     bool home_show_sites = true;
@@ -743,6 +775,8 @@ struct UserConfig {
     // ==================== THEME LIST AND SANITIZERS ====================
     static const std::vector<std::pair<std::string, std::string>>& all_themes() {
         static const std::vector<std::pair<std::string, std::string>> kThemes = {
+            {"ink", "Ink Night"},
+            {"ink-day", "Ink Day"},
             {"obsidian", "Playful Violet"},
             {"oled", "Velvet Night"},
             {"light", "Lavender Day"},
@@ -824,6 +858,8 @@ struct UserConfig {
             case ThemeMode::PirateNight: return "pirate";
             case ThemeMode::PirateDay: return "pirate-day";
             case ThemeMode::CustomShared: return has_custom_theme ? "custom" : "obsidian";
+            case ThemeMode::InkNight: return "ink";
+            case ThemeMode::InkDay: return "ink-day";
         }
         return "obsidian";
     }
@@ -851,19 +887,33 @@ struct UserConfig {
         else if (n == "crimson" || n == "horus" || n == "red") theme = ThemeMode::CrimsonHorus;
         else if (n == "pirate" || n == "pirate-night") theme = ThemeMode::PirateNight;
         else if (n == "pirate-day") theme = ThemeMode::PirateDay;
+        else if (n == "ink") theme = ThemeMode::InkNight;
+        else if (n == "ink-day") theme = ThemeMode::InkDay;
         else theme = ThemeMode::DarkObsidian;
     }
 
+    // The themes of all_themes() in their order, then the custom one.
     void cycle_theme() {
-        int count = has_custom_theme ? 10 : 9;
-        int next = (static_cast<int>(theme) + 1) % count;
-        theme = static_cast<ThemeMode>(next);
+        const auto& list = all_themes();
+        const std::string current = theme_name();
+        size_t at = list.size();  // the custom theme
+        for (size_t i = 0; i < list.size(); ++i)
+            if (list[i].first == current) at = i;
+        const size_t next = (at + 1) % (list.size() + (has_custom_theme ? 1 : 0));
+        if (next == list.size()) theme = ThemeMode::CustomShared;
+        else set_theme_by_name(list[next].first);
     }
 
-    ThemePalette palette() const { return with_derived_colors(palette_preset()); }
+    ThemePalette palette() const {
+        ThemePalette p = palette_preset();
+        if (!p.is_ink) ink::clear_roles(p);  // an imported theme was stored with the tinted roles
+        return ink::with_workspace(with_derived_colors(std::move(p), quiet_strip), workspace_color);
+    }
 
     ThemePalette palette_preset() const {
         switch (theme) {
+            case ThemeMode::InkNight: return ink::night();
+            case ThemeMode::InkDay: return ink::day();
             case ThemeMode::CustomShared:
                 if (has_custom_theme) return custom_palette;
                 [[fallthrough]];
@@ -1262,6 +1312,8 @@ struct UserConfig {
                 allow_popups = (v == "1" || v == "true");
             } else if (k == "theme_follows_reskin") {
                 theme_follows_reskin = !(v == "0" || v == "false" || v == "off");
+            } else if (k == "quiet_strip") {
+                quiet_strip = (v == "1" || v == "true" || v == "on");
             } else if (k == "home_show_greeting") {
                 home_show_greeting = !(v == "0" || v == "false" || v == "off");
             } else if (k == "home_show_sites") {
@@ -1530,6 +1582,7 @@ private:
             << "download_dir=" << download_dir << "\n"
             << "corner_style=" << corner_style << "\n"
             << "theme_follows_reskin=" << (theme_follows_reskin ? "1" : "0") << "\n"
+            << "quiet_strip=" << (quiet_strip ? "1" : "0") << "\n"
             << "hardware_acceleration=" << (hardware_acceleration ? "1" : "0") << "\n"
             << "strip_tracking_params=" << (strip_tracking_params ? "1" : "0") << "\n"
             << "https_only=" << (https_only ? "1" : "0") << "\n"
@@ -2035,3 +2088,5 @@ inline void clear_account_session(const std::string& data_dir = UserConfig::data
 }
 
 } // namespace horeyeus
+
+#include "ink_colors.hpp"

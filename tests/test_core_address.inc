@@ -627,10 +627,10 @@ static int run_core_address_tests() {
     }
 
     // ==================== THEMES ====================
-    // 2. All 9 High-Contrast Themes round-trip & cycle
+    // 2. All 11 themes round-trip & cycle
     {
         horeyeus::UserConfig ucfg;
-        CHECK(horeyeus::UserConfig::all_themes().size() == 9, "Should support 9 distinct high-contrast themes");
+        CHECK(horeyeus::UserConfig::all_themes().size() == 11, "Should support 11 distinct themes");
         for (const auto& [tk, tlabel] : horeyeus::UserConfig::all_themes()) {
             (void)tlabel;
             ucfg.set_theme_by_name(tk);
@@ -640,8 +640,8 @@ static int run_core_address_tests() {
                   "Theme palette should be populated for " + tk);
         }
         ucfg.set_theme_by_name("obsidian");
-        for (int i = 0; i < 9; ++i) ucfg.cycle_theme();
-        CHECK(ucfg.theme_name() == "obsidian", "Cycling 9 times should wrap back to obsidian");
+        for (int i = 0; i < 11; ++i) ucfg.cycle_theme();
+        CHECK(ucfg.theme_name() == "obsidian", "Cycling 11 times should wrap back to obsidian");
         // Inactive tabs stand out from the strip in every shipped theme and reskin, on both strip colours.
         auto check_tabs = [&](const horeyeus::ThemePalette& p, const std::string& name) -> int {  // 1 = a CHECK failed
             namespace tcol = horeyeus::tabcolors;
